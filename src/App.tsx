@@ -1,0 +1,726 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshCw, ArrowRight } from 'lucide-react';
+import type {
+  AlarmDirection,
+  GlucosePoint,
+  LibreSession,
+  SensorMeta,
+  SimulationPreset,
+  TrendCode,
+  WindowsAppConfig,
+} from './types/glucose';
+import {
+  classifyGlycemia,
+  computeTimeInRange,
+  formatDeltaValue,
+  formatGlucoseValue,
+  formatReadingAge,
+  generateSimulatedSeries,
+  getAlarmDirection,
+  getTrendInfo,
+  parseLluTimestamp,
+  unitLabel,
+} from './utils/glucoseHelpers';
+import { GlucoseChart } from './components/GlucoseChart';
+import { Win11TaskbarSimulator } from './components/Win11TaskbarSimulator';
+import { FeasibilityView } from './components/FeasibilityView';
+import { ProjectExportView } from './components/ProjectExportView';
+import { ConnectModal } from './components/ConnectModal';
+
+type ActiveTab = 'overview' | 'simulator' | 'feasibility' | 'export';
+
+interface LluApiMeasurement {
+  Timestamp?: string;
+  FactoryTimestamp?: string;
+  ValueInMgPerDl?: number;
+  TrendArrow?: number;
+}
+
+interface LluApiPayload {
+  session?: {
+    baseUrl: string;
+    token: string;
+    userId: string;
+    expires: number;
+    userName: string;
+  };
+  connections: Array<{ patientId: string; name: string }>;
+  patientId: string;
+  patientName: string;
+  sensor?: { sn?: string; a?: number } | null;
+  targetLowMgDl?: number;
+  targetHighMgDl?: number;
+  current?: LluApiMeasurement;
+  history?: LluApiMeasurement[];
+}
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
+  const [preset, setPreset] = useState<SimulationPreset>('stable');
+  const [connectModalOpen, setConnectModalOpen] = useState(false);
+
+  const [config, setConfig] = useState<WindowsAppConfig>({
+    unit: 'mmol',
+    placementMode: 'both',
+    trayStyle: 'solid_card',
+    lowThresholdMgDl: 70,
+    highThresholdMgDl: 180,
+    pollIntervalSec: 60,
+    snoozeMinutes: 15,
+    region: 'auto',
+    taskbarTheme: 'dark',
+    leftOffsetPx: 64,
+    showUnitInTaskbar: true,
+    showAgeInTaskbar: true,
+    showPatientNameInHeader: true,
+    blinkOnAlarm: true,
+    startWithWindows: true,
+  });
+
+  const initialSim = useMemo(() => generateSimulatedSeries('stable'), []);
+  const [points, setPoints] = useState<GlucosePoint[]>(initialSim.points);
+  const [trendCode, setTrendCode] = useState<TrendCode>(initialSim.currentTrend);
+  const [sensorMeta, setSensorMeta] = useState<SensorMeta>({
+    serial: '3MH00-SIM2P',
+    daysActive: 8,
+    daysTotal: 14,
+    lastUpdatedAt: Date.now(),
+    sourceLabel: 'Simulace senzoru Libre 2+',
+  });
+
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [acknowledgedAlarm, setAcknowledgedAlarm] = useState<AlarmDirection>('none');
+  const [snoozeUntilMs, setSnoozeUntilMs] = useState<number | null>(null);
+
+  const [liveSession, setLiveSession] = useState<LibreSession | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [liveError, setLiveError] = useState<string | null>(null);
+
+  const updateConfig = useCallback((patch: Partial<WindowsAppConfig>) => {
+    setConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  // 1s clock tick for live reading age ("před X s / min")
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Apply simulation preset when not connected to live LibreLinkUp
+  const handleSelectPreset = useCallback(
+    (nextPreset: SimulationPreset) => {
+      setPreset(nextPreset);
+      if (!liveSession) {
+        const sim = generateSimulatedSeries(nextPreset);
+        setPoints(sim.points);
+        setTrendCode(sim.currentTrend);
+        setSensorMeta((prev) => ({
+          ...prev,
+          lastUpdatedAt: Date.now(),
+          sourceLabel: 'Simulace senzoru Libre 2+',
+        }));
+      }
+    },
+    [liveSession],
+  );
+
+  // Subtle live tick in simulation mode every 8s
+  useEffect(() => {
+    if (liveSession) return;
+    const timer = window.setInterval(() => {
+      setPoints((prev) => {
+        if (prev.length === 0) return prev;
+        const last = prev[prev.length - 1];
+        const drift =
+          preset === 'rising'
+            ? 2
+            : preset === 'dropping'
+              ? -2
+              : Math.round((Math.random() - 0.48) * 3);
+        const nextMg = Math.max(48, Math.min(295, last.mgdl + drift));
+        return [...prev.slice(1), { timestamp: Date.now(), mgdl: nextMg }];
+      });
+      setSensorMeta((prev) => ({ ...prev, lastUpdatedAt: Date.now() }));
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [liveSession, preset]);
+
+  const applyLluPayload = useCallback((data: LluApiPayload, existingSession?: LibreSession) => {
+    const historyPoints: GlucosePoint[] = (data.history || [])
+      .filter((h) => typeof h.ValueInMgPerDl === 'number')
+      .map((h) => ({
+        timestamp: h.FactoryTimestamp
+          ? parseLluTimestamp(h.FactoryTimestamp, true)
+          : parseLluTimestamp(h.Timestamp, false),
+        mgdl: Number(h.ValueInMgPerDl),
+      }));
+
+    const currentMg = data.current?.ValueInMgPerDl;
+    const currentTs = data.current?.FactoryTimestamp
+      ? parseLluTimestamp(data.current.FactoryTimestamp, true)
+      : parseLluTimestamp(data.current?.Timestamp, false);
+
+    if (typeof currentMg === 'number') {
+      const lastHist = historyPoints[historyPoints.length - 1];
+      if (!lastHist || Math.abs(currentTs - lastHist.timestamp) > 60_000) {
+        historyPoints.push({
+          timestamp: currentTs,
+          mgdl: currentMg,
+          trend: (data.current?.TrendArrow as TrendCode) || 3,
+        });
+      }
+    }
+
+    if (historyPoints.length > 0) {
+      setPoints(historyPoints);
+    } else {
+      setPoints([]);
+      setLiveError(
+        'Účet je připojen, ale senzor zatím nemá žádné aktivní měření (pravděpodobně probíhá 60min zahřívání nového senzoru).',
+      );
+    }
+
+    const nextTrend = (data.current?.TrendArrow as TrendCode) || 3;
+    setTrendCode(nextTrend);
+
+    let daysActive = 1;
+    if (data.sensor?.a) {
+      const diffDays = Math.floor((Date.now() / 1000 - data.sensor.a) / 86400);
+      daysActive = Math.max(1, Math.min(14, diffDays + 1));
+    }
+
+    setSensorMeta({
+      serial: data.sensor?.sn || 'LIBRE2-LLU',
+      daysActive,
+      daysTotal: 14,
+      lastUpdatedAt: currentTs,
+      sourceLabel: `LibreLinkUp · ${data.patientName}`,
+    });
+
+    if (data.session) {
+      setLiveSession({
+        ...data.session,
+        patientId: data.patientId,
+        patientName: data.patientName,
+        connections: data.connections,
+      });
+    } else if (existingSession) {
+      setLiveSession({
+        ...existingSession,
+        patientId: data.patientId,
+        patientName: data.patientName,
+        connections: data.connections,
+      });
+    }
+  }, []);
+
+  const handleConnectLlu = useCallback(
+    async (email: string, password: string, region: string) => {
+      setLiveError(null);
+      const response = await fetch('/api/llu/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, region }),
+      });
+      const data = (await response.json()) as LluApiPayload & { error?: string };
+      if (!response.ok) {
+        throw new Error(data.error || 'Přihlášení do LibreLinkUp selhalo.');
+      }
+      updateConfig({ region });
+      applyLluPayload(data);
+    },
+    [applyLluPayload, updateConfig],
+  );
+
+  const handleRefreshLlu = useCallback(
+    async (overridePatientId?: string) => {
+      if (!liveSession) return;
+      setIsRefreshing(true);
+      setLiveError(null);
+      try {
+        const response = await fetch('/api/llu/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            baseUrl: liveSession.baseUrl,
+            token: liveSession.token,
+            userId: liveSession.userId,
+            patientId: overridePatientId || liveSession.patientId,
+          }),
+        });
+        const data = (await response.json()) as LluApiPayload & { error?: string };
+        if (!response.ok) {
+          throw new Error(data.error || 'Obnovení dat selhalo.');
+        }
+        applyLluPayload(data, liveSession);
+      } catch (err) {
+        setLiveError(err instanceof Error ? err.message : 'Nepodařilo se obnovit data.');
+      } finally {
+        setIsRefreshing(false);
+      }
+    },
+    [applyLluPayload, liveSession],
+  );
+
+  const handleDisconnectLlu = useCallback(() => {
+    setLiveSession(null);
+    setLiveError(null);
+    const sim = generateSimulatedSeries(preset);
+    setPoints(sim.points);
+    setTrendCode(sim.currentTrend);
+    setSensorMeta({
+      serial: '3MH00-SIM2P',
+      daysActive: 8,
+      daysTotal: 14,
+      lastUpdatedAt: Date.now(),
+      sourceLabel: 'Simulace senzoru Libre 2+',
+    });
+  }, [preset]);
+
+  useEffect(() => {
+    if (!liveSession) return;
+    const timer = window.setInterval(() => {
+      void handleRefreshLlu();
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [liveSession, handleRefreshLlu]);
+
+  const currentPoint = points[points.length - 1];
+  const prevPoint = points[points.length - 2];
+  const currentMgDl = currentPoint ? currentPoint.mgdl : 104;
+  const deltaMgDl = currentPoint && prevPoint ? currentPoint.mgdl - prevPoint.mgdl : 0;
+
+  const activeAlarm = getAlarmDirection(
+    currentMgDl,
+    config.lowThresholdMgDl,
+    config.highThresholdMgDl,
+  );
+
+  // Reset alarm acknowledgement and snooze automatically once glucose returns to normal target range
+  useEffect(() => {
+    if (activeAlarm === 'none') {
+      if (acknowledgedAlarm !== 'none') setAcknowledgedAlarm('none');
+      if (snoozeUntilMs !== null) setSnoozeUntilMs(null);
+    }
+  }, [activeAlarm, acknowledgedAlarm, snoozeUntilMs]);
+
+  // Resume alarm automatically when timed snooze expires while still out of range
+  useEffect(() => {
+    if (snoozeUntilMs !== null && nowMs >= snoozeUntilMs) {
+      setSnoozeUntilMs(null);
+    }
+  }, [snoozeUntilMs, nowMs]);
+
+  const isAlarmAcknowledged = activeAlarm !== 'none' && acknowledgedAlarm === activeAlarm;
+  const isAlarmSnoozed = activeAlarm !== 'none' && !isAlarmAcknowledged && snoozeUntilMs !== null && nowMs < snoozeUntilMs;
+
+  const handleAcknowledgeAlarm = useCallback(() => {
+    if (activeAlarm !== 'none') {
+      setAcknowledgedAlarm(activeAlarm);
+      setSnoozeUntilMs(null);
+    }
+  }, [activeAlarm]);
+
+  const handleSnoozeForMinutes = useCallback(() => {
+    if (activeAlarm !== 'none') {
+      setAcknowledgedAlarm('none');
+      setSnoozeUntilMs(Date.now() + Math.max(1, config.snoozeMinutes) * 60_000);
+    }
+  }, [activeAlarm, config.snoozeMinutes]);
+
+  const trend = getTrendInfo(trendCode);
+  const glycemia = classifyGlycemia(currentMgDl, config.lowThresholdMgDl, config.highThresholdMgDl);
+  const age = formatReadingAge(sensorMeta.lastUpdatedAt, nowMs);
+
+  const tir = useMemo(
+    () => computeTimeInRange(points, config.lowThresholdMgDl, config.highThresholdMgDl),
+    [points, config.lowThresholdMgDl, config.highThresholdMgDl],
+  );
+
+  const navItems: Array<{ id: ActiveTab; label: string }> = [
+    { id: 'overview', label: 'Přehled a data' },
+    { id: 'simulator', label: 'Simulátor lišty' },
+    { id: 'feasibility', label: 'Proveditelnost' },
+    { id: 'export', label: 'Export .EXE' },
+  ];
+
+  const lastTimeFormatted = new Date(sensorMeta.lastUpdatedAt).toLocaleTimeString('cs-CZ', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+      {/* Strict 3-Zone Top Bar Contract */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div className="max-w-[1200px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
+          <button
+            type="button"
+            onClick={() => setActiveTab('overview')}
+            className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            LibreBar 11
+          </button>
+
+          <nav className="flex items-center gap-6 overflow-x-auto" aria-label="Hlavní navigace">
+            {navItems.map((item) => {
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`py-5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isActive
+                      ? 'border-slate-900 text-slate-900'
+                      : 'border-transparent text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="shrink-0">
+            {liveSession ? (
+              <button
+                type="button"
+                onClick={handleDisconnectLlu}
+                className="px-4 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Odpojit senzor
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConnectModalOpen(true)}
+                className="px-4 py-2 text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Připojit LibreLinkUp
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content Container */}
+      <main className="flex-1 max-w-[1200px] w-full mx-auto px-6 py-8">
+        {activeTab === 'overview' && (
+          <div className="space-y-6">
+            {/* Workspace Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <span className="font-medium text-slate-800">{sensorMeta.sourceLabel}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">
+                  Poslední odečet {lastTimeFormatted} ({age.long})
+                </span>
+                {liveSession && liveSession.connections.length > 1 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <select
+                      value={liveSession.patientId}
+                      onChange={(e) => void handleRefreshLlu(e.target.value)}
+                      className="text-xs border border-slate-200 rounded px-2 py-1 bg-white text-slate-800"
+                    >
+                      {liveSession.connections.map((c) => (
+                        <option key={c.patientId} value={c.patientId}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                {!liveSession ? (
+                  <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
+                    {(
+                      [
+                        { id: 'stable', label: 'Stabilní' },
+                        { id: 'rising', label: 'Vzestup' },
+                        { id: 'dropping', label: 'Pokles' },
+                        { id: 'high', label: 'Vysoká' },
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectPreset(item.id)}
+                        className={`px-3 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          preset === item.id
+                            ? 'bg-white text-slate-900 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleRefreshLlu()}
+                    disabled={isRefreshing}
+                    className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                    <span>{isRefreshing ? 'Aktualizuji...' : 'Obnovit data'}</span>
+                  </button>
+                )}
+
+                <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => updateConfig({ unit: 'mmol' })}
+                    className={`px-2.5 py-1 text-xs font-mono font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      config.unit === 'mmol'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    mmol/l
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateConfig({ unit: 'mgdl' })}
+                    className={`px-2.5 py-1 text-xs font-mono font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      config.unit === 'mgdl'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    mg/dl
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {liveError && (
+              <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-700">
+                {liveError}
+              </div>
+            )}
+
+            {/* Active Alarm Acknowledge / Snooze Banner */}
+            {activeAlarm !== 'none' && (
+              <div
+                className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-4 ${glycemia.surfaceClass}`}
+              >
+                <div className="text-sm">
+                  <span className={`font-semibold ${glycemia.textClass}`}>
+                    {glycemia.label} ({formatGlucoseValue(currentMgDl, config.unit)} {unitLabel(config.unit)})
+                  </span>
+                  <span className="text-slate-600 ml-2">
+                    {isAlarmAcknowledged
+                      ? '· Alarm odložen (blikání zastaveno do návratu glykémie do cílového rozmezí)'
+                      : isAlarmSnoozed && snoozeUntilMs
+                        ? `· Alarm odložen ještě na ${Math.max(1, Math.ceil((snoozeUntilMs - nowMs) / 60_000))} min`
+                        : '· Překročen nastavený práh alarmu'}
+                  </span>
+                </div>
+                {!isAlarmAcknowledged && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!isAlarmSnoozed && (
+                      <button
+                        type="button"
+                        onClick={handleSnoozeForMinutes}
+                        className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        Odložit na {config.snoozeMinutes} min
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleAcknowledgeAlarm}
+                      className="px-4 py-2 text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Odložit alarm
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 4-Column Clinical KPI Strip */}
+            <section
+              aria-label="Aktuální telemetrie glukózy"
+              className="bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200"
+            >
+              <div className="p-6">
+                <div className="text-xs font-medium text-slate-500">Aktuální glykémie</div>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span
+                    className="text-4xl font-bold font-mono tabular-nums tracking-tight"
+                    style={{ color: glycemia.accentHex }}
+                  >
+                    {formatGlucoseValue(currentMgDl, config.unit)}
+                  </span>
+                  <span className="text-xs font-mono text-slate-400">{unitLabel(config.unit)}</span>
+                  <span
+                    className="text-2xl font-bold ml-1"
+                    style={{ color: glycemia.accentHex }}
+                    aria-label={trend.label}
+                  >
+                    {trend.arrow}
+                  </span>
+                </div>
+                <div className={`mt-2 text-xs font-semibold ${glycemia.textClass}`}>
+                  {glycemia.status === 'in_range' ? '● ' : glycemia.status.includes('low') ? '▼ ' : '▲ '}
+                  {glycemia.label}
+                </div>
+              </div>
+
+              <div className="p-6">
+                <div className="text-xs font-medium text-slate-500">Trend a změna</div>
+                <div className="mt-2 text-2xl font-semibold text-slate-900">{trend.label}</div>
+                <div className="mt-2 text-xs font-mono tabular-nums text-slate-500">
+                  Delta: {formatDeltaValue(deltaMgDl, config.unit)} za 15 min
+                </div>
+              </div>
+
+              <div className="p-6">
+                <div className="text-xs font-medium text-slate-500">Čas v cílovém rozmezí (12 h)</div>
+                <div className="mt-2 text-3xl font-bold font-mono tabular-nums text-slate-900">
+                  {tir.inRangePct} %
+                </div>
+                <div className="mt-2 text-xs font-mono tabular-nums text-slate-500">
+                  Nízká: {tir.lowPct} % · Vysoká: {tir.highPct} %
+                </div>
+              </div>
+
+              <div className="p-6">
+                <div className="text-xs font-medium text-slate-500">Stáří hodnoty a senzor</div>
+                <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-slate-900">
+                  {age.long}
+                </div>
+                <div className="mt-2 text-xs font-mono text-slate-500 truncate">
+                  Den {sensorMeta.daysActive}/{sensorMeta.daysTotal} · {sensorMeta.serial}
+                </div>
+              </div>
+            </section>
+
+            {/* 12h Chart Panel */}
+            <section className="bg-white border border-slate-200 rounded-xl p-6">
+              <GlucoseChart
+                points={points}
+                unit={config.unit}
+                lowThresholdMgDl={config.lowThresholdMgDl}
+                highThresholdMgDl={config.highThresholdMgDl}
+              />
+            </section>
+
+            {/* Workflow Navigation Summary */}
+            <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between">
+                <div>
+                  <div className="text-xs font-mono text-cyan-700 font-semibold">01 · NÁHLED PRO WINDOWS 11</div>
+                  <h3 className="text-base font-semibold text-slate-900 mt-1.5">
+                    Simulátor lišty, blikání a stáří
+                  </h3>
+                  <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+                    Vyzkoušejte si zobrazení vlevo u Widgetů, záložky Data/Nastavení i potvrzování blikajícího alarmu.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('simulator')}
+                  className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900 hover:text-cyan-700 cursor-pointer"
+                >
+                  <span>Otevřít simulátor lišty</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between">
+                <div>
+                  <div className="text-xs font-mono text-cyan-700 font-semibold">02 · ARCHITEKTURA A LIMITY</div>
+                  <h3 className="text-base font-semibold text-slate-900 mt-1.5">
+                    Analýza proveditelnosti ve Win11
+                  </h3>
+                  <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+                    Proč Windows 11 nepodporuje klasické DeskBands a jak zajišťujeme stabilní vrstvu nad lištou po Alt+Tab.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('feasibility')}
+                  className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900 hover:text-cyan-700 cursor-pointer"
+                >
+                  <span>Přečíst rozbor řešení</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between">
+                <div>
+                  <div className="text-xs font-mono text-cyan-700 font-semibold">03 · HOTOVÝ KÓD PRO .EXE</div>
+                  <h3 className="text-base font-semibold text-slate-900 mt-1.5">
+                    Stáhnout a sestavit LibreTaskbar.exe
+                  </h3>
+                  <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+                    Získejte aktualizovaný balíček C# .NET 8 s okny ve stylu Windows 11 a skriptem <span className="font-mono">build-exe.bat</span>.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('export')}
+                  className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900 hover:text-cyan-700 cursor-pointer"
+                >
+                  <span>Přejít na export projektu</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {activeTab === 'simulator' && (
+          <Win11TaskbarSimulator
+            currentMgDl={currentMgDl}
+            trendCode={trendCode}
+            deltaMgDl={deltaMgDl}
+            lastUpdatedAt={sensorMeta.lastUpdatedAt}
+            nowMs={nowMs}
+            points={points}
+            config={config}
+            activeAlarm={activeAlarm}
+            isAlarmAcknowledged={isAlarmAcknowledged}
+            snoozeUntilMs={snoozeUntilMs}
+            onAcknowledgeAlarm={handleAcknowledgeAlarm}
+            onSnoozeForMinutes={handleSnoozeForMinutes}
+            onConfigChange={updateConfig}
+          />
+        )}
+
+        {activeTab === 'feasibility' && (
+          <FeasibilityView
+            onGoToSimulator={() => setActiveTab('simulator')}
+            onGoToExport={() => setActiveTab('export')}
+          />
+        )}
+
+        {activeTab === 'export' && (
+          <ProjectExportView config={config} onConfigChange={updateConfig} />
+        )}
+      </main>
+
+      <footer className="border-t border-slate-200 bg-white mt-auto">
+        <div className="max-w-[1200px] mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+          <span>LibreBar 11 · Nástroj pro čtení dat ze senzoru FreeStyle Libre 2+ přes LibreLinkUp</span>
+          <span>Informativní zobrazení — nenahrazuje oficiální medicínské měření a alarmy v telefonu</span>
+        </div>
+      </footer>
+
+      <ConnectModal
+        isOpen={connectModalOpen}
+        defaultRegion={config.region}
+        onClose={() => setConnectModalOpen(false)}
+        onConnect={handleConnectLlu}
+      />
+    </div>
+  );
+}

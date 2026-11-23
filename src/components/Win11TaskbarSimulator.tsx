@@ -1,0 +1,1057 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Bell, ChevronDown, ChevronRight, Monitor, Search, Volume2, Wifi } from 'lucide-react';
+import type { AlarmDirection, GlucosePoint, TrendCode, WindowsAppConfig } from '../types/glucose';
+import {
+  classifyGlycemia,
+  formatDeltaValue,
+  formatGlucoseValue,
+  formatReadingAge,
+  getTrendInfo,
+  mgdlToMmol,
+  mmolToMgdl,
+  unitLabel,
+} from '../utils/glucoseHelpers';
+
+interface Win11TaskbarSimulatorProps {
+  currentMgDl: number;
+  trendCode: TrendCode;
+  deltaMgDl: number;
+  lastUpdatedAt: number;
+  nowMs: number;
+  points: GlucosePoint[];
+  config: WindowsAppConfig;
+  activeAlarm: AlarmDirection;
+  isAlarmAcknowledged: boolean;
+  snoozeUntilMs: number | null;
+  onAcknowledgeAlarm: () => void;
+  onSnoozeForMinutes: () => void;
+  onConfigChange: (patch: Partial<WindowsAppConfig>) => void;
+}
+
+export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
+  currentMgDl,
+  trendCode,
+  deltaMgDl,
+  lastUpdatedAt,
+  nowMs,
+  points,
+  config,
+  activeAlarm,
+  isAlarmAcknowledged,
+  snoozeUntilMs,
+  onAcknowledgeAlarm,
+  onSnoozeForMinutes,
+  onConfigChange,
+}) => {
+  const [flyoutOpen, setFlyoutOpen] = useState(true);
+  const [alarmMenuOpen, setAlarmMenuOpen] = useState(false);
+  const [flyoutTab, setFlyoutTab] = useState<'data' | 'settings'>('data');
+  const [simAccountConnected, setSimAccountConnected] = useState(true);
+  const [connectionExpanded, setConnectionExpanded] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState(false);
+  const [dpiScale, setDpiScale] = useState<'100' | '125' | '150'>('100');
+  const [blinkPhase, setBlinkPhase] = useState(false);
+
+  const canvas16Ref = useRef<HTMLCanvasElement | null>(null);
+  const canvas24Ref = useRef<HTMLCanvasElement | null>(null);
+  const canvasZoomRef = useRef<HTMLCanvasElement | null>(null);
+
+  const valStr = formatGlucoseValue(currentMgDl, config.unit);
+  const unitStr = unitLabel(config.unit);
+  const trend = getTrendInfo(trendCode);
+  const glycemia = classifyGlycemia(currentMgDl, config.lowThresholdMgDl, config.highThresholdMgDl);
+  const age = formatReadingAge(lastUpdatedAt, nowMs);
+
+  const isDarkTaskbar = config.taskbarTheme !== 'light';
+  const isAlarmSnoozed =
+    activeAlarm !== 'none' && !isAlarmAcknowledged && snoozeUntilMs !== null && nowMs < snoozeUntilMs;
+  const hasUnackAlarm = activeAlarm !== 'none' && !isAlarmAcknowledged;
+  const isActivelyBlinking = hasUnackAlarm && !isAlarmSnoozed && config.blinkOnAlarm;
+
+  useEffect(() => {
+    if (!isActivelyBlinking) {
+      setBlinkPhase(false);
+      setAlarmMenuOpen(false);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setBlinkPhase((p) => !p);
+    }, 600);
+    return () => window.clearInterval(timer);
+  }, [isActivelyBlinking]);
+
+  const flashInvert = isActivelyBlinking && blinkPhase;
+
+  useEffect(() => {
+    const drawTrayIcon = (canvas: HTMLCanvasElement | null, size: number) => {
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.clearRect(0, 0, size, size);
+
+      if (flashInvert) {
+        ctx.fillStyle = glycemia.accentHex;
+        ctx.fillRect(0, 0, size, size);
+      } else if (config.trayStyle === 'solid_card') {
+        ctx.fillStyle = isDarkTaskbar ? '#181C24' : '#FFFFFF';
+        ctx.fillRect(0, 0, size, size);
+        ctx.strokeStyle = glycemia.accentHex;
+        ctx.lineWidth = Math.max(1, Math.round(size / 16));
+        ctx.strokeRect(0.5, 0.5, size - 1, size - 1);
+      } else if (config.trayStyle === 'ring_badge') {
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = glycemia.accentHex;
+        ctx.lineWidth = Math.max(1.5, size / 10);
+        ctx.beginPath();
+        ctx.arc(size / 2, size / 2, size / 2 - 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      const len = valStr.length;
+      const fontSize = size === 16 ? (len >= 4 ? 7.5 : 9) : len >= 4 ? 11 : 13;
+
+      ctx.font = `700 ${fontSize}px "Segoe UI", "Plus Jakarta Sans", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = flashInvert
+        ? '#0F172A'
+        : config.trayStyle === 'transparent_number'
+          ? glycemia.accentHex
+          : config.trayStyle === 'solid_card' && !isDarkTaskbar
+            ? '#0F172A'
+            : '#FFFFFF';
+
+      ctx.fillText(valStr, size / 2, size / 2 + 0.5);
+    };
+
+    drawTrayIcon(canvas16Ref.current, 16);
+    drawTrayIcon(canvas24Ref.current, 24);
+
+    if (canvas16Ref.current && canvasZoomRef.current) {
+      const zCtx = canvasZoomRef.current.getContext('2d');
+      if (zCtx) {
+        zCtx.imageSmoothingEnabled = false;
+        zCtx.clearRect(0, 0, 96, 96);
+        zCtx.drawImage(canvas16Ref.current, 0, 0, 96, 96);
+      }
+    }
+  }, [valStr, config.trayStyle, glycemia.accentHex, isDarkTaskbar, flashInvert]);
+
+  const miniPath = React.useMemo(() => {
+    const slice = points.slice(-24);
+    if (slice.length < 2) return '';
+    return slice
+      .map((p, i) => {
+        const x = (i / (slice.length - 1)) * 288;
+        const clamped = Math.max(45, Math.min(260, p.mgdl));
+        const y = 76 - ((clamped - 45) / 215) * 68;
+        return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+      })
+      .join(' ');
+  }, [points]);
+
+  const handlePrimaryOverlayClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isActivelyBlinking) {
+      setFlyoutOpen(false);
+      setAlarmMenuOpen((v) => !v);
+      return;
+    }
+    setAlarmMenuOpen(false);
+    setFlyoutOpen((v) => !v);
+  };
+
+  const openFlyoutTab = (tab: 'data' | 'settings') => {
+    setFlyoutTab(tab);
+    setSaveFeedback(false);
+    if (tab === 'settings') {
+      setConnectionExpanded(!simAccountConnected);
+    }
+    setAlarmMenuOpen(false);
+    setFlyoutOpen(true);
+  };
+
+  const snoozeRemainingMin =
+    isAlarmSnoozed && snoozeUntilMs ? Math.max(1, Math.ceil((snoozeUntilMs - nowMs) / 60_000)) : 0;
+
+  return (
+    <div className="space-y-6">
+      {/* Control bar */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">
+              Simulátor lišty Windows 11, odložení alarmu a nastavení
+            </h2>
+            <p className="text-sm text-slate-500 mt-0.5">
+              Klikněte mimo okno pro jeho zavření. Při blikajícím alarmu kliknutí na widget otevře výběr akcí odložení.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+              <button
+                type="button"
+                onClick={() => onConfigChange({ taskbarTheme: 'dark' })}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isDarkTaskbar ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Tmavý režim Win11
+              </button>
+              <button
+                type="button"
+                onClick={() => onConfigChange({ taskbarTheme: 'light' })}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  !isDarkTaskbar ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Světlý režim Win11
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-5 pt-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1.5">Režim zobrazení</label>
+            <select
+              value={config.placementMode}
+              onChange={(e) => onConfigChange({ placementMode: e.target.value as WindowsAppConfig['placementMode'] })}
+              className="w-full h-9.5 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2D5F8B]"
+            >
+              <option value="both">Obojí: Vlevo na liště + Tray u hodin</option>
+              <option value="taskbar_left">Pouze plovoucí widget vlevo</option>
+              <option value="tray_only">Pouze ikona u hodin (System Tray)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1.5">Styl ikony u hodin (Tray)</label>
+            <select
+              value={config.trayStyle}
+              onChange={(e) => onConfigChange({ trayStyle: e.target.value as WindowsAppConfig['trayStyle'] })}
+              className="w-full h-9.5 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2D5F8B]"
+            >
+              <option value="solid_card">Tmavá destička s barevným rámem</option>
+              <option value="transparent_number">Průhledná (jen barevné číslo)</option>
+              <option value="ring_badge">Kruhový prstenec</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1.5">
+              Odsazení widgetu zleva ({config.leftOffsetPx} px)
+            </label>
+            <input
+              type="range"
+              min={12}
+              max={240}
+              step={4}
+              value={config.leftOffsetPx}
+              onChange={(e) => onConfigChange({ leftOffsetPx: Number(e.target.value) })}
+              className="w-full accent-[#2D5F8B] mt-2"
+            />
+          </div>
+
+          <div className="flex flex-col justify-between">
+            <label className="block text-xs font-medium text-slate-600 mb-1.5">Stav účtu v náhledu</label>
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+              <button
+                type="button"
+                onClick={() => {
+                  setSimAccountConnected(true);
+                  setConnectionExpanded(false);
+                }}
+                className={`flex-1 py-1 text-xs rounded-md transition-colors cursor-pointer ${
+                  simAccountConnected ? 'bg-white text-slate-900 shadow-sm font-medium' : 'text-slate-600'
+                }`}
+              >
+                Připojen
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSimAccountConnected(false);
+                  setConnectionExpanded(true);
+                  openFlyoutTab('settings');
+                }}
+                className={`flex-1 py-1 text-xs rounded-md transition-colors cursor-pointer ${
+                  !simAccountConnected ? 'bg-white text-slate-900 shadow-sm font-medium' : 'text-slate-600'
+                }`}
+              >
+                První spuštění
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Realistic Windows 11 Desktop & Taskbar Viewport */}
+      <div className="border border-slate-300 rounded-xl overflow-hidden bg-slate-900">
+        <div
+          onClick={() => {
+            setFlyoutOpen(false);
+            setAlarmMenuOpen(false);
+          }}
+          className="relative min-h-[450px] flex flex-col justify-end p-4 overflow-hidden"
+          style={{
+            background: isDarkTaskbar
+              ? 'radial-gradient(circle at 25% 25%, #164E63 0%, #0F172A 55%, #020617 100%)'
+              : 'radial-gradient(circle at 25% 25%, #BAE6FD 0%, #E0F2FE 50%, #F1F5F9 100%)',
+          }}
+        >
+          <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2">
+            <div
+              className={`text-xs font-mono ${isDarkTaskbar ? 'text-slate-300/80' : 'text-slate-700'}`}
+            >
+              Náhled plochy Windows 11 · Měřítko {dpiScale}% · Stáří hodnoty: {age.long}
+            </div>
+            <div className="flex items-center gap-1 p-0.5 bg-black/20 rounded-md" onClick={(e) => e.stopPropagation()}>
+              {(['100', '125', '150'] as const).map((scale) => (
+                <button
+                  key={scale}
+                  type="button"
+                  onClick={() => setDpiScale(scale)}
+                  className={`px-2 py-0.5 text-[11px] font-mono rounded transition-colors cursor-pointer ${
+                    dpiScale === scale ? 'bg-white text-slate-900' : 'text-white/75 hover:text-white'
+                  }`}
+                >
+                  {scale}%
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Blinking Alarm Action Menu */}
+          {alarmMenuOpen && isActivelyBlinking && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                marginLeft: config.placementMode === 'tray_only' ? 'auto' : `${Math.min(config.leftOffsetPx, 120)}px`,
+              }}
+              className={`w-[288px] rounded-xl border p-3 mb-1.5 shadow-xl space-y-1.5 ${
+                isDarkTaskbar
+                  ? 'bg-[#181C24]/95 border-white/15 text-slate-100'
+                  : 'bg-white/95 border-slate-200 text-slate-900'
+              }`}
+            >
+              <div className="text-xs font-semibold px-0.5 pb-1" style={{ color: glycemia.accentHex }}>
+                {activeAlarm === 'low' || activeAlarm === 'critical_low'
+                  ? 'Alarm nízké glykémie'
+                  : 'Alarm vysoké glykémie'}{' '}
+                · {valStr} {unitStr}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onAcknowledgeAlarm();
+                  setAlarmMenuOpen(false);
+                }}
+                className={`w-full text-left px-3 py-2 rounded-lg border transition-colors cursor-pointer ${
+                  isDarkTaskbar
+                    ? 'bg-[#252B36] border-[#363E4D] hover:bg-[#303846]'
+                    : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <div className="text-xs font-semibold">Odložit alarm</div>
+                <div className={`text-[11px] ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Do návratu do cílového rozmezí
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onSnoozeForMinutes();
+                  setAlarmMenuOpen(false);
+                }}
+                className={`w-full text-left px-3 py-2 rounded-lg border transition-colors cursor-pointer ${
+                  isDarkTaskbar
+                    ? 'bg-[#252B36] border-[#363E4D] hover:bg-[#303846]'
+                    : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <div className="text-xs font-semibold">Odložit alarm na {config.snoozeMinutes} min</div>
+                <div className={`text-[11px] ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Znovu upozorní, pokud hodnota zůstane mimo rozmezí
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openFlyoutTab('data')}
+                className={`w-full text-left px-3 py-2 rounded-lg border transition-colors cursor-pointer ${
+                  isDarkTaskbar
+                    ? 'bg-[#252B36] border-[#363E4D] hover:bg-[#303846]'
+                    : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <div className="text-xs font-semibold">Otevřít LibreBar 11</div>
+              </button>
+            </div>
+          )}
+
+          {/* Windows 11 Fluent Flyout Panel */}
+          {flyoutOpen && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-[496px] rounded-xl border shadow-[0_12px_32px_rgba(0,0,0,0.28)] overflow-hidden mb-1 ${
+                isDarkTaskbar
+                  ? 'border-white/15 bg-[#181C24]/95 text-slate-100'
+                  : 'border-slate-300/80 bg-[#F8FAFC]/95 text-slate-900'
+              }`}
+              style={{
+                marginLeft: config.placementMode === 'tray_only' ? 'auto' : `${Math.min(config.leftOffsetPx, 120)}px`,
+              }}
+            >
+              {/* Fluent Header with Data | Nastavení segmented tabs */}
+              <div
+                className={`h-11 px-4 border-b flex items-center justify-between gap-3 ${
+                  isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-xs font-bold whitespace-nowrap">LibreBar 11</span>
+                  {config.showPatientNameInHeader && (
+                    <span className={`text-xs truncate ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                      · Libre 2+
+                    </span>
+                  )}
+                </div>
+
+                <div
+                  className={`flex items-center gap-1 p-0.5 rounded-lg border ${
+                    isDarkTaskbar ? 'bg-[#12161D] border-white/10' : 'bg-slate-100 border-slate-200'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => openFlyoutTab('data')}
+                    className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                      flyoutTab === 'data'
+                        ? isDarkTaskbar
+                          ? 'bg-[#2A313D] text-white'
+                          : 'bg-white text-slate-900 shadow-xs'
+                        : isDarkTaskbar
+                          ? 'text-slate-400 hover:text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Data
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openFlyoutTab('settings')}
+                    className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                      flyoutTab === 'settings'
+                        ? isDarkTaskbar
+                          ? 'bg-[#2A313D] text-white'
+                          : 'bg-white text-slate-900 shadow-xs'
+                        : isDarkTaskbar
+                          ? 'text-slate-400 hover:text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Nastavení
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setFlyoutOpen(false)}
+                  className={`text-xs px-2 py-1 rounded-md cursor-pointer ${
+                    isDarkTaskbar ? 'text-slate-300 hover:bg-white/10' : 'text-slate-500 hover:bg-slate-100'
+                  }`}
+                >
+                  ✕
+                </button>
+              </div>
+
+              {flyoutTab === 'data' ? (
+                <div className="p-4 space-y-3">
+                  {activeAlarm !== 'none' && (
+                    <div
+                      className="rounded-lg border px-3 py-2 flex items-center justify-between gap-3"
+                      style={{
+                        borderColor: glycemia.accentHex,
+                        backgroundColor: `${glycemia.accentHex}1F`,
+                      }}
+                    >
+                      <div className="text-xs">
+                        <div className="font-semibold" style={{ color: glycemia.accentHex }}>
+                          {glycemia.label} ({valStr} {unitStr})
+                        </div>
+                        <div className={`text-[11px] ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                          {isAlarmAcknowledged
+                            ? 'Alarm je odložený do návratu glykémie do cílového rozmezí.'
+                            : isAlarmSnoozed
+                              ? `Alarm odložen — znovu upozorní za cca ${snoozeRemainingMin} min.`
+                              : 'Blikání je aktivní. Kliknutím na widget vyberete odložení.'}
+                        </div>
+                      </div>
+                      {!isAlarmAcknowledged && (
+                        <button
+                          type="button"
+                          onClick={onAcknowledgeAlarm}
+                          className="px-3 py-1.5 rounded-md text-xs font-semibold bg-[#2D5F8B] hover:bg-[#244E73] text-white whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          Odložit alarm
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <div
+                    className={`grid grid-cols-3 gap-2 rounded-lg border p-3 ${
+                      isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <div>
+                      <div className={`text-[10px] ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                        Aktuální
+                      </div>
+                      <div className="flex items-baseline gap-1 mt-0.5">
+                        <span
+                          className="text-2xl font-bold font-mono tabular-nums"
+                          style={{ color: glycemia.accentHex }}
+                        >
+                          {valStr}
+                        </span>
+                        <span className="text-base font-bold" style={{ color: glycemia.accentHex }}>
+                          {trend.arrow}
+                        </span>
+                      </div>
+                      <div className={`text-[10px] ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                        {glycemia.shortLabel}
+                      </div>
+                    </div>
+                    <div className={`border-l pl-2.5 ${isDarkTaskbar ? 'border-white/10' : 'border-slate-200'}`}>
+                      <div className={`text-[10px] ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>Změna</div>
+                      <div className="text-xs font-semibold mt-1">{trend.label}</div>
+                      <div className={`text-[11px] font-mono mt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                        {formatDeltaValue(deltaMgDl, config.unit)}
+                      </div>
+                    </div>
+                    <div className={`border-l pl-2.5 ${isDarkTaskbar ? 'border-white/10' : 'border-slate-200'}`}>
+                      <div className={`text-[10px] ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                        Stáří hodnoty
+                      </div>
+                      <div
+                        className={`text-sm font-bold font-mono mt-1 ${
+                          isDarkTaskbar ? 'text-sky-400' : 'text-[#2D5F8B]'
+                        }`}
+                      >
+                        {age.long}
+                      </div>
+                      <div className={`text-[10px] mt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                        Libre 2+
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`rounded-lg p-2.5 border ${
+                      isDarkTaskbar ? 'bg-[#141820] border-white/10' : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <svg viewBox="0 0 288 80" className="w-full h-20">
+                      <path
+                        d={miniPath}
+                        fill="none"
+                        stroke={isDarkTaskbar ? '#60A5FA' : '#2D5F8B'}
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 space-y-3 text-xs max-h-[300px] overflow-y-auto">
+                  {/* Collapsible Follower Account Section */}
+                  <div
+                    className={`rounded-lg border ${
+                      isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setConnectionExpanded((v) => !v)}
+                      className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-semibold">Připojení LibreLinkUp (účet sledujícího)</span>
+                        <span className={simAccountConnected ? 'text-emerald-400' : 'text-rose-400'}>
+                          · {simAccountConnected ? 'Připojeno' : 'Nepřipojeno'}
+                        </span>
+                      </div>
+                      {connectionExpanded ? (
+                        <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
+                      ) : (
+                        <ChevronRight className="w-4 h-4 opacity-70 shrink-0" />
+                      )}
+                    </button>
+                    {connectionExpanded && (
+                      <div className="px-3 pb-3 grid grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          defaultValue="sledujici@example.cz"
+                          aria-label="E-mail LibreLinkUp"
+                          className={`h-8.5 px-2.5 rounded-md border text-xs ${
+                            isDarkTaskbar
+                              ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                              : 'bg-slate-50 border-slate-200 text-slate-900'
+                          }`}
+                        />
+                        <input
+                          type="password"
+                          defaultValue="••••••••"
+                          aria-label="Heslo"
+                          className={`h-8.5 px-2.5 rounded-md border text-xs ${
+                            isDarkTaskbar
+                              ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                              : 'bg-slate-50 border-slate-200 text-slate-900'
+                          }`}
+                        />
+                        <select
+                          value={config.region}
+                          onChange={(e) => onConfigChange({ region: e.target.value })}
+                          className={`h-8.5 px-2.5 rounded-md border text-xs ${
+                            isDarkTaskbar
+                              ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                              : 'bg-slate-50 border-slate-200 text-slate-900'
+                          }`}
+                        >
+                          <option value="auto">auto</option>
+                          <option value="eu">eu</option>
+                          <option value="eu2">eu2</option>
+                          <option value="de">de</option>
+                          <option value="us">us</option>
+                        </select>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Uniform height controls */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>Jednotky</div>
+                      <select
+                        value={config.unit}
+                        onChange={(e) => onConfigChange({ unit: e.target.value as WindowsAppConfig['unit'] })}
+                        className={`w-full h-8.5 px-2.5 rounded-md border text-xs ${
+                          isDarkTaskbar
+                            ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                            : 'bg-white border-slate-200 text-slate-900'
+                        }`}
+                      >
+                        <option value="mmol">mmol/l</option>
+                        <option value="mgdl">mg/dl</option>
+                      </select>
+                    </div>
+                    <div>
+                      <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                        Interval obnovy (s)
+                      </div>
+                      <input
+                        type="number"
+                        value={config.pollIntervalSec}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (Number.isFinite(v)) onConfigChange({ pollIntervalSec: Math.max(30, Math.min(600, v)) });
+                        }}
+                        className={`w-full h-8.5 px-2.5 rounded-md border font-mono text-xs ${
+                          isDarkTaskbar
+                            ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                            : 'bg-white border-slate-200 text-slate-900'
+                        }`}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Alarms & Snooze */}
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div>
+                      <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                        Alarm nízké glykémie ({unitStr})
+                      </div>
+                      <input
+                        type="number"
+                        step={config.unit === 'mmol' ? '0.1' : '5'}
+                        value={config.unit === 'mmol' ? mgdlToMmol(config.lowThresholdMgDl) : config.lowThresholdMgDl}
+                        onChange={(e) => {
+                          const raw = Number(e.target.value);
+                          if (!Number.isFinite(raw)) return;
+                          const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
+                          onConfigChange({ lowThresholdMgDl: Math.max(45, Math.min(130, mgdl)) });
+                        }}
+                        className={`w-full h-8.5 px-2.5 rounded-md border font-mono text-xs ${
+                          isDarkTaskbar
+                            ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                            : 'bg-white border-slate-200 text-slate-900'
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                        Alarm vysoké glykémie ({unitStr})
+                      </div>
+                      <input
+                        type="number"
+                        step={config.unit === 'mmol' ? '0.1' : '5'}
+                        value={config.unit === 'mmol' ? mgdlToMmol(config.highThresholdMgDl) : config.highThresholdMgDl}
+                        onChange={(e) => {
+                          const raw = Number(e.target.value);
+                          if (!Number.isFinite(raw)) return;
+                          const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
+                          onConfigChange({ highThresholdMgDl: Math.max(120, Math.min(350, mgdl)) });
+                        }}
+                        className={`w-full h-8.5 px-2.5 rounded-md border font-mono text-xs ${
+                          isDarkTaskbar
+                            ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                            : 'bg-white border-slate-200 text-slate-900'
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                        Odložení alarmu (min)
+                      </div>
+                      <input
+                        type="number"
+                        min={1}
+                        max={240}
+                        value={config.snoozeMinutes}
+                        onChange={(e) => {
+                          const raw = Number(e.target.value);
+                          if (!Number.isFinite(raw)) return;
+                          onConfigChange({ snoozeMinutes: Math.max(1, Math.min(240, Math.round(raw))) });
+                        }}
+                        className={`w-full h-8.5 px-2.5 rounded-md border font-mono text-xs ${
+                          isDarkTaskbar
+                            ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                            : 'bg-white border-slate-200 text-slate-900'
+                        }`}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Checkboxes */}
+                  <div className="space-y-1.5 pt-1">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={config.blinkOnAlarm}
+                        onChange={(e) => onConfigChange({ blinkOnAlarm: e.target.checked })}
+                        className="rounded border-slate-500 accent-[#2D5F8B]"
+                      />
+                      <span>Blikat při překročení prahu alarmu</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={config.showPatientNameInHeader}
+                        onChange={(e) => onConfigChange({ showPatientNameInHeader: e.target.checked })}
+                        className="rounded border-slate-500 accent-[#2D5F8B]"
+                      />
+                      <span>Zobrazovat jméno v horním panelu</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={config.showAgeInTaskbar}
+                        onChange={(e) => onConfigChange({ showAgeInTaskbar: e.target.checked })}
+                        className="rounded border-slate-500 accent-[#2D5F8B]"
+                      />
+                      <span>Zobrazovat stáří hodnoty na liště (např. · {age.compact})</span>
+                    </label>
+                  </div>
+
+                  {saveFeedback && (
+                    <div className="text-[11px] font-medium text-emerald-500">✓ Nastavení uloženo</div>
+                  )}
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSimAccountConnected(true);
+                        setSaveFeedback(true);
+                      }}
+                      className="flex-1 py-2 rounded-md text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 transition-colors cursor-pointer"
+                    >
+                      {simAccountConnected ? 'Uložit' : 'Uložit a připojit'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFlyoutOpen(false)}
+                      className={`px-3.5 py-2 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
+                        isDarkTaskbar
+                          ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                          : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      Zavřít
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Simulated Windows 11 Taskbar */}
+        <div
+          className={`h-12 px-3 flex items-center justify-between border-t select-none ${
+            isDarkTaskbar
+              ? 'bg-[#1C1F26] border-white/10 text-slate-100'
+              : 'bg-[#F3F5F8] border-slate-300 text-slate-900'
+          }`}
+        >
+          {/* Left Zone: Native Widgets + Custom Floating Overlay */}
+          <div className="flex items-center gap-2 min-w-0">
+            <div
+              className={`flex items-center gap-2 px-2.5 py-1 rounded-md text-xs ${
+                isDarkTaskbar ? 'bg-white/5 text-slate-200' : 'bg-black/5 text-slate-800'
+              }`}
+              title="Nativní tlačítko Widgety Windows 11 (Počasí)"
+            >
+              <span className="font-mono text-[11px]">9°C</span>
+              <span className="hidden sm:inline text-[11px] opacity-80">Oblačno</span>
+            </div>
+
+            {config.placementMode !== 'tray_only' && (
+              <button
+                type="button"
+                onClick={handlePrimaryOverlayClick}
+                style={{
+                  marginLeft: `${Math.max(0, Math.round((config.leftOffsetPx - 56) / 6))}px`,
+                  transform: dpiScale === '150' ? 'scale(1.06)' : dpiScale === '125' ? 'scale(1.03)' : 'none',
+                  backgroundColor: flashInvert ? glycemia.accentHex : undefined,
+                  borderColor: hasUnackAlarm ? glycemia.accentHex : undefined,
+                }}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  flashInvert
+                    ? 'text-slate-950'
+                    : isDarkTaskbar
+                      ? 'bg-[#262B35] border-white/15 hover:bg-[#2F3542] text-white'
+                      : 'bg-white border-slate-300 hover:bg-slate-50 text-slate-900 shadow-xs'
+                }`}
+                title="Plovoucí widget LibreBar 11 (SetWinEventHook + HWND_TOPMOST)"
+              >
+                <span
+                  className="text-[11px] font-bold"
+                  style={{ color: flashInvert ? '#0F172A' : glycemia.accentHex }}
+                  aria-hidden="true"
+                >
+                  ●
+                </span>
+                <span className="font-mono tabular-nums text-[15px] font-bold leading-none">{valStr}</span>
+                {config.showUnitInTaskbar && (
+                  <span
+                    className={`text-[10px] font-mono ${
+                      flashInvert ? 'text-slate-900' : isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                  >
+                    {unitStr}
+                  </span>
+                )}
+                <span
+                  className="text-[15px] font-bold leading-none"
+                  style={{ color: flashInvert ? '#0F172A' : glycemia.accentHex }}
+                >
+                  {trend.arrow}
+                </span>
+                {config.showAgeInTaskbar && (
+                  <span
+                    className={`text-[10px] font-mono tabular-nums ${
+                      flashInvert ? 'text-slate-900' : isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                  >
+                    · {age.compact}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
+
+          {/* Center Zone: Start, Search */}
+          <div className="hidden md:flex items-center gap-2">
+            <div className="w-8 h-8 rounded-md flex items-center justify-center bg-sky-500/15 text-sky-400">
+              <div className="grid grid-cols-2 gap-0.5 w-3.5 h-3.5">
+                <span className="bg-sky-400 rounded-[1px]" />
+                <span className="bg-sky-400 rounded-[1px]" />
+                <span className="bg-sky-400 rounded-[1px]" />
+                <span className="bg-sky-400 rounded-[1px]" />
+              </div>
+            </div>
+            <div
+              className={`flex items-center gap-2 px-3 py-1 rounded-full text-xs border ${
+                isDarkTaskbar
+                  ? 'bg-white/5 border-white/10 text-slate-300'
+                  : 'bg-white border-slate-300 text-slate-600'
+              }`}
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Hledat</span>
+            </div>
+          </div>
+
+          {/* Right Zone: System Tray & Clock */}
+          <div className="flex items-center gap-2.5">
+            {config.placementMode !== 'taskbar_left' && (
+              <button
+                type="button"
+                onClick={handlePrimaryOverlayClick}
+                className="p-1 rounded hover:bg-white/10 transition-colors cursor-pointer flex items-center justify-center"
+                title={`Ikona v oznamovací oblasti (System Tray): ${valStr} ${unitStr} (${age.long})`}
+              >
+                <canvas
+                  ref={dpiScale === '150' ? canvas24Ref : canvas16Ref}
+                  width={dpiScale === '150' ? 24 : 16}
+                  height={dpiScale === '150' ? 24 : 16}
+                  style={{
+                    width: dpiScale === '150' ? 20 : 16,
+                    height: dpiScale === '150' ? 20 : 16,
+                    imageRendering: 'pixelated',
+                  }}
+                />
+              </button>
+            )}
+            <Wifi className="w-3.5 h-3.5 opacity-80" />
+            <Volume2 className="w-3.5 h-3.5 opacity-80" />
+            <div className="text-right leading-tight font-mono tabular-nums text-[11px] pl-1">
+              <div>12:36</div>
+              <div className="opacity-70 text-[10px]">23.11.2026</div>
+            </div>
+            <Bell className="w-3.5 h-3.5 opacity-70" />
+          </div>
+        </div>
+      </div>
+
+      {/* Real-Pixel Readability Inspector & Display Toggles */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold text-slate-900">
+              Skutečná velikost ikony u hodin (System Tray)
+            </h3>
+            <span className="text-xs font-mono text-slate-500">16×16 px · 24×24 px</span>
+          </div>
+          <div className="flex items-center gap-6 py-2">
+            <div className="flex flex-col items-center gap-2">
+              <div
+                className={`w-14 h-14 rounded-lg border flex items-center justify-center ${
+                  isDarkTaskbar ? 'bg-[#1C1F26] border-slate-700' : 'bg-[#F3F5F8] border-slate-300'
+                }`}
+              >
+                <canvas
+                  width={16}
+                  height={16}
+                  ref={(el) => {
+                    if (el && canvas16Ref.current) {
+                      const c = el.getContext('2d');
+                      c?.clearRect(0, 0, 16, 16);
+                      c?.drawImage(canvas16Ref.current, 0, 0);
+                    }
+                  }}
+                  style={{ width: 16, height: 16 }}
+                />
+              </div>
+              <span className="text-xs text-slate-500 font-mono">1:1 (16 px)</span>
+            </div>
+
+            <div className="flex flex-col items-center gap-2">
+              <div
+                className={`w-28 h-28 rounded-lg border flex items-center justify-center ${
+                  isDarkTaskbar ? 'bg-[#1C1F26] border-slate-700' : 'bg-[#F3F5F8] border-slate-300'
+                }`}
+              >
+                <canvas
+                  ref={canvasZoomRef}
+                  width={96}
+                  height={96}
+                  style={{ width: 96, height: 96, imageRendering: 'pixelated' }}
+                />
+              </div>
+              <span className="text-xs text-slate-500 font-mono">6× zvětšení pixelů</span>
+            </div>
+
+            <div className="flex-1 text-xs text-slate-600 space-y-2 leading-relaxed">
+              <p>
+                Při blikání alarmu kliknutí na widget ani ikonu neotevře hned dashboard, ale nabídne menu pro odložení
+                alarmu do normy nebo na zvolený počet minut ({config.snoozeMinutes} min).
+              </p>
+              <p>
+                Pokud odložení vyprší a glykémie je stále mimo cílové rozmezí, vestavěný časovač alarm opět automaticky
+                rozbliká.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Ochrana proti probliknutí a zavření klikem mimo okno
+              </h3>
+              <span className="text-xs font-mono text-slate-500">SetWinEventHook</span>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed mb-4">
+              Pomocí Win32 <span className="font-mono">SetWinEventHook</span> (<span className="font-mono">EVENT_SYSTEM_FOREGROUND</span>)
+              aplikace okamžitě udržuje widget nad <span className="font-mono">Shell_TrayWnd</span> bez probliknutí při kliku
+              na hlavní panel. Hlavní okno se navíc samo skryje při kliknutí mimo něj (<span className="font-mono">Deactivated</span>).
+            </p>
+          </div>
+          <div className="space-y-2 pt-3 border-t border-slate-100">
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.showUnitInTaskbar}
+                onChange={(e) => onConfigChange({ showUnitInTaskbar: e.target.checked })}
+                className="rounded border-slate-300 accent-[#2D5F8B]"
+              />
+              <span>Zobrazovat jednotku ({unitStr}) přímo na liště</span>
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.showAgeInTaskbar}
+                onChange={(e) => onConfigChange({ showAgeInTaskbar: e.target.checked })}
+                className="rounded border-slate-300 accent-[#2D5F8B]"
+              />
+              <span>Zobrazovat stáří hodnoty na liště (· {age.compact})</span>
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.showPatientNameInHeader}
+                onChange={(e) => onConfigChange({ showPatientNameInHeader: e.target.checked })}
+                className="rounded border-slate-300 accent-[#2D5F8B]"
+              />
+              <span>Zobrazovat jméno v horním panelu</span>
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.blinkOnAlarm}
+                onChange={(e) => onConfigChange({ blinkOnAlarm: e.target.checked })}
+                className="rounded border-slate-300 accent-[#2D5F8B]"
+              />
+              <span>Blikat při překročení prahů alarmu</span>
+            </label>
+            <div className="flex items-center gap-1.5 text-xs text-emerald-700 font-medium pt-1">
+              <Monitor className="w-3.5 h-3.5" />
+              <span>Přepněte na záložku "Přehled a data" a zvolte scénář "Vysoká" pro vyzkoušení menu alarmu</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

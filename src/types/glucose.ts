@@ -1,0 +1,56 @@
+export type GlucoseUnit = 'mmol' | 'mgdl';
+
+export type TrendCode = 1 | 2 | 3 | 4 | 5;
+
+export type GlycemicStatus = 'critical_low' | 'low' | 'in_range' | 'high' | 'critical_high';
+
+export type AlarmDirection = 'none' | 'low' | 'critical_low' | 'high';
+
+export type SimulationPreset = 'stable' | 'rising' | 'dropping' | 'high';
+
+export type PlacementMode = 'both' | 'taskbar_left' | 'tray_only';
+
+export type TrayStyle = 'solid_card' | 'transparent_number' | 'ring_badge';
+
+export interface GlucosePoint {
+  timestamp: number;
+  mgdl: number;
+  trend?: TrendCode;
+}
+
+export interface LibreSession {
+  baseUrl: string;
+  token: string;
+  userId: string;
+  expires: number;
+  userName: string;
+  patientId: string;
+  patientName: string;
+  connections: Array<{ patientId: string; name: string }>;
+}
+
+export interface SensorMeta {
+  serial: string;
+  daysActive: number;
+  daysTotal: number;
+  lastUpdatedAt: number;
+  sourceLabel: string;
+}
+
+export interface WindowsAppConfig {
+  unit: GlucoseUnit;
+  placementMode: PlacementMode;
+  trayStyle: TrayStyle;
+  lowThresholdMgDl: number;
+  highThresholdMgDl: number;
+  pollIntervalSec: number;
+  snoozeMinutes: number;
+  region: string;
+  taskbarTheme: 'auto' | 'dark' | 'light';
+  leftOffsetPx: number;
+  showUnitInTaskbar: boolean;
+  showAgeInTaskbar: boolean;
+  showPatientNameInHeader: boolean;
+  blinkOnAlarm: boolean;
+  startWithWindows: boolean;
+}

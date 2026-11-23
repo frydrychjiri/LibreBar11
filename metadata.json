@@ -1,0 +1,6 @@
+{
+  "name": "LibreBar 11",
+  "description": "Monitor glykémie ze senzoru FreeStyle Libre 2+ přes LibreLinkUp, interaktivní simulátor lišty Windows 11 a generátor nativního .NET 8 desktopového projektu pro kompilaci EXE.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
