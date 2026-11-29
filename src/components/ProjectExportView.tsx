@@ -5,7 +5,7 @@ import {
   downloadWindowsProjectZip,
   generateWindowsProjectFiles,
 } from '../utils/windowsProjectGenerator';
-import { mgdlToMmol, mmolToMgdl } from '../utils/glucoseHelpers';
+import { mgdlToMmol, mmolToMgdl, unitLabel } from '../utils/glucoseHelpers';
 
 interface ProjectExportViewProps {
   config: WindowsAppConfig;
@@ -22,6 +22,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
   const [downloading, setDownloading] = useState(false);
 
   const selectedFile = files.find((f) => f.path === selectedPath) ?? files[0];
+  const unitStr = unitLabel(config.unit);
 
   const handleCopy = async () => {
     try {
@@ -49,13 +50,13 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div className="max-w-2xl">
             <h2 className="text-xl font-semibold text-slate-900">
-              Kompletní Windows 11 projekt (.NET 8 WPF) připravený ke kompilaci .EXE
+              Kompletní Windows 11 projekt (.NET 8 WPF) připravený ke kompilaci LibreBar11.exe
             </h2>
             <p className="text-sm text-slate-600 mt-2 leading-relaxed">
               Tento webový nástroj běží v linuxovém cloudu bez kompilátoru Windows, proto vám níže připraví kompletní
-              zdrojový projekt včetně skriptu <span className="font-mono text-slate-900">build-exe.bat</span> se všemi
-              vašimi parametry. Na Windows 11 pak jedním kliknutím vytvoříte samostatný soubor{' '}
-              <span className="font-mono text-slate-900">LibreTaskbar.exe</span>.
+              zdrojový projekt včetně skriptu <span className="font-mono text-slate-900">build-exe.bat</span> a ikony{' '}
+              <span className="font-mono text-slate-900">app.ico</span>. Na Windows 11 pak jedním kliknutím vytvoříte
+              samostatný soubor <span className="font-mono text-slate-900">LibreBar11.exe</span>.
             </p>
           </div>
           <button
@@ -80,12 +81,21 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
           </div>
 
           <div className="p-4 rounded-lg bg-slate-50 border border-slate-200/80">
-            <div className="text-xs font-mono text-cyan-700 font-semibold">KROK 2 · ROZBALENÍ A BUILD</div>
-            <div className="text-sm font-medium text-slate-900 mt-1">Spusťte build-exe.bat</div>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-xs font-mono text-cyan-700 font-semibold">KROK 2 · IKONA A BUILD</div>
+                <div className="text-sm font-medium text-slate-900 mt-1">Spusťte build-exe.bat</div>
+              </div>
+              <img
+                src="/assets/aistudio/LibreBar11_f499fedd.png"
+                alt="Ikona app.ico"
+                className="w-9 h-9 rounded-lg border border-slate-200 shrink-0"
+              />
+            </div>
             <p className="text-xs text-slate-600 mt-2 leading-relaxed">
-              Rozbalte stažený ZIP a dvakrát klikněte na <span className="font-mono">build-exe.bat</span>. Skript
-              sestaví samostatný <span className="font-mono">LibreTaskbar.exe</span> do složky{' '}
-              <span className="font-mono">dist-exe</span>.
+              Vícerozlišená ikona <span className="font-mono">app.ico</span> (16×16 až 256×256) je již zapojena.
+              Rozbalte ZIP a spusťte <span className="font-mono">build-exe.bat</span> pro vznik{' '}
+              <span className="font-mono">LibreBar11.exe</span>.
             </p>
           </div>
 
@@ -135,6 +145,42 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
 
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">
+              Cílové rozmezí od ({unitStr})
+            </label>
+            <input
+              type="number"
+              step={config.unit === 'mmol' ? '0.1' : '5'}
+              value={config.unit === 'mmol' ? mgdlToMmol(config.targetLowMgDl) : config.targetLowMgDl}
+              onChange={(e) => {
+                const raw = Number(e.target.value);
+                if (!Number.isFinite(raw)) return;
+                const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
+                onConfigChange({ targetLowMgDl: Math.max(45, Math.min(160, mgdl)) });
+              }}
+              className="w-full h-10 px-3 text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              Cílové rozmezí do ({unitStr})
+            </label>
+            <input
+              type="number"
+              step={config.unit === 'mmol' ? '0.1' : '5'}
+              value={config.unit === 'mmol' ? mgdlToMmol(config.targetHighMgDl) : config.targetHighMgDl}
+              onChange={(e) => {
+                const raw = Number(e.target.value);
+                if (!Number.isFinite(raw)) return;
+                const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
+                onConfigChange({ targetHighMgDl: Math.max(100, Math.min(350, mgdl)) });
+              }}
+              className="w-full h-10 px-3 text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
               Alarm nízké glykémie ({config.unit === 'mmol' ? `${mgdlToMmol(config.lowThresholdMgDl).toFixed(1)} mmol/l` : `${config.lowThresholdMgDl} mg/dl`})
             </label>
             <input
@@ -145,7 +191,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
                 const raw = Number(e.target.value);
                 if (!Number.isFinite(raw)) return;
                 const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
-                onConfigChange({ lowThresholdMgDl: Math.max(45, Math.min(130, mgdl)) });
+                onConfigChange({ lowThresholdMgDl: Math.max(45, Math.min(160, mgdl)) });
               }}
               className="w-full h-10 px-3 text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
             />
@@ -163,7 +209,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
                 const raw = Number(e.target.value);
                 if (!Number.isFinite(raw)) return;
                 const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
-                onConfigChange({ highThresholdMgDl: Math.max(120, Math.min(350, mgdl)) });
+                onConfigChange({ highThresholdMgDl: Math.max(110, Math.min(400, mgdl)) });
               }}
               className="w-full h-10 px-3 text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
             />
@@ -199,7 +245,67 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Motivy lišty Windows</label>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Zešednutí starých hodnot (min)</label>
+            <input
+              type="number"
+              min={1}
+              max={180}
+              value={config.staleMinutes}
+              onChange={(e) => {
+                const raw = Number(e.target.value);
+                if (!Number.isFinite(raw)) return;
+                onConfigChange({ staleMinutes: Math.max(1, Math.min(180, Math.round(raw))) });
+              }}
+              className="w-full h-10 px-3 text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Délka grafu (1–24 h)</label>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onConfigChange({ chartHours: Math.max(1, config.chartHours - 1) })}
+                className="w-10 h-10 border border-slate-200 rounded-lg bg-slate-50 hover:bg-slate-100 font-bold text-slate-700 cursor-pointer"
+              >
+                −
+              </button>
+              <input
+                type="number"
+                min={1}
+                max={24}
+                value={config.chartHours}
+                onChange={(e) => {
+                  const raw = Number(e.target.value);
+                  if (!Number.isFinite(raw)) return;
+                  onConfigChange({ chartHours: Math.max(1, Math.min(24, Math.round(raw))) });
+                }}
+                className="w-full h-10 px-2 text-center text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
+              />
+              <button
+                type="button"
+                onClick={() => onConfigChange({ chartHours: Math.min(24, config.chartHours + 1) })}
+                className="w-10 h-10 border border-slate-200 rounded-lg bg-slate-50 hover:bg-slate-100 font-bold text-slate-700 cursor-pointer"
+              >
+                +
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Formát stáří hodnoty</label>
+            <select
+              value={config.ageDisplayMode}
+              onChange={(e) => onConfigChange({ ageDisplayMode: e.target.value as WindowsAppConfig['ageDisplayMode'] })}
+              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
+            >
+              <option value="minutes">Po minutách (např. 0 m)</option>
+              <option value="seconds">Po vteřinách (např. 23 s)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Motiv aplikace</label>
             <select
               value={config.taskbarTheme}
               onChange={(e) => onConfigChange({ taskbarTheme: e.target.value as WindowsAppConfig['taskbarTheme'] })}
@@ -209,6 +315,22 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
               <option value="dark">Vždy tmavý styl</option>
               <option value="light">Vždy světlý styl</option>
             </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Posun widgetu zleva (px)</label>
+            <input
+              type="number"
+              min={0}
+              max={1200}
+              value={config.leftOffsetPx}
+              onChange={(e) => {
+                const raw = Number(e.target.value);
+                if (!Number.isFinite(raw)) return;
+                onConfigChange({ leftOffsetPx: Math.max(0, Math.min(1200, Math.round(raw))) });
+              }}
+              className="w-full h-10 px-3 text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
+            />
           </div>
 
           <div className="sm:col-span-2 lg:col-span-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
@@ -237,7 +359,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
                 onChange={(e) => onConfigChange({ showAgeInTaskbar: e.target.checked })}
                 className="rounded border-slate-300 accent-[#2D5F8B]"
               />
-              <span>Zobrazovat stáří hodnoty na liště (např. · 1m)</span>
+              <span>Zobrazovat stáří hodnoty na liště (např. · 0 m)</span>
             </label>
             <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
               <input
@@ -286,18 +408,49 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
               <div className="font-mono text-xs font-semibold text-slate-900 truncate">{selectedFile.path}</div>
               <div className="text-xs text-slate-500 truncate mt-0.5">{selectedFile.description}</div>
             </div>
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? 'Zkopírováno' : 'Kopírovat'}</span>
-            </button>
+            {selectedFile.language !== 'binary' && (
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copied ? 'Zkopírováno' : 'Kopírovat'}</span>
+              </button>
+            )}
           </div>
-          <pre className="p-5 text-xs font-mono leading-relaxed text-slate-800 bg-slate-50/50 overflow-auto max-h-[440px]">
-            <code>{selectedFile.content}</code>
-          </pre>
+          {selectedFile.language === 'binary' && selectedFile.path === 'app.ico' ? (
+            <div className="p-6 bg-slate-50/50 space-y-5">
+              <div className="flex flex-wrap items-center gap-6 bg-white border border-slate-200 rounded-xl p-5">
+                <img
+                  src="/assets/aistudio/LibreBar11_f499fedd.png"
+                  alt="LibreBar 11 app.ico"
+                  className="w-16 h-16 rounded-xl shadow-xs shrink-0"
+                />
+                <img
+                  src="/assets/aistudio/LibreBar11_f499fedd.png"
+                  alt="LibreBar 11 32px"
+                  className="w-8 h-8 rounded-md shrink-0"
+                />
+                <img
+                  src="/assets/aistudio/LibreBar11_f499fedd.png"
+                  alt="LibreBar 11 16px"
+                  className="w-4 h-4 rounded-[3px] shrink-0"
+                />
+                <div className="text-xs text-slate-600 space-y-1">
+                  <div className="font-semibold text-slate-900">Náhled vložené ikony Windows 11 (64 px / 32 px / 16 px)</div>
+                  <div>Převedeno do čtvercového `.ico` se 7 velikostmi: 256, 128, 64, 48, 32, 24 a 16 px (RGBA).</div>
+                </div>
+              </div>
+              <pre className="p-4 text-xs font-mono leading-relaxed text-slate-800 bg-white border border-slate-200 rounded-xl overflow-auto">
+                <code>{selectedFile.content}</code>
+              </pre>
+            </div>
+          ) : (
+            <pre className="p-5 text-xs font-mono leading-relaxed text-slate-800 bg-slate-50/50 overflow-auto max-h-[440px]">
+              <code>{selectedFile.content}</code>
+            </pre>
+          )}
         </div>
       </div>
 
@@ -308,7 +461,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
           <div className="text-xs leading-relaxed">
             <div className="font-semibold text-white">Ruční příkaz pro kompilaci (pokud nepoužijete build-exe.bat)</div>
             <div className="font-mono text-slate-300 mt-0.5">
-              dotnet publish LibreTaskbar.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+              dotnet publish LibreBar11.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
             </div>
           </div>
         </div>

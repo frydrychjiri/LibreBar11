@@ -12,6 +12,7 @@ import type {
 import {
   classifyGlycemia,
   computeTimeInRange,
+  filterPointsByHours,
   formatDeltaValue,
   formatGlucoseValue,
   formatReadingAge,
@@ -63,10 +64,15 @@ export default function App() {
     unit: 'mmol',
     placementMode: 'both',
     trayStyle: 'solid_card',
+    targetLowMgDl: 70,
+    targetHighMgDl: 180,
     lowThresholdMgDl: 70,
     highThresholdMgDl: 180,
     pollIntervalSec: 60,
     snoozeMinutes: 15,
+    staleMinutes: 15,
+    chartHours: 12,
+    ageDisplayMode: 'minutes',
     region: 'auto',
     taskbarTheme: 'dark',
     leftOffsetPx: 64,
@@ -77,7 +83,7 @@ export default function App() {
     startWithWindows: true,
   });
 
-  const initialSim = useMemo(() => generateSimulatedSeries('stable'), []);
+  const initialSim = useMemo(() => generateSimulatedSeries('stable', 24), []);
   const [points, setPoints] = useState<GlucosePoint[]>(initialSim.points);
   const [trendCode, setTrendCode] = useState<TrendCode>(initialSim.currentTrend);
   const [sensorMeta, setSensorMeta] = useState<SensorMeta>({
@@ -111,7 +117,7 @@ export default function App() {
     (nextPreset: SimulationPreset) => {
       setPreset(nextPreset);
       if (!liveSession) {
-        const sim = generateSimulatedSeries(nextPreset);
+        const sim = generateSimulatedSeries(nextPreset, 24);
         setPoints(sim.points);
         setTrendCode(sim.currentTrend);
         setSensorMeta((prev) => ({
@@ -172,7 +178,21 @@ export default function App() {
     }
 
     if (historyPoints.length > 0) {
-      setPoints(historyPoints);
+      setPoints((prev) => {
+        const merged = new Map<number, GlucosePoint>();
+        const cutoff24h = Date.now() - 24 * 3600_000;
+        for (const p of prev) {
+          if (p.timestamp >= cutoff24h) {
+            merged.set(Math.round(p.timestamp / 60_000), p);
+          }
+        }
+        for (const p of historyPoints) {
+          if (p.timestamp >= cutoff24h) {
+            merged.set(Math.round(p.timestamp / 60_000), p);
+          }
+        }
+        return Array.from(merged.values()).sort((a, b) => a.timestamp - b.timestamp);
+      });
     } else {
       setPoints([]);
       setLiveError(
@@ -265,7 +285,7 @@ export default function App() {
   const handleDisconnectLlu = useCallback(() => {
     setLiveSession(null);
     setLiveError(null);
-    const sim = generateSimulatedSeries(preset);
+    const sim = generateSimulatedSeries(preset, 24);
     setPoints(sim.points);
     setTrendCode(sim.currentTrend);
     setSensorMeta({
@@ -329,12 +349,18 @@ export default function App() {
   }, [activeAlarm, config.snoozeMinutes]);
 
   const trend = getTrendInfo(trendCode);
-  const glycemia = classifyGlycemia(currentMgDl, config.lowThresholdMgDl, config.highThresholdMgDl);
-  const age = formatReadingAge(sensorMeta.lastUpdatedAt, nowMs);
+  const glycemia = classifyGlycemia(currentMgDl, config.targetLowMgDl, config.targetHighMgDl);
+  const age = formatReadingAge(sensorMeta.lastUpdatedAt, nowMs, config.ageDisplayMode);
+  const isStale = age.minutes >= config.staleMinutes;
+
+  const visiblePoints = useMemo(
+    () => filterPointsByHours(points, config.chartHours, nowMs),
+    [points, config.chartHours, nowMs],
+  );
 
   const tir = useMemo(
-    () => computeTimeInRange(points, config.lowThresholdMgDl, config.highThresholdMgDl),
-    [points, config.lowThresholdMgDl, config.highThresholdMgDl],
+    () => computeTimeInRange(visiblePoints, config.targetLowMgDl, config.targetHighMgDl),
+    [visiblePoints, config.targetLowMgDl, config.targetHighMgDl],
   );
 
   const navItems: Array<{ id: ActiveTab; label: string }> = [
@@ -358,9 +384,14 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveTab('overview')}
-            className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            LibreBar 11
+            <img
+              src="/assets/aistudio/LibreBar11_f499fedd.png"
+              alt="LibreBar 11"
+              className="w-7 h-7 rounded-md shrink-0"
+            />
+            <span>LibreBar 11</span>
           </button>
 
           <nav className="flex items-center gap-6 overflow-x-auto" aria-label="Hlavní navigace">
@@ -413,6 +444,10 @@ export default function App() {
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                 <span className="font-medium text-slate-800">{sensorMeta.sourceLabel}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums">
+                  Senzor Den {sensorMeta.daysActive}/{sensorMeta.daysTotal} ({sensorMeta.serial})
+                </span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">
                   Poslední odečet {lastTimeFormatted} ({age.long})
@@ -518,21 +553,19 @@ export default function App() {
                     {isAlarmAcknowledged
                       ? '· Alarm odložen (blikání zastaveno do návratu glykémie do cílového rozmezí)'
                       : isAlarmSnoozed && snoozeUntilMs
-                        ? `· Alarm odložen ještě na ${Math.max(1, Math.ceil((snoozeUntilMs - nowMs) / 60_000))} min`
+                        ? `· Alarm je odložen do ${new Date(snoozeUntilMs).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })} (znovu upozorní za cca ${Math.max(1, Math.ceil((snoozeUntilMs - nowMs) / 60_000))} min)`
                         : '· Překročen nastavený práh alarmu'}
                   </span>
                 </div>
-                {!isAlarmAcknowledged && (
+                {!isAlarmAcknowledged && !isAlarmSnoozed && (
                   <div className="flex flex-wrap items-center gap-2">
-                    {!isAlarmSnoozed && (
-                      <button
-                        type="button"
-                        onClick={handleSnoozeForMinutes}
-                        className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        Odložit na {config.snoozeMinutes} min
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={handleSnoozeForMinutes}
+                      className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Odložit na {config.snoozeMinutes} min
+                    </button>
                     <button
                       type="button"
                       onClick={handleAcknowledgeAlarm}
@@ -555,21 +588,21 @@ export default function App() {
                 <div className="mt-2 flex items-baseline gap-2">
                   <span
                     className="text-4xl font-bold font-mono tabular-nums tracking-tight"
-                    style={{ color: glycemia.accentHex }}
+                    style={{ color: isStale ? '#64748B' : glycemia.accentHex }}
                   >
                     {formatGlucoseValue(currentMgDl, config.unit)}
                   </span>
                   <span className="text-xs font-mono text-slate-400">{unitLabel(config.unit)}</span>
                   <span
                     className="text-2xl font-bold ml-1"
-                    style={{ color: glycemia.accentHex }}
+                    style={{ color: isStale ? '#64748B' : glycemia.accentHex }}
                     aria-label={trend.label}
                   >
                     {trend.arrow}
                   </span>
                 </div>
-                <div className={`mt-2 text-xs font-semibold ${glycemia.textClass}`}>
-                  {glycemia.status === 'in_range' ? '● ' : glycemia.status.includes('low') ? '▼ ' : '▲ '}
+                <div className={`mt-2 text-xs font-semibold ${isStale ? 'text-slate-500' : glycemia.textClass}`}>
+                  {glycemia.status === 'in_range' ? '' : glycemia.status.includes('low') ? '▼ ' : '▲ '}
                   {glycemia.label}
                 </div>
               </div>
@@ -583,7 +616,9 @@ export default function App() {
               </div>
 
               <div className="p-6">
-                <div className="text-xs font-medium text-slate-500">Čas v cílovém rozmezí (12 h)</div>
+                <div className="text-xs font-medium text-slate-500">
+                  Čas v cílovém rozmezí ({config.chartHours} h)
+                </div>
                 <div className="mt-2 text-3xl font-bold font-mono tabular-nums text-slate-900">
                   {tir.inRangePct} %
                 </div>
@@ -593,21 +628,30 @@ export default function App() {
               </div>
 
               <div className="p-6">
-                <div className="text-xs font-medium text-slate-500">Stáří hodnoty a senzor</div>
-                <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-slate-900">
+                <div className="text-xs font-medium text-slate-500">Stáří hodnoty</div>
+                <div
+                  className={`mt-2 text-2xl font-semibold font-mono tabular-nums ${
+                    isStale ? 'text-slate-500' : 'text-slate-900'
+                  }`}
+                >
                   {age.long}
                 </div>
-                <div className="mt-2 text-xs font-mono text-slate-500 truncate">
-                  Den {sensorMeta.daysActive}/{sensorMeta.daysTotal} · {sensorMeta.serial}
-                </div>
+                {isStale && (
+                  <div className="mt-2 text-xs text-slate-500">
+                    Hodnota je starší než {config.staleMinutes} min
+                  </div>
+                )}
               </div>
             </section>
 
-            {/* 12h Chart Panel */}
+            {/* Configurable Hours Chart Panel */}
             <section className="bg-white border border-slate-200 rounded-xl p-6">
               <GlucoseChart
                 points={points}
                 unit={config.unit}
+                targetLowMgDl={config.targetLowMgDl}
+                targetHighMgDl={config.targetHighMgDl}
+                chartHours={config.chartHours}
                 lowThresholdMgDl={config.lowThresholdMgDl}
                 highThresholdMgDl={config.highThresholdMgDl}
               />
@@ -659,7 +703,7 @@ export default function App() {
                 <div>
                   <div className="text-xs font-mono text-cyan-700 font-semibold">03 · HOTOVÝ KÓD PRO .EXE</div>
                   <h3 className="text-base font-semibold text-slate-900 mt-1.5">
-                    Stáhnout a sestavit LibreTaskbar.exe
+                    Stáhnout a sestavit LibreBar11.exe
                   </h3>
                   <p className="text-sm text-slate-600 mt-2 leading-relaxed">
                     Získejte aktualizovaný balíček C# .NET 8 s okny ve stylu Windows 11 a skriptem <span className="font-mono">build-exe.bat</span>.

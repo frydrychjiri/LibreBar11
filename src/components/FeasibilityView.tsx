@@ -191,29 +191,29 @@ export const FeasibilityView: React.FC<FeasibilityViewProps> = ({
             Proč volíme nativní C# (.NET 8 WPF) místo Electronu nebo Pythonu
           </h3>
           <ul className="space-y-3 text-sm text-slate-600">
-            <li className="flex gap-3">
-              <span className="font-mono text-xs font-semibold text-emerald-700 mt-0.5">✓</span>
-              <span>
-                <strong>Minimální spotřeba paměti (~28 MB RAM):</strong> Electron spouští celý Chromium prohlížeč
-                (150–250 MB RAM), zatímco nativní WPF běží lehce na pozadí celý den.
-              </span>
-            </li>
-            <li className="flex gap-3">
-              <span className="font-mono text-xs font-semibold text-emerald-700 mt-0.5">✓</span>
-              <span>
-                <strong>Šifrování hesla přes Windows DPAPI:</strong> Přihlašovací údaje jsou v{' '}
-                <span className="font-mono text-xs">config.json</span> zašifrovány systémovým klíčem vašeho Windows
-                uživatele (<span className="font-mono text-xs">CryptProtectData</span>).
-              </span>
-            </li>
-            <li className="flex gap-3">
-              <span className="font-mono text-xs font-semibold text-emerald-700 mt-0.5">✓</span>
-              <span>
-                <strong>Bez falešných antivirových poplachů:</strong> PyInstaller často spouští Windows Defender
-                varování; <span className="font-mono text-xs">dotnet publish</span> vytvoří čistý nativní{' '}
-                <span className="font-mono text-xs">LibreTaskbar.exe</span>.
-              </span>
-            </li>
+              <li className="flex gap-3">
+                <span className="font-mono text-xs font-semibold text-emerald-700 mt-0.5">✓</span>
+                <span>
+                  <strong>Nízké systémové nároky (~60–90 MB RAM):</strong> Electron spouští celý Chromium prohlížeč
+                  (150–250 MB RAM), zatímco nativní WPF běží lehce na pozadí bez vlastního rendereru prohlížeče.
+                </span>
+              </li>
+              <li className="flex gap-3">
+                <span className="font-mono text-xs font-semibold text-emerald-700 mt-0.5">✓</span>
+                <span>
+                  <strong>Šifrování hesla přes Windows DPAPI:</strong> Přihlašovací údaje jsou v{' '}
+                  <span className="font-mono text-xs">config.json</span> zašifrovány systémovým klíčem vašeho Windows
+                  uživatele (<span className="font-mono text-xs">CryptProtectData</span>).
+                </span>
+              </li>
+              <li className="flex gap-3">
+                <span className="font-mono text-xs font-semibold text-emerald-700 mt-0.5">✓</span>
+                <span>
+                  <strong>Bez falešných antivirových poplachů:</strong> PyInstaller často spouští Windows Defender
+                  varování; <span className="font-mono text-xs">dotnet publish</span> vytvoří čistý nativní{' '}
+                  <span className="font-mono text-xs">LibreBar11.exe</span>.
+                </span>
+              </li>
           </ul>
         </div>
       </div>

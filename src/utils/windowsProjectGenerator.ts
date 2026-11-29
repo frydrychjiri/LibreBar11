@@ -1,11 +1,13 @@
 import JSZip from 'jszip';
 import type { WindowsAppConfig } from '../types/glucose';
+import { getAppIconBytes } from './appIconData';
 
 export interface GeneratedProjectFile {
   path: string;
-  language: 'xml' | 'csharp' | 'batch' | 'text';
+  language: 'xml' | 'csharp' | 'batch' | 'text' | 'binary';
   description: string;
   content: string;
+  binaryContent?: Uint8Array;
 }
 
 export function generateWindowsProjectFiles(config: WindowsAppConfig): GeneratedProjectFile[] {
@@ -24,6 +26,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
         : 'RingBadge';
   const themeEnum =
     config.taskbarTheme === 'dark' ? 'Dark' : config.taskbarTheme === 'light' ? 'Light' : 'Auto';
+  const ageModeEnum = config.ageDisplayMode === 'seconds' ? 'Seconds' : 'Minutes';
 
   const csproj = `<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -31,29 +34,30 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>LibreTaskbar</AssemblyName>
-    <RootNamespace>LibreTaskbar</RootNamespace>
+    <AssemblyName>LibreBar11</AssemblyName>
+    <RootNamespace>LibreBar11</RootNamespace>
+    <Product>LibreBar 11</Product>
+    <AssemblyTitle>LibreBar 11</AssemblyTitle>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>1.2.0</Version>
+    <Version>0.6.0</Version>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="app.ico" />
+  </ItemGroup>
 </Project>
 `;
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.2.0.0" name="LibreTaskbar.app"/>
-  <application xmlns="urn:schemas-microsoft-com:asm.v3">
-    <windowsSettings>
-      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/PM</dpiAware>
-      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
-    </windowsSettings>
-  </application>
+  <assemblyIdentity version="0.6.0.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -63,12 +67,13 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace LibreTaskbar.Models
+namespace LibreBar11.Models
 {
     public enum GlucoseUnit { MmolL, MgDl }
     public enum PlacementMode { Both, TaskbarLeftOnly, TrayOnly }
     public enum TrayIconStyle { SolidCard, TransparentNumber, RingBadge }
     public enum TaskbarThemeMode { Auto, Dark, Light }
+    public enum AgeDisplayMode { Minutes, Seconds }
 
     public sealed class AppConfig
     {
@@ -79,10 +84,15 @@ namespace LibreTaskbar.Models
         public PlacementMode Placement { get; set; } = PlacementMode.${placementEnum};
         public TrayIconStyle TrayStyle { get; set; } = TrayIconStyle.${trayStyleEnum};
         public TaskbarThemeMode Theme { get; set; } = TaskbarThemeMode.${themeEnum};
+        public int TargetLowMgDl { get; set; } = ${config.targetLowMgDl};
+        public int TargetHighMgDl { get; set; } = ${config.targetHighMgDl};
         public int LowThresholdMgDl { get; set; } = ${config.lowThresholdMgDl};
         public int HighThresholdMgDl { get; set; } = ${config.highThresholdMgDl};
         public int PollIntervalSeconds { get; set; } = ${config.pollIntervalSec};
         public int SnoozeMinutes { get; set; } = ${config.snoozeMinutes};
+        public int StaleMinutes { get; set; } = ${config.staleMinutes};
+        public int ChartHours { get; set; } = ${config.chartHours};
+        public AgeDisplayMode AgeFormat { get; set; } = AgeDisplayMode.${ageModeEnum};
         public int LeftOffsetPx { get; set; } = ${config.leftOffsetPx};
         public bool ShowUnitInTaskbar { get; set; } = ${config.showUnitInTaskbar ? 'true' : 'false'};
         public bool ShowAgeInTaskbar { get; set; } = ${config.showAgeInTaskbar ? 'true' : 'false'};
@@ -91,7 +101,10 @@ namespace LibreTaskbar.Models
         public bool StartWithWindows { get; set; } = ${config.startWithWindows ? 'true' : 'false'};
 
         private static string ConfigDir =>
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LibreTaskbar");
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LibreBar11");
+
+        private static string LegacyConfigPath =>
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LibreTaskbar", "config.json");
 
         private static string ConfigPath => Path.Combine(ConfigDir, "config.json");
 
@@ -127,10 +140,16 @@ namespace LibreTaskbar.Models
         {
             try
             {
-                if (File.Exists(ConfigPath))
+                string? sourcePath = File.Exists(ConfigPath)
+                    ? ConfigPath
+                    : (File.Exists(LegacyConfigPath) ? LegacyConfigPath : null);
+                if (sourcePath != null)
                 {
-                    string json = File.ReadAllText(ConfigPath, Encoding.UTF8);
-                    return JsonSerializer.Deserialize<AppConfig>(json) ?? new AppConfig();
+                    string json = File.ReadAllText(sourcePath, Encoding.UTF8);
+                    var loaded = JsonSerializer.Deserialize<AppConfig>(json) ?? new AppConfig();
+                    loaded.ChartHours = Math.Clamp(loaded.ChartHours, 1, 24);
+                    loaded.StaleMinutes = Math.Clamp(loaded.StaleMinutes, 1, 180);
+                    return loaded;
                 }
             }
             catch
@@ -142,6 +161,8 @@ namespace LibreTaskbar.Models
 
         public void Save()
         {
+            ChartHours = Math.Clamp(ChartHours, 1, 24);
+            StaleMinutes = Math.Clamp(StaleMinutes, 1, 180);
             Directory.CreateDirectory(ConfigDir);
             var options = new JsonSerializerOptions { WriteIndented = true };
             File.WriteAllText(ConfigPath, JsonSerializer.Serialize(this, options), Encoding.UTF8);
@@ -175,7 +196,7 @@ namespace LibreTaskbar.Models
                 inBlob.cbData = data.Length;
                 inBlob.pbData = System.Runtime.InteropServices.Marshal.AllocHGlobal(data.Length);
                 System.Runtime.InteropServices.Marshal.Copy(data, 0, inBlob.pbData, data.Length);
-                if (!CryptProtectData(ref inBlob, "LibreTaskbar", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, ref outBlob))
+                if (!CryptProtectData(ref inBlob, "LibreBar11", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, ref outBlob))
                     throw new CryptographicException("CryptProtectData failed.");
                 byte[] result = new byte[outBlob.cbData];
                 System.Runtime.InteropServices.Marshal.Copy(outBlob.pbData, result, 0, outBlob.cbData);
@@ -221,8 +242,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using LibreBar11.Models;
 
-namespace LibreTaskbar.Services
+namespace LibreBar11.Services
 {
     public sealed class GlucoseReading
     {
@@ -265,23 +287,38 @@ namespace LibreTaskbar.Services
             _ => "Stabilní"
         };
 
-        public (string Compact, string Long) FormatAge()
+        public int AgeMinutes
+        {
+            get
+            {
+                var span = DateTimeOffset.UtcNow - TimestampUtc;
+                return span.TotalSeconds <= 0 ? 0 : (int)Math.Floor(span.TotalMinutes);
+            }
+        }
+
+        public (string Compact, string Long) FormatAge(AgeDisplayMode mode)
         {
             var span = DateTimeOffset.UtcNow - TimestampUtc;
             if (span.TotalSeconds < 0) span = TimeSpan.Zero;
-            if (span.TotalSeconds < 60)
+
+            if (mode == AgeDisplayMode.Seconds && span.TotalSeconds < 60)
             {
                 int sec = (int)span.TotalSeconds;
-                return ($"{sec}s", $"před {sec} s");
+                return ($"{sec} s", $"před {sec} s");
             }
+
             if (span.TotalMinutes < 60)
             {
-                int min = (int)span.TotalMinutes;
-                return ($"{min}m", $"před {min} min");
+                int min = (int)Math.Floor(span.TotalMinutes);
+                return ($"{min} m", $"před {min} min");
             }
+
             int hrs = (int)span.TotalHours;
             int rem = span.Minutes;
-            return ($"{hrs}h", rem > 0 ? $"před {hrs} h {rem} m" : $"před {hrs} h");
+            return (
+                rem > 0 ? $"{hrs} h {rem} m" : $"{hrs} h",
+                rem > 0 ? $"před {hrs} h {rem} m" : $"před {hrs} h"
+            );
         }
     }
 
@@ -510,18 +547,28 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Runtime.InteropServices;
-using LibreTaskbar.Models;
+using LibreBar11.Models;
 
-namespace LibreTaskbar.Services
+namespace LibreBar11.Services
 {
     public static class TrayIconRenderer
     {
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool DestroyIcon(IntPtr hIcon);
 
-        public static Icon RenderGlucoseIcon(string text, Color accentColor, TrayIconStyle style, bool alarmFlashInvert = false)
+        public static Icon RenderGlucoseIcon(
+            string text,
+            Color accentColor,
+            TrayIconStyle style,
+            bool darkTheme = true,
+            bool isStale = false,
+            bool alarmFlashInvert = false)
         {
             const int size = 32;
+            Color effectiveAccent = (isStale && !alarmFlashInvert)
+                ? (darkTheme ? Color.FromArgb(148, 163, 184) : Color.FromArgb(100, 116, 139))
+                : accentColor;
+
             using var bitmap = new Bitmap(size, size);
             using (var g = Graphics.FromImage(bitmap))
             {
@@ -531,29 +578,46 @@ namespace LibreTaskbar.Services
 
                 if (alarmFlashInvert)
                 {
-                    using var alertBg = new SolidBrush(accentColor);
+                    using var alertBg = new SolidBrush(effectiveAccent);
                     g.FillRectangle(alertBg, 0, 0, size, size);
                 }
                 else if (style == TrayIconStyle.SolidCard)
                 {
-                    using var bgBrush = new SolidBrush(Color.FromArgb(245, 24, 28, 36));
-                    using var borderPen = new Pen(accentColor, 2.5f);
+                    Color cardBg = darkTheme ? Color.FromArgb(245, 24, 28, 36) : Color.FromArgb(250, 255, 255, 255);
+                    using var bgBrush = new SolidBrush(cardBg);
+                    using var borderPen = new Pen(effectiveAccent, 2.5f);
                     g.FillRectangle(bgBrush, 1, 1, size - 2, size - 2);
                     g.DrawRectangle(borderPen, 1, 1, size - 3, size - 3);
                 }
                 else if (style == TrayIconStyle.RingBadge)
                 {
-                    using var bgBrush = new SolidBrush(Color.FromArgb(230, 15, 23, 42));
-                    using var ringPen = new Pen(accentColor, 3f);
+                    Color ringBg = darkTheme ? Color.FromArgb(230, 15, 23, 42) : Color.FromArgb(250, 248, 250, 252);
+                    using var bgBrush = new SolidBrush(ringBg);
+                    using var ringPen = new Pen(effectiveAccent, 3f);
                     g.FillEllipse(bgBrush, 1, 1, size - 2, size - 2);
                     g.DrawEllipse(ringPen, 2, 2, size - 4, size - 4);
                 }
 
                 float fontSize = text.Length >= 4 ? 11.5f : 14f;
                 using var font = new Font("Segoe UI", fontSize, FontStyle.Bold, GraphicsUnit.Pixel);
-                Color textColor = alarmFlashInvert
-                    ? Color.FromArgb(15, 23, 42)
-                    : (style == TrayIconStyle.TransparentNumber ? accentColor : Color.White);
+                Color textColor;
+                if (alarmFlashInvert)
+                {
+                    textColor = Color.FromArgb(15, 23, 42);
+                }
+                else if (isStale)
+                {
+                    textColor = darkTheme ? Color.FromArgb(148, 163, 184) : Color.FromArgb(100, 116, 139);
+                }
+                else if (style == TrayIconStyle.TransparentNumber)
+                {
+                    textColor = effectiveAccent;
+                }
+                else
+                {
+                    textColor = darkTheme ? Color.White : Color.FromArgb(15, 23, 42);
+                }
+
                 using var textBrush = new SolidBrush(textColor);
                 using var format = new StringFormat
                 {
@@ -578,7 +642,7 @@ using System.Windows;
 using System.Windows.Interop;
 using Microsoft.Win32;
 
-namespace LibreTaskbar.Services
+namespace LibreBar11.Services
 {
     public static class Win32TaskbarHelper
     {
@@ -766,25 +830,26 @@ namespace LibreTaskbar.Services
             const string runKeyPath = @"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
             using var key = Registry.CurrentUser.OpenSubKey(runKeyPath, true);
             if (key == null) return;
+            key.DeleteValue("LibreTaskbar", false);
             if (enable)
             {
                 string? exePath = Environment.ProcessPath;
                 if (!string.IsNullOrEmpty(exePath))
-                    key.SetValue("LibreTaskbar", $"\\"{exePath}\\"");
+                    key.SetValue("LibreBar11", $"\\"{exePath}\\"");
             }
             else
             {
-                key.DeleteValue("LibreTaskbar", false);
+                key.DeleteValue("LibreBar11", false);
             }
         }
     }
 }
 `;
 
-  const widgetXaml = `<Window x:Class="LibreTaskbar.Views.TaskbarWidgetWindow"
+  const widgetXaml = `<Window x:Class="LibreBar11.Views.TaskbarWidgetWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="196" Height="38"
+        Width="202" Height="38"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -824,7 +889,7 @@ namespace LibreTaskbar.Services
                 <TextBlock x:Name="UnitText" Text="mmol/l" FontSize="10" Foreground="#94A3B8" Margin="4,3,0,0" VerticalAlignment="Center"/>
             </StackPanel>
             <TextBlock x:Name="TrendText" Grid.Column="2" Text="→" FontSize="15" FontWeight="Bold" Foreground="#10B981" VerticalAlignment="Center" Margin="5,0,0,0"/>
-            <TextBlock x:Name="AgeText" Grid.Column="3" Text="· 0m" FontSize="10" Foreground="#94A3B8" VerticalAlignment="Center" Margin="6,1,0,0"/>
+            <TextBlock x:Name="AgeText" Grid.Column="3" Text="· 0 m" FontSize="10" Foreground="#94A3B8" VerticalAlignment="Center" Margin="6,1,0,0"/>
         </Grid>
     </Border>
 </Window>
@@ -834,12 +899,29 @@ namespace LibreTaskbar.Services
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
-using LibreTaskbar.Services;
+using LibreBar11.Services;
 
-namespace LibreTaskbar.Views
+namespace LibreBar11.Views
 {
     public partial class TaskbarWidgetWindow : Window
     {
+        private static readonly Brush DarkPillBg = Freeze(Color.FromArgb(236, 28, 33, 40));
+        private static readonly Brush DarkPillBorder = Freeze(Color.FromArgb(52, 255, 255, 255));
+        private static readonly Brush DarkValueFg = Freeze(Color.FromRgb(248, 250, 252));
+        private static readonly Brush DarkMutedFg = Freeze(Color.FromRgb(148, 163, 184));
+
+        private static readonly Brush LightPillBg = Freeze(Color.FromArgb(245, 255, 255, 255));
+        private static readonly Brush LightPillBorder = Freeze(Color.FromArgb(45, 15, 23, 42));
+        private static readonly Brush LightValueFg = Freeze(Color.FromRgb(15, 23, 42));
+        private static readonly Brush LightMutedFg = Freeze(Color.FromRgb(100, 116, 139));
+
+        private static readonly Brush InvertDarkText = Freeze(Color.FromRgb(15, 23, 42));
+        private static readonly Brush InvertMutedText = Freeze(Color.FromRgb(30, 41, 59));
+        private static readonly Brush WhiteBrush = Freeze(Colors.White);
+
+        private static readonly Brush StaleDarkGray = Freeze(Color.FromRgb(148, 163, 184));
+        private static readonly Brush StaleLightGray = Freeze(Color.FromRgb(100, 116, 139));
+
         public event Action? Clicked;
         public event Action? OpenSettingsRequested;
         public event Action? AcknowledgeAlarmRequested;
@@ -858,6 +940,13 @@ namespace LibreTaskbar.Views
             Deactivated += (_, _) => Win32TaskbarHelper.EnsureWidgetAboveTaskbar(this);
         }
 
+        private static Brush Freeze(Color c)
+        {
+            var b = new SolidColorBrush(c);
+            b.Freeze();
+            return b;
+        }
+
         public void UpdateDisplay(
             string valueStr,
             string unitStr,
@@ -867,6 +956,7 @@ namespace LibreTaskbar.Views
             bool showUnit,
             bool showAge,
             bool darkTheme,
+            bool isStale,
             bool alarmFlashInvert,
             bool hasUnackAlarm)
         {
@@ -878,44 +968,55 @@ namespace LibreTaskbar.Views
             AgeText.Visibility = showAge ? Visibility.Visible : Visibility.Collapsed;
             MenuAckAlarm.IsEnabled = hasUnackAlarm;
 
-            double targetWidth = 108 + (showUnit ? 42 : 0) + (showAge ? 36 : 0);
+            double targetWidth = 112 + (showUnit ? 42 : 0) + (showAge ? 40 : 0);
             if (Math.Abs(Width - targetWidth) >= 1.0)
                 Width = targetWidth;
 
+            var statusBrush = Freeze(statusColor);
+
             if (alarmFlashInvert)
             {
-                PillBorder.Background = new SolidColorBrush(statusColor);
-                PillBorder.BorderBrush = new SolidColorBrush(Colors.White);
-                StatusDot.Fill = new SolidColorBrush(Color.FromRgb(15, 23, 42));
-                ValueText.Foreground = new SolidColorBrush(Color.FromRgb(15, 23, 42));
-                UnitText.Foreground = new SolidColorBrush(Color.FromRgb(30, 41, 59));
-                TrendText.Foreground = new SolidColorBrush(Color.FromRgb(15, 23, 42));
-                AgeText.Foreground = new SolidColorBrush(Color.FromRgb(30, 41, 59));
+                PillBorder.Background = statusBrush;
+                PillBorder.BorderBrush = WhiteBrush;
+                StatusDot.Fill = InvertDarkText;
+                ValueText.Foreground = InvertDarkText;
+                UnitText.Foreground = InvertMutedText;
+                TrendText.Foreground = InvertDarkText;
+                AgeText.Foreground = InvertMutedText;
                 return;
             }
 
-            StatusDot.Fill = new SolidColorBrush(statusColor);
-            TrendText.Foreground = new SolidColorBrush(statusColor);
+            if (isStale)
+            {
+                Brush staleGray = darkTheme ? StaleDarkGray : StaleLightGray;
+                PillBorder.Background = darkTheme ? DarkPillBg : LightPillBg;
+                PillBorder.BorderBrush = darkTheme ? DarkPillBorder : LightPillBorder;
+                StatusDot.Fill = staleGray;
+                ValueText.Foreground = staleGray;
+                UnitText.Foreground = staleGray;
+                TrendText.Foreground = staleGray;
+                AgeText.Foreground = staleGray;
+                return;
+            }
+
+            StatusDot.Fill = statusBrush;
+            TrendText.Foreground = statusBrush;
 
             if (darkTheme)
             {
-                PillBorder.Background = new SolidColorBrush(Color.FromArgb(236, 28, 33, 40));
-                PillBorder.BorderBrush = hasUnackAlarm
-                    ? new SolidColorBrush(statusColor)
-                    : new SolidColorBrush(Color.FromArgb(52, 255, 255, 255));
-                ValueText.Foreground = new SolidColorBrush(Color.FromRgb(248, 250, 252));
-                UnitText.Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184));
-                AgeText.Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184));
+                PillBorder.Background = DarkPillBg;
+                PillBorder.BorderBrush = hasUnackAlarm ? statusBrush : DarkPillBorder;
+                ValueText.Foreground = DarkValueFg;
+                UnitText.Foreground = DarkMutedFg;
+                AgeText.Foreground = DarkMutedFg;
             }
             else
             {
-                PillBorder.Background = new SolidColorBrush(Color.FromArgb(245, 255, 255, 255));
-                PillBorder.BorderBrush = hasUnackAlarm
-                    ? new SolidColorBrush(statusColor)
-                    : new SolidColorBrush(Color.FromArgb(45, 15, 23, 42));
-                ValueText.Foreground = new SolidColorBrush(Color.FromRgb(15, 23, 42));
-                UnitText.Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139));
-                AgeText.Foreground = new SolidColorBrush(Color.FromRgb(100, 116, 139));
+                PillBorder.Background = LightPillBg;
+                PillBorder.BorderBrush = hasUnackAlarm ? statusBrush : LightPillBorder;
+                ValueText.Foreground = LightValueFg;
+                UnitText.Foreground = LightMutedFg;
+                AgeText.Foreground = LightMutedFg;
             }
         }
 
@@ -929,10 +1030,10 @@ namespace LibreTaskbar.Views
 }
 `;
 
-  const alarmMenuXaml = `<Window x:Class="LibreTaskbar.Views.AlarmMenuWindow"
+  const alarmMenuXaml = `<Window x:Class="LibreBar11.Views.AlarmMenuWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="292" SizeToContent="Height"
+        Width="368" SizeToContent="Height"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -940,13 +1041,21 @@ namespace LibreTaskbar.Views
         Topmost="True"
         ShowInTaskbar="False">
     <Window.Resources>
+        <SolidColorBrush x:Key="MenuWindowBgBrush" Color="#181C24"/>
+        <SolidColorBrush x:Key="MenuWindowBorderBrush" Color="#33FFFFFF"/>
+        <SolidColorBrush x:Key="MenuItemBgBrush" Color="#252B36"/>
+        <SolidColorBrush x:Key="MenuItemHoverBrush" Color="#303846"/>
+        <SolidColorBrush x:Key="MenuItemBorderBrush" Color="#363E4D"/>
+        <SolidColorBrush x:Key="MenuPrimaryTextBrush" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="MenuSecondaryTextBrush" Color="#94A3B8"/>
+
         <Style x:Key="MenuBtn" TargetType="Button">
-            <Setter Property="Background" Value="#252B36"/>
-            <Setter Property="Foreground" Value="#F1F5F9"/>
-            <Setter Property="BorderBrush" Value="#363E4D"/>
+            <Setter Property="Background" Value="{DynamicResource MenuItemBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MenuPrimaryTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource MenuItemBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -961,7 +1070,7 @@ namespace LibreTaskbar.Views
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#303846"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MenuItemHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.86"/>
@@ -973,29 +1082,34 @@ namespace LibreTaskbar.Views
         </Style>
     </Window.Resources>
 
-    <Border Background="#181C24" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="10" Margin="14" Padding="12">
+    <Border Background="{DynamicResource MenuWindowBgBrush}"
+            BorderBrush="{DynamicResource MenuWindowBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="10"
+            Margin="14"
+            Padding="12">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.28" Color="Black"/>
+            <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.24" Color="Black"/>
         </Border.Effect>
         <StackPanel>
-            <TextBlock x:Name="HeaderText" Text="Alarm glykémie" FontSize="12.5" FontWeight="SemiBold" Foreground="#F59E0B" Margin="2,0,2,8"/>
+            <TextBlock x:Name="HeaderText" Text="Alarm glykémie" FontSize="12.5" FontWeight="SemiBold" Foreground="#F59E0B" Margin="2,0,2,8" TextWrapping="Wrap"/>
 
             <Button Click="OnAckUntilNormalClick" Style="{StaticResource MenuBtn}" Margin="0,0,0,6">
                 <StackPanel>
-                    <TextBlock Text="Odložit alarm" FontSize="12.5" FontWeight="SemiBold"/>
-                    <TextBlock Text="Do návratu do cílového rozmezí" FontSize="10.5" Foreground="#94A3B8" Margin="0,1,0,0"/>
+                    <TextBlock Text="Odložit alarm" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="Do návratu do cílového rozmezí" FontSize="10.5" Foreground="{DynamicResource MenuSecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
             </Button>
 
             <Button Click="OnSnoozeMinutesClick" Style="{StaticResource MenuBtn}" Margin="0,0,0,6">
                 <StackPanel>
-                    <TextBlock x:Name="SnoozeMinutesTitle" Text="Odložit alarm na 15 min" FontSize="12.5" FontWeight="SemiBold"/>
-                    <TextBlock Text="Znovu upozorní, pokud hodnota zůstane mimo rozmezí" FontSize="10.5" Foreground="#94A3B8" Margin="0,1,0,0"/>
+                    <TextBlock x:Name="SnoozeMinutesTitle" Text="Odložit alarm na 15 min" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="Znovu upozorní, pokud hodnota zůstane mimo rozmezí" FontSize="10.5" Foreground="{DynamicResource MenuSecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
             </Button>
 
             <Button Click="OnOpenDashboardClick" Style="{StaticResource MenuBtn}">
-                <TextBlock Text="Otevřít LibreBar 11" FontSize="12.5" FontWeight="SemiBold"/>
+                <TextBlock Text="Otevřít LibreBar 11" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
             </Button>
         </StackPanel>
     </Border>
@@ -1006,7 +1120,7 @@ namespace LibreTaskbar.Views
 using System.Windows;
 using System.Windows.Media;
 
-namespace LibreTaskbar.Views
+namespace LibreBar11.Views
 {
     public partial class AlarmMenuWindow : Window
     {
@@ -1016,6 +1130,7 @@ namespace LibreTaskbar.Views
         public event Action? ClosedOrHidden;
 
         public DateTime LastDeactivatedUtc { get; private set; } = DateTime.MinValue;
+        private bool? _lastThemeIsDark;
 
         public AlarmMenuWindow()
         {
@@ -1028,10 +1143,45 @@ namespace LibreTaskbar.Views
             };
         }
 
-        public void Configure(string title, Color accentColor, int snoozeMinutes)
+        private static Brush Freeze(Color c)
         {
+            var b = new SolidColorBrush(c);
+            b.Freeze();
+            return b;
+        }
+
+        public void ApplyTheme(bool isDark)
+        {
+            if (_lastThemeIsDark == isDark) return;
+            _lastThemeIsDark = isDark;
+
+            if (isDark)
+            {
+                Resources["MenuWindowBgBrush"] = Freeze(Color.FromRgb(24, 28, 36));
+                Resources["MenuWindowBorderBrush"] = Freeze(Color.FromArgb(51, 255, 255, 255));
+                Resources["MenuItemBgBrush"] = Freeze(Color.FromRgb(37, 43, 54));
+                Resources["MenuItemHoverBrush"] = Freeze(Color.FromRgb(48, 56, 70));
+                Resources["MenuItemBorderBrush"] = Freeze(Color.FromRgb(54, 62, 77));
+                Resources["MenuPrimaryTextBrush"] = Freeze(Color.FromRgb(241, 245, 249));
+                Resources["MenuSecondaryTextBrush"] = Freeze(Color.FromRgb(148, 163, 184));
+            }
+            else
+            {
+                Resources["MenuWindowBgBrush"] = Freeze(Color.FromRgb(255, 255, 255));
+                Resources["MenuWindowBorderBrush"] = Freeze(Color.FromRgb(203, 213, 225));
+                Resources["MenuItemBgBrush"] = Freeze(Color.FromRgb(248, 250, 252));
+                Resources["MenuItemHoverBrush"] = Freeze(Color.FromRgb(241, 245, 249));
+                Resources["MenuItemBorderBrush"] = Freeze(Color.FromRgb(226, 232, 240));
+                Resources["MenuPrimaryTextBrush"] = Freeze(Color.FromRgb(15, 23, 42));
+                Resources["MenuSecondaryTextBrush"] = Freeze(Color.FromRgb(100, 116, 139));
+            }
+        }
+
+        public void Configure(string title, Color accentColor, int snoozeMinutes, bool isDark)
+        {
+            ApplyTheme(isDark);
             HeaderText.Text = title;
-            HeaderText.Foreground = new SolidColorBrush(accentColor);
+            HeaderText.Foreground = Freeze(accentColor);
             SnoozeMinutesTitle.Text = $"Odložit alarm na {snoozeMinutes} min";
         }
 
@@ -1058,19 +1208,40 @@ namespace LibreTaskbar.Views
 }
 `;
 
-  const flyoutXaml = `<Window x:Class="LibreTaskbar.Views.FlyoutWindow"
+  const flyoutXaml = `<Window x:Class="LibreBar11.Views.FlyoutWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="LibreBar 11"
-        Width="604" Height="592"
+        Width="632" Height="648"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
         ResizeMode="NoResize"
         Topmost="True"
         ShowInTaskbar="False"
-        Foreground="#F8FAFC">
+        Foreground="{DynamicResource TextPrimaryBrush}">
     <Window.Resources>
+        <!-- Themeable Fluent Brushes (updated dynamically in ApplyTheme) -->
+        <SolidColorBrush x:Key="WindowBgBrush" Color="#181C24"/>
+        <SolidColorBrush x:Key="WindowBorderBrush" Color="#30FFFFFF"/>
+        <SolidColorBrush x:Key="HeaderBgBrush" Color="#1E232D"/>
+        <SolidColorBrush x:Key="CardBgBrush" Color="#1E232D"/>
+        <SolidColorBrush x:Key="SubPanelBgBrush" Color="#141820"/>
+        <SolidColorBrush x:Key="InputBgBrush" Color="#141820"/>
+        <SolidColorBrush x:Key="InputBorderBrush" Color="#333C4D"/>
+        <SolidColorBrush x:Key="TabStripBgBrush" Color="#12161D"/>
+        <SolidColorBrush x:Key="TabActiveBgBrush" Color="#2A313D"/>
+        <SolidColorBrush x:Key="BorderSubtleBrush" Color="#2D3442"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F8FAFC"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#94A3B8"/>
+        <SolidColorBrush x:Key="TextCheckBrush" Color="#E2E8F0"/>
+        <SolidColorBrush x:Key="ButtonBgBrush" Color="#2A313D"/>
+        <SolidColorBrush x:Key="ButtonHoverBrush" Color="#363F4E"/>
+        <SolidColorBrush x:Key="ButtonBorderBrush" Color="#3C4556"/>
+        <SolidColorBrush x:Key="ComboItemHoverBrush" Color="#2D3544"/>
+        <SolidColorBrush x:Key="ScrollThumbBrush" Color="#3B4454"/>
+        <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#55627A"/>
+
         <!-- Sleek Windows 11 Thin ScrollBar -->
         <Style TargetType="ScrollBar">
             <Setter Property="Width" Value="6"/>
@@ -1088,10 +1259,10 @@ namespace LibreTaskbar.Views
                                     <Thumb>
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Border x:Name="ThumbBd" Background="#3B4454" CornerRadius="3"/>
+                                                <Border x:Name="ThumbBd" Background="{DynamicResource ScrollThumbBrush}" CornerRadius="3"/>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="ThumbBd" Property="Background" Value="#55627A"/>
+                                                        <Setter TargetName="ThumbBd" Property="Background" Value="{DynamicResource ScrollThumbHoverBrush}"/>
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -1109,11 +1280,11 @@ namespace LibreTaskbar.Views
         </Style>
 
         <Style x:Key="Win11Button" TargetType="Button">
-            <Setter Property="Background" Value="#2A313D"/>
-            <Setter Property="Foreground" Value="#F1F5F9"/>
-            <Setter Property="BorderBrush" Value="#3C4556"/>
+            <Setter Property="Background" Value="{DynamicResource ButtonBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="Padding" Value="12,7"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -1130,7 +1301,7 @@ namespace LibreTaskbar.Views
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#363F4E"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.86"/>
@@ -1144,7 +1315,7 @@ namespace LibreTaskbar.Views
             </Setter>
         </Style>
 
-        <!-- Muted calm Steel-Teal CTA button for Windows 11 -->
+        <!-- Muted calm Steel-Teal CTA button shared across Dark & Light themes -->
         <Style x:Key="Win11PrimaryButton" TargetType="Button" BasedOn="{StaticResource Win11Button}">
             <Setter Property="Background" Value="#2D5F8B"/>
             <Setter Property="Foreground" Value="#F8FAFC"/>
@@ -1174,10 +1345,10 @@ namespace LibreTaskbar.Views
         </Style>
 
         <Style x:Key="Win11TextBox" TargetType="TextBox">
-            <Setter Property="Background" Value="#141820"/>
-            <Setter Property="Foreground" Value="#F8FAFC"/>
-            <Setter Property="CaretBrush" Value="#60A5FA"/>
-            <Setter Property="BorderBrush" Value="#333C4D"/>
+            <Setter Property="Background" Value="{DynamicResource InputBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="CaretBrush" Value="#2D5F8B"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Height" Value="34"/>
             <Setter Property="Padding" Value="9,0"/>
@@ -1205,10 +1376,10 @@ namespace LibreTaskbar.Views
         </Style>
 
         <Style x:Key="Win11PasswordBox" TargetType="PasswordBox">
-            <Setter Property="Background" Value="#141820"/>
-            <Setter Property="Foreground" Value="#F8FAFC"/>
-            <Setter Property="CaretBrush" Value="#60A5FA"/>
-            <Setter Property="BorderBrush" Value="#333C4D"/>
+            <Setter Property="Background" Value="{DynamicResource InputBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="CaretBrush" Value="#2D5F8B"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Height" Value="34"/>
             <Setter Property="Padding" Value="9,0"/>
@@ -1236,7 +1407,7 @@ namespace LibreTaskbar.Views
         </Style>
 
         <Style x:Key="Win11ComboBoxItem" TargetType="ComboBoxItem">
-            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Padding" Value="10,7"/>
             <Setter Property="FontSize" Value="12"/>
@@ -1248,10 +1419,11 @@ namespace LibreTaskbar.Views
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2D3544"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ComboItemHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#2D5F8B"/>
+                                <Setter Property="Foreground" Value="#F8FAFC"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -1260,9 +1432,9 @@ namespace LibreTaskbar.Views
         </Style>
 
         <Style x:Key="Win11ComboBox" TargetType="ComboBox">
-            <Setter Property="Foreground" Value="#F8FAFC"/>
-            <Setter Property="Background" Value="#141820"/>
-            <Setter Property="BorderBrush" Value="#333C4D"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource InputBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Height" Value="34"/>
             <Setter Property="FontSize" Value="12.5"/>
@@ -1276,18 +1448,24 @@ namespace LibreTaskbar.Views
                                           ClickMode="Press">
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
-                                        <Border x:Name="Bd" Background="#141820" BorderBrush="#333C4D" BorderThickness="1" CornerRadius="6" Height="34" Padding="9,0">
+                                        <Border x:Name="Bd"
+                                                Background="{DynamicResource InputBgBrush}"
+                                                BorderBrush="{DynamicResource InputBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="6"
+                                                Height="34"
+                                                Padding="9,0">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*"/>
                                                     <ColumnDefinition Width="18"/>
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="1" Text="▾" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="▾" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                             </Grid>
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bd" Property="BorderBrush" Value="#4B566B"/>
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="#4782B5"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -1308,8 +1486,8 @@ namespace LibreTaskbar.Views
                                 <Border MinWidth="{TemplateBinding ActualWidth}"
                                         MaxHeight="220"
                                         Margin="0,3,0,0"
-                                        Background="#1E232D"
-                                        BorderBrush="#333C4D"
+                                        Background="{DynamicResource CardBgBrush}"
+                                        BorderBrush="{DynamicResource InputBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="8"
                                         Padding="2,4">
@@ -1325,11 +1503,11 @@ namespace LibreTaskbar.Views
         </Style>
 
         <Style x:Key="Win11Expander" TargetType="Expander">
-            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Expander">
-                        <Border Background="#1E232D" BorderBrush="#2D3442" BorderThickness="1" CornerRadius="8">
+                        <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8">
                             <StackPanel>
                                 <ToggleButton Content="{TemplateBinding Header}"
                                               ContentTemplate="{TemplateBinding HeaderTemplate}"
@@ -1345,7 +1523,7 @@ namespace LibreTaskbar.Views
                                                         <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
                                                     <ContentPresenter ContentSource="Content" VerticalAlignment="Center"/>
-                                                    <TextBlock x:Name="Arrow" Grid.Column="1" Text="▸" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                                    <TextBlock x:Name="Arrow" Grid.Column="1" Text="▸" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                                                 </Grid>
                                             </Border>
                                             <ControlTemplate.Triggers>
@@ -1371,9 +1549,9 @@ namespace LibreTaskbar.Views
     </Window.Resources>
 
     <!-- Margin 16 ensures BlurRadius 14 + ShadowDepth 2 is never clipped -->
-    <Border Background="#181C24" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="12" Margin="16">
+    <Border Background="{DynamicResource WindowBgBrush}" BorderBrush="{DynamicResource WindowBorderBrush}" BorderThickness="1" CornerRadius="12" Margin="16">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.28" Color="Black"/>
+            <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.26" Color="Black"/>
         </Border.Effect>
         <Grid>
             <Grid.RowDefinitions>
@@ -1381,8 +1559,8 @@ namespace LibreTaskbar.Views
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- Windows 11 Fluent Header + Tabs -->
-            <Border Grid.Row="0" Background="#1E232D" BorderBrush="#2A313D" BorderThickness="0,0,0,1" CornerRadius="12,12,0,0" MouseLeftButtonDown="OnHeaderDrag">
+            <!-- Windows 11 Fluent Header + Segmented Tabs (Data | Nastavení | O aplikaci) -->
+            <Border Grid.Row="0" Background="{DynamicResource HeaderBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" CornerRadius="12,12,0,0" MouseLeftButtonDown="OnHeaderDrag">
                 <Grid Margin="16,0,12,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -1391,14 +1569,16 @@ namespace LibreTaskbar.Views
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="LibreBar 11" FontSize="14" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="HeaderSourceText" Text="· Libre 2+" FontSize="12" Foreground="#94A3B8" Margin="8,1,0,0" VerticalAlignment="Center"/>
+                        <Image Source="pack://application:,,,/app.ico" Width="20" Height="20" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="LibreBar 11" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="HeaderSourceText" Text="· Libre 2+" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="7,1,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
 
-                    <Border Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#12161D" CornerRadius="8" Padding="3" BorderBrush="#2A313D" BorderThickness="1">
+                    <Border Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource TabStripBgBrush}" CornerRadius="8" Padding="3" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="TabDataBtn" Content="Data" Click="OnTabDataClick" Style="{StaticResource Win11Button}" Padding="16,5" BorderThickness="0"/>
-                            <Button x:Name="TabSettingsBtn" Content="Nastavení" Click="OnTabSettingsClick" Style="{StaticResource Win11Button}" Padding="16,5" BorderThickness="0" Margin="3,0,0,0"/>
+                            <Button x:Name="TabDataBtn" Content="Data" Click="OnTabDataClick" Style="{StaticResource Win11Button}" Padding="13,5" BorderThickness="0"/>
+                            <Button x:Name="TabSettingsBtn" Content="Nastavení" Click="OnTabSettingsClick" Style="{StaticResource Win11Button}" Padding="13,5" BorderThickness="0" Margin="3,0,0,0"/>
+                            <Button x:Name="TabAboutBtn" Content="O aplikaci" Click="OnTabAboutClick" Style="{StaticResource Win11Button}" Padding="13,5" BorderThickness="0" Margin="3,0,0,0"/>
                         </StackPanel>
                     </Border>
 
@@ -1423,14 +1603,14 @@ namespace LibreTaskbar.Views
                         </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock x:Name="AlarmBannerTitle" FontSize="12.5" FontWeight="Bold"/>
-                            <TextBlock x:Name="AlarmBannerSub" FontSize="11" Foreground="#CBD5E1" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="AlarmBannerSub" FontSize="11" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <Button x:Name="AckAlarmBtn" Grid.Column="1" Content="Odložit alarm" Click="OnAcknowledgeAlarmClick" Style="{StaticResource Win11PrimaryButton}" Padding="12,6" VerticalAlignment="Center"/>
+                        <Button x:Name="AckAlarmBtn" Grid.Column="1" Content="Odložit alarm" Click="OnAcknowledgeAlarmClick" Style="{StaticResource Win11PrimaryButton}" Padding="12,6" Margin="10,0,0,0" VerticalAlignment="Center"/>
                     </Grid>
                 </Border>
 
                 <!-- 4-Column KPI Strip -->
-                <Border Grid.Row="1" Background="#1E232D" BorderBrush="#2D3442" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
+                <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,12">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="1.2*"/>
@@ -1440,61 +1620,54 @@ namespace LibreTaskbar.Views
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                            <TextBlock Text="Aktuální glykémie" FontSize="11" Foreground="#94A3B8"/>
+                            <TextBlock Text="Aktuální glykémie" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
                             <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                                 <TextBlock x:Name="KpiValueText" Text="--.-" FontSize="26" FontWeight="Bold" Foreground="#10B981"/>
-                                <TextBlock x:Name="KpiUnitText" Text="mmol/l" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Bottom" Margin="4,0,0,5"/>
+                                <TextBlock x:Name="KpiUnitText" Text="mmol/l" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Bottom" Margin="4,0,0,5"/>
                                 <TextBlock x:Name="KpiTrendArrowText" Text="→" FontSize="20" FontWeight="Bold" Foreground="#10B981" VerticalAlignment="Center" Margin="6,0,0,0"/>
                             </StackPanel>
                             <TextBlock x:Name="KpiStatusText" Text="Čekám na data" FontSize="11" FontWeight="SemiBold" Foreground="#10B981" Margin="0,2,0,0"/>
                         </StackPanel>
 
-                        <Border Grid.Column="1" BorderBrush="#2D3442" BorderThickness="1,0,0,0" Padding="12,0,10,0">
+                        <Border Grid.Column="1" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1,0,0,0" Padding="12,0,10,0">
                             <StackPanel>
-                                <TextBlock Text="Trend a změna" FontSize="11" Foreground="#94A3B8"/>
-                                <TextBlock x:Name="KpiTrendLabelText" Text="Stabilní" FontSize="14" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,6,0,0"/>
-                                <TextBlock x:Name="KpiDeltaText" Text="Delta: --" FontSize="11" Foreground="#94A3B8" Margin="0,6,0,0"/>
+                                <TextBlock Text="Trend a změna" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock x:Name="KpiTrendLabelText" Text="Stabilní" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,0"/>
+                                <TextBlock x:Name="KpiDeltaText" Text="Delta: --" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0"/>
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="2" BorderBrush="#2D3442" BorderThickness="1,0,0,0" Padding="12,0,10,0">
+                        <Border Grid.Column="2" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1,0,0,0" Padding="12,0,10,0">
                             <StackPanel>
-                                <TextBlock Text="Čas v rozmezí (12 h)" FontSize="11" Foreground="#94A3B8"/>
-                                <TextBlock x:Name="KpiTirText" Text="-- %" FontSize="20" FontWeight="Bold" Foreground="#F8FAFC" Margin="0,4,0,0"/>
-                                <TextBlock x:Name="KpiTirSubText" Text="Pod: -- % · Nad: -- %" FontSize="10.5" Foreground="#94A3B8" Margin="0,3,0,0"/>
+                                <TextBlock x:Name="KpiTirTitleText" Text="Čas v rozmezí (12 h)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock x:Name="KpiTirText" Text="-- %" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="KpiTirSubText" Text="Pod: -- % · Nad: -- %" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0"/>
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="3" BorderBrush="#2D3442" BorderThickness="1,0,0,0" Padding="12,0,0,0">
+                        <Border Grid.Column="3" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1,0,0,0" Padding="12,0,0,0">
                             <StackPanel>
-                                <TextBlock Text="Stáří hodnoty" FontSize="11" Foreground="#94A3B8"/>
-                                <TextBlock x:Name="KpiAgeText" Text="--" FontSize="16" FontWeight="Bold" Foreground="#60A5FA" Margin="0,5,0,0"/>
-                                <TextBlock x:Name="KpiSensorText" Text="Senzor --" FontSize="10.5" Foreground="#94A3B8" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="Stáří hodnoty" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock x:Name="KpiAgeText" Text="--" FontSize="18" FontWeight="Bold" Foreground="#2D5F8B" Margin="0,5,0,0"/>
+                                <TextBlock x:Name="KpiStaleNoteText" Text="" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" Visibility="Collapsed"/>
                             </StackPanel>
                         </Border>
                     </Grid>
                 </Border>
 
-                <!-- 12h Glucose Chart -->
-                <Border Grid.Row="2" Background="#141820" BorderBrush="#2D3442" BorderThickness="1" CornerRadius="10" Padding="12,10">
+                <!-- Dynamic Glucose Chart -->
+                <Border Grid.Row="2" Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="12,10">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock x:Name="ChartHeaderText" Text="12hodinový trend glykémie" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,6"/>
-                        <Canvas x:Name="TrendCanvas" Grid.Row="1" Width="506" Height="218" ClipToBounds="True"/>
+                        <TextBlock x:Name="ChartHeaderText" Text="12hodinový trend glykémie" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6"/>
+                        <Canvas x:Name="TrendCanvas" Grid.Row="1" Width="536" Height="236" ClipToBounds="True"/>
                     </Grid>
                 </Border>
 
-                <Grid Grid.Row="3" Margin="0,12,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="DataStatusFooter" Text="Připraveno" FontSize="11.5" Foreground="#94A3B8" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    <Button Grid.Column="1" Content="Obnovit data" Click="OnRefreshClick" Style="{StaticResource Win11Button}"/>
-                </Grid>
+                <TextBlock x:Name="DataStatusFooter" Grid.Row="3" Margin="0,10,0,0" Text="Připraveno" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </Grid>
 
             <!-- TAB 2: NASTAVENÍ -->
@@ -1504,8 +1677,8 @@ namespace LibreTaskbar.Views
                     <Expander x:Name="ConnectionExpander" Style="{StaticResource Win11Expander}" IsExpanded="True" Margin="0,0,0,12">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Připojení LibreLinkUp (účet sledujícího)" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC"/>
-                                <TextBlock x:Name="ConnectionStatusBadge" Text="· Nepřipojeno" FontSize="12" Foreground="#94A3B8" Margin="8,1,0,0"/>
+                                <TextBlock Text="Připojení LibreLinkUp (účet sledujícího)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock x:Name="ConnectionStatusBadge" Text="· Nepřipojeno" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,1,0,0"/>
                             </StackPanel>
                         </Expander.Header>
 
@@ -1517,17 +1690,17 @@ namespace LibreTaskbar.Views
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="E-mail LibreLinkUp" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                                    <TextBlock Text="E-mail LibreLinkUp" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                     <TextBox x:Name="EmailBox" Style="{StaticResource Win11TextBox}"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Text="Heslo" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Heslo" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                     <PasswordBox x:Name="PasswordBox" Style="{StaticResource Win11PasswordBox}"/>
                                 </StackPanel>
                             </Grid>
 
                             <StackPanel>
-                                <TextBlock Text="Region" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                                <TextBlock Text="Region" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                 <ComboBox x:Name="RegionCombo" Style="{StaticResource Win11ComboBox}">
                                     <ComboBoxItem Content="auto"/>
                                     <ComboBoxItem Content="eu"/>
@@ -1547,22 +1720,80 @@ namespace LibreTaskbar.Views
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Jednotky" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                            <TextBlock Text="Jednotky" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                             <ComboBox x:Name="UnitCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnUnitSelectionChanged">
                                 <ComboBoxItem Content="mmol/l"/>
                                 <ComboBoxItem Content="mg/dl"/>
                             </ComboBox>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="Interval obnovy (s)" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                            <TextBlock Text="Interval obnovy (s)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                             <TextBox x:Name="PollBox" Style="{StaticResource Win11TextBox}"/>
                         </StackPanel>
                     </Grid>
 
-                    <!-- Alarms & Snooze -->
-                    <Border BorderBrush="#2A313D" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,0,0,12">
+                    <!-- Target Range & Chart Interval (1..24 h) -->
+                    <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock Text="Alarmy a blikání na liště" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,0,8"/>
+                            <TextBlock Text="Cílové rozmezí, graf a stáří dat" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock x:Name="TargetLowLabel" Text="Cílové rozmezí od (mmol/l)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="TargetLowBox" Style="{StaticResource Win11TextBox}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock x:Name="TargetHighLabel" Text="Cílové rozmezí do (mmol/l)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="TargetHighBox" Style="{StaticResource Win11TextBox}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="4">
+                                    <TextBlock Text="Délka grafu (1–24 h)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <Grid Height="34">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="34"/>
+                                            <ColumnDefinition Width="6"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="6"/>
+                                            <ColumnDefinition Width="34"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.Column="0" Content="−" Click="OnChartHoursDecClick" Style="{StaticResource Win11Button}" Padding="0" Height="34"/>
+                                        <TextBox x:Name="ChartHoursBox" Grid.Column="2" Style="{StaticResource Win11TextBox}" TextAlignment="Center" Padding="4,0"/>
+                                        <Button Grid.Column="4" Content="+" Click="OnChartHoursIncClick" Style="{StaticResource Win11Button}" Padding="0" Height="34"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Zešednutí starých dat po (min)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="StaleMinutesBox" Style="{StaticResource Win11TextBox}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Formát stáří hodnoty" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <ComboBox x:Name="AgeFormatCombo" Style="{StaticResource Win11ComboBox}">
+                                        <ComboBoxItem Content="Po minutách (např. 0 m)"/>
+                                        <ComboBoxItem Content="Po vteřinách (např. 23 s)"/>
+                                    </ComboBox>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Alarms & Snooze -->
+                    <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Alarmy a blikání na liště" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -1572,26 +1803,26 @@ namespace LibreTaskbar.Views
                                     <ColumnDefinition Width="0.8*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="LowAlarmLabel" Text="Alarm nízké glykémie (mmol/l)" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LowAlarmLabel" Text="Alarm nízké glykémie (mmol/l)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                     <TextBox x:Name="LowAlarmBox" Style="{StaticResource Win11TextBox}"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock x:Name="HighAlarmLabel" Text="Alarm vysoké glykémie (mmol/l)" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="HighAlarmLabel" Text="Alarm vysoké glykémie (mmol/l)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                     <TextBox x:Name="HighAlarmBox" Style="{StaticResource Win11TextBox}"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="4">
-                                    <TextBlock Text="Odložení alarmu (min)" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Odložení alarmu (min)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                     <TextBox x:Name="SnoozeMinutesBox" Style="{StaticResource Win11TextBox}"/>
                                 </StackPanel>
                             </Grid>
-                            <CheckBox x:Name="BlinkAlarmCheck" Content="Blikat při překročení prahu alarmu" Foreground="#E2E8F0" Margin="0,2,0,4"/>
+                            <CheckBox x:Name="BlinkAlarmCheck" Content="Blikat při překročení prahu alarmu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,4"/>
                         </StackPanel>
                     </Border>
 
                     <!-- Appearance & Windows 11 Taskbar -->
-                    <Border BorderBrush="#2A313D" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,0,0,14">
+                    <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,0,0,14">
                         <StackPanel>
-                            <TextBlock Text="Vzhled a umístění na liště Windows 11" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" Margin="0,0,0,8"/>
+                            <TextBlock Text="Vzhled a umístění na liště Windows 11" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
                             <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="1.4*"/>
@@ -1601,7 +1832,7 @@ namespace LibreTaskbar.Views
                                     <ColumnDefinition Width="0.7*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Umístění" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Umístění" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                     <ComboBox x:Name="PlacementCombo" Style="{StaticResource Win11ComboBox}">
                                         <ComboBoxItem Content="Vlevo na liště + Tray"/>
                                         <ComboBoxItem Content="Pouze vlevo na liště"/>
@@ -1609,7 +1840,7 @@ namespace LibreTaskbar.Views
                                     </ComboBox>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock Text="Motiv lišty" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Motiv aplikace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                     <ComboBox x:Name="ThemeCombo" Style="{StaticResource Win11ComboBox}">
                                         <ComboBoxItem Content="Automaticky"/>
                                         <ComboBoxItem Content="Tmavý"/>
@@ -1617,28 +1848,88 @@ namespace LibreTaskbar.Views
                                     </ComboBox>
                                 </StackPanel>
                                 <StackPanel Grid.Column="4">
-                                    <TextBlock Text="Posun zleva (px)" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Posun zleva (px)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                     <TextBox x:Name="OffsetBox" Style="{StaticResource Win11TextBox}"/>
                                 </StackPanel>
                             </Grid>
-                            <CheckBox x:Name="ShowNameHeaderCheck" Content="Zobrazovat jméno v horním panelu" Foreground="#E2E8F0" Margin="0,2,0,4"/>
-                            <CheckBox x:Name="ShowUnitCheck" Content="Zobrazovat jednotku (mmol/l / mg/dl) přímo na liště" Foreground="#E2E8F0" Margin="0,2,0,4"/>
-                            <CheckBox x:Name="ShowAgeCheck" Content="Zobrazovat stáří hodnoty (např. · 1m) na liště" Foreground="#E2E8F0" Margin="0,2,0,4"/>
-                            <CheckBox x:Name="AutoStartCheck" Content="Spouštět automaticky po startu Windows 11" Foreground="#E2E8F0" Margin="0,2,0,0"/>
+                            <CheckBox x:Name="ShowNameHeaderCheck" Content="Zobrazovat jméno v horním panelu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,4"/>
+                            <CheckBox x:Name="ShowUnitCheck" Content="Zobrazovat jednotku (mmol/l / mg/dl) přímo na liště" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,4"/>
+                            <CheckBox x:Name="ShowAgeCheck" Content="Zobrazovat stáří hodnoty (např. · 0 m) na liště" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,4"/>
+                            <CheckBox x:Name="AutoStartCheck" Content="Spouštět automaticky po startu Windows 11" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,0"/>
                         </StackPanel>
                     </Border>
 
-                    <!-- Save Feedback + Actions -->
-                    <TextBlock x:Name="SettingsSaveNotice" Text="" FontSize="11.5" Foreground="#34D399" Margin="0,0,0,6" Visibility="Collapsed"/>
+                    <!-- Save Feedback + Actions (Uložit | Obnovit data | Ukončit aplikaci) -->
+                    <TextBlock x:Name="SettingsSaveNotice" Text="" FontSize="11.5" Foreground="#10B981" Margin="0,0,0,6" Visibility="Collapsed"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="10"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Button x:Name="SaveButton" Content="Uložit a připojit" Click="OnSaveClick" Style="{StaticResource Win11PrimaryButton}" Padding="16,9"/>
-                        <Button Grid.Column="2" Content="Ukončit aplikaci" Click="OnExitClick" Style="{StaticResource Win11Button}" Padding="16,9"/>
+                        <Button x:Name="SaveButton" Grid.Column="0" Content="Uložit a připojit" Click="OnSaveClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,9"/>
+                        <Button Grid.Column="2" Content="Obnovit data" Click="OnRefreshClick" Style="{StaticResource Win11Button}" Padding="14,9" ToolTip="Okamžitě stáhne aktuální hodnotu z LibreLinkUp mimo pravidelný interval."/>
+                        <Button Grid.Column="4" Content="Ukončit aplikaci" Click="OnExitClick" Style="{StaticResource Win11Button}" Padding="14,9"/>
                     </Grid>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- TAB 3: O APLIKACI -->
+            <ScrollViewer x:Name="AboutPanel" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" Padding="18,16,14,16">
+                <StackPanel>
+                    <!-- App Hero & Clickable Version Badge -->
+                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Image Source="pack://application:,,,/app.ico" Grid.Column="0" Width="44" Height="44" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="LibreBar 11" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Nativní zobrazovač glykémie ze senzoru FreeStyle Libre 2+ na hlavní lištu Windows 11." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <Button x:Name="VersionLinkBtn" Grid.Column="2" Content="v0.6.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="12,6" VerticalAlignment="Top" ToolTip="Otevřít seznam změn (Changelog)"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- Placeholder: Příběh vzniku -->
+                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Jak aplikace vznikla" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock Text="Aplikace vznikla pro uživatele senzorů FreeStyle Libre 2+, kteří chtějí mít aktuální hodnotu glykémie a trend neustále na očích při práci na PC s Windows 11 – bez nutnosti otevírat telefon. (Tento text můžete doplnit vlastním příběhem v souboru FlyoutWindow.xaml.)"
+                                       FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="18"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Placeholder: Web & Podpora vývoje -->
+                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Odkazy a podpora dalšího vývoje" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" Content="Web projektu (doplnit URL)" Click="OnOpenWebsiteClick" Style="{StaticResource Win11Button}" Padding="12,9"/>
+                                <Button Grid.Column="2" Content="Podpořit vývoj (doplnit odkaz)" Click="OnOpenSupportClick" Style="{StaticResource Win11PrimaryButton}" Padding="12,9"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Technical & Medical Disclaimer -->
+                    <Border Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="16,14">
+                        <StackPanel>
+                            <TextBlock Text="Připojení a důležité upozornění" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock x:Name="AboutSensorSummaryText" Text="Senzor: čekám na připojení k LibreLinkUp" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
+                            <TextBlock Text="LibreBar 11 slouží pouze pro informativní zobrazení hodnot přebíraných z účtu sledujícího LibreLinkUp. Nenahrazuje oficiální aplikaci FreeStyle Libre ani lékařské rozhodování a zvukové alarmy v mobilním telefonu."
+                                       FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="17"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
@@ -1649,22 +1940,39 @@ namespace LibreTaskbar.Views
   const flyoutCs = `using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
-using LibreTaskbar.Models;
-using LibreTaskbar.Services;
+using LibreBar11.Models;
+using LibreBar11.Services;
 
-namespace LibreTaskbar.Views
+namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
+        private const string AppVersionLabel = "v0.6.0";
+        private const string ChangelogUrl = "https://github.com/vas-ucet/librebar11/blob/main/CHANGELOG.md";
+        private const string WebsiteUrl = "https://example.com/librebar11";
+        private const string SupportUrl = "https://example.com/librebar11-podpora";
+
+        private static readonly Brush GreenAccent = Freeze(Color.FromRgb(16, 185, 129));
+        private static readonly Brush AmberAccent = Freeze(Color.FromRgb(245, 158, 11));
+        private static readonly Brush RoseAccent = Freeze(Color.FromRgb(244, 63, 94));
+        private static readonly Brush StaleDarkBrush = Freeze(Color.FromRgb(148, 163, 184));
+        private static readonly Brush StaleLightBrush = Freeze(Color.FromRgb(100, 116, 139));
+        private static readonly Brush TransparentBrush = Freeze(Colors.Transparent);
+
         private readonly AppConfig _config;
         private bool _isInitializing = true;
         private bool _isAccountConnected;
+        private bool _isDarkTheme = true;
+        private int _activeTabIndex = 0; // 0=Data, 1=Settings, 2=About
 
         public DateTime LastDeactivatedUtc { get; private set; } = DateTime.MinValue;
 
@@ -1678,8 +1986,11 @@ namespace LibreTaskbar.Views
         {
             InitializeComponent();
             _config = config;
+            TryLoadWindowIcon();
+            VersionLinkBtn.Content = AppVersionLabel;
             LoadFromConfig();
             _isInitializing = false;
+            ApplyTheme(ResolveIsDarkTheme());
             ShowDataTab();
 
             Deactivated += (_, _) =>
@@ -1688,6 +1999,104 @@ namespace LibreTaskbar.Views
                 Hide();
                 ClosedOrHidden?.Invoke();
             };
+        }
+
+        private void TryLoadWindowIcon()
+        {
+            try
+            {
+                Icon = BitmapFrame.Create(new Uri("pack://application:,,,/app.ico", UriKind.Absolute));
+                return;
+            }
+            catch
+            {
+                // Fallback to sidecar app.ico file if pack resource is unavailable
+            }
+
+            try
+            {
+                string icoPath = System.IO.Path.Combine(AppContext.BaseDirectory, "app.ico");
+                if (File.Exists(icoPath))
+                {
+                    Icon = BitmapFrame.Create(new Uri(icoPath, UriKind.Absolute));
+                }
+            }
+            catch
+            {
+                // Ignore if optional custom icon cannot be loaded
+            }
+        }
+
+        private static Brush Freeze(Color c)
+        {
+            var b = new SolidColorBrush(c);
+            b.Freeze();
+            return b;
+        }
+
+        private bool ResolveIsDarkTheme() => _config.Theme switch
+        {
+            TaskbarThemeMode.Dark => true,
+            TaskbarThemeMode.Light => false,
+            _ => Win32TaskbarHelper.IsWindowsTaskbarDark()
+        };
+
+        public void ApplyTheme(bool isDark)
+        {
+            _isDarkTheme = isDark;
+            if (isDark)
+            {
+                Resources["WindowBgBrush"] = Freeze(Color.FromRgb(24, 28, 36));
+                Resources["WindowBorderBrush"] = Freeze(Color.FromArgb(48, 255, 255, 255));
+                Resources["HeaderBgBrush"] = Freeze(Color.FromRgb(30, 35, 45));
+                Resources["CardBgBrush"] = Freeze(Color.FromRgb(30, 35, 45));
+                Resources["SubPanelBgBrush"] = Freeze(Color.FromRgb(20, 24, 32));
+                Resources["InputBgBrush"] = Freeze(Color.FromRgb(20, 24, 32));
+                Resources["InputBorderBrush"] = Freeze(Color.FromRgb(51, 60, 77));
+                Resources["TabStripBgBrush"] = Freeze(Color.FromRgb(18, 22, 29));
+                Resources["TabActiveBgBrush"] = Freeze(Color.FromRgb(42, 49, 61));
+                Resources["BorderSubtleBrush"] = Freeze(Color.FromRgb(45, 52, 66));
+                Resources["TextPrimaryBrush"] = Freeze(Color.FromRgb(248, 250, 252));
+                Resources["TextSecondaryBrush"] = Freeze(Color.FromRgb(148, 163, 184));
+                Resources["TextCheckBrush"] = Freeze(Color.FromRgb(226, 232, 240));
+                Resources["ButtonBgBrush"] = Freeze(Color.FromRgb(42, 49, 61));
+                Resources["ButtonHoverBrush"] = Freeze(Color.FromRgb(54, 63, 78));
+                Resources["ButtonBorderBrush"] = Freeze(Color.FromRgb(60, 69, 86));
+                Resources["ComboItemHoverBrush"] = Freeze(Color.FromRgb(45, 53, 68));
+                Resources["ScrollThumbBrush"] = Freeze(Color.FromRgb(59, 68, 84));
+                Resources["ScrollThumbHoverBrush"] = Freeze(Color.FromRgb(85, 98, 122));
+            }
+            else
+            {
+                Resources["WindowBgBrush"] = Freeze(Color.FromRgb(248, 250, 252));
+                Resources["WindowBorderBrush"] = Freeze(Color.FromRgb(203, 213, 225));
+                Resources["HeaderBgBrush"] = Freeze(Color.FromRgb(255, 255, 255));
+                Resources["CardBgBrush"] = Freeze(Color.FromRgb(255, 255, 255));
+                Resources["SubPanelBgBrush"] = Freeze(Color.FromRgb(241, 245, 249));
+                Resources["InputBgBrush"] = Freeze(Color.FromRgb(255, 255, 255));
+                Resources["InputBorderBrush"] = Freeze(Color.FromRgb(203, 213, 225));
+                Resources["TabStripBgBrush"] = Freeze(Color.FromRgb(241, 245, 249));
+                Resources["TabActiveBgBrush"] = Freeze(Color.FromRgb(255, 255, 255));
+                Resources["BorderSubtleBrush"] = Freeze(Color.FromRgb(226, 232, 240));
+                Resources["TextPrimaryBrush"] = Freeze(Color.FromRgb(15, 23, 42));
+                Resources["TextSecondaryBrush"] = Freeze(Color.FromRgb(100, 116, 139));
+                Resources["TextCheckBrush"] = Freeze(Color.FromRgb(51, 65, 85));
+                Resources["ButtonBgBrush"] = Freeze(Color.FromRgb(241, 245, 249));
+                Resources["ButtonHoverBrush"] = Freeze(Color.FromRgb(226, 232, 240));
+                Resources["ButtonBorderBrush"] = Freeze(Color.FromRgb(203, 213, 225));
+                Resources["ComboItemHoverBrush"] = Freeze(Color.FromRgb(241, 245, 249));
+                Resources["ScrollThumbBrush"] = Freeze(Color.FromRgb(203, 213, 225));
+                Resources["ScrollThumbHoverBrush"] = Freeze(Color.FromRgb(148, 163, 184));
+            }
+            UpdateTabButtons();
+        }
+
+        private void UpdateTabButtons()
+        {
+            Brush activeBg = (Brush)Resources["TabActiveBgBrush"];
+            TabDataBtn.Background = _activeTabIndex == 0 ? activeBg : TransparentBrush;
+            TabSettingsBtn.Background = _activeTabIndex == 1 ? activeBg : TransparentBrush;
+            TabAboutBtn.Background = _activeTabIndex == 2 ? activeBg : TransparentBrush;
         }
 
         protected override void OnClosing(CancelEventArgs e)
@@ -1704,33 +2113,45 @@ namespace LibreTaskbar.Views
             {
                 SaveButton.Content = "Uložit";
                 ConnectionStatusBadge.Text = "· Připojeno";
-                ConnectionStatusBadge.Foreground = new SolidColorBrush(Color.FromRgb(52, 211, 153));
+                ConnectionStatusBadge.Foreground = GreenAccent;
             }
             else
             {
                 SaveButton.Content = "Uložit a připojit";
                 ConnectionStatusBadge.Text = string.IsNullOrWhiteSpace(statusText) ? "· Nepřipojeno" : $"· {statusText}";
-                ConnectionStatusBadge.Foreground = new SolidColorBrush(Color.FromRgb(248, 113, 113));
+                ConnectionStatusBadge.Foreground = RoseAccent;
                 ConnectionExpander.IsExpanded = true;
             }
         }
 
         public void ShowDataTab()
         {
+            _activeTabIndex = 0;
             DataPanel.Visibility = Visibility.Visible;
             SettingsPanel.Visibility = Visibility.Collapsed;
+            AboutPanel.Visibility = Visibility.Collapsed;
             SettingsSaveNotice.Visibility = Visibility.Collapsed;
-            TabDataBtn.Background = new SolidColorBrush(Color.FromRgb(42, 49, 61));
-            TabSettingsBtn.Background = new SolidColorBrush(Colors.Transparent);
+            UpdateTabButtons();
         }
 
         public void ShowSettingsTab()
         {
+            _activeTabIndex = 1;
             DataPanel.Visibility = Visibility.Collapsed;
             SettingsPanel.Visibility = Visibility.Visible;
-            TabSettingsBtn.Background = new SolidColorBrush(Color.FromRgb(42, 49, 61));
-            TabDataBtn.Background = new SolidColorBrush(Colors.Transparent);
+            AboutPanel.Visibility = Visibility.Collapsed;
+            UpdateTabButtons();
             ConnectionExpander.IsExpanded = !_isAccountConnected;
+        }
+
+        public void ShowAboutTab()
+        {
+            _activeTabIndex = 2;
+            DataPanel.Visibility = Visibility.Collapsed;
+            SettingsPanel.Visibility = Visibility.Collapsed;
+            AboutPanel.Visibility = Visibility.Visible;
+            SettingsSaveNotice.Visibility = Visibility.Collapsed;
+            UpdateTabButtons();
         }
 
         private void LoadFromConfig()
@@ -1747,6 +2168,9 @@ namespace LibreTaskbar.Views
             };
             UnitCombo.SelectedIndex = _config.Unit == GlucoseUnit.MmolL ? 0 : 1;
             PollBox.Text = _config.PollIntervalSeconds.ToString(CultureInfo.InvariantCulture);
+            ChartHoursBox.Text = Math.Clamp(_config.ChartHours, 1, 24).ToString(CultureInfo.InvariantCulture);
+            StaleMinutesBox.Text = Math.Clamp(_config.StaleMinutes, 1, 180).ToString(CultureInfo.InvariantCulture);
+            AgeFormatCombo.SelectedIndex = _config.AgeFormat == AgeDisplayMode.Seconds ? 1 : 0;
             SnoozeMinutesBox.Text = _config.SnoozeMinutes.ToString(CultureInfo.InvariantCulture);
             PlacementCombo.SelectedIndex = _config.Placement switch
             {
@@ -1773,6 +2197,11 @@ namespace LibreTaskbar.Views
         {
             if (useMmol)
             {
+                TargetLowLabel.Text = "Cílové rozmezí od (mmol/l)";
+                TargetHighLabel.Text = "Cílové rozmezí do (mmol/l)";
+                TargetLowBox.Text = (_config.TargetLowMgDl / 18.0182).ToString("0.0", CultureInfo.InvariantCulture);
+                TargetHighBox.Text = (_config.TargetHighMgDl / 18.0182).ToString("0.0", CultureInfo.InvariantCulture);
+
                 LowAlarmLabel.Text = "Alarm nízké glykémie (mmol/l)";
                 HighAlarmLabel.Text = "Alarm vysoké glykémie (mmol/l)";
                 LowAlarmBox.Text = (_config.LowThresholdMgDl / 18.0182).ToString("0.0", CultureInfo.InvariantCulture);
@@ -1780,6 +2209,11 @@ namespace LibreTaskbar.Views
             }
             else
             {
+                TargetLowLabel.Text = "Cílové rozmezí od (mg/dl)";
+                TargetHighLabel.Text = "Cílové rozmezí do (mg/dl)";
+                TargetLowBox.Text = _config.TargetLowMgDl.ToString(CultureInfo.InvariantCulture);
+                TargetHighBox.Text = _config.TargetHighMgDl.ToString(CultureInfo.InvariantCulture);
+
                 LowAlarmLabel.Text = "Alarm nízké glykémie (mg/dl)";
                 HighAlarmLabel.Text = "Alarm vysoké glykémie (mg/dl)";
                 LowAlarmBox.Text = _config.LowThresholdMgDl.ToString(CultureInfo.InvariantCulture);
@@ -1800,48 +2234,73 @@ namespace LibreTaskbar.Views
             bool isAlarmAcknowledged,
             DateTimeOffset? snoozeUntilUtc)
         {
+            ApplyTheme(ResolveIsDarkTheme());
             DataStatusFooter.Text = statusNote;
             HeaderSourceText.Visibility = _config.ShowPatientNameInHeader ? Visibility.Visible : Visibility.Collapsed;
 
             if (reading == null)
             {
                 AlarmBanner.Visibility = Visibility.Collapsed;
+                AboutSensorSummaryText.Text = "Senzor: čekám na připojení k LibreLinkUp";
                 return;
             }
 
             HeaderSourceText.Text = $"· {reading.PatientName}";
+            AboutSensorSummaryText.Text = string.IsNullOrEmpty(reading.SensorSerial)
+                ? $"Aktivní pacient: {reading.PatientName} · Den {reading.SensorDay} / 14"
+                : $"Aktivní pacient: {reading.PatientName} · Den {reading.SensorDay} / 14 · Senzor {reading.SensorSerial}";
+
             bool useMmol = _config.Unit == GlucoseUnit.MmolL;
             string unitStr = useMmol ? "mmol/l" : "mg/dl";
             string valStr = reading.FormatValue(useMmol);
+            bool isStale = reading.AgeMinutes >= _config.StaleMinutes;
 
-            bool isLow = reading.ValueMgDl < _config.LowThresholdMgDl;
-            bool isHigh = reading.ValueMgDl > _config.HighThresholdMgDl;
-            Color accent = isLow
+            bool isLow = reading.ValueMgDl < _config.TargetLowMgDl;
+            bool isHigh = reading.ValueMgDl > _config.TargetHighMgDl;
+            Brush statusBrush = isStale
+                ? (_isDarkTheme ? StaleDarkBrush : StaleLightBrush)
+                : isLow
+                    ? RoseAccent
+                    : isHigh
+                        ? AmberAccent
+                        : GreenAccent;
+
+            Color bannerAccent = reading.ValueMgDl < _config.LowThresholdMgDl
                 ? Color.FromRgb(244, 63, 94)
-                : isHigh
-                    ? Color.FromRgb(245, 158, 11)
-                    : Color.FromRgb(16, 185, 129);
-            var brush = new SolidColorBrush(accent);
+                : Color.FromRgb(245, 158, 11);
 
             KpiValueText.Text = valStr;
-            KpiValueText.Foreground = brush;
+            KpiValueText.Foreground = statusBrush;
             KpiUnitText.Text = unitStr;
             KpiTrendArrowText.Text = reading.TrendSymbol;
-            KpiTrendArrowText.Foreground = brush;
-            KpiStatusText.Text = isLow ? "▼ Pod cílovým rozmezím" : isHigh ? "▲ Nad cílovým rozmezím" : "● V cílovém rozmezí";
-            KpiStatusText.Foreground = brush;
+            KpiTrendArrowText.Foreground = statusBrush;
+            KpiStatusText.Text = isLow ? "▼ Pod cílovým rozmezím" : isHigh ? "▲ Nad cílovým rozmezím" : "V cílovém rozmezí";
+            KpiStatusText.Foreground = statusBrush;
 
             KpiTrendLabelText.Text = reading.TrendLabel;
             KpiDeltaText.Text = $"Delta: {reading.FormatDelta(useMmol)}";
 
-            int total = reading.History.Count;
+            int chartHours = Math.Clamp(_config.ChartHours, 1, 24);
+            DateTimeOffset windowEnd = reading.TimestampUtc > DateTimeOffset.UtcNow ? reading.TimestampUtc : DateTimeOffset.UtcNow;
+            DateTimeOffset windowStart = windowEnd.AddHours(-chartHours);
+            var filtered = new List<(DateTimeOffset TimeUtc, int MgDl)>();
+            foreach (var pt in reading.History)
+            {
+                if (pt.TimeUtc >= windowStart)
+                    filtered.Add(pt);
+            }
+            if (filtered.Count == 0 && reading.History.Count > 0)
+                filtered.Add(reading.History[^1]);
+
+            KpiTirTitleText.Text = $"Čas v rozmezí ({chartHours} h)";
+            int total = filtered.Count;
             if (total > 0)
             {
                 int lowCnt = 0, highCnt = 0, okCnt = 0;
-                foreach (var pt in reading.History)
+                foreach (var pt in filtered)
                 {
-                    if (pt.MgDl < _config.LowThresholdMgDl) lowCnt++;
-                    else if (pt.MgDl > _config.HighThresholdMgDl) highCnt++;
+                    if (pt.MgDl < _config.TargetLowMgDl) lowCnt++;
+                    else if (pt.MgDl > _config.TargetHighMgDl) highCnt++;
                     else okCnt++;
                 }
                 int okPct = (int)Math.Round(okCnt * 100.0 / total);
@@ -1852,30 +2311,29 @@ namespace LibreTaskbar.Views
             }
 
             UpdateAgeOnly(reading);
-            KpiSensorText.Text = string.IsNullOrEmpty(reading.SensorSerial)
-                ? $"Den {reading.SensorDay} / 14"
-                : $"Den {reading.SensorDay}/14 · {reading.SensorSerial}";
 
             if (hasActiveAlarm)
             {
+                bool isAlarmLow = reading.ValueMgDl < _config.LowThresholdMgDl;
                 AlarmBanner.Visibility = Visibility.Visible;
-                AlarmBanner.BorderBrush = brush;
-                AlarmBanner.Background = new SolidColorBrush(Color.FromArgb(36, accent.R, accent.G, accent.B));
-                AlarmBannerTitle.Foreground = brush;
-                AlarmBannerTitle.Text = isLow
+                AlarmBanner.BorderBrush = Freeze(bannerAccent);
+                AlarmBanner.Background = Freeze(Color.FromArgb(32, bannerAccent.R, bannerAccent.G, bannerAccent.B));
+                AlarmBannerTitle.Foreground = Freeze(bannerAccent);
+                AlarmBannerTitle.Text = isAlarmLow
                     ? $"▼ Alarm nízké glykémie ({valStr} {unitStr})"
                     : $"▲ Alarm vysoké glykémie ({valStr} {unitStr})";
 
                 if (isAlarmAcknowledged)
                 {
-                    AlarmBannerSub.Text = "Alarm je odložený do návratu glykémie do normy.";
+                    AlarmBannerSub.Text = "Alarm je odložený do návratu glykémie do cílového rozmezí.";
                     AckAlarmBtn.Visibility = Visibility.Collapsed;
                 }
                 else if (snoozeUntilUtc.HasValue && snoozeUntilUtc.Value > DateTimeOffset.UtcNow)
                 {
                     int remMin = Math.Max(1, (int)Math.Ceiling((snoozeUntilUtc.Value - DateTimeOffset.UtcNow).TotalMinutes));
-                    AlarmBannerSub.Text = $"Alarm odložen — znovu upozorní za cca {remMin} min.";
-                    AckAlarmBtn.Visibility = Visibility.Visible;
+                    string untilStr = snoozeUntilUtc.Value.ToLocalTime().ToString("HH:mm");
+                    AlarmBannerSub.Text = $"Alarm je aktuálně odložen do {untilStr} (znovu upozorní za cca {remMin} min).";
+                    AckAlarmBtn.Visibility = Visibility.Collapsed;
                 }
                 else
                 {
@@ -1889,151 +2347,265 @@ namespace LibreTaskbar.Views
             }
 
             string lowLabel = useMmol
-                ? (_config.LowThresholdMgDl / 18.0182).ToString("0.0", CultureInfo.InvariantCulture)
-                : _config.LowThresholdMgDl.ToString(CultureInfo.InvariantCulture);
+                ? (_config.TargetLowMgDl / 18.0182).ToString("0.0", CultureInfo.InvariantCulture)
+                : _config.TargetLowMgDl.ToString(CultureInfo.InvariantCulture);
             string highLabel = useMmol
-                ? (_config.HighThresholdMgDl / 18.0182).ToString("0.0", CultureInfo.InvariantCulture)
-                : _config.HighThresholdMgDl.ToString(CultureInfo.InvariantCulture);
-            ChartHeaderText.Text = $"12hodinový trend · Cílové pásmo {lowLabel}–{highLabel} {unitStr}";
+                ? (_config.TargetHighMgDl / 18.0182).ToString("0.0", CultureInfo.InvariantCulture)
+                : _config.TargetHighMgDl.ToString(CultureInfo.InvariantCulture);
+            ChartHeaderText.Text = $"{chartHours}hodinový trend · Cílové rozmezí {lowLabel}–{highLabel} {unitStr}";
 
-            DrawChart(reading.History, useMmol);
+            DrawChart(filtered, windowStart, windowEnd, chartHours, useMmol);
         }
 
         public void UpdateAgeOnly(GlucoseReading? reading)
         {
             if (reading == null) return;
-            var age = reading.FormatAge();
+            var age = reading.FormatAge(_config.AgeFormat);
+            bool isStale = reading.AgeMinutes >= _config.StaleMinutes;
             KpiAgeText.Text = age.Long;
+            KpiAgeText.Foreground = isStale
+                ? (_isDarkTheme ? StaleDarkBrush : StaleLightBrush)
+                : Freeze(Color.FromRgb(45, 95, 139));
+            if (isStale)
+            {
+                KpiStaleNoteText.Text = $"Starší než {_config.StaleMinutes} min";
+                KpiStaleNoteText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                KpiStaleNoteText.Visibility = Visibility.Collapsed;
+            }
         }
 
-        private void DrawChart(List<(DateTimeOffset TimeUtc, int MgDl)> history, bool useMmol)
+        private void DrawChart(
+            List<(DateTimeOffset TimeUtc, int MgDl)> history,
+            DateTimeOffset windowStart,
+            DateTimeOffset windowEnd,
+            int chartHours,
+            bool useMmol)
         {
             TrendCanvas.Children.Clear();
-            if (history.Count < 2) return;
+            if (history.Count == 0) return;
 
             double w = TrendCanvas.Width;
             double h = TrendCanvas.Height;
-            const double padLeft = 36;
-            const double padRight = 10;
+            const double padLeft = 38;
+            const double padRight = 12;
             const double padTop = 10;
-            const double padBottom = 22;
+            const double padBottom = 24;
             double plotW = w - padLeft - padRight;
             double plotH = h - padTop - padBottom;
 
-            const double minVal = 40;
-            const double maxVal = 290;
+            double rawMin = Math.Min(_config.TargetLowMgDl, _config.LowThresholdMgDl);
+            double rawMax = Math.Max(_config.TargetHighMgDl, _config.HighThresholdMgDl);
+            foreach (var pt in history)
+            {
+                if (pt.MgDl < rawMin) rawMin = pt.MgDl;
+                if (pt.MgDl > rawMax) rawMax = pt.MgDl;
+            }
+
+            double minVal;
+            double maxVal;
+            var yTicks = new List<(double Mg, string Label)>();
+
+            if (useMmol)
+            {
+                double minMmolRaw = Math.Max(1.5, rawMin / 18.0182 - 0.6);
+                double maxMmolRaw = rawMax / 18.0182 + 1.0;
+                double spanMmol = Math.Max(6.0, maxMmolRaw - minMmolRaw);
+                double stepMmol = spanMmol > 18 ? 4.0 : spanMmol > 12 ? 3.0 : spanMmol > 7 ? 2.0 : 1.5;
+
+                double minMmol = Math.Max(1.0, Math.Floor(minMmolRaw / stepMmol) * stepMmol);
+                double maxMmol = Math.Ceiling(maxMmolRaw / stepMmol) * stepMmol;
+                if (maxMmol - minMmol < 6.0) maxMmol = minMmol + 6.0;
+
+                minVal = minMmol * 18.0182;
+                maxVal = maxMmol * 18.0182;
+                for (double v = minMmol; v <= maxMmol + 0.01; v += stepMmol)
+                {
+                    yTicks.Add((v * 18.0182, v.ToString("0.0", CultureInfo.InvariantCulture)));
+                }
+            }
+            else
+            {
+                double minMgRaw = Math.Max(25, rawMin - 12);
+                double maxMgRaw = rawMax + 20;
+                double spanMg = Math.Max(110, maxMgRaw - minMgRaw);
+                double stepMg = spanMg > 320 ? 75 : spanMg > 210 ? 50 : spanMg > 140 ? 40 : 25;
+
+                double minRound = Math.Max(20, Math.Floor(minMgRaw / stepMg) * stepMg);
+                double maxRound = Math.Ceiling(maxMgRaw / stepMg) * stepMg;
+                if (maxRound - minRound < 100) maxRound = minRound + 100;
+
+                minVal = minRound;
+                maxVal = maxRound;
+                for (double v = minRound; v <= maxRound + 1; v += stepMg)
+                {
+                    yTicks.Add((v, ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture)));
+                }
+            }
 
             double YForMg(double mg)
             {
                 double clamped = Math.Clamp(mg, minVal, maxVal);
-                return padTop + plotH - ((clamped - minVal) / (maxVal - minVal) * plotH);
+                return padTop + plotH - ((clamped - minVal) / Math.Max(1.0, maxVal - minVal) * plotH);
             }
 
-            double lowY = YForMg(_config.LowThresholdMgDl);
-            double highY = YForMg(_config.HighThresholdMgDl);
+            double spanSec = Math.Max(60.0, (windowEnd - windowStart).TotalSeconds);
+            double XForTime(DateTimeOffset ts)
+            {
+                double ratio = Math.Clamp((ts - windowStart).TotalSeconds / spanSec, 0.0, 1.0);
+                return padLeft + ratio * plotW;
+            }
+
+            Brush gridBrush = Freeze(_isDarkTheme ? Color.FromArgb(40, 148, 163, 184) : Color.FromArgb(46, 100, 116, 139));
+            Brush axisTextBrush = Freeze(_isDarkTheme ? Color.FromRgb(148, 163, 184) : Color.FromRgb(100, 116, 139));
+            Brush hourDotBrush = Freeze(_isDarkTheme ? Color.FromRgb(100, 116, 139) : Color.FromRgb(148, 163, 184));
+            Brush polyStroke = Freeze(_isDarkTheme ? Color.FromRgb(96, 165, 250) : Color.FromRgb(30, 64, 118));
+
+            double targetLowY = YForMg(_config.TargetLowMgDl);
+            double targetHighY = YForMg(_config.TargetHighMgDl);
 
             var band = new Rectangle
             {
                 Width = plotW,
-                Height = Math.Max(2, lowY - highY),
-                Fill = new SolidColorBrush(Color.FromArgb(26, 16, 185, 129))
+                Height = Math.Max(2, targetLowY - targetHighY),
+                Fill = Freeze(Color.FromArgb(26, 16, 185, 129))
             };
             Canvas.SetLeft(band, padLeft);
-            Canvas.SetTop(band, highY);
+            Canvas.SetTop(band, targetHighY);
             TrendCanvas.Children.Add(band);
 
-            int[] ticks = { 54, 70, 108, 144, 180, 250 };
-            foreach (int mg in ticks)
+            foreach (var tick in yTicks)
             {
-                double y = YForMg(mg);
-                var gridLine = new Line
+                double y = YForMg(tick.Mg);
+                TrendCanvas.Children.Add(new Line
                 {
                     X1 = padLeft, Y1 = y, X2 = w - padRight, Y2 = y,
-                    Stroke = new SolidColorBrush(Color.FromArgb(40, 148, 163, 184)),
+                    Stroke = gridBrush,
                     StrokeThickness = 1
-                };
-                TrendCanvas.Children.Add(gridLine);
+                });
 
                 var lbl = new TextBlock
                 {
-                    Text = useMmol ? (mg / 18.0182).ToString("0.0", CultureInfo.InvariantCulture) : mg.ToString(),
+                    Text = tick.Label,
                     FontSize = 9.5,
-                    Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184))
+                    Foreground = axisTextBrush
                 };
                 Canvas.SetLeft(lbl, 2);
                 Canvas.SetTop(lbl, y - 7);
                 TrendCanvas.Children.Add(lbl);
             }
 
-            var highLine = new Line
-            {
-                X1 = padLeft, Y1 = highY, X2 = w - padRight, Y2 = highY,
-                Stroke = new SolidColorBrush(Color.FromArgb(160, 245, 158, 11)),
-                StrokeThickness = 1,
-                StrokeDashArray = new DoubleCollection { 4, 4 }
-            };
-            TrendCanvas.Children.Add(highLine);
+            // Hourly vertical lines, dots on the timeline & labels
+            DateTimeOffset localStart = windowStart.ToLocalTime();
+            DateTimeOffset hourCursor = new DateTimeOffset(localStart.Year, localStart.Month, localStart.Day, localStart.Hour, 0, 0, localStart.Offset);
+            if (hourCursor < localStart) hourCursor = hourCursor.AddHours(1);
+            int labelStepHours = chartHours <= 7 ? 1 : chartHours <= 14 ? 2 : 3;
+            int hourIdx = 0;
 
-            var lowLine = new Line
+            while (hourCursor <= windowEnd.ToLocalTime())
             {
-                X1 = padLeft, Y1 = lowY, X2 = w - padRight, Y2 = lowY,
-                Stroke = new SolidColorBrush(Color.FromArgb(160, 244, 63, 94)),
-                StrokeThickness = 1,
-                StrokeDashArray = new DoubleCollection { 4, 4 }
-            };
-            TrendCanvas.Children.Add(lowLine);
+                double hx = XForTime(hourCursor.ToUniversalTime());
+                TrendCanvas.Children.Add(new Line
+                {
+                    X1 = hx, Y1 = padTop, X2 = hx, Y2 = h - padBottom,
+                    Stroke = gridBrush,
+                    StrokeThickness = 1,
+                    StrokeDashArray = new DoubleCollection { 2, 3 }
+                });
 
-            var poly = new Polyline
-            {
-                Stroke = new SolidColorBrush(Color.FromRgb(96, 165, 250)),
-                StrokeThickness = 2
-            };
+                var hourDot = new Ellipse
+                {
+                    Width = 4.6,
+                    Height = 4.6,
+                    Fill = hourDotBrush
+                };
+                Canvas.SetLeft(hourDot, hx - 2.3);
+                Canvas.SetTop(hourDot, (h - padBottom) - 2.3);
+                TrendCanvas.Children.Add(hourDot);
 
-            for (int i = 0; i < history.Count; i++)
-            {
-                double x = padLeft + (double)i / (history.Count - 1) * plotW;
-                double y = YForMg(history[i].MgDl);
-                poly.Points.Add(new Point(x, y));
+                if (hourIdx % labelStepHours == 0)
+                {
+                    var timeLbl = new TextBlock
+                    {
+                        Text = hourCursor.ToString("HH:mm"),
+                        FontSize = 9.5,
+                        Foreground = axisTextBrush
+                    };
+                    Canvas.SetLeft(timeLbl, Math.Max(padLeft, Math.Min(w - 34, hx - 13)));
+                    Canvas.SetTop(timeLbl, h - 18);
+                    TrendCanvas.Children.Add(timeLbl);
+                }
+
+                hourCursor = hourCursor.AddHours(1);
+                hourIdx++;
             }
-            TrendCanvas.Children.Add(poly);
+
+            TrendCanvas.Children.Add(new Line
+            {
+                X1 = padLeft, Y1 = targetHighY, X2 = w - padRight, Y2 = targetHighY,
+                Stroke = Freeze(Color.FromArgb(165, 245, 158, 11)),
+                StrokeThickness = 1,
+                StrokeDashArray = new DoubleCollection { 4, 4 }
+            });
+
+            TrendCanvas.Children.Add(new Line
+            {
+                X1 = padLeft, Y1 = targetLowY, X2 = w - padRight, Y2 = targetLowY,
+                Stroke = Freeze(Color.FromArgb(165, 244, 63, 94)),
+                StrokeThickness = 1,
+                StrokeDashArray = new DoubleCollection { 4, 4 }
+            });
+
+            if (history.Count >= 2)
+            {
+                var poly = new Polyline
+                {
+                    Stroke = polyStroke,
+                    StrokeThickness = 2
+                };
+                for (int i = 0; i < history.Count; i++)
+                {
+                    poly.Points.Add(new Point(XForTime(history[i].TimeUtc), YForMg(history[i].MgDl)));
+                }
+                TrendCanvas.Children.Add(poly);
+            }
 
             for (int i = 0; i < history.Count; i++)
             {
-                double x = padLeft + (double)i / (history.Count - 1) * plotW;
+                double x = XForTime(history[i].TimeUtc);
                 int mg = history[i].MgDl;
                 double y = YForMg(mg);
-                Color dotColor = mg < _config.LowThresholdMgDl
-                    ? Color.FromRgb(244, 63, 94)
-                    : mg > _config.HighThresholdMgDl
-                        ? Color.FromRgb(245, 158, 11)
-                        : Color.FromRgb(16, 185, 129);
+                Brush dotBrush = mg < _config.TargetLowMgDl
+                    ? RoseAccent
+                    : mg > _config.TargetHighMgDl
+                        ? AmberAccent
+                        : GreenAccent;
                 bool isLast = i == history.Count - 1;
-                double r = isLast ? 4.0 : 2.2;
+                double r = isLast ? 4.0 : 2.3;
                 var dot = new Ellipse
                 {
                     Width = r * 2,
                     Height = r * 2,
-                    Fill = new SolidColorBrush(dotColor)
+                    Fill = dotBrush
                 };
                 Canvas.SetLeft(dot, x - r);
                 Canvas.SetTop(dot, y - r);
                 TrendCanvas.Children.Add(dot);
             }
+        }
 
-            int step = Math.Max(1, (history.Count - 1) / 4);
-            for (int i = 0; i < history.Count; i += step)
-            {
-                double x = padLeft + (double)i / (history.Count - 1) * plotW;
-                var timeLbl = new TextBlock
-                {
-                    Text = history[i].TimeUtc.ToLocalTime().ToString("HH:mm"),
-                    FontSize = 9.5,
-                    Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184))
-                };
-                Canvas.SetLeft(timeLbl, Math.Max(padLeft, Math.Min(w - 36, x - 14)));
-                Canvas.SetTop(timeLbl, h - 16);
-                TrendCanvas.Children.Add(timeLbl);
-            }
+        private void OnChartHoursDecClick(object sender, RoutedEventArgs e)
+        {
+            int cur = int.TryParse(ChartHoursBox.Text, out int v) ? v : _config.ChartHours;
+            ChartHoursBox.Text = Math.Clamp(cur - 1, 1, 24).ToString(CultureInfo.InvariantCulture);
+        }
+
+        private void OnChartHoursIncClick(object sender, RoutedEventArgs e)
+        {
+            int cur = int.TryParse(ChartHoursBox.Text, out int v) ? v : _config.ChartHours;
+            ChartHoursBox.Text = Math.Clamp(cur + 1, 1, 24).ToString(CultureInfo.InvariantCulture);
         }
 
         private void OnSaveClick(object sender, RoutedEventArgs e)
@@ -2057,20 +2629,39 @@ namespace LibreTaskbar.Views
             bool useMmol = UnitCombo.SelectedIndex == 0;
             _config.Unit = useMmol ? GlucoseUnit.MmolL : GlucoseUnit.MgDl;
 
+            if (double.TryParse(TargetLowBox.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double tLow))
+            {
+                int tLowMg = useMmol ? (int)Math.Round(tLow * 18.0182) : (int)Math.Round(tLow);
+                _config.TargetLowMgDl = Math.Clamp(tLowMg, 45, 160);
+            }
+            if (double.TryParse(TargetHighBox.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double tHigh))
+            {
+                int tHighMg = useMmol ? (int)Math.Round(tHigh * 18.0182) : (int)Math.Round(tHigh);
+                _config.TargetHighMgDl = Math.Clamp(tHighMg, Math.Max(_config.TargetLowMgDl + 10, 100), 350);
+            }
+
             if (double.TryParse(LowAlarmBox.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double lowVal))
             {
                 int lowMg = useMmol ? (int)Math.Round(lowVal * 18.0182) : (int)Math.Round(lowVal);
-                _config.LowThresholdMgDl = Math.Clamp(lowMg, 45, 130);
+                _config.LowThresholdMgDl = Math.Clamp(lowMg, 45, 160);
             }
             if (double.TryParse(HighAlarmBox.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double highVal))
             {
                 int highMg = useMmol ? (int)Math.Round(highVal * 18.0182) : (int)Math.Round(highVal);
-                _config.HighThresholdMgDl = Math.Clamp(highMg, 120, 350);
+                _config.HighThresholdMgDl = Math.Clamp(highMg, Math.Max(_config.LowThresholdMgDl + 10, 110), 400);
             }
+
             if (int.TryParse(PollBox.Text, out int pollSec))
                 _config.PollIntervalSeconds = Math.Clamp(pollSec, 30, 600);
             if (int.TryParse(SnoozeMinutesBox.Text, out int snoozeMin))
                 _config.SnoozeMinutes = Math.Clamp(snoozeMin, 1, 240);
+            if (int.TryParse(StaleMinutesBox.Text, out int staleMin))
+                _config.StaleMinutes = Math.Clamp(staleMin, 1, 180);
+            if (int.TryParse(ChartHoursBox.Text, out int chartHrs))
+                _config.ChartHours = Math.Clamp(chartHrs, 1, 24);
+            ChartHoursBox.Text = _config.ChartHours.ToString(CultureInfo.InvariantCulture);
+
+            _config.AgeFormat = AgeFormatCombo.SelectedIndex == 1 ? AgeDisplayMode.Seconds : AgeDisplayMode.Minutes;
 
             _config.Placement = PlacementCombo.SelectedIndex switch
             {
@@ -2095,10 +2686,23 @@ namespace LibreTaskbar.Views
 
             Win32TaskbarHelper.SetAutoStart(_config.StartWithWindows);
             _config.Save();
+            ApplyTheme(ResolveIsDarkTheme());
 
             SettingsSaveNotice.Text = "✓ Nastavení uloženo";
             SettingsSaveNotice.Visibility = Visibility.Visible;
             ConfigSaved?.Invoke(credentialsChanged || !_isAccountConnected);
+        }
+
+        private static void OpenUrlSafely(string url)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            }
+            catch
+            {
+                // Ignore if system browser cannot be launched
+            }
         }
 
         private void OnHeaderDrag(object sender, MouseButtonEventArgs e)
@@ -2109,6 +2713,11 @@ namespace LibreTaskbar.Views
 
         private void OnTabDataClick(object sender, RoutedEventArgs e) => ShowDataTab();
         private void OnTabSettingsClick(object sender, RoutedEventArgs e) => ShowSettingsTab();
+        private void OnTabAboutClick(object sender, RoutedEventArgs e) => ShowAboutTab();
+
+        private void OnOpenChangelogClick(object sender, RoutedEventArgs e) => OpenUrlSafely(ChangelogUrl);
+        private void OnOpenWebsiteClick(object sender, RoutedEventArgs e) => OpenUrlSafely(WebsiteUrl);
+        private void OnOpenSupportClick(object sender, RoutedEventArgs e) => OpenUrlSafely(SupportUrl);
 
         private void OnHideClick(object sender, RoutedEventArgs e)
         {
@@ -2123,7 +2732,7 @@ namespace LibreTaskbar.Views
 }
 `;
 
-  const appXaml = `<Application x:Class="LibreTaskbar.App"
+  const appXaml = `<Application x:Class="LibreBar11.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown">
@@ -2131,17 +2740,18 @@ namespace LibreTaskbar.Views
 `;
 
   const appCs = `using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
-using LibreTaskbar.Models;
-using LibreTaskbar.Services;
-using LibreTaskbar.Views;
+using LibreBar11.Models;
+using LibreBar11.Services;
+using LibreBar11.Views;
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
 using Media = System.Windows.Media;
 
-namespace LibreTaskbar
+namespace LibreBar11
 {
     public partial class App : Application
     {
@@ -2158,19 +2768,30 @@ namespace LibreTaskbar
         private DispatcherTimer _ageTimer = null!;
         private DispatcherTimer _blinkTimer = null!;
 
+        private readonly Dictionary<long, (DateTimeOffset TimeUtc, int MgDl)> _historyCache24h = new();
         private GlucoseReading? _latestReading;
         private string _lastStatusNote = "Čekám na data...";
-        private bool _isAccountConnected;
         private AlarmKind _activeAlarmKind = AlarmKind.None;
         private AlarmKind _acknowledgedAlarmKind = AlarmKind.None;
         private DateTimeOffset? _snoozeUntilUtc;
         private bool _blinkPhase;
+
+        private string _lastWidgetSignature = string.Empty;
+        private string _lastTraySignature = string.Empty;
+        private string _lastTooltip = string.Empty;
 
         private bool IsActivelyBlinking =>
             _activeAlarmKind != AlarmKind.None &&
             _acknowledgedAlarmKind != _activeAlarmKind &&
             (!_snoozeUntilUtc.HasValue || DateTimeOffset.UtcNow >= _snoozeUntilUtc.Value) &&
             _config.BlinkOnAlarm;
+
+        private bool ResolveIsDarkTheme() => _config.Theme switch
+        {
+            TaskbarThemeMode.Dark => true,
+            TaskbarThemeMode.Light => false,
+            _ => Win32TaskbarHelper.IsWindowsTaskbarDark()
+        };
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -2192,8 +2813,22 @@ namespace LibreTaskbar
             {
                 if (shouldReconnect)
                     _client.ResetSession();
+                if (_latestReading != null)
+                {
+                    AlarmKind recalc = EvaluateAlarm(_latestReading.ValueMgDl);
+                    if (recalc == AlarmKind.None)
+                    {
+                        _acknowledgedAlarmKind = AlarmKind.None;
+                        _snoozeUntilUtc = null;
+                    }
+                    _activeAlarmKind = recalc;
+                }
+                _lastWidgetSignature = string.Empty;
+                _lastTraySignature = string.Empty;
                 RenderVisualState();
-                await RefreshDataAsync();
+                UpdateTaskbarPosition();
+                if (shouldReconnect)
+                    await RefreshDataAsync();
             };
             _flyout.RefreshRequested += async () => await RefreshDataAsync();
             _flyout.AcknowledgeAlarmRequested += AcknowledgeUntilNormal;
@@ -2209,7 +2844,7 @@ namespace LibreTaskbar
             {
                 Visible = true,
                 Text = "LibreBar 11 — Čekám na data",
-                Icon = TrayIconRenderer.RenderGlucoseIcon("--", Drawing.Color.MediumSeaGreen, _config.TrayStyle)
+                Icon = TrayIconRenderer.RenderGlucoseIcon("--", Drawing.Color.MediumSeaGreen, _config.TrayStyle, ResolveIsDarkTheme())
             };
             _trayIcon.MouseClick += (_, args) =>
             {
@@ -2250,7 +2885,6 @@ namespace LibreTaskbar
             bool hasSavedCreds = !string.IsNullOrWhiteSpace(_config.Email) && !string.IsNullOrWhiteSpace(_config.GetPassword());
             if (!hasSavedCreds)
             {
-                _isAccountConnected = false;
                 _flyout.SetConnectionState(false);
                 _flyout.ShowSettingsTab();
                 ShowFlyout();
@@ -2259,6 +2893,32 @@ namespace LibreTaskbar
             {
                 _ = RefreshDataAsync();
             }
+        }
+
+        private void MergeHistory24h(GlucoseReading reading)
+        {
+            DateTimeOffset cutoff24h = DateTimeOffset.UtcNow.AddHours(-24);
+            foreach (var pt in reading.History)
+            {
+                if (pt.TimeUtc >= cutoff24h)
+                {
+                    long minuteKey = pt.TimeUtc.ToUnixTimeSeconds() / 60;
+                    _historyCache24h[minuteKey] = pt;
+                }
+            }
+
+            var staleKeys = new List<long>();
+            foreach (var kv in _historyCache24h)
+            {
+                if (kv.Value.TimeUtc < cutoff24h)
+                    staleKeys.Add(kv.Key);
+            }
+            foreach (long k in staleKeys)
+                _historyCache24h.Remove(k);
+
+            reading.History.Clear();
+            reading.History.AddRange(_historyCache24h.Values);
+            reading.History.Sort((a, b) => a.TimeUtc.CompareTo(b.TimeUtc));
         }
 
         private void UpdateTaskbarPosition()
@@ -2293,6 +2953,8 @@ namespace LibreTaskbar
             _snoozeUntilUtc = null;
             _blinkPhase = false;
             _blinkTimer.Stop();
+            _lastWidgetSignature = string.Empty;
+            _lastTraySignature = string.Empty;
             RenderVisualState();
         }
 
@@ -2303,6 +2965,8 @@ namespace LibreTaskbar
             _snoozeUntilUtc = DateTimeOffset.UtcNow.AddMinutes(Math.Max(1, _config.SnoozeMinutes));
             _blinkPhase = false;
             _blinkTimer.Stop();
+            _lastWidgetSignature = string.Empty;
+            _lastTraySignature = string.Empty;
             RenderVisualState();
         }
 
@@ -2312,7 +2976,6 @@ namespace LibreTaskbar
             string password = _config.GetPassword();
             if (string.IsNullOrWhiteSpace(_config.Email) || string.IsNullOrWhiteSpace(password))
             {
-                _isAccountConnected = false;
                 _flyout.SetConnectionState(false);
                 _lastStatusNote = "Vyplňte prosím přihlašovací údaje LibreLinkUp v záložce Nastavení.";
                 _flyout.RenderReading(null, _lastStatusNote, false, false, null);
@@ -2321,8 +2984,9 @@ namespace LibreTaskbar
 
             try
             {
-                _latestReading = await _client.FetchLatestAsync(_config.Email, password, _config.Region);
-                _isAccountConnected = true;
+                var reading = await _client.FetchLatestAsync(_config.Email, password, _config.Region);
+                MergeHistory24h(reading);
+                _latestReading = reading;
                 _flyout.SetConnectionState(true);
 
                 AlarmKind newAlarm = EvaluateAlarm(_latestReading.ValueMgDl);
@@ -2333,13 +2997,16 @@ namespace LibreTaskbar
                 }
                 _activeAlarmKind = newAlarm;
 
-                _lastStatusNote = $"Aktualizováno {_latestReading.TimestampUtc.ToLocalTime():HH:mm:ss} · Senzor {_latestReading.SensorSerial}";
+                _lastStatusNote = string.IsNullOrEmpty(_latestReading.SensorSerial)
+                    ? $"Aktualizováno {_latestReading.TimestampUtc.ToLocalTime():HH:mm:ss}"
+                    : $"Aktualizováno {_latestReading.TimestampUtc.ToLocalTime():HH:mm:ss} · Senzor Den {_latestReading.SensorDay}/14";
+                _lastWidgetSignature = string.Empty;
+                _lastTraySignature = string.Empty;
                 RenderVisualState();
                 UpdateTaskbarPosition();
             }
             catch (Exception ex)
             {
-                _isAccountConnected = false;
                 _flyout.SetConnectionState(false, "Chyba připojení");
                 _lastStatusNote = $"Chyba: {ex.Message}";
                 _flyout.RenderReading(_latestReading, _lastStatusNote, _activeAlarmKind != AlarmKind.None, _activeAlarmKind == _acknowledgedAlarmKind, _snoozeUntilUtc);
@@ -2356,7 +3023,10 @@ namespace LibreTaskbar
             }
 
             if (_latestReading == null) return;
-            _flyout.UpdateAgeOnly(_latestReading);
+            if (_flyout.IsVisible)
+            {
+                _flyout.UpdateAgeOnly(_latestReading);
+            }
             RenderTaskbarAndTrayOnly();
         }
 
@@ -2385,50 +3055,61 @@ namespace LibreTaskbar
             bool useMmol = _config.Unit == GlucoseUnit.MmolL;
             string valueStr = _latestReading.FormatValue(useMmol);
             string unitStr = useMmol ? "mmol/l" : "mg/dl";
-            var age = _latestReading.FormatAge();
+            var age = _latestReading.FormatAge(_config.AgeFormat);
+            bool isStale = _latestReading.AgeMinutes >= _config.StaleMinutes;
 
-            bool isLow = _latestReading.ValueMgDl < _config.LowThresholdMgDl;
-            bool isHigh = _latestReading.ValueMgDl > _config.HighThresholdMgDl;
+            bool isLow = _latestReading.ValueMgDl < _config.TargetLowMgDl;
+            bool isHigh = _latestReading.ValueMgDl > _config.TargetHighMgDl;
             bool hasUnackAlarm = _activeAlarmKind != AlarmKind.None && _activeAlarmKind != _acknowledgedAlarmKind;
             bool flashInvert = IsActivelyBlinking && _blinkPhase;
+            bool darkTheme = ResolveIsDarkTheme();
 
-            Media.Color wpfColor = isLow
-                ? Media.Color.FromRgb(244, 63, 94)
-                : isHigh
-                    ? Media.Color.FromRgb(245, 158, 11)
-                    : Media.Color.FromRgb(16, 185, 129);
-
-            Drawing.Color trayColor = isLow
-                ? Drawing.Color.FromArgb(244, 63, 94)
-                : isHigh
-                    ? Drawing.Color.FromArgb(245, 158, 11)
-                    : Drawing.Color.FromArgb(16, 185, 129);
-
-            bool darkTaskbar = _config.Theme switch
+            string widgetSig = $"{valueStr}|{unitStr}|{_latestReading.TrendSymbol}|{age.Compact}|{(isLow ? 'L' : isHigh ? 'H' : 'N')}|{_config.ShowUnitInTaskbar}|{_config.ShowAgeInTaskbar}|{darkTheme}|{isStale}|{flashInvert}|{hasUnackAlarm}";
+            if (widgetSig != _lastWidgetSignature)
             {
-                TaskbarThemeMode.Dark => true,
-                TaskbarThemeMode.Light => false,
-                _ => Win32TaskbarHelper.IsWindowsTaskbarDark()
-            };
+                _lastWidgetSignature = widgetSig;
+                Media.Color wpfColor = isLow
+                    ? Media.Color.FromRgb(244, 63, 94)
+                    : isHigh
+                        ? Media.Color.FromRgb(245, 158, 11)
+                        : Media.Color.FromRgb(16, 185, 129);
 
-            _widget.UpdateDisplay(
-                valueStr,
-                unitStr,
-                _latestReading.TrendSymbol,
-                age.Compact,
-                wpfColor,
-                _config.ShowUnitInTaskbar,
-                _config.ShowAgeInTaskbar,
-                darkTaskbar,
-                flashInvert,
-                hasUnackAlarm);
+                _widget.UpdateDisplay(
+                    valueStr,
+                    unitStr,
+                    _latestReading.TrendSymbol,
+                    age.Compact,
+                    wpfColor,
+                    _config.ShowUnitInTaskbar,
+                    _config.ShowAgeInTaskbar,
+                    darkTheme,
+                    isStale,
+                    flashInvert,
+                    hasUnackAlarm);
+            }
 
-            var oldIcon = _trayIcon.Icon;
-            _trayIcon.Icon = TrayIconRenderer.RenderGlucoseIcon(valueStr, trayColor, _config.TrayStyle, flashInvert);
-            oldIcon?.Dispose();
+            string traySig = $"{valueStr}|{(isLow ? 'L' : isHigh ? 'H' : 'N')}|{_config.TrayStyle}|{darkTheme}|{isStale}|{flashInvert}";
+            if (traySig != _lastTraySignature)
+            {
+                _lastTraySignature = traySig;
+                Drawing.Color trayColor = isLow
+                    ? Drawing.Color.FromArgb(244, 63, 94)
+                    : isHigh
+                        ? Drawing.Color.FromArgb(245, 158, 11)
+                        : Drawing.Color.FromArgb(16, 185, 129);
+
+                var oldIcon = _trayIcon.Icon;
+                _trayIcon.Icon = TrayIconRenderer.RenderGlucoseIcon(valueStr, trayColor, _config.TrayStyle, darkTheme, isStale, flashInvert);
+                oldIcon?.Dispose();
+            }
 
             string tooltip = $"{valueStr} {unitStr} {_latestReading.TrendSymbol} ({age.Long})";
-            _trayIcon.Text = tooltip.Length > 63 ? tooltip[..63] : tooltip;
+            if (tooltip.Length > 63) tooltip = tooltip[..63];
+            if (tooltip != _lastTooltip)
+            {
+                _lastTooltip = tooltip;
+                _trayIcon.Text = tooltip;
+            }
         }
 
         private void HandlePrimaryOverlayClick()
@@ -2466,7 +3147,7 @@ namespace LibreTaskbar
             Media.Color color = isLow ? Media.Color.FromRgb(244, 63, 94) : Media.Color.FromRgb(245, 158, 11);
             string prefix = isLow ? "Alarm nízké glykémie" : "Alarm vysoké glykémie";
 
-            _alarmMenu.Configure($"{prefix} · {val} {unit}", color, _config.SnoozeMinutes);
+            _alarmMenu.Configure($"{prefix} · {val} {unit}", color, _config.SnoozeMinutes, ResolveIsDarkTheme());
             var area = SystemParameters.WorkArea;
             double desiredLeft = _config.Placement == PlacementMode.TrayOnly
                 ? area.Right - _alarmMenu.Width - 6
@@ -2480,6 +3161,9 @@ namespace LibreTaskbar
 
         private void ShowFlyout()
         {
+            _flyout.ApplyTheme(ResolveIsDarkTheme());
+            if (_latestReading != null)
+                _flyout.UpdateAgeOnly(_latestReading);
             var area = SystemParameters.WorkArea;
             double desiredLeft = _config.Placement == PlacementMode.TrayOnly
                 ? area.Right - _flyout.Width - 6
@@ -2522,7 +3206,7 @@ if %errorlevel% neq 0 (
 )
 
 echo Kompiluji samostatny win-x64 EXE soubor...
-dotnet publish LibreTaskbar.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o .\\dist-exe
+dotnet publish LibreBar11.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o .\\dist-exe
 
 if %errorlevel% neq 0 (
     echo [CHYBA] Kompilace selhala.
@@ -2532,7 +3216,7 @@ if %errorlevel% neq 0 (
 
 echo.
 echo [HOTOVO] Soubor byl uspesne vytvoren zde:
-echo   %cd%\\dist-exe\\LibreTaskbar.exe
+echo   %cd%\\dist-exe\\LibreBar11.exe
 echo.
 pause
 `;
@@ -2546,33 +3230,48 @@ pause
    - Pozvěte svůj sekundární e-mail (nebo účet vytvořený v mobilní aplikaci LibreLinkUp).
    - Otevřete mobilní aplikaci LibreLinkUp, potvrďte pozvánku a přijměte podmínky použití.
 
-2. KOMPILACE DO SAMOSTATNÉHO .EXE SOUBORU
+2. IKONA APLIKACE (.ICO)
+   - Projekt již obsahuje převedenou vícerozlišenou ikonu "app.ico" (16×16 až 256×256 px),
+     napojenou v LibreBar11.csproj jako ApplicationIcon i vestavěný WPF Resource.
+   - Budete-li chtít ikonu v budoucnu změnit, stačí přepsat soubor "app.ico" a spustit build-exe.bat.
+
+3. KOMPILACE DO SAMOSTATNÉHO .EXE SOUBORU
    - Na Windows 11 otevřete Terminál (Win+X -> Terminál) a nainstalujte .NET 8 SDK:
        winget install Microsoft.DotNet.SDK.8
    - Rozbalte tento ZIP archiv do libovolné složky.
    - Dvakrát klikněte na soubor: build-exe.bat
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
-       LibreTaskbar.exe
+       LibreBar11.exe
 
-3. FUNKCE APLIKACE
-   - Při prvním spuštění se otevře karta Nastavení s tlačítkem "Uložit a připojit".
-   - Po úspěšném připojení se sekce připojení automaticky sbalí a okno se zavírá i kliknutím mimo něj.
-   - Plovoucí widget vlevo na liště je chráněn WinEventHookem proti probliknutí při kliknutí na hlavní panel.
-   - Při blikajícím alarmu klik na widget nabídne: Odložit alarm (do normy), Odložit na X min, nebo Otevřít LibreBar 11.
+4. FUNKCE APLIKACE (v0.6.0)
+   - Vlastní vícerozlišená ikona aplikace (16×16 až 256×256) v EXE souboru, záhlaví okna i kartě O aplikaci.
+   - Plný světlý i tmavý režim Windows 11 pro widget, dashboard, nastavení, O aplikaci i menu alarmu.
+   - Automatické zešednutí hodnot starších než nastavený počet minut (výchozí 15 min) pro okamžité odlišení výpadku.
+   - Samostatně nastavitelné cílové rozmezí, délka grafu (1–24 h) s hodinovými značkami a dynamickou osou Y.
+   - Tlačítko "Obnovit data" je umístěno v záložce Nastavení vedle Uložit a Ukončit aplikaci.
 `;
+
+  const iconBytes = getAppIconBytes();
 
   return [
     {
-      path: 'LibreTaskbar.csproj',
+      path: 'LibreBar11.csproj',
       language: 'xml',
-      description: 'Projektový soubor .NET 8 WPF + WinForms s konfigurací pro single-file .EXE',
+      description: 'Projektový soubor .NET 8 WPF + WinForms pro sestavení LibreBar11.exe s PerMonitorV2 DPI a vestavěnou ikonou app.ico',
       content: csproj,
     },
     {
       path: 'app.manifest',
       language: 'xml',
-      description: 'Manifest s deklarací PerMonitorV2 DPI ostrosti pro Windows 11',
+      description: 'Manifest aplikace LibreBar 11 (DPI se řídí přes ApplicationHighDpiMode bez varování WFAC010)',
       content: manifest,
+    },
+    {
+      path: 'app.ico',
+      language: 'binary',
+      description: `Vícerozlišená Windows 11 ikona aplikace (16×16 až 256×256 px · ${(iconBytes.byteLength / 1024).toFixed(1)} KB)`,
+      content: `[Binární soubor ikony Windows (.ico) · ${iconBytes.byteLength} bajtů]\nObsahuje 7 čtvercových velikostí RGBA (256×256, 128×128, 64×64, 48×48, 32×32, 24×24, 16×16) převedených z nahraného PNG.\nJe automaticky zapojena do LibreBar11.exe i WPF zdrojů (pack://application:,,,/app.ico).`,
+      binaryContent: iconBytes,
     },
     {
       path: 'App.xaml',
@@ -2583,79 +3282,79 @@ pause
     {
       path: 'App.xaml.cs',
       language: 'csharp',
-      description: 'Řízení stavu připojení, 1s odpočet odložení alarmu, menu při blikání a koordinace oken',
+      description: 'Řízení stavu, 24h cache historie, optimalizované překreslování Tray/widgetu, motivy a menu alarmu',
       content: appCs,
     },
     {
       path: 'Models/AppConfig.cs',
       language: 'csharp',
-      description: 'Konfigurace aplikace včetně odložení alarmu, zobrazení jména a DPAPI šifrování hesla',
+      description: 'Konfigurace včetně cílového rozmezí, prahů alarmu, stáří dat, délky grafu a DPAPI šifrování',
       content: appConfigCs,
     },
     {
       path: 'Services/LibreLinkUpClient.cs',
       language: 'csharp',
-      description: 'Klient LibreLinkUp API v4.17.0 s UTC časem FactoryTimestamp, SHA-256 Account-Id a přesměrováním',
+      description: 'Klient LibreLinkUp API v4.17.0 s UTC časem FactoryTimestamp a volbou minut/vteřin u stáří',
       content: lluClientCs,
     },
     {
       path: 'Services/TrayIconRenderer.cs',
       language: 'csharp',
-      description: 'Generátor dynamické GDI+ ikony do oznamovací oblasti včetně režimu blikání při alarmu',
+      description: 'Generátor dynamické GDI+ ikony do oznamovací oblasti pro světlý/tmavý motiv i zešedlé staré hodnoty',
       content: trayRendererCs,
     },
     {
       path: 'Services/Win32TaskbarHelper.cs',
       language: 'csharp',
-      description: 'Win32 SetWinEventHook + Z-order kontrola proti probliknutí při kliknutí na hlavní panel',
+      description: 'Win32 SetWinEventHook + Z-order kontrola a autostart pod klíčem LibreBar11',
       content: win32HelperCs,
     },
     {
       path: 'Views/TaskbarWidgetWindow.xaml',
       language: 'xml',
-      description: 'Plovoucí widget pro levou část lišty se stářím hodnoty a kontextovým menu',
+      description: 'Plovoucí widget pro levou část lišty s kontextovým menu',
       content: widgetXaml,
     },
     {
       path: 'Views/TaskbarWidgetWindow.xaml.cs',
       language: 'csharp',
-      description: 'Aktualizace widgetu, blikání při alarmu a ochrana Z-orderu',
+      description: 'Optimalizovaná aktualizace widgetu se zmrazenými štětci, zešednutím starých dat a blikáním',
       content: widgetCs,
     },
     {
       path: 'Views/AlarmMenuWindow.xaml',
       language: 'xml',
-      description: 'Vyskakovací Windows 11 menu při kliku na blikající widget (Odložit / Odložit na X min / Otevřít)',
+      description: 'Rozšířené vyskakovací menu alarmu se zalamovaným textem a podporou světlého i tmavého motivu',
       content: alarmMenuXaml,
     },
     {
       path: 'Views/AlarmMenuWindow.xaml.cs',
       language: 'csharp',
-      description: 'Logika výběru akce u blikajícího alarmu s automatickým zavřením klikem mimo okno',
+      description: 'Logika výběru akce a přepínání světlého/tmavého motivu v AlarmMenuWindow',
       content: alarmMenuCs,
     },
     {
       path: 'Views/FlyoutWindow.xaml',
       language: 'xml',
-      description: 'Windows 11 Fluent okno s jemným posuvníkem, sbalitelným připojením, jednotnou výškou prvků a měkkým stínem',
+      description: 'Plně tematické Fluent okno (Data, Nastavení, O aplikaci) s dynamickým světlým i tmavým vzhledem',
       content: flyoutXaml,
     },
     {
       path: 'Views/FlyoutWindow.xaml.cs',
       language: 'csharp',
-      description: 'Karty Data/Nastavení, zavírání klikem mimo okno, správa stavu připojení a 12h graf',
+      description: 'Dynamický graf 1–24 h s hodinovými značkami, světlý/tmavý režim, cílové rozmezí a karta O aplikaci',
       content: flyoutCs,
     },
     {
       path: 'build-exe.bat',
       language: 'batch',
-      description: 'Jednoklikací skript pro vytvoření samostatného LibreTaskbar.exe',
+      description: 'Jednoklikací skript pro vytvoření samostatného LibreBar11.exe',
       content: buildBat,
     },
     {
       path: 'NASTAVENI_A_BUILD.txt',
       language: 'text',
-      description: 'Kompletní postup nastavení LibreLinkUp a kompilace na Windows 11',
+      description: 'Kompletní postup nastavení LibreLinkUp, vlastní ikony app.ico a kompilace na Windows 11',
       content: readmeTxt,
     },
   ];
@@ -2664,18 +3363,22 @@ pause
 export async function downloadWindowsProjectZip(config: WindowsAppConfig): Promise<void> {
   const files = generateWindowsProjectFiles(config);
   const zip = new JSZip();
-  const folder = zip.folder('LibreTaskbar-Win11');
+  const folder = zip.folder('LibreBar11-Win11');
   if (!folder) return;
 
   for (const file of files) {
-    folder.file(file.path, file.content);
+    if (file.binaryContent) {
+      folder.file(file.path, file.binaryContent);
+    } else {
+      folder.file(file.path, file.content);
+    }
   }
 
   const blob = await zip.generateAsync({ type: 'blob' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'LibreTaskbar-Win11-Project.zip';
+  link.download = 'LibreBar11-Win11-Project.zip';
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

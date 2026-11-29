@@ -1,0 +1,41 @@
+# CHANGELOG.md — Přehled změn LibreBar 11
+
+> Verzování probíhá výhradně podle schématu `v0.x.0` — každá ucelená sada požadavků (1 prompt) zvyšuje minor verzi přesně o jeden krok. Tento přehled popisuje výhradně změny samotné aplikace pro Windows 11.
+
+---
+
+## v0.6.0 — Vlastní ikona aplikace pro Windows 11
+- **Vícerozlišená ikona aplikace (`app.ico`):** Nahraný grafický motiv aplikace se senzorem a widgetem lišty byl zarovnán na čtvercový formát a převeden do nativní Windows ikony se 7 rozlišeními (`256×256`, `128×128`, `64×64`, `48×48`, `32×32`, `24×24`, `16×16` RGBA) pro ostré zobrazení v Průzkumníku, na ploše i při vysokém DPI.
+- **Ikona přímo uvnitř `LibreBar11.exe` a oken aplikace:** Ikona je nyní vložena nejen jako systémová ikona `.exe` souboru, ale i jako vestavěný WPF zdroj (`Resource`) uvnitř samostatného souboru, takže se spolehlivě zobrazuje v záhlaví hlavního okna i na kartě *O aplikaci*.
+
+## v0.5.0 — Plný světlý motiv, zešednutí starých dat, 1–24h graf a přejmenování na LibreBar11
+- **Název procesu a `.exe` souboru sjednocen na `LibreBar11`:** Ve Správci úloh i po sestavení nyní aplikace nese název `LibreBar11` (`LibreBar11.exe`) a automaticky přenáší dříve uložené nastavení ze složky `LibreTaskbar`. Přibyla výchozí ikona `app.ico` připravená ke snadné náhradě vlastní ikonou.
+- **Kompletní světlý i tmavý režim celého GUI:** Při volbě světlého motivu (nebo automatického přepnutí podle Windows) se nyní přebarví nejen widget na liště, ale kompletně celé okno — záložky Data, Nastavení, O aplikaci i menu alarmu.
+- **Zešednutí zastaralých hodnot při výpadku:** Pokud jsou data starší než uživatelem nastavená doba (výchozí 15 minut), widget na liště, ikona u hodin i přehled automaticky zešednou do dobře čitelného odstínu.
+- **Chytřejší graf glykémie a cílové rozmezí:** Osa Y se dynamicky přizpůsobuje reálným hodnotám (včetně extrémně vysokých hodnot), na časové ose přibyly hodinové značky/tečky a délku grafu lze plynule měnit v rozsahu 1–24 hodin krokem po 1 hodině. Cílové rozmezí lze nově nastavit samostatně nezávisle na prazích alarmů.
+- **Formát stáří hodnoty a čistší dashboard:** V Nastavení lze zvolit zobrazení stáří hodnoty po minutách (výchozí, např. `0 m`) nebo po vteřinách (`23 s`), případně kdykoliv upravit odsazení widgetu zleva (`Posun zleva`). Z přehledu bylo odstraněno sériové číslo senzoru pod stářím i tečka před textem `V cílovém rozmezí`.
+- **Nová záložka „O aplikaci“ a úklid ovládání:** Do horní lišty přibyla třetí záložka *O aplikaci* s klikací verzí `v0.5.0` a připravenými sekcemi pro web a podporu. Tlačítko *Obnovit data* se přesunulo do Nastavení mezi *Uložit* a *Ukončit aplikaci*.
+- **Opravy alarmů, varování při buildu a úspora paměti:** Opraveno oříznutí textu v menu alarmu (`AlarmMenuWindow`), při časovém odložení alarmu se v banneru zobrazí přesný čas konce bez tlačítka pro nechtěné trvalé odložení. Odstraněna varování kompilátoru (`CS0414`, `WFAC010`) a omezeno zbytečné překreslování GDI+/WPF štětců pro nižší zátěž paměti.
+
+## v0.4.0 — Doladění chování Windows 11, odložení alarmu a sjednocení textů
+- **Stabilní widget bez probliknutí:** Přidána ochrana Z-orderu přes Win32 `SetWinEventHook`, takže plovoucí widget vlevo na liště po otevření a zavření okna ani po kliknutí na hlavní panel neproblikne.
+- **Chytré menu při blikajícím alarmu:** Kliknutí na blikající widget nebo ikonu u hodin nyní otevře nabídku se třemi možnostmi — *Odložit alarm* (do návratu do rozmezí), *Odložit alarm na X min* (s konfigurovatelnou dobou v Nastavení a automatickým znovu-rozblikáním po vypršení) a *Otevřít LibreBar 11*.
+- **Přirozenější vzhled a ovládání okna:** Nahrazen posuvník tenkou zaoblenou verzí, opraven oříznutý stín pod oknem, sjednocena výška všech vstupních polí a selectboxů a přidáno zavírání dashboardu kliknutím kamkoliv mimo okno.
+- **Vylepšený tok Nastavení a prvního spuštění:** Při úplně prvním spuštění aplikace rovnou otevře Nastavení s tlačítkem *Uložit a připojit*; po úspěšném připojení se sekce *Připojení LibreLinkUp (účet sledujícího)* automaticky sbalí, tlačítko se změní na *Uložit* a po uložení zůstává uživatel na kartě Nastavení.
+- **Nové volby a jemnější CTA:** Přidána možnost skrýt jméno v horním panelu, použita decentnější ocelově modrá barva hlavních tlačítek pro světlý i tmavý režim a sjednoceny popisky (*Alarm nízké/vysoké glykémie*, jednotky *mmol/l* a *mg/dl*).
+
+## v0.3.0 — Fluent záložky Data/Nastavení, stáří hodnoty a alarmy s potvrzením
+- **Okno ve stylu Windows 11:** Přepracovány ovládací prvky a hlavička do zaobleného Fluent designu s přepínačem záložek **Data** (plný přehled hodnot, trendu, času v rozmezí a grafu) a **Nastavení**.
+- **Trvalá viditelnost po `Alt+Tab`:** Widget na levé straně lišty získal příznaky `WS_EX_NOACTIVATE` a `HWND_TOPMOST`, aby po přepínání oken přes `Alt+Tab` nemizel.
+- **Stáří naměřené hodnoty:** Na lištu i do přehledu přidán živý odpočet stáří posledního měření ze senzoru.
+- **Blikající alarmy a jejich potvrzení:** Přidáno nastavení prahů alarmů, přepínač blikání při překročení limitu a možnost alarm potvrdit, aby při dalším vysokém měření přestal blikat.
+
+## v0.2.0 — Oprava přihlášení a komunikace s LibreLinkUp API
+- **Aktualizace protokolu LibreLinkUp:** Nasazena aktuální hlavička klienta (`v4.17.0`) a povinná SHA-256 hlavička `Account-Id` odvozená z ID přihlášeného uživatele.
+- **Automatická detekce regionu:** Zaveden výchozí globální host `auto` s automatickým vícenásobným přesměrováním na správný regionální server (`eu`, `eu2`, `de` apod.).
+- **Česká diagnostika chyb:** Doplněno srozumitelné hlášení příčin selhání (dočasné uzamčení účtu `429`, nutné potvrzení podmínek / MFA `4`, neplatné údaje nebo jiný než účet sledujícího `2`).
+
+## v0.1.0 — První verze aplikace pro Windows 11 a napojení na LibreLinkUp
+- **Zobrazení glykémie na liště Windows 11:** Vytvořena nativní `.NET 8 WPF` aplikace kombinující plovoucí widget vlevo na hlavní liště a dynamickou ikonu v oznamovací oblasti u hodin (System Tray).
+- **Bezpečné čtení dat ze senzoru Libre 2+:** Implementováno přihlášení přes účet sledujícího LibreLinkUp a bezpečné lokální ukládání hesla šifrovaného pomocí Windows DPAPI.
+- **Sestavení samostatného spustitelného souboru:** Přidán projektový základ a jednoklikací skript `build-exe.bat` pro kompilaci do samostatného `.exe` souboru.

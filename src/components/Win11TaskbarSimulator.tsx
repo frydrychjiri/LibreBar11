@@ -1,8 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Bell, ChevronDown, ChevronRight, Monitor, Search, Volume2, Wifi } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, ChevronDown, ChevronRight, ExternalLink, Monitor, Search, Volume2, Wifi } from 'lucide-react';
 import type { AlarmDirection, GlucosePoint, TrendCode, WindowsAppConfig } from '../types/glucose';
 import {
   classifyGlycemia,
+  computeTimeInRange,
+  filterPointsByHours,
   formatDeltaValue,
   formatGlucoseValue,
   formatReadingAge,
@@ -45,10 +47,11 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
 }) => {
   const [flyoutOpen, setFlyoutOpen] = useState(true);
   const [alarmMenuOpen, setAlarmMenuOpen] = useState(false);
-  const [flyoutTab, setFlyoutTab] = useState<'data' | 'settings'>('data');
+  const [flyoutTab, setFlyoutTab] = useState<'data' | 'settings' | 'about'>('data');
   const [simAccountConnected, setSimAccountConnected] = useState(true);
+  const [simStaleDemo, setSimStaleDemo] = useState(false);
   const [connectionExpanded, setConnectionExpanded] = useState(false);
-  const [saveFeedback, setSaveFeedback] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [dpiScale, setDpiScale] = useState<'100' | '125' | '150'>('100');
   const [blinkPhase, setBlinkPhase] = useState(false);
 
@@ -56,13 +59,20 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const canvas24Ref = useRef<HTMLCanvasElement | null>(null);
   const canvasZoomRef = useRef<HTMLCanvasElement | null>(null);
 
+  const effectiveTimestamp = simStaleDemo
+    ? nowMs - (Math.max(1, config.staleMinutes) + 2) * 60_000
+    : lastUpdatedAt;
+
   const valStr = formatGlucoseValue(currentMgDl, config.unit);
   const unitStr = unitLabel(config.unit);
   const trend = getTrendInfo(trendCode);
-  const glycemia = classifyGlycemia(currentMgDl, config.lowThresholdMgDl, config.highThresholdMgDl);
-  const age = formatReadingAge(lastUpdatedAt, nowMs);
+  const glycemia = classifyGlycemia(currentMgDl, config.targetLowMgDl, config.targetHighMgDl);
+  const age = formatReadingAge(effectiveTimestamp, nowMs, config.ageDisplayMode);
+  const isStale = age.minutes >= config.staleMinutes;
 
   const isDarkTaskbar = config.taskbarTheme !== 'light';
+  const staleColorHex = isDarkTaskbar ? '#94A3B8' : '#64748B';
+
   const isAlarmSnoozed =
     activeAlarm !== 'none' && !isAlarmAcknowledged && snoozeUntilMs !== null && nowMs < snoozeUntilMs;
   const hasUnackAlarm = activeAlarm !== 'none' && !isAlarmAcknowledged;
@@ -81,6 +91,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   }, [isActivelyBlinking]);
 
   const flashInvert = isActivelyBlinking && blinkPhase;
+  const effectiveAccentHex = isStale && !flashInvert ? staleColorHex : glycemia.accentHex;
 
   useEffect(() => {
     const drawTrayIcon = (canvas: HTMLCanvasElement | null, size: number) => {
@@ -96,15 +107,15 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
       } else if (config.trayStyle === 'solid_card') {
         ctx.fillStyle = isDarkTaskbar ? '#181C24' : '#FFFFFF';
         ctx.fillRect(0, 0, size, size);
-        ctx.strokeStyle = glycemia.accentHex;
+        ctx.strokeStyle = effectiveAccentHex;
         ctx.lineWidth = Math.max(1, Math.round(size / 16));
         ctx.strokeRect(0.5, 0.5, size - 1, size - 1);
       } else if (config.trayStyle === 'ring_badge') {
-        ctx.fillStyle = '#0F172A';
+        ctx.fillStyle = isDarkTaskbar ? '#0F172A' : '#F8FAFC';
         ctx.beginPath();
         ctx.arc(size / 2, size / 2, size / 2 - 0.5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = glycemia.accentHex;
+        ctx.strokeStyle = effectiveAccentHex;
         ctx.lineWidth = Math.max(1.5, size / 10);
         ctx.beginPath();
         ctx.arc(size / 2, size / 2, size / 2 - 1.5, 0, Math.PI * 2);
@@ -119,11 +130,13 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
       ctx.textBaseline = 'middle';
       ctx.fillStyle = flashInvert
         ? '#0F172A'
-        : config.trayStyle === 'transparent_number'
-          ? glycemia.accentHex
-          : config.trayStyle === 'solid_card' && !isDarkTaskbar
-            ? '#0F172A'
-            : '#FFFFFF';
+        : isStale
+          ? staleColorHex
+          : config.trayStyle === 'transparent_number'
+            ? effectiveAccentHex
+            : isDarkTaskbar
+              ? '#FFFFFF'
+              : '#0F172A';
 
       ctx.fillText(valStr, size / 2, size / 2 + 0.5);
     };
@@ -139,20 +152,77 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
         zCtx.drawImage(canvas16Ref.current, 0, 0, 96, 96);
       }
     }
-  }, [valStr, config.trayStyle, glycemia.accentHex, isDarkTaskbar, flashInvert]);
+  }, [valStr, config.trayStyle, glycemia.accentHex, effectiveAccentHex, isDarkTaskbar, flashInvert, isStale, staleColorHex]);
 
-  const miniPath = React.useMemo(() => {
-    const slice = points.slice(-24);
-    if (slice.length < 2) return '';
-    return slice
-      .map((p, i) => {
-        const x = (i / (slice.length - 1)) * 288;
-        const clamped = Math.max(45, Math.min(260, p.mgdl));
-        const y = 76 - ((clamped - 45) / 215) * 68;
-        return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
-      })
+  const visibleSeries = useMemo(
+    () => filterPointsByHours(points, config.chartHours, nowMs),
+    [points, config.chartHours, nowMs],
+  );
+
+  const tir = useMemo(
+    () => computeTimeInRange(visibleSeries, config.targetLowMgDl, config.targetHighMgDl),
+    [visibleSeries, config.targetLowMgDl, config.targetHighMgDl],
+  );
+
+  const miniChart = useMemo(() => {
+    const w = 440;
+    const h = 112;
+    const padL = 28;
+    const padR = 8;
+    const padT = 8;
+    const padB = 20;
+    const plotW = w - padL - padR;
+    const plotH = h - padT - padB;
+
+    const vals = visibleSeries.map((p) => p.mgdl);
+    vals.push(config.targetLowMgDl, config.targetHighMgDl);
+    const minMg = Math.max(25, Math.min(...vals) - 14);
+    const maxMg = Math.max(minMg + 80, Math.max(...vals) + 18);
+
+    const lastTs = visibleSeries.length > 0 ? visibleSeries[visibleSeries.length - 1].timestamp : nowMs;
+    const endTs = Math.max(nowMs, lastTs);
+    const startTs = endTs - config.chartHours * 3600_000;
+
+    const yFor = (mg: number) =>
+      padT + plotH - ((Math.max(minMg, Math.min(maxMg, mg)) - minMg) / Math.max(1, maxMg - minMg)) * plotH;
+    const xFor = (ts: number) =>
+      padL + Math.max(0, Math.min(1, (ts - startTs) / Math.max(1, endTs - startTs))) * plotW;
+
+    const path = visibleSeries
+      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${xFor(p.timestamp).toFixed(1)} ${yFor(p.mgdl).toFixed(1)}`)
       .join(' ');
-  }, [points]);
+
+    const hours: Array<{ x: number; label: string; showLabel: boolean }> = [];
+    const d = new Date(startTs);
+    d.setMinutes(0, 0, 0);
+    if (d.getTime() < startTs) d.setHours(d.getHours() + 1);
+    const step = config.chartHours <= 7 ? 1 : config.chartHours <= 14 ? 2 : 3;
+    let idx = 0;
+    for (let cur = d.getTime(); cur <= endTs; cur += 3600_000) {
+      hours.push({
+        x: xFor(cur),
+        label: new Date(cur).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' }),
+        showLabel: idx % step === 0,
+      });
+      idx += 1;
+    }
+
+    return {
+      w,
+      h,
+      padL,
+      padR,
+      padT,
+      padB,
+      plotW,
+      path,
+      targetLowY: yFor(config.targetLowMgDl),
+      targetHighY: yFor(config.targetHighMgDl),
+      minLabel: config.unit === 'mmol' ? mgdlToMmol(minMg).toFixed(1) : String(Math.round(minMg)),
+      maxLabel: config.unit === 'mmol' ? mgdlToMmol(maxMg).toFixed(1) : String(Math.round(maxMg)),
+      hours,
+    };
+  }, [visibleSeries, config.chartHours, config.targetLowMgDl, config.targetHighMgDl, config.unit, nowMs]);
 
   const handlePrimaryOverlayClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -165,9 +235,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     setFlyoutOpen((v) => !v);
   };
 
-  const openFlyoutTab = (tab: 'data' | 'settings') => {
+  const openFlyoutTab = (tab: 'data' | 'settings' | 'about') => {
     setFlyoutTab(tab);
-    setSaveFeedback(false);
+    setSaveFeedback(null);
     if (tab === 'settings') {
       setConnectionExpanded(!simAccountConnected);
     }
@@ -177,6 +247,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
 
   const snoozeRemainingMin =
     isAlarmSnoozed && snoozeUntilMs ? Math.max(1, Math.ceil((snoozeUntilMs - nowMs) / 60_000)) : 0;
+  const snoozeUntilStr =
+    isAlarmSnoozed && snoozeUntilMs
+      ? new Date(snoozeUntilMs).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })
+      : '';
 
   return (
     <div className="space-y-6">
@@ -185,13 +259,23 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">
-              Simulátor lišty Windows 11, odložení alarmu a nastavení
+              Simulátor lišty Windows 11, motivu aplikace a odložení alarmu
             </h2>
             <p className="text-sm text-slate-500 mt-0.5">
-              Klikněte mimo okno pro jeho zavření. Při blikajícím alarmu kliknutí na widget otevře výběr akcí odložení.
+              Světlý i tmavý motiv nyní mění celou aplikaci (widget, dashboard, nastavení, O aplikaci i menu alarmu).
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={simStaleDemo}
+                onChange={(e) => setSimStaleDemo(e.target.checked)}
+                className="rounded border-slate-300 accent-[#2D5F8B]"
+              />
+              <span>Simulovat starou hodnotu (&gt; {config.staleMinutes} min)</span>
+            </label>
+
             <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
               <button
                 type="button"
@@ -236,7 +320,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
               onChange={(e) => onConfigChange({ trayStyle: e.target.value as WindowsAppConfig['trayStyle'] })}
               className="w-full h-9.5 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2D5F8B]"
             >
-              <option value="solid_card">Tmavá destička s barevným rámem</option>
+              <option value="solid_card">Kontrastní destička s barevným rámem</option>
               <option value="transparent_number">Průhledná (jen barevné číslo)</option>
               <option value="ring_badge">Kruhový prstenec</option>
             </select>
@@ -297,7 +381,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
             setFlyoutOpen(false);
             setAlarmMenuOpen(false);
           }}
-          className="relative min-h-[450px] flex flex-col justify-end p-4 overflow-hidden"
+          className="relative min-h-[490px] flex flex-col justify-end p-4 overflow-hidden"
           style={{
             background: isDarkTaskbar
               ? 'radial-gradient(circle at 25% 25%, #164E63 0%, #0F172A 55%, #020617 100%)'
@@ -326,17 +410,17 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
             </div>
           </div>
 
-          {/* Blinking Alarm Action Menu */}
+          {/* Blinking Alarm Action Menu (widened & wrapped, Dark & Light theme) */}
           {alarmMenuOpen && isActivelyBlinking && (
             <div
               onClick={(e) => e.stopPropagation()}
               style={{
                 marginLeft: config.placementMode === 'tray_only' ? 'auto' : `${Math.min(config.leftOffsetPx, 120)}px`,
               }}
-              className={`w-[288px] rounded-xl border p-3 mb-1.5 shadow-xl space-y-1.5 ${
+              className={`w-[360px] max-w-full rounded-xl border p-3 mb-1.5 shadow-xl space-y-1.5 ${
                 isDarkTaskbar
                   ? 'bg-[#181C24]/95 border-white/15 text-slate-100'
-                  : 'bg-white/95 border-slate-200 text-slate-900'
+                  : 'bg-white/95 border-slate-300 text-slate-900'
               }`}
             >
               <div className="text-xs font-semibold px-0.5 pb-1" style={{ color: glycemia.accentHex }}>
@@ -359,7 +443,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 }`}
               >
                 <div className="text-xs font-semibold">Odložit alarm</div>
-                <div className={`text-[11px] ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                <div className={`text-[11px] leading-snug ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
                   Do návratu do cílového rozmezí
                 </div>
               </button>
@@ -377,7 +461,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 }`}
               >
                 <div className="text-xs font-semibold">Odložit alarm na {config.snoozeMinutes} min</div>
-                <div className={`text-[11px] ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                <div className={`text-[11px] leading-snug ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
                   Znovu upozorní, pokud hodnota zůstane mimo rozmezí
                 </div>
               </button>
@@ -396,26 +480,31 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
             </div>
           )}
 
-          {/* Windows 11 Fluent Flyout Panel */}
+          {/* Windows 11 Fluent Flyout Panel (Data | Nastavení | O aplikaci) */}
           {flyoutOpen && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className={`w-full max-w-[496px] rounded-xl border shadow-[0_12px_32px_rgba(0,0,0,0.28)] overflow-hidden mb-1 ${
+              className={`w-full max-w-[540px] rounded-xl border shadow-[0_12px_32px_rgba(0,0,0,0.28)] overflow-hidden mb-1 ${
                 isDarkTaskbar
                   ? 'border-white/15 bg-[#181C24]/95 text-slate-100'
-                  : 'border-slate-300/80 bg-[#F8FAFC]/95 text-slate-900'
+                  : 'border-slate-300/90 bg-[#F8FAFC]/95 text-slate-900'
               }`}
               style={{
                 marginLeft: config.placementMode === 'tray_only' ? 'auto' : `${Math.min(config.leftOffsetPx, 120)}px`,
               }}
             >
-              {/* Fluent Header with Data | Nastavení segmented tabs */}
+              {/* Fluent Header with Data | Nastavení | O aplikaci segmented tabs */}
               <div
-                className={`h-11 px-4 border-b flex items-center justify-between gap-3 ${
+                className={`h-11 px-4 border-b flex items-center justify-between gap-2 ${
                   isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
                 }`}
               >
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <img
+                    src="/assets/aistudio/LibreBar11_f499fedd.png"
+                    alt="LibreBar 11"
+                    className="w-4 h-4 rounded-[3px] shrink-0"
+                  />
                   <span className="text-xs font-bold whitespace-nowrap">LibreBar 11</span>
                   {config.showPatientNameInHeader && (
                     <span className={`text-xs truncate ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -425,40 +514,34 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 </div>
 
                 <div
-                  className={`flex items-center gap-1 p-0.5 rounded-lg border ${
+                  className={`flex items-center gap-0.5 p-0.5 rounded-lg border ${
                     isDarkTaskbar ? 'bg-[#12161D] border-white/10' : 'bg-slate-100 border-slate-200'
                   }`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => openFlyoutTab('data')}
-                    className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                      flyoutTab === 'data'
-                        ? isDarkTaskbar
-                          ? 'bg-[#2A313D] text-white'
-                          : 'bg-white text-slate-900 shadow-xs'
-                        : isDarkTaskbar
-                          ? 'text-slate-400 hover:text-white'
-                          : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Data
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openFlyoutTab('settings')}
-                    className={`px-3 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                      flyoutTab === 'settings'
-                        ? isDarkTaskbar
-                          ? 'bg-[#2A313D] text-white'
-                          : 'bg-white text-slate-900 shadow-xs'
-                        : isDarkTaskbar
-                          ? 'text-slate-400 hover:text-white'
-                          : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Nastavení
-                  </button>
+                  {(
+                    [
+                      { id: 'data', label: 'Data' },
+                      { id: 'settings', label: 'Nastavení' },
+                      { id: 'about', label: 'O aplikaci' },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => openFlyoutTab(t.id)}
+                      className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                        flyoutTab === t.id
+                          ? isDarkTaskbar
+                            ? 'bg-[#2A313D] text-white'
+                            : 'bg-white text-slate-900 shadow-xs'
+                          : isDarkTaskbar
+                            ? 'text-slate-400 hover:text-white'
+                            : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
                 </div>
 
                 <button
@@ -472,7 +555,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 </button>
               </div>
 
-              {flyoutTab === 'data' ? (
+              {flyoutTab === 'data' && (
                 <div className="p-4 space-y-3">
                   {activeAlarm !== 'none' && (
                     <div
@@ -490,11 +573,11 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           {isAlarmAcknowledged
                             ? 'Alarm je odložený do návratu glykémie do cílového rozmezí.'
                             : isAlarmSnoozed
-                              ? `Alarm odložen — znovu upozorní za cca ${snoozeRemainingMin} min.`
+                              ? `Alarm je aktuálně odložen do ${snoozeUntilStr} (znovu upozorní za cca ${snoozeRemainingMin} min).`
                               : 'Blikání je aktivní. Kliknutím na widget vyberete odložení.'}
                         </div>
                       </div>
-                      {!isAlarmAcknowledged && (
+                      {!isAlarmAcknowledged && !isAlarmSnoozed && (
                         <button
                           type="button"
                           onClick={onAcknowledgeAlarm}
@@ -507,7 +590,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   )}
 
                   <div
-                    className={`grid grid-cols-3 gap-2 rounded-lg border p-3 ${
+                    className={`grid grid-cols-4 gap-2 rounded-lg border p-3 ${
                       isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
                     }`}
                   >
@@ -517,39 +600,48 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       </div>
                       <div className="flex items-baseline gap-1 mt-0.5">
                         <span
-                          className="text-2xl font-bold font-mono tabular-nums"
-                          style={{ color: glycemia.accentHex }}
+                          className="text-xl font-bold font-mono tabular-nums"
+                          style={{ color: isStale ? staleColorHex : glycemia.accentHex }}
                         >
                           {valStr}
                         </span>
-                        <span className="text-base font-bold" style={{ color: glycemia.accentHex }}>
+                        <span
+                          className="text-sm font-bold"
+                          style={{ color: isStale ? staleColorHex : glycemia.accentHex }}
+                        >
                           {trend.arrow}
                         </span>
                       </div>
-                      <div className={`text-[10px] ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
-                        {glycemia.shortLabel}
+                      <div className={`text-[10px] ${isStale ? 'text-slate-400' : isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                        {glycemia.status === 'in_range' ? 'V cílovém rozmezí' : glycemia.label}
                       </div>
                     </div>
-                    <div className={`border-l pl-2.5 ${isDarkTaskbar ? 'border-white/10' : 'border-slate-200'}`}>
+                    <div className={`border-l pl-2 ${isDarkTaskbar ? 'border-white/10' : 'border-slate-200'}`}>
                       <div className={`text-[10px] ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>Změna</div>
                       <div className="text-xs font-semibold mt-1">{trend.label}</div>
                       <div className={`text-[11px] font-mono mt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
                         {formatDeltaValue(deltaMgDl, config.unit)}
                       </div>
                     </div>
-                    <div className={`border-l pl-2.5 ${isDarkTaskbar ? 'border-white/10' : 'border-slate-200'}`}>
+                    <div className={`border-l pl-2 ${isDarkTaskbar ? 'border-white/10' : 'border-slate-200'}`}>
+                      <div className={`text-[10px] ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                        Rozmezí ({config.chartHours} h)
+                      </div>
+                      <div className="text-sm font-bold font-mono mt-1">{tir.inRangePct} %</div>
+                      <div className={`text-[10px] font-mono mt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                        {tir.lowPct}%↓ · {tir.highPct}%↑
+                      </div>
+                    </div>
+                    <div className={`border-l pl-2 ${isDarkTaskbar ? 'border-white/10' : 'border-slate-200'}`}>
                       <div className={`text-[10px] ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
                         Stáří hodnoty
                       </div>
                       <div
                         className={`text-sm font-bold font-mono mt-1 ${
-                          isDarkTaskbar ? 'text-sky-400' : 'text-[#2D5F8B]'
+                          isStale ? 'text-slate-400' : isDarkTaskbar ? 'text-sky-400' : 'text-[#2D5F8B]'
                         }`}
                       >
                         {age.long}
-                      </div>
-                      <div className={`text-[10px] mt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
-                        Libre 2+
                       </div>
                     </div>
                   </div>
@@ -559,19 +651,63 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       isDarkTaskbar ? 'bg-[#141820] border-white/10' : 'bg-white border-slate-200'
                     }`}
                   >
-                    <svg viewBox="0 0 288 80" className="w-full h-20">
+                    <div className={`text-[10px] mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                      {config.chartHours}hodinový trend · Cílové rozmezí{' '}
+                      {formatGlucoseValue(config.targetLowMgDl, config.unit)}–
+                      {formatGlucoseValue(config.targetHighMgDl, config.unit)} {unitStr}
+                    </div>
+                    <svg viewBox={`0 0 ${miniChart.w} ${miniChart.h}`} className="w-full h-28">
+                      <rect
+                        x={miniChart.padL}
+                        y={miniChart.targetHighY}
+                        width={miniChart.plotW}
+                        height={Math.max(2, miniChart.targetLowY - miniChart.targetHighY)}
+                        fill="#10B981"
+                        fillOpacity={0.12}
+                      />
+                      {miniChart.hours.map((hr, i) => (
+                        <g key={i}>
+                          <line
+                            x1={hr.x}
+                            y1={miniChart.padT}
+                            x2={hr.x}
+                            y2={miniChart.h - miniChart.padB}
+                            stroke={isDarkTaskbar ? '#334155' : '#E2E8F0'}
+                            strokeDasharray="2 3"
+                          />
+                          <circle cx={hr.x} cy={miniChart.h - miniChart.padB} r={2.2} fill="#94A3B8" />
+                          {hr.showLabel && (
+                            <text
+                              x={hr.x}
+                              y={miniChart.h - 5}
+                              textAnchor="middle"
+                              className="fill-slate-400 text-[9px] font-mono"
+                            >
+                              {hr.label}
+                            </text>
+                          )}
+                        </g>
+                      ))}
+                      <text x={2} y={miniChart.padT + 8} className="fill-slate-400 text-[9px] font-mono">
+                        {miniChart.maxLabel}
+                      </text>
+                      <text x={2} y={miniChart.h - miniChart.padB} className="fill-slate-400 text-[9px] font-mono">
+                        {miniChart.minLabel}
+                      </text>
                       <path
-                        d={miniPath}
+                        d={miniChart.path}
                         fill="none"
                         stroke={isDarkTaskbar ? '#60A5FA' : '#2D5F8B'}
-                        strokeWidth="2.2"
+                        strokeWidth="2.1"
                         strokeLinecap="round"
                       />
                     </svg>
                   </div>
                 </div>
-              ) : (
-                <div className="p-4 space-y-3 text-xs max-h-[300px] overflow-y-auto">
+              )}
+
+              {flyoutTab === 'settings' && (
+                <div className="p-4 space-y-3 text-xs max-h-[340px] overflow-y-auto">
                   {/* Collapsible Follower Account Section */}
                   <div
                     className={`rounded-lg border ${
@@ -585,7 +721,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                     >
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="font-semibold">Připojení LibreLinkUp (účet sledujícího)</span>
-                        <span className={simAccountConnected ? 'text-emerald-400' : 'text-rose-400'}>
+                        <span className={simAccountConnected ? 'text-emerald-500' : 'text-rose-500'}>
                           · {simAccountConnected ? 'Připojeno' : 'Nepřipojeno'}
                         </span>
                       </div>
@@ -636,7 +772,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                     )}
                   </div>
 
-                  {/* Uniform height controls */}
+                  {/* Units & Polling */}
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
                       <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>Jednotky</div>
@@ -673,11 +809,146 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                     </div>
                   </div>
 
+                  {/* Target range & Chart hours stepper */}
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div>
+                      <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                        Cíl od ({unitStr})
+                      </div>
+                      <input
+                        type="number"
+                        step={config.unit === 'mmol' ? '0.1' : '5'}
+                        value={config.unit === 'mmol' ? mgdlToMmol(config.targetLowMgDl) : config.targetLowMgDl}
+                        onChange={(e) => {
+                          const raw = Number(e.target.value);
+                          if (!Number.isFinite(raw)) return;
+                          const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
+                          onConfigChange({ targetLowMgDl: Math.max(45, Math.min(160, mgdl)) });
+                        }}
+                        className={`w-full h-8.5 px-2.5 rounded-md border font-mono text-xs ${
+                          isDarkTaskbar
+                            ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                            : 'bg-white border-slate-200 text-slate-900'
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                        Cíl do ({unitStr})
+                      </div>
+                      <input
+                        type="number"
+                        step={config.unit === 'mmol' ? '0.1' : '5'}
+                        value={config.unit === 'mmol' ? mgdlToMmol(config.targetHighMgDl) : config.targetHighMgDl}
+                        onChange={(e) => {
+                          const raw = Number(e.target.value);
+                          if (!Number.isFinite(raw)) return;
+                          const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
+                          onConfigChange({ targetHighMgDl: Math.max(100, Math.min(350, mgdl)) });
+                        }}
+                        className={`w-full h-8.5 px-2.5 rounded-md border font-mono text-xs ${
+                          isDarkTaskbar
+                            ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                            : 'bg-white border-slate-200 text-slate-900'
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                        Délka grafu (1–24 h)
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onConfigChange({ chartHours: Math.max(1, config.chartHours - 1) })}
+                          className={`w-8.5 h-8.5 rounded-md border font-bold cursor-pointer ${
+                            isDarkTaskbar
+                              ? 'bg-[#2A313D] border-[#3C4556] text-slate-200'
+                              : 'bg-slate-100 border-slate-300 text-slate-800'
+                          }`}
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          min={1}
+                          max={24}
+                          value={config.chartHours}
+                          onChange={(e) => {
+                            const raw = Number(e.target.value);
+                            if (Number.isFinite(raw))
+                              onConfigChange({ chartHours: Math.max(1, Math.min(24, Math.round(raw))) });
+                          }}
+                          className={`w-full h-8.5 px-1 text-center rounded-md border font-mono text-xs ${
+                            isDarkTaskbar
+                              ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                              : 'bg-white border-slate-200 text-slate-900'
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => onConfigChange({ chartHours: Math.min(24, config.chartHours + 1) })}
+                          className={`w-8.5 h-8.5 rounded-md border font-bold cursor-pointer ${
+                            isDarkTaskbar
+                              ? 'bg-[#2A313D] border-[#3C4556] text-slate-200'
+                              : 'bg-slate-100 border-slate-300 text-slate-800'
+                          }`}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Stale threshold & Age format */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                        Zešednutí starých dat po (min)
+                      </div>
+                      <input
+                        type="number"
+                        min={1}
+                        max={180}
+                        value={config.staleMinutes}
+                        onChange={(e) => {
+                          const raw = Number(e.target.value);
+                          if (Number.isFinite(raw))
+                            onConfigChange({ staleMinutes: Math.max(1, Math.min(180, Math.round(raw))) });
+                        }}
+                        className={`w-full h-8.5 px-2.5 rounded-md border font-mono text-xs ${
+                          isDarkTaskbar
+                            ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                            : 'bg-white border-slate-200 text-slate-900'
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                        Formát stáří hodnoty
+                      </div>
+                      <select
+                        value={config.ageDisplayMode}
+                        onChange={(e) =>
+                          onConfigChange({ ageDisplayMode: e.target.value as WindowsAppConfig['ageDisplayMode'] })
+                        }
+                        className={`w-full h-8.5 px-2.5 rounded-md border text-xs ${
+                          isDarkTaskbar
+                            ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                            : 'bg-white border-slate-200 text-slate-900'
+                        }`}
+                      >
+                        <option value="minutes">Po minutách (např. 0 m)</option>
+                        <option value="seconds">Po vteřinách (např. 23 s)</option>
+                      </select>
+                    </div>
+                  </div>
+
                   {/* Alarms & Snooze */}
                   <div className="grid grid-cols-3 gap-2.5">
                     <div>
                       <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
-                        Alarm nízké glykémie ({unitStr})
+                        Alarm nízké ({unitStr})
                       </div>
                       <input
                         type="number"
@@ -687,7 +958,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           const raw = Number(e.target.value);
                           if (!Number.isFinite(raw)) return;
                           const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
-                          onConfigChange({ lowThresholdMgDl: Math.max(45, Math.min(130, mgdl)) });
+                          onConfigChange({ lowThresholdMgDl: Math.max(45, Math.min(160, mgdl)) });
                         }}
                         className={`w-full h-8.5 px-2.5 rounded-md border font-mono text-xs ${
                           isDarkTaskbar
@@ -698,7 +969,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                     </div>
                     <div>
                       <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
-                        Alarm vysoké glykémie ({unitStr})
+                        Alarm vysoké ({unitStr})
                       </div>
                       <input
                         type="number"
@@ -708,7 +979,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           const raw = Number(e.target.value);
                           if (!Number.isFinite(raw)) return;
                           const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
-                          onConfigChange({ highThresholdMgDl: Math.max(120, Math.min(350, mgdl)) });
+                          onConfigChange({ highThresholdMgDl: Math.max(110, Math.min(400, mgdl)) });
                         }}
                         className={`w-full h-8.5 px-2.5 rounded-md border font-mono text-xs ${
                           isDarkTaskbar
@@ -719,7 +990,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                     </div>
                     <div>
                       <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
-                        Odložení alarmu (min)
+                        Odložení (min)
                       </div>
                       <input
                         type="number"
@@ -738,6 +1009,27 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         }`}
                       />
                     </div>
+                  </div>
+
+                  {/* Offset px in Settings */}
+                  <div>
+                    <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>Posun zleva (px)</div>
+                    <input
+                      type="number"
+                      min={0}
+                      max={1200}
+                      value={config.leftOffsetPx}
+                      onChange={(e) => {
+                        const raw = Number(e.target.value);
+                        if (Number.isFinite(raw))
+                          onConfigChange({ leftOffsetPx: Math.max(0, Math.min(1200, Math.round(raw))) });
+                      }}
+                      className={`w-full h-8.5 px-2.5 rounded-md border font-mono text-xs ${
+                        isDarkTaskbar
+                          ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                          : 'bg-white border-slate-200 text-slate-900'
+                      }`}
+                    />
                   </div>
 
                   {/* Checkboxes */}
@@ -772,7 +1064,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   </div>
 
                   {saveFeedback && (
-                    <div className="text-[11px] font-medium text-emerald-500">✓ Nastavení uloženo</div>
+                    <div className="text-[11px] font-medium text-emerald-500">{saveFeedback}</div>
                   )}
 
                   <div className="flex items-center gap-2 pt-1">
@@ -780,7 +1072,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       type="button"
                       onClick={() => {
                         setSimAccountConnected(true);
-                        setSaveFeedback(true);
+                        setSaveFeedback('✓ Nastavení uloženo');
                       }}
                       className="flex-1 py-2 rounded-md text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 transition-colors cursor-pointer"
                     >
@@ -788,15 +1080,97 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setFlyoutOpen(false)}
-                      className={`px-3.5 py-2 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
+                      onClick={() => setSaveFeedback('✓ Okamžitá synchronizace spuštěna')}
+                      className={`px-3 py-2 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
                         isDarkTaskbar
                           ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
                           : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
-                      Zavřít
+                      Obnovit data
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setFlyoutOpen(false)}
+                      className={`px-3 py-2 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
+                        isDarkTaskbar
+                          ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                          : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      Ukončit aplikaci
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {flyoutTab === 'about' && (
+                <div className="p-4 space-y-3 text-xs max-h-[340px] overflow-y-auto">
+                  <div
+                    className={`rounded-lg border p-3 flex items-start justify-between gap-3 ${
+                      isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src="/assets/aistudio/LibreBar11_f499fedd.png"
+                        alt="LibreBar 11"
+                        className="w-10 h-10 rounded-lg shrink-0"
+                      />
+                      <div>
+                        <div className="text-sm font-bold">LibreBar 11</div>
+                        <div className={`text-[11px] mt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                          Nativní zobrazovač glykémie ze senzoru FreeStyle Libre 2+ na lištu Windows 11.
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border font-mono text-[11px] font-semibold shrink-0 ${
+                        isDarkTaskbar
+                          ? 'bg-[#2A313D] border-[#3C4556] text-slate-200'
+                          : 'bg-slate-100 border-slate-300 text-slate-800'
+                      }`}
+                      title="Odkaz na Changelog"
+                    >
+                      v0.6.0 <ExternalLink className="w-3 h-3 opacity-70" />
+                    </span>
+                  </div>
+
+                  <div
+                    className={`rounded-lg border p-3 ${
+                      isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <div className="font-semibold mb-1">Jak aplikace vznikla</div>
+                    <p className={`text-[11px] leading-relaxed ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                      Prostor pro vlastní příběh vzniku aplikace, motivaci a poděkování komunitě (připraveno k doplnění).
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div
+                      className={`rounded-lg border p-2.5 text-center font-semibold ${
+                        isDarkTaskbar
+                          ? 'bg-[#2A313D] border-[#3C4556] text-slate-200'
+                          : 'bg-slate-100 border-slate-300 text-slate-800'
+                      }`}
+                    >
+                      Web projektu (doplnit URL)
+                    </div>
+                    <div className="rounded-lg border border-[#4782B5] bg-[#2D5F8B] text-white p-2.5 text-center font-semibold">
+                      Podpořit vývoj (doplnit odkaz)
+                    </div>
+                  </div>
+
+                  <div
+                    className={`rounded-lg border p-3 text-[11px] leading-relaxed ${
+                      isDarkTaskbar
+                        ? 'bg-[#141820] border-white/10 text-slate-400'
+                        : 'bg-slate-50 border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    Informativní nástroj připojený přes účet sledujícího LibreLinkUp. Nenahrazuje oficiální aplikaci
+                    FreeStyle Libre ani alarmy v mobilním telefonu.
                   </div>
                 </div>
               )}
@@ -832,20 +1206,24 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   marginLeft: `${Math.max(0, Math.round((config.leftOffsetPx - 56) / 6))}px`,
                   transform: dpiScale === '150' ? 'scale(1.06)' : dpiScale === '125' ? 'scale(1.03)' : 'none',
                   backgroundColor: flashInvert ? glycemia.accentHex : undefined,
-                  borderColor: hasUnackAlarm ? glycemia.accentHex : undefined,
+                  borderColor: hasUnackAlarm && !isStale ? glycemia.accentHex : undefined,
                 }}
                 className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   flashInvert
                     ? 'text-slate-950'
-                    : isDarkTaskbar
-                      ? 'bg-[#262B35] border-white/15 hover:bg-[#2F3542] text-white'
-                      : 'bg-white border-slate-300 hover:bg-slate-50 text-slate-900 shadow-xs'
+                    : isStale
+                      ? isDarkTaskbar
+                        ? 'bg-[#262B35] border-white/15 hover:bg-[#2F3542] text-slate-400'
+                        : 'bg-white border-slate-300 hover:bg-slate-50 text-slate-500 shadow-xs'
+                      : isDarkTaskbar
+                        ? 'bg-[#262B35] border-white/15 hover:bg-[#2F3542] text-white'
+                        : 'bg-white border-slate-300 hover:bg-slate-50 text-slate-900 shadow-xs'
                 }`}
                 title="Plovoucí widget LibreBar 11 (SetWinEventHook + HWND_TOPMOST)"
               >
                 <span
                   className="text-[11px] font-bold"
-                  style={{ color: flashInvert ? '#0F172A' : glycemia.accentHex }}
+                  style={{ color: flashInvert ? '#0F172A' : effectiveAccentHex }}
                   aria-hidden="true"
                 >
                   ●
@@ -862,7 +1240,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 )}
                 <span
                   className="text-[15px] font-bold leading-none"
-                  style={{ color: flashInvert ? '#0F172A' : glycemia.accentHex }}
+                  style={{ color: flashInvert ? '#0F172A' : effectiveAccentHex }}
                 >
                   {trend.arrow}
                 </span>
@@ -987,8 +1365,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 alarmu do normy nebo na zvolený počet minut ({config.snoozeMinutes} min).
               </p>
               <p>
-                Pokud odložení vyprší a glykémie je stále mimo cílové rozmezí, vestavěný časovač alarm opět automaticky
-                rozbliká.
+                Pokud jsou hodnoty starší než {config.staleMinutes} minut, widget i Tray ikona automaticky zešednou do
+                dobře čitelného odstínu.
               </p>
             </div>
           </div>
@@ -998,14 +1376,14 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
           <div>
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-sm font-semibold text-slate-900">
-                Ochrana proti probliknutí a zavření klikem mimo okno
+                Ochrana proti probliknutí a úspora paměti
               </h3>
               <span className="text-xs font-mono text-slate-500">SetWinEventHook</span>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed mb-4">
-              Pomocí Win32 <span className="font-mono">SetWinEventHook</span> (<span className="font-mono">EVENT_SYSTEM_FOREGROUND</span>)
-              aplikace okamžitě udržuje widget nad <span className="font-mono">Shell_TrayWnd</span> bez probliknutí při kliku
-              na hlavní panel. Hlavní okno se navíc samo skryje při kliknutí mimo něj (<span className="font-mono">Deactivated</span>).
+              Pomocí Win32 <span className="font-mono">SetWinEventHook</span> aplikace drží widget nad{' '}
+              <span className="font-mono">Shell_TrayWnd</span> bez probliknutí a v minutovém režimu zobrazení stáří
+              překresluje ikonu i widget jen při skutečné změně obsahu.
             </p>
           </div>
           <div className="space-y-2 pt-3 border-t border-slate-100">

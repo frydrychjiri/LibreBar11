@@ -1,4 +1,5 @@
 import type {
+  AgeDisplayMode,
   AlarmDirection,
   GlucosePoint,
   GlucoseUnit,
@@ -153,12 +154,28 @@ export function computeTimeInRange(
   };
 }
 
-export function generateSimulatedSeries(preset: SimulationPreset): {
+export function filterPointsByHours(
+  points: GlucosePoint[],
+  hours: number,
+  nowMs: number = Date.now(),
+): GlucosePoint[] {
+  if (points.length === 0) return [];
+  const clampedHours = Math.max(1, Math.min(24, Math.round(hours)));
+  const latestTs = Math.max(nowMs, points[points.length - 1].timestamp);
+  const cutoff = latestTs - clampedHours * 3600_000;
+  const filtered = points.filter((p) => p.timestamp >= cutoff);
+  return filtered.length > 0 ? filtered : points.slice(-1);
+}
+
+export function generateSimulatedSeries(
+  preset: SimulationPreset,
+  hours = 24,
+): {
   points: GlucosePoint[];
   currentTrend: TrendCode;
 } {
   const now = Date.now();
-  const count = 48; // 12 hours every 15 min
+  const count = Math.max(8, Math.round(hours * 4)); // every 15 min up to 24h
   const intervalMs = 15 * 60 * 1000;
   const points: GlucosePoint[] = [];
 
@@ -206,32 +223,39 @@ export function parseLluTimestamp(ts?: string, isUtc = false): number {
   return Number.isNaN(fallback) ? Date.now() : fallback;
 }
 
-export function formatReadingAge(timestampMs: number, nowMs: number = Date.now()): {
+export function formatReadingAge(
+  timestampMs: number,
+  nowMs: number = Date.now(),
+  mode: AgeDisplayMode = 'minutes',
+): {
   long: string;
   compact: string;
   minutes: number;
 } {
   const diffSec = Math.max(0, Math.floor((nowMs - timestampMs) / 1000));
-  if (diffSec < 60) {
+  const diffMin = Math.floor(diffSec / 60);
+
+  if (mode === 'seconds' && diffSec < 60) {
     return {
       long: `před ${diffSec} s`,
-      compact: `${diffSec}s`,
+      compact: `${diffSec} s`,
       minutes: 0,
     };
   }
-  const diffMin = Math.floor(diffSec / 60);
+
   if (diffMin < 60) {
     return {
       long: `před ${diffMin} min`,
-      compact: `${diffMin}m`,
+      compact: `${diffMin} m`,
       minutes: diffMin,
     };
   }
+
   const hours = Math.floor(diffMin / 60);
   const remMin = diffMin % 60;
   return {
     long: remMin > 0 ? `před ${hours} h ${remMin} m` : `před ${hours} h`,
-    compact: `${hours}h`,
+    compact: remMin > 0 ? `${hours} h ${remMin} m` : `${hours} h`,
     minutes: diffMin,
   };
 }
