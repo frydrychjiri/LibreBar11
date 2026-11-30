@@ -4,6 +4,10 @@
 
 ---
 
+## v0.12.0 — Povinné potvrzení před prvním použitím a kompletní právní informace
+- **Modální upozornění před prvním spuštěním:** Pokud uživatel ještě nepotvrdil podmínky (`disclaimerAccepted`), zobrazí se před načtením widgetu, hlavního rozhraní i připojením ke službě LibreLinkUP povinné dialogové okno s upozorněním (v aktuálním jazyce aplikace nebo automaticky dle jazyka Windows s výchozím anglickým fallbackem). Okno nelze zavřít křížkem, klávesou `Esc` ani `Alt+F4` bez potvrzení a po odsouhlasení se volba trvale uloží do konfigurace včetně verze a časového razítka.
+- **Rozšířené právní upozornění na kartě *O aplikaci*:** Původní krátká poznámka byla nahrazena plným textem ve všech 6 jazycích (`cs`, `sk`, `en`, `de`, `pl`, `es`) rozděleným na části *Zdravotní upozornění*, *Ochrana soukromí a zabezpečení dat* a *Ochranné známky*.
+
 ## v0.11.0 — Přesné vystředění kompaktního widgetu, časy bez vteřin a přehlednější patička
 - **Vertikální vystředění kompaktního widgetu na liště:** Upraveno zarovnání plovoucího widgetu na hlavní lištu Windows 11 s přesností na pixely i vykreslování písma uvnitř kompaktní varianty (`32 px`), takže je nyní svisle přesně na středu lišty i rámečku.
 - **Čas aktualizací bez vteřin (`HH:mm`):** Čas poslední aktualizace v okně aplikace i v potvrzení po ručním obnovení se nyní zobrazuje přehledně pouze v hodinách a minutách bez vteřin.

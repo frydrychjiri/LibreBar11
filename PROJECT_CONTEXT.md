@@ -6,8 +6,8 @@
 
 ## 1. Aktuální verze a pravidla verzování
 
-- **Aktuální verze aplikace:** `v0.11.0`
-- **Schéma verzování:** Výhradně `v0.x.0` (patch číslo vždy zůstává `0`, tj. `v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.7.0`, `v0.8.0`, `v0.9.0`, `v0.10.0`, `v0.11.0`, …).
+- **Aktuální verze aplikace:** `v0.12.0`
+- **Schéma verzování:** Výhradně `v0.x.0` (patch číslo vždy zůstává `0`, tj. `v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.7.0`, `v0.8.0`, `v0.9.0`, `v0.10.0`, `v0.11.0`, `v0.12.0`, …).
 - **Pravidlo povyšování:** Každý nový uživatelský prompt (i kdyby obsahoval 10–20 dílčích úprav) je **jedna ucelená sada změn** a povyšuje minor verzi **přesně o jeden krok** (`v0.x.0` → `v0.(x+1).0`). Nikdy se nevytváří více verzí na jeden prompt ani samostatná verze pro jednotlivé body.
 - **Pravidlo pro `CHANGELOG.md`:** `CHANGELOG.md` popisuje **výhradně změny samotné aplikace pro Windows 11** (`LibreBar 11`). Nikdy do něj neuvádět zmínky o webovém dashboardu, webovém simulátoru ani exportním rozhraní, protože changelog je určen koncovým uživatelům Windows aplikace.
 
@@ -74,9 +74,10 @@
   4. `Alarmy`: `Alarm nízké glykémie`, `Alarm vysoké glykémie`, `Odložení alarmu (min)`, `Blikat při překročení prahů alarmu`.
   5. `Obecné, motiv a jazyk`: `Jazyk aplikace` (6 jazyků + vlaječky + autodetekce s rozpoznanou vlaječkou/názvem), `Motiv aplikace`, `Spouštět automaticky po startu Windows 11`, **`Zahrnout testovací (beta) verze při kontrole aktualizací`** (`IncludeBetaUpdates`, výchozí `false`). *(Tlačítko pro ruční spuštění průvodce v Nastavení není.)*
   - Spodní lišta Nastavení obsahuje pouze **`Uložit`** / **`Uložit a připojit`** a **`Ukončit aplikaci`**.
+  - *Úplně první spuštění (povinný právní souhlas `disclaimerAccepted`):* Ještě před vytvořením hlavního rozhraní (`FlyoutWindow`, `TaskbarWidgetWindow`, `NotifyIcon`) a před připojením k LibreLinkUP se zobrazí modální okno `DisclaimerDialogWindow` (bez tlačítka zavření křížkem, s blokováním `Esc` i `Alt+F4` v aktuálním nebo autodetekovaném jazyce Windows s fallbackem `en`). Po potvrzení uloží `disclaimerAccepted = true`, `disclaimerVersion` a `disclaimerAcceptedAtUtc` do `config.json` a okno se již příště nezobrazí.
   - *První spuštění (nebo nedokončený onboarding):* automaticky otevírá 2fázového **Průvodce prvním spuštěním** (`WizardPanel`): Fáze 1 (Krok 1 Jazyk s rozpoznanou vlaječkou + Motiv + Jednotky + Autostart Windows 11; Krok 2 Připojení účtu LibreLinkUP s okamžitým zobrazením glykémie na liště), Fáze 2 (Krok 3 Potvrzení + volitelná 3kroková prohlídka bez tlačítek *Přeskočit*: Vlastnosti widgetu / Cílové rozmezí pro TIR a Alarmy pro blikání / Graf a interval obnovy).
 - **Záložka O aplikaci & Aktualizace (`frydrychjiri/LibreBar11`):**
-  - Zobrazuje ikonu aplikace, název, klikací verzi **`v0.11.0`** (odkaz na `CHANGELOG.md` na GitHubu), tlačítko **`Zkontrolovat aktualizace`** přímo vedle verze, stavový řádek s tlačítkem **`Stáhnout aktualizaci (tag)`** při dostupné nové verzi, blok o vzniku aplikace, odkazy na GitHub a Releases a technicko-zdravotní upozornění (`LibreLinkUP`). Údaje o aktivním pacientovi, dni senzoru a SN senzoru se na kartě *O aplikaci* nezobrazují (jsou v patičce karty *Data*).
+  - Zobrazuje ikonu aplikace, název, klikací verzi **`v0.12.0`** (odkaz na `CHANGELOG.md` na GitHubu), tlačítko **`Zkontrolovat aktualizace`** přímo vedle verze, stavový řádek s tlačítkem **`Stáhnout aktualizaci (tag)`** při dostupné nové verzi, blok o vzniku aplikace, odkazy na GitHub a Releases a **kompletní 3odstavcové právní upozornění** (*Zdravotní upozornění*, *Ochrana soukromí a zabezpečení dat*, *Ochranné známky*) v aktivním jazyce aplikace. Údaje o aktivním pacientovi, dni senzoru a SN senzoru se na kartě *O aplikaci* nezobrazují (jsou v patičce karty *Data*).
   - **Denní kontrola ve 14:00 lokálního času zařízení:** `App.OnOneSecondTick` kontroluje `DateTime.Now.Hour >= 14` vůči uloženému `LastUpdateCheckLocalDate` (`yyyy-MM-dd`) a jednou denně tiše ověří `https://api.github.com/repos/frydrychjiri/LibreBar11/releases`. Případné `HTTP 404` u soukromého repozitáře tiše ignoruje bez obtěžování uživatele; při dostupné aktualizaci zobrazí systémovou notifikaci (balloon tip) a odkaz na kartě *O aplikaci*.
   - **Validace URL aktualizací:** Otevírají se výhradně odkazy začínající `https://github.com/frydrychjiri/LibreBar11/` nebo `https://objects.githubusercontent.com/`.
 - **Kliknutí na widget / Tray ikonu při blikajícím alarmu:**

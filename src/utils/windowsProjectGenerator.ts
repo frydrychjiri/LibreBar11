@@ -63,7 +63,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>0.11.0</Version>
+    <Version>0.12.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -73,7 +73,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="0.11.0.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="0.12.0.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -123,6 +123,12 @@ namespace LibreBar11.Models
         public bool IncludeBetaUpdates { get; set; } = ${config.includeBetaUpdates ? 'true' : 'false'};
         public string LastUpdateCheckLocalDate { get; set; } = string.Empty;
         public bool HasCompletedOnboarding { get; set; } = false;
+        [System.Text.Json.Serialization.JsonPropertyName("disclaimerAccepted")]
+        public bool DisclaimerAccepted { get; set; } = false;
+        [System.Text.Json.Serialization.JsonPropertyName("disclaimerVersion")]
+        public string DisclaimerVersion { get; set; } = string.Empty;
+        [System.Text.Json.Serialization.JsonPropertyName("disclaimerAcceptedAtUtc")]
+        public string DisclaimerAcceptedAtUtc { get; set; } = string.Empty;
         public bool ExpandConnectionSection { get; set; } = ${config.expandConnectionSection ? 'true' : 'false'};
         public bool ExpandWidgetSection { get; set; } = ${config.expandWidgetSection ? 'true' : 'false'};
         public bool ExpandTargetChartSection { get; set; } = ${config.expandTargetChartSection ? 'true' : 'false'};
@@ -601,7 +607,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/0.11.0");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/0.12.0");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -648,7 +654,7 @@ namespace LibreBar11.Services
         public static async Task<UpdateCheckResult> CheckForUpdateAsync(string currentVersionStr, bool includeBeta)
         {
             if (!TryParseSemVer(currentVersionStr, out var currentVer, out bool currentSuffixPre))
-                currentVer = new Version(0, 10, 0);
+                currentVer = new Version(0, 12, 0);
             bool currentIsPre = currentSuffixPre || currentVer.Major == 0;
 
             try
@@ -1461,6 +1467,230 @@ namespace LibreBar11.Views
         {
             Hide();
             OpenDashboardRequested?.Invoke();
+        }
+    }
+}
+`;
+
+  const disclaimerDialogXaml = `<Window x:Class="LibreBar11.Views.DisclaimerDialogWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LibreBar 11"
+        Width="500"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Topmost="True"
+        ShowInTaskbar="True"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <Window.Resources>
+        <SolidColorBrush x:Key="WindowBgBrush" Color="#181C24"/>
+        <SolidColorBrush x:Key="WindowBorderBrush" Color="#30FFFFFF"/>
+        <SolidColorBrush x:Key="CardBgBrush" Color="#1E232D"/>
+        <SolidColorBrush x:Key="BorderSubtleBrush" Color="#2D3442"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F8FAFC"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#CBD5E1"/>
+
+        <Style x:Key="DisclaimerPrimaryButton" TargetType="Button">
+            <Setter Property="Background" Value="#2D5F8B"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="BorderBrush" Value="#4782B5"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="18,10"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#3770A3"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#244E73"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="{DynamicResource WindowBgBrush}"
+            BorderBrush="{DynamicResource WindowBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="12"
+            Margin="16">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.32" Color="#000000"/>
+        </Border.Effect>
+
+        <StackPanel Margin="22,20,22,20">
+            <Grid Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Image Grid.Column="0"
+                       Source="pack://application:,,,/app.ico"
+                       Width="28" Height="28"
+                       RenderOptions.BitmapScalingMode="HighQuality"
+                       VerticalAlignment="Center"
+                       Margin="0,0,12,0"/>
+                <TextBlock x:Name="TitleText"
+                           Grid.Column="1"
+                           Text="Důležité upozornění před prvním použitím"
+                           FontSize="15"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center"/>
+            </Grid>
+
+            <Border Background="{DynamicResource CardBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="16,14"
+                    Margin="0,0,0,16">
+                <TextBlock x:Name="BodyText"
+                           Text=""
+                           FontSize="12.5"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           TextWrapping="Wrap"
+                           LineHeight="20"/>
+            </Border>
+
+            <Button x:Name="AcceptButton"
+                    Content="Rozumím a souhlasím"
+                    Click="OnAcceptClick"
+                    Style="{StaticResource DisclaimerPrimaryButton}"
+                    HorizontalAlignment="Stretch"/>
+        </StackPanel>
+    </Border>
+</Window>
+`;
+
+  const disclaimerDialogCs = `using System;
+using System.ComponentModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using LibreBar11.Services;
+
+namespace LibreBar11.Views
+{
+    public partial class DisclaimerDialogWindow : Window
+    {
+        private bool _accepted;
+
+        public DisclaimerDialogWindow(bool isDark)
+        {
+            InitializeComponent();
+            TryLoadWindowIcon();
+            ApplyTheme(isDark);
+
+            Title = L.T("DisclaimerModalTitle");
+            TitleText.Text = L.T("DisclaimerModalTitle");
+            BodyText.Text = L.T("DisclaimerModalBody");
+            AcceptButton.Content = L.T("DisclaimerModalButton");
+
+            PreviewKeyDown += OnWindowPreviewKeyDown;
+            Loaded += (_, _) => AcceptButton.Focus();
+        }
+
+        private void TryLoadWindowIcon()
+        {
+            try
+            {
+                Icon = BitmapFrame.Create(new Uri("pack://application:,,,/app.ico", UriKind.Absolute));
+                return;
+            }
+            catch
+            {
+                // Fallback to sidecar icon
+            }
+
+            try
+            {
+                string icoPath = Path.Combine(AppContext.BaseDirectory, "app.ico");
+                if (File.Exists(icoPath))
+                {
+                    Icon = BitmapFrame.Create(new Uri(icoPath, UriKind.Absolute));
+                }
+            }
+            catch
+            {
+                // Optional icon fallback
+            }
+        }
+
+        private static Brush Freeze(Color c)
+        {
+            var b = new SolidColorBrush(c);
+            b.Freeze();
+            return b;
+        }
+
+        private void ApplyTheme(bool isDark)
+        {
+            if (isDark)
+            {
+                Resources["WindowBgBrush"] = Freeze(Color.FromRgb(24, 28, 36));
+                Resources["WindowBorderBrush"] = Freeze(Color.FromArgb(48, 255, 255, 255));
+                Resources["CardBgBrush"] = Freeze(Color.FromRgb(30, 35, 45));
+                Resources["BorderSubtleBrush"] = Freeze(Color.FromRgb(45, 52, 66));
+                Resources["TextPrimaryBrush"] = Freeze(Color.FromRgb(248, 250, 252));
+                Resources["TextSecondaryBrush"] = Freeze(Color.FromRgb(203, 213, 225));
+            }
+            else
+            {
+                Resources["WindowBgBrush"] = Freeze(Color.FromRgb(248, 250, 252));
+                Resources["WindowBorderBrush"] = Freeze(Color.FromRgb(203, 213, 225));
+                Resources["CardBgBrush"] = Freeze(Color.FromRgb(255, 255, 255));
+                Resources["BorderSubtleBrush"] = Freeze(Color.FromRgb(226, 232, 240));
+                Resources["TextPrimaryBrush"] = Freeze(Color.FromRgb(15, 23, 42));
+                Resources["TextSecondaryBrush"] = Freeze(Color.FromRgb(51, 65, 85));
+            }
+        }
+
+        private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape || (e.Key == Key.System && e.SystemKey == Key.F4))
+            {
+                e.Handled = true;
+            }
+        }
+
+        protected override void OnClosing(CancelEventArgs e)
+        {
+            if (!_accepted)
+            {
+                e.Cancel = true;
+                return;
+            }
+            base.OnClosing(e);
+        }
+
+        private void OnAcceptClick(object sender, RoutedEventArgs e)
+        {
+            _accepted = true;
+            DialogResult = true;
+            Close();
         }
     }
 }
@@ -2291,7 +2521,7 @@ namespace LibreBar11.Views
                                     <TextBlock x:Name="AboutDescText" Text="Nativní zobrazovač glykémie ze senzoru FreeStyle Libre 2+ na hlavní lištu Windows 11." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v0.11.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v0.12.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                             </Grid>
@@ -2331,9 +2561,16 @@ namespace LibreBar11.Views
 
                     <Border Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="16,14">
                         <StackPanel>
-                            <TextBlock x:Name="AboutNoticeTitleText" Text="Připojení a důležité upozornění" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock x:Name="AboutDisclaimerText" Text="LibreBar 11 slouží pouze pro informativní zobrazení hodnot přebíraných z účtu sledujícího LibreLinkUP. Nenahrazuje oficiální aplikaci FreeStyle Libre ani lékařské rozhodování a zvukové alarmy v mobilním telefonu."
-                                       FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="17"/>
+                            <TextBlock x:Name="AboutNoticeTitleText" Text="Právní upozornění, ochrana soukromí a vyloučení odpovědnosti" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="17">
+                                <Run x:Name="LegalMedicalLeadRun" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Zdravotní upozornění: "/><Run x:Name="LegalMedicalBodyRun" Text=""/>
+                            </TextBlock>
+                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,7,0,0" TextWrapping="Wrap" LineHeight="17">
+                                <Run x:Name="LegalPrivacyLeadRun" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Ochrana soukromí a zabezpečení dat: "/><Run x:Name="LegalPrivacyBodyRun" Text=""/>
+                            </TextBlock>
+                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,7,0,0" TextWrapping="Wrap" LineHeight="17">
+                                <Run x:Name="LegalTrademarksLeadRun" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Ochranné známky: "/><Run x:Name="LegalTrademarksBodyRun" Text=""/>
+                            </TextBlock>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -2663,7 +2900,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v0.11.0";
+        public const string AppVersionLabel = "v0.12.0";
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
@@ -2968,7 +3205,12 @@ namespace LibreBar11.Views
                 AboutWebBtn.Content = L.T("AboutWebBtn");
                 AboutSupportBtn.Content = L.T("AboutSupportBtn");
                 AboutNoticeTitleText.Text = L.T("AboutNoticeTitle");
-                AboutDisclaimerText.Text = L.T("AboutDisclaimer");
+                LegalMedicalLeadRun.Text = L.T("LegalMedicalLead");
+                LegalMedicalBodyRun.Text = L.T("LegalMedicalBody");
+                LegalPrivacyLeadRun.Text = L.T("LegalPrivacyLead");
+                LegalPrivacyBodyRun.Text = L.T("LegalPrivacyBody");
+                LegalTrademarksLeadRun.Text = L.T("LegalTrademarksLead");
+                LegalTrademarksBodyRun.Text = L.T("LegalTrademarksBody");
                 CheckUpdatesBtn.Content = _isCheckingUpdates ? L.T("BtnCheckingUpdates") : L.T("BtnCheckUpdates");
                 RenderUpdateStatus();
 
@@ -4313,6 +4555,22 @@ namespace LibreBar11
             base.OnStartup(e);
             _config = AppConfig.Load();
             L.SetLanguage(_config.Language);
+
+            if (!_config.DisclaimerAccepted)
+            {
+                var disclaimerDialog = new DisclaimerDialogWindow(ResolveIsDarkTheme());
+                bool? accepted = disclaimerDialog.ShowDialog();
+                if (accepted != true)
+                {
+                    Shutdown();
+                    return;
+                }
+                _config.DisclaimerAccepted = true;
+                _config.DisclaimerVersion = "1.0";
+                _config.DisclaimerAcceptedAtUtc = DateTimeOffset.UtcNow.ToString("O");
+                _config.Save();
+            }
+
             _lastStatusNote = L.T("DataFooterReady");
             _client = new LibreLinkUpClient();
 
@@ -4943,7 +5201,9 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v0.11.0)
+4. FUNKCE APLIKACE (v0.12.0)
+   - Při prvním spuštění zobrazí povinné právní a zdravotní potvrzení v jazyce uživatele (nebo dle jazyka Windows) a uloží souhlas před načtením rozhraní a účtu LibreLinkUP.
+   - Záložka O aplikaci obsahuje kompletní právní upozornění, informace o ochraně soukromí (lokální DPAPI šifrování, přímé spojení bez telemetrie) a ochranných známkách v 6 jazycích.
    - Všech 5 sekcí v Nastavení je sbalovacích (s uloženým stavem), každé číselné pole má krokovací tlačítka „− / +“ a přijímá tečku i čárku.
    - V sekci Připojení LibreLinkUP najdete volbu zobrazování jména v horním panelu, tlačítko „Aktualizovat hodnotu glykémie“ a tlačítko „Odhlásit se“.
    - Interval obnovy se nastavuje přehledně v minutách (1–10 min); cílové rozmezí i alarmy jsou bezpečně omezeny na 1,0–15,0 mmol/l (18–270 mg/dl).
@@ -5044,6 +5304,18 @@ pause
       language: 'csharp',
       description: 'Logika výběru akce a přepínání světlého/tmavého motivu v AlarmMenuWindow',
       content: alarmMenuCs,
+    },
+    {
+      path: 'Views/DisclaimerDialogWindow.xaml',
+      language: 'xml',
+      description: 'Modální dialog prvního spuštění s povinným potvrzením právního a zdravotního upozornění (bez zavření křížkem ani ESC)',
+      content: disclaimerDialogXaml,
+    },
+    {
+      path: 'Views/DisclaimerDialogWindow.xaml.cs',
+      language: 'csharp',
+      description: 'Kód na pozadí modálního dialogu prvního spuštění s blokováním zavření bez souhlasu a podporou světlého/tmavého motivu',
+      content: disclaimerDialogCs,
     },
     {
       path: 'Views/FlyoutWindow.xaml',

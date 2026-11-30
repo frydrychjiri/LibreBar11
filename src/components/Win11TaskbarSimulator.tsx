@@ -61,6 +61,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [alarmMenuOpen, setAlarmMenuOpen] = useState(false);
   const [flyoutTab, setFlyoutTab] = useState<'data' | 'settings' | 'about'>('data');
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [disclaimerOpen, setDisclaimerOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [simAccountConnected, setSimAccountConnected] = useState(true);
   const [simStaleDemo, setSimStaleDemo] = useState(false);
@@ -397,11 +398,14 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  setDisclaimerOpen(false);
                   setSimAccountConnected(true);
                   setWizardOpen(false);
                 }}
                 className={`flex-1 py-1 text-xs rounded-md transition-colors cursor-pointer ${
-                  simAccountConnected && !wizardOpen ? 'bg-white text-slate-900 shadow-sm font-medium' : 'text-slate-600'
+                  simAccountConnected && !wizardOpen && !disclaimerOpen
+                    ? 'bg-white text-slate-900 shadow-sm font-medium'
+                    : 'text-slate-600'
                 }`}
               >
                 Běžný běh
@@ -409,11 +413,26 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  setWizardOpen(false);
+                  setFlyoutOpen(false);
+                  setAlarmMenuOpen(false);
+                  setDisclaimerOpen(true);
+                }}
+                className={`flex-1 py-1 text-xs rounded-md transition-colors cursor-pointer ${
+                  disclaimerOpen ? 'bg-white text-slate-900 shadow-sm font-medium' : 'text-slate-600'
+                }`}
+              >
+                Disclaimer
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDisclaimerOpen(false);
                   setSimAccountConnected(false);
                   openWizard(1);
                 }}
                 className={`flex-1 py-1 text-xs rounded-md transition-colors cursor-pointer ${
-                  wizardOpen ? 'bg-white text-slate-900 shadow-sm font-medium' : 'text-slate-600'
+                  wizardOpen && !disclaimerOpen ? 'bg-white text-slate-900 shadow-sm font-medium' : 'text-slate-600'
                 }`}
               >
                 Průvodce
@@ -427,7 +446,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
       <div className="border border-slate-300 rounded-xl overflow-hidden bg-slate-900">
         <div
           onClick={() => {
-            if (!wizardOpen) setFlyoutOpen(false);
+            if (!wizardOpen && !disclaimerOpen) setFlyoutOpen(false);
             setAlarmMenuOpen(false);
           }}
           className="relative min-h-[490px] flex flex-col justify-end p-4 overflow-hidden"
@@ -437,6 +456,55 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
               : 'radial-gradient(circle at 25% 25%, #BAE6FD 0%, #E0F2FE 50%, #F1F5F9 100%)',
           }}
         >
+          {/* Non-dismissible First-Run Legal Disclaimer Modal Preview */}
+          {disclaimerOpen && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="sim-disclaimer-title"
+              className="absolute inset-0 z-30 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[1px]"
+            >
+              <div
+                className={`w-full max-w-[440px] rounded-xl border p-5 shadow-2xl space-y-4 ${
+                  isDarkTaskbar
+                    ? 'bg-[#181C24] border-white/20 text-slate-100'
+                    : 'bg-[#F8FAFC] border-slate-300 text-slate-900'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <img
+                    src="/assets/aistudio/LibreBar11_f499fedd.png"
+                    alt="LibreBar 11"
+                    className="w-7 h-7 rounded-md shrink-0"
+                  />
+                  <h3 id="sim-disclaimer-title" className="text-sm font-bold leading-snug">
+                    {s.disclaimerModalTitle}
+                  </h3>
+                </div>
+                <div
+                  className={`rounded-lg border p-3.5 text-xs leading-relaxed ${
+                    isDarkTaskbar
+                      ? 'bg-[#1E232D] border-[#2D3442] text-slate-300'
+                      : 'bg-white border-slate-200 text-slate-700'
+                  }`}
+                >
+                  {s.disclaimerModalBody}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDisclaimerOpen(false);
+                    setSimAccountConnected(false);
+                    openWizard(1);
+                  }}
+                  className="w-full py-2.5 px-4 rounded-lg border border-[#4782B5] bg-[#2D5F8B] hover:bg-[#244E73] text-[#F8FAFC] text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  {s.disclaimerModalButton}
+                </button>
+              </div>
+            </div>
+          )}
           <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2">
             <div
               className={`text-xs font-mono ${isDarkTaskbar ? 'text-slate-300/80' : 'text-slate-700'}`}
@@ -1897,7 +1965,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v0.11.0 <ExternalLink className="w-3 h-3 opacity-70" />
+                              v0.12.0 <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -1964,13 +2032,33 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       </div>
 
                       <div
-                        className={`rounded-lg border p-3 text-[11px] leading-relaxed ${
+                        className={`rounded-lg border p-3.5 text-[11px] leading-relaxed space-y-2 ${
                           isDarkTaskbar
                             ? 'bg-[#141820] border-white/10 text-slate-400'
                             : 'bg-slate-50 border-slate-200 text-slate-600'
                         }`}
                       >
-                        {s.aboutDisclaimer}
+                        <div className={`text-xs font-semibold ${isDarkTaskbar ? 'text-slate-100' : 'text-slate-900'}`}>
+                          {s.legalTitle}
+                        </div>
+                        <p>
+                          <strong className={isDarkTaskbar ? 'text-slate-200' : 'text-slate-800'}>
+                            {s.legalMedicalLead}
+                          </strong>
+                          {s.legalMedicalBody}
+                        </p>
+                        <p>
+                          <strong className={isDarkTaskbar ? 'text-slate-200' : 'text-slate-800'}>
+                            {s.legalPrivacyLead}
+                          </strong>
+                          {s.legalPrivacyBody}
+                        </p>
+                        <p>
+                          <strong className={isDarkTaskbar ? 'text-slate-200' : 'text-slate-800'}>
+                            {s.legalTrademarksLead}
+                          </strong>
+                          {s.legalTrademarksBody}
+                        </p>
                       </div>
                     </div>
                   )}
