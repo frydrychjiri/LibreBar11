@@ -1,5 +1,6 @@
 import React from 'react';
 import type { AppLanguage } from '../types/glucose';
+import { resolveWebLanguage } from '../utils/appTranslations';
 
 interface CountryFlagIconProps {
   code: AppLanguage;
@@ -7,7 +8,8 @@ interface CountryFlagIconProps {
 }
 
 export const CountryFlagIcon: React.FC<CountryFlagIconProps> = ({ code, className = 'w-4 h-3' }) => {
-  switch (code) {
+  const effectiveCode = code === 'auto' ? resolveWebLanguage('auto') : code;
+  switch (effectiveCode) {
     case 'cs':
       return (
         <svg viewBox="0 0 24 16" className={`${className} rounded-[2px] border border-black/15 shrink-0`} aria-hidden="true">
@@ -60,7 +62,6 @@ export const CountryFlagIcon: React.FC<CountryFlagIconProps> = ({ code, classNam
           <rect x="5" y="5.5" width="3" height="5" rx="0.6" fill="#AA151B" />
         </svg>
       );
-    case 'auto':
     default:
       return (
         <svg viewBox="0 0 24 16" className={`${className} rounded-[2px] border border-slate-400/30 shrink-0`} aria-hidden="true">

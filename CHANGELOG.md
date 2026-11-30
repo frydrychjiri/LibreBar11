@@ -4,6 +4,14 @@
 
 ---
 
+## v0.8.0 — Sbalovací sekce Nastavení, krokovací tlačítka, odhlášení a vylepšený průvodce
+- **Přehlednější Nastavení se 5 sbalovacími sekcemi:** Všech 5 sekcí v Nastavení (*Připojení LibreLinkUP*, *Vlastnosti widgetu*, *Cílové rozmezí a graf*, *Alarmy*, *Obecné, motiv a jazyk*) lze nově nezávisle sbalit i rozbalit a jejich stav se pamatuje mezi spuštěními.
+- **Odhlášení a okamžitá aktualizace přímo v sekci Připojení LibreLinkUP:** Do první sekce přibylo tlačítko **Odhlásit se** (smaže uložené údaje, resetuje relaci a vyčistí widget), volba **Zobrazovat jméno v horním panelu** a přejmenované tlačítko **Aktualizovat hodnotu glykémie**.
+- **Krokovací tlačítka `− / +` a tečka i čárka ve všech číselných polích:** Každé číselné pole v Nastavení i Průvodci má nyní ovládací tlačítka `−` a `+` a spolehlivě přijímá desetinnou tečku `.` i čárku `,`. Interval obnovy se nově zadává přehledně v minutách (`1–10 min`).
+- **Bezpečné meze cílového rozmezí a alarmů (`1,0–15,0 mmol/l`):** Nelze zadat nulu ani nereálně vysoký limit nad `15,0 mmol/l` (`270 mg/dl`), přičemž osa grafu se nadále automaticky škáluje i pro vyšší naměřené hodnoty.
+- **Vylepšený Průvodce prvním spuštěním:** Úvodní krok nyní obsahuje volbu **Spouštět automaticky po startu Windows 11**, výběr motivu i vlaječku a název skutečně rozpoznaného jazyka u volby *Automaticky*. Krok *Cílové rozmezí a alarmy* jasně vysvětluje rozdíl mezi výpočtem TIR a blikáním alarmů, byla odstraněna nadbytečná tlačítka *Přeskočit* i spuštění průvodce z Nastavení a sjednocen název služby **LibreLinkUP**.
+- **Opravy kompilace Windows projektu:** Opraveno volání překladu kontextového menu widgetu (`RefreshTranslations`) a předávání parametru velikosti widgetu do `TaskbarWidgetWindow.UpdateDisplay`.
+
 ## v0.7.0 — Vlastnosti widgetu, 6 jazyků s vlaječkami a průvodce prvním spuštěním
 - **Nová sekce *Vlastnosti widgetu* a zpřehlednění Nastavení:** Nastavení je nově přehledně rozděleno do samostatných logických sekcí (*Připojení LibreLinkUp*, *Vlastnosti widgetu*, *Cílové rozmezí a graf*, *Alarmy a blikání na liště*, *Obecné, motiv a jazyk*).
 - **Velikost widgetu a odstranění mezery na širokoúhlých monitorech:** Opraveno zbytečné roztahování mezery mezi hodnotou/jednotkou a trendovou šipkou u širokých monitorů (`SizeToContent="Width"`). Nově lze volit mezi velikostí **Standardní** a menší úspornější variantou **Kompaktní**.

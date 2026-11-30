@@ -67,4 +67,9 @@ export interface WindowsAppConfig {
   showPatientNameInHeader: boolean;
   blinkOnAlarm: boolean;
   startWithWindows: boolean;
+  expandConnectionSection: boolean;
+  expandWidgetSection: boolean;
+  expandTargetChartSection: boolean;
+  expandAlarmsSection: boolean;
+  expandGeneralSection: boolean;
 }

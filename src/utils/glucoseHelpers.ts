@@ -16,6 +16,30 @@ export function mmolToMgdl(mmol: number): number {
   return Math.round(mmol * 18.0182);
 }
 
+export const MIN_THRESHOLD_MGDL = 18; // 1.0 mmol/l
+export const MAX_THRESHOLD_MGDL = 270; // 15.0 mmol/l
+
+export function clampThresholdLowMgDl(mgdl: number): number {
+  return Math.max(MIN_THRESHOLD_MGDL, Math.min(261, Math.round(mgdl)));
+}
+
+export function clampThresholdHighMgDl(mgdl: number, lowMgDl: number = MIN_THRESHOLD_MGDL): number {
+  const minHigh = Math.max(Math.round(lowMgDl) + 9, MIN_THRESHOLD_MGDL);
+  return Math.max(minHigh, Math.min(MAX_THRESHOLD_MGDL, Math.round(mgdl)));
+}
+
+export function clampPollMinutes(minutes: number): number {
+  if (!Number.isFinite(minutes)) return 1;
+  return Math.max(1, Math.min(10, Math.round(minutes)));
+}
+
+export function parseFlexibleDecimal(raw: string): number | null {
+  const normalized = raw.trim().replace(',', '.');
+  if (!normalized || normalized === '.' || normalized === '-' || normalized === '+') return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function formatGlucoseValue(mgdl: number, unit: GlucoseUnit): string {
   if (unit === 'mmol') {
     return mgdlToMmol(mgdl).toFixed(1);

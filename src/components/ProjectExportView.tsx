@@ -5,9 +5,17 @@ import {
   downloadWindowsProjectZip,
   generateWindowsProjectFiles,
 } from '../utils/windowsProjectGenerator';
-import { mgdlToMmol, mmolToMgdl, unitLabel } from '../utils/glucoseHelpers';
-import { LANGUAGE_OPTIONS } from '../utils/appTranslations';
+import {
+  clampPollMinutes,
+  clampThresholdHighMgDl,
+  clampThresholdLowMgDl,
+  mgdlToMmol,
+  mmolToMgdl,
+  unitLabel,
+} from '../utils/glucoseHelpers';
+import { getNativeLanguageName, LANGUAGE_OPTIONS, resolveWebLanguage } from '../utils/appTranslations';
 import { CountryFlagIcon } from './CountryFlagIcon';
+import { NumericStepperInput } from './NumericStepperInput';
 
 interface ProjectExportViewProps {
   config: WindowsAppConfig;
@@ -106,7 +114,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             <div className="text-sm font-medium text-slate-900 mt-1">Připojte sledování</div>
             <p className="text-xs text-slate-600 mt-2 leading-relaxed">
               Po spuštění <span className="font-mono">.exe</span> zadejte e-mail a heslo účtu{' '}
-              <em>LibreLinkUp (účet sledujícího)</em>. Heslo se uloží šifrovaně přes Windows DPAPI.
+              <em>LibreLinkUP (účet sledujícího)</em>. Heslo se uloží šifrovaně přes Windows DPAPI.
             </p>
           </div>
         </div>
@@ -149,17 +157,18 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             <label className="block text-xs font-medium text-slate-600 mb-1">
               Cílové rozmezí od ({unitStr})
             </label>
-            <input
-              type="number"
-              step={config.unit === 'mmol' ? '0.1' : '5'}
+            <NumericStepperInput
+              heightClass="h-10"
+              ariaLabel={`Cílové rozmezí od (${unitStr})`}
               value={config.unit === 'mmol' ? mgdlToMmol(config.targetLowMgDl) : config.targetLowMgDl}
-              onChange={(e) => {
-                const raw = Number(e.target.value);
-                if (!Number.isFinite(raw)) return;
-                const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
-                onConfigChange({ targetLowMgDl: Math.max(45, Math.min(160, mgdl)) });
+              step={config.unit === 'mmol' ? 0.1 : 5}
+              min={config.unit === 'mmol' ? 1.0 : 18}
+              max={config.unit === 'mmol' ? 14.5 : 261}
+              decimals={config.unit === 'mmol' ? 1 : 0}
+              onCommit={(v) => {
+                const mgdl = clampThresholdLowMgDl(config.unit === 'mmol' ? mmolToMgdl(v) : v);
+                onConfigChange({ targetLowMgDl: mgdl });
               }}
-              className="w-full h-10 px-3 text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
             />
           </div>
 
@@ -167,17 +176,18 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             <label className="block text-xs font-medium text-slate-600 mb-1">
               Cílové rozmezí do ({unitStr})
             </label>
-            <input
-              type="number"
-              step={config.unit === 'mmol' ? '0.1' : '5'}
+            <NumericStepperInput
+              heightClass="h-10"
+              ariaLabel={`Cílové rozmezí do (${unitStr})`}
               value={config.unit === 'mmol' ? mgdlToMmol(config.targetHighMgDl) : config.targetHighMgDl}
-              onChange={(e) => {
-                const raw = Number(e.target.value);
-                if (!Number.isFinite(raw)) return;
-                const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
-                onConfigChange({ targetHighMgDl: Math.max(100, Math.min(350, mgdl)) });
+              step={config.unit === 'mmol' ? 0.1 : 5}
+              min={config.unit === 'mmol' ? Math.max(1.5, Math.round((mgdlToMmol(config.targetLowMgDl) + 0.5) * 10) / 10) : Math.max(27, config.targetLowMgDl + 9)}
+              max={config.unit === 'mmol' ? 15.0 : 270}
+              decimals={config.unit === 'mmol' ? 1 : 0}
+              onCommit={(v) => {
+                const mgdl = clampThresholdHighMgDl(config.unit === 'mmol' ? mmolToMgdl(v) : v, config.targetLowMgDl);
+                onConfigChange({ targetHighMgDl: mgdl });
               }}
-              className="w-full h-10 px-3 text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
             />
           </div>
 
@@ -185,17 +195,18 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             <label className="block text-xs font-medium text-slate-600 mb-1">
               Alarm nízké glykémie ({config.unit === 'mmol' ? `${mgdlToMmol(config.lowThresholdMgDl).toFixed(1)} mmol/l` : `${config.lowThresholdMgDl} mg/dl`})
             </label>
-            <input
-              type="number"
-              step={config.unit === 'mmol' ? '0.1' : '5'}
+            <NumericStepperInput
+              heightClass="h-10"
+              ariaLabel={`Alarm nízké glykémie (${unitStr})`}
               value={config.unit === 'mmol' ? mgdlToMmol(config.lowThresholdMgDl) : config.lowThresholdMgDl}
-              onChange={(e) => {
-                const raw = Number(e.target.value);
-                if (!Number.isFinite(raw)) return;
-                const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
-                onConfigChange({ lowThresholdMgDl: Math.max(45, Math.min(160, mgdl)) });
+              step={config.unit === 'mmol' ? 0.1 : 5}
+              min={config.unit === 'mmol' ? 1.0 : 18}
+              max={config.unit === 'mmol' ? 14.5 : 261}
+              decimals={config.unit === 'mmol' ? 1 : 0}
+              onCommit={(v) => {
+                const mgdl = clampThresholdLowMgDl(config.unit === 'mmol' ? mmolToMgdl(v) : v);
+                onConfigChange({ lowThresholdMgDl: mgdl });
               }}
-              className="w-full h-10 px-3 text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
             />
           </div>
 
@@ -203,95 +214,71 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             <label className="block text-xs font-medium text-slate-600 mb-1">
               Alarm vysoké glykémie ({config.unit === 'mmol' ? `${mgdlToMmol(config.highThresholdMgDl).toFixed(1)} mmol/l` : `${config.highThresholdMgDl} mg/dl`})
             </label>
-            <input
-              type="number"
-              step={config.unit === 'mmol' ? '0.1' : '5'}
+            <NumericStepperInput
+              heightClass="h-10"
+              ariaLabel={`Alarm vysoké glykémie (${unitStr})`}
               value={config.unit === 'mmol' ? mgdlToMmol(config.highThresholdMgDl) : config.highThresholdMgDl}
-              onChange={(e) => {
-                const raw = Number(e.target.value);
-                if (!Number.isFinite(raw)) return;
-                const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
-                onConfigChange({ highThresholdMgDl: Math.max(110, Math.min(400, mgdl)) });
+              step={config.unit === 'mmol' ? 0.1 : 5}
+              min={config.unit === 'mmol' ? Math.max(1.5, Math.round((mgdlToMmol(config.lowThresholdMgDl) + 0.5) * 10) / 10) : Math.max(27, config.lowThresholdMgDl + 9)}
+              max={config.unit === 'mmol' ? 15.0 : 270}
+              decimals={config.unit === 'mmol' ? 1 : 0}
+              onCommit={(v) => {
+                const mgdl = clampThresholdHighMgDl(config.unit === 'mmol' ? mmolToMgdl(v) : v, config.lowThresholdMgDl);
+                onConfigChange({ highThresholdMgDl: mgdl });
               }}
-              className="w-full h-10 px-3 text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Interval dotazování</label>
-            <select
-              value={config.pollIntervalSec}
-              onChange={(e) => onConfigChange({ pollIntervalSec: Number(e.target.value) })}
-              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
-            >
-              <option value={60}>Každých 60 sekund (doporučeno)</option>
-              <option value={120}>Každé 2 minuty</option>
-              <option value={300}>Každých 5 minut</option>
-            </select>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Interval obnovy (1–10 min)</label>
+            <NumericStepperInput
+              heightClass="h-10"
+              ariaLabel="Interval obnovy (min)"
+              value={clampPollMinutes(config.pollIntervalSec / 60)}
+              step={1}
+              min={1}
+              max={10}
+              onCommit={(m) => onConfigChange({ pollIntervalSec: clampPollMinutes(m) * 60 })}
+            />
           </div>
 
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Odložení alarmu (min)</label>
-            <input
-              type="number"
+            <NumericStepperInput
+              heightClass="h-10"
+              ariaLabel="Odložení alarmu (min)"
+              value={config.snoozeMinutes}
+              step={1}
               min={1}
               max={240}
-              value={config.snoozeMinutes}
-              onChange={(e) => {
-                const raw = Number(e.target.value);
-                if (!Number.isFinite(raw)) return;
-                onConfigChange({ snoozeMinutes: Math.max(1, Math.min(240, Math.round(raw))) });
-              }}
-              className="w-full h-10 px-3 text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
+              onCommit={(v) => onConfigChange({ snoozeMinutes: v })}
             />
           </div>
 
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Zešednutí starých hodnot (min)</label>
-            <input
-              type="number"
+            <NumericStepperInput
+              heightClass="h-10"
+              ariaLabel="Zešednutí starých hodnot (min)"
+              value={config.staleMinutes}
+              step={1}
               min={1}
               max={180}
-              value={config.staleMinutes}
-              onChange={(e) => {
-                const raw = Number(e.target.value);
-                if (!Number.isFinite(raw)) return;
-                onConfigChange({ staleMinutes: Math.max(1, Math.min(180, Math.round(raw))) });
-              }}
-              className="w-full h-10 px-3 text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
+              onCommit={(v) => onConfigChange({ staleMinutes: v })}
             />
           </div>
 
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Délka grafu (1–24 h)</label>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => onConfigChange({ chartHours: Math.max(1, config.chartHours - 1) })}
-                className="w-10 h-10 border border-slate-200 rounded-lg bg-slate-50 hover:bg-slate-100 font-bold text-slate-700 cursor-pointer"
-              >
-                −
-              </button>
-              <input
-                type="number"
-                min={1}
-                max={24}
-                value={config.chartHours}
-                onChange={(e) => {
-                  const raw = Number(e.target.value);
-                  if (!Number.isFinite(raw)) return;
-                  onConfigChange({ chartHours: Math.max(1, Math.min(24, Math.round(raw))) });
-                }}
-                className="w-full h-10 px-2 text-center text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
-              />
-              <button
-                type="button"
-                onClick={() => onConfigChange({ chartHours: Math.min(24, config.chartHours + 1) })}
-                className="w-10 h-10 border border-slate-200 rounded-lg bg-slate-50 hover:bg-slate-100 font-bold text-slate-700 cursor-pointer"
-              >
-                +
-              </button>
-            </div>
+            <NumericStepperInput
+              heightClass="h-10"
+              ariaLabel="Délka grafu (1–24 h)"
+              value={config.chartHours}
+              step={1}
+              min={1}
+              max={24}
+              onCommit={(v) => onConfigChange({ chartHours: v })}
+            />
           </div>
 
           <div>
@@ -344,7 +331,9 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
               >
                 {LANGUAGE_OPTIONS.map((opt) => (
                   <option key={opt.code} value={opt.code}>
-                    {opt.code === 'auto' ? 'Automaticky (dle Windows)' : opt.nativeName}
+                    {opt.code === 'auto'
+                      ? `Automaticky (${getNativeLanguageName(resolveWebLanguage('auto'))})`
+                      : opt.nativeName}
                   </option>
                 ))}
               </select>
@@ -353,17 +342,14 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
 
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Posun widgetu zleva (px)</label>
-            <input
-              type="number"
+            <NumericStepperInput
+              heightClass="h-10"
+              ariaLabel="Posun widgetu zleva (px)"
+              value={config.leftOffsetPx}
+              step={4}
               min={0}
               max={1200}
-              value={config.leftOffsetPx}
-              onChange={(e) => {
-                const raw = Number(e.target.value);
-                if (!Number.isFinite(raw)) return;
-                onConfigChange({ leftOffsetPx: Math.max(0, Math.min(1200, Math.round(raw))) });
-              }}
-              className="w-full h-10 px-3 text-sm font-mono border border-slate-200 rounded-lg bg-white text-slate-900"
+              onCommit={(v) => onConfigChange({ leftOffsetPx: v })}
             />
           </div>
 

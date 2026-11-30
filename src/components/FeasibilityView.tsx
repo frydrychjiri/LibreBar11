@@ -170,14 +170,14 @@ export const FeasibilityView: React.FC<FeasibilityViewProps> = ({
             <li className="flex gap-3">
               <span className="font-mono text-xs font-semibold text-cyan-700 mt-0.5">02</span>
               <span>
-                <strong>LibreLink → účet sledujícího (LibreLinkUp):</strong> V telefonu povolíte sdílení na druhý
+                <strong>LibreLink → účet sledujícího (LibreLinkUP):</strong> V telefonu povolíte sdílení na druhý
                 e-mail (stejně jako pro Home Assistant). Přihlašovací údaje primárního účtu se nikde nezadávají.
               </span>
             </li>
             <li className="flex gap-3">
               <span className="font-mono text-xs font-semibold text-cyan-700 mt-0.5">03</span>
               <span>
-                <strong>Windows .EXE → LibreLinkUp API v4.16.0:</strong> Aplikace se jednou přihlásí na{' '}
+                <strong>Windows .EXE → LibreLinkUP API v4.17.0:</strong> Aplikace se jednou přihlásí na{' '}
                 <span className="font-mono text-xs">api-eu.libreview.io</span>, spočítá povinnou hlavičku{' '}
                 <span className="font-mono text-xs">Account-Id</span> (SHA-256 hash ID uživatele) a každých 60 sekund
                 stahuje aktuální glykémii, trendovou šipku i 12hodinovou historii.

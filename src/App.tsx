@@ -10,6 +10,9 @@ import type {
   WindowsAppConfig,
 } from './types/glucose';
 import {
+  clampPollMinutes,
+  clampThresholdHighMgDl,
+  clampThresholdLowMgDl,
   classifyGlycemia,
   computeTimeInRange,
   filterPointsByHours,
@@ -84,6 +87,11 @@ export default function App() {
     showPatientNameInHeader: true,
     blinkOnAlarm: true,
     startWithWindows: true,
+    expandConnectionSection: false,
+    expandWidgetSection: true,
+    expandTargetChartSection: true,
+    expandAlarmsSection: true,
+    expandGeneralSection: true,
   });
 
   const initialSim = useMemo(() => generateSimulatedSeries('stable', 24), []);
@@ -106,7 +114,19 @@ export default function App() {
   const [liveError, setLiveError] = useState<string | null>(null);
 
   const updateConfig = useCallback((patch: Partial<WindowsAppConfig>) => {
-    setConfig((prev) => ({ ...prev, ...patch }));
+    setConfig((prev) => {
+      const next = { ...prev, ...patch };
+      next.targetLowMgDl = clampThresholdLowMgDl(next.targetLowMgDl);
+      next.targetHighMgDl = clampThresholdHighMgDl(next.targetHighMgDl, next.targetLowMgDl);
+      next.lowThresholdMgDl = clampThresholdLowMgDl(next.lowThresholdMgDl);
+      next.highThresholdMgDl = clampThresholdHighMgDl(next.highThresholdMgDl, next.lowThresholdMgDl);
+      next.pollIntervalSec = clampPollMinutes(next.pollIntervalSec / 60) * 60;
+      next.chartHours = Math.max(1, Math.min(24, Math.round(next.chartHours)));
+      next.staleMinutes = Math.max(1, Math.min(180, Math.round(next.staleMinutes)));
+      next.snoozeMinutes = Math.max(1, Math.min(240, Math.round(next.snoozeMinutes)));
+      next.leftOffsetPx = Math.max(0, Math.min(1200, Math.round(next.leftOffsetPx)));
+      return next;
+    });
   }, []);
 
   // 1s clock tick for live reading age ("před X s / min")
@@ -217,7 +237,7 @@ export default function App() {
       daysActive,
       daysTotal: 14,
       lastUpdatedAt: currentTs,
-      sourceLabel: `LibreLinkUp · ${data.patientName}`,
+      sourceLabel: `LibreLinkUP · ${data.patientName}`,
     });
 
     if (data.session) {
@@ -247,7 +267,7 @@ export default function App() {
       });
       const data = (await response.json()) as LluApiPayload & { error?: string };
       if (!response.ok) {
-        throw new Error(data.error || 'Přihlášení do LibreLinkUp selhalo.');
+        throw new Error(data.error || 'Přihlášení do LibreLinkUP selhalo.');
       }
       updateConfig({ region });
       applyLluPayload(data);
@@ -304,9 +324,9 @@ export default function App() {
     if (!liveSession) return;
     const timer = window.setInterval(() => {
       void handleRefreshLlu();
-    }, 60_000);
+    }, Math.max(60, Math.min(600, config.pollIntervalSec)) * 1000);
     return () => window.clearInterval(timer);
-  }, [liveSession, handleRefreshLlu]);
+  }, [liveSession, handleRefreshLlu, config.pollIntervalSec]);
 
   const currentPoint = points[points.length - 1];
   const prevPoint = points[points.length - 2];
@@ -432,7 +452,7 @@ export default function App() {
                 onClick={() => setConnectModalOpen(true)}
                 className="px-4 py-2 text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Připojit LibreLinkUp
+                Připojit LibreLinkUP
               </button>
             )}
           </div>
@@ -757,7 +777,7 @@ export default function App() {
 
       <footer className="border-t border-slate-200 bg-white mt-auto">
         <div className="max-w-[1200px] mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-          <span>LibreBar 11 · Nástroj pro čtení dat ze senzoru FreeStyle Libre 2+ přes LibreLinkUp</span>
+          <span>LibreBar 11 · Nástroj pro čtení dat ze senzoru FreeStyle Libre 2+ přes LibreLinkUP</span>
           <span>Informativní zobrazení — nenahrazuje oficiální medicínské měření a alarmy v telefonu</span>
         </div>
       </footer>

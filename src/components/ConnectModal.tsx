@@ -38,7 +38,7 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
       await onConnect(email.trim(), password, region);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Připojení k LibreLinkUp selhalo.');
+      setError(err instanceof Error ? err.message : 'Připojení k LibreLinkUP selhalo.');
     } finally {
       setLoading(false);
     }
@@ -54,7 +54,7 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
       <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
           <h3 id="connect-modal-title" className="text-base font-semibold text-slate-900">
-            Připojit živý účet LibreLinkUp
+            Připojit živý účet LibreLinkUP
           </h3>
           <button
             type="button"
@@ -68,7 +68,7 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
-            Zadejte e-mail a heslo účtu z aplikace <strong>LibreLinkUp (účet sledujícího)</strong>, na který máte z mobilní
+            Zadejte e-mail a heslo účtu z aplikace <strong>LibreLinkUP (účet sledujícího)</strong>, na který máte z mobilní
             aplikace FreeStyle LibreLink nasdílený svůj senzor Libre 2+.
           </div>
 
@@ -81,7 +81,7 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
 
           <div>
             <label htmlFor="llu-email" className="block text-xs font-medium text-slate-700 mb-1">
-              E-mail LibreLinkUp
+              E-mail LibreLinkUP
             </label>
             <input
               id="llu-email"

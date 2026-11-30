@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, ChevronDown, ChevronRight, ExternalLink, Monitor, Search, Volume2, Wifi } from 'lucide-react';
 import type { AlarmDirection, AppLanguage, GlucosePoint, TrendCode, WidgetSizeMode, WindowsAppConfig } from '../types/glucose';
 import {
+  clampPollMinutes,
+  clampThresholdHighMgDl,
+  clampThresholdLowMgDl,
   classifyGlycemia,
   computeTimeInRange,
   filterPointsByHours,
@@ -13,8 +16,9 @@ import {
   mmolToMgdl,
   unitLabel,
 } from '../utils/glucoseHelpers';
-import { getAppStrings, LANGUAGE_OPTIONS, resolveWebLanguage } from '../utils/appTranslations';
+import { getAppStrings, getNativeLanguageName, LANGUAGE_OPTIONS, resolveWebLanguage } from '../utils/appTranslations';
 import { CountryFlagIcon } from './CountryFlagIcon';
+import { NumericStepperInput } from './NumericStepperInput';
 
 interface Win11TaskbarSimulatorProps {
   currentMgDl: number;
@@ -54,7 +58,6 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [simAccountConnected, setSimAccountConnected] = useState(true);
   const [simStaleDemo, setSimStaleDemo] = useState(false);
-  const [connectionExpanded, setConnectionExpanded] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [dpiScale, setDpiScale] = useState<'100' | '125' | '150'>('100');
   const [blinkPhase, setBlinkPhase] = useState(false);
@@ -65,6 +68,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
 
   const s = getAppStrings(config.language);
   const resolvedLang = resolveWebLanguage(config.language);
+  const autoDetectedLang = resolveWebLanguage('auto');
+  const autoLangLabel = s.langAutoFmt(getNativeLanguageName(autoDetectedLang));
 
   const effectiveTimestamp = simStaleDemo
     ? nowMs - (Math.max(1, config.staleMinutes) + 2) * 60_000
@@ -256,8 +261,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     setWizardOpen(false);
     setFlyoutTab(tab);
     setSaveFeedback(null);
-    if (tab === 'settings') {
-      setConnectionExpanded(!simAccountConnected);
+    if (tab === 'settings' && !simAccountConnected) {
+      onConfigChange({ expandConnectionSection: true });
     }
     setAlarmMenuOpen(false);
     setFlyoutOpen(true);
@@ -345,7 +350,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
               onChange={(e) => onConfigChange({ widgetSize: e.target.value as WidgetSizeMode })}
               className="w-full h-9.5 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2D5F8B]"
             >
-              <option value="standard">Standardní (v0.7.0 bez mezery)</option>
+              <option value="standard">Standardní (vyvážený bez mezery)</option>
               <option value="compact">Kompaktní (menší odsazení)</option>
             </select>
           </div>
@@ -386,7 +391,6 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 onClick={() => {
                   setSimAccountConnected(true);
                   setWizardOpen(false);
-                  setConnectionExpanded(false);
                 }}
                 className={`flex-1 py-1 text-xs rounded-md transition-colors cursor-pointer ${
                   simAccountConnected && !wizardOpen ? 'bg-white text-slate-900 shadow-sm font-medium' : 'text-slate-600'
@@ -622,6 +626,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           <div className="flex flex-wrap gap-1.5">
                             {LANGUAGE_OPTIONS.map((opt) => {
                               const active = config.language === opt.code;
+                              const flagCode = opt.code === 'auto' ? autoDetectedLang : opt.code;
+                              const label = opt.code === 'auto' ? autoLangLabel : opt.nativeName;
                               return (
                                 <button
                                   key={opt.code}
@@ -635,8 +641,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                         : 'border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
                                   }`}
                                 >
-                                  <CountryFlagIcon code={opt.code} />
-                                  <span>{opt.nativeName}</span>
+                                  <CountryFlagIcon code={flagCode} />
+                                  <span>{label}</span>
                                 </button>
                               );
                             })}
@@ -682,6 +688,16 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                             </select>
                           </div>
                         </div>
+
+                        <label className="flex items-center gap-2 pt-1 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={config.startWithWindows}
+                            onChange={(e) => onConfigChange({ startWithWindows: e.target.checked })}
+                            className="accent-[#2D5F8B]"
+                          />
+                          <span>{s.startWithWindows}</span>
+                        </label>
                       </div>
                       <div className="flex justify-end">
                         <button
@@ -854,17 +870,14 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           </div>
                           <div>
                             <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.leftOffsetPx}</div>
-                            <input
-                              type="number"
+                            <NumericStepperInput
+                              dark={isDarkTaskbar}
+                              ariaLabel={s.leftOffsetPx}
                               value={config.leftOffsetPx}
-                              onChange={(e) =>
-                                onConfigChange({ leftOffsetPx: Math.max(0, Math.min(1200, Number(e.target.value) || 0)) })
-                              }
-                              className={`w-full h-8.5 px-2 rounded-md border font-mono text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
+                              step={4}
+                              min={0}
+                              max={1200}
+                              onCommit={(v) => onConfigChange({ leftOffsetPx: v })}
                             />
                           </div>
                         </div>
@@ -899,26 +912,13 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         >
                           {s.wizBack}
                         </button>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openFlyoutTab('data')}
-                            className={`px-3 py-2 rounded-md text-xs font-semibold border cursor-pointer ${
-                              isDarkTaskbar
-                                ? 'bg-[#2A313D] border-[#3C4556] text-slate-200'
-                                : 'bg-slate-100 border-slate-300 text-slate-700'
-                            }`}
-                          >
-                            {s.wizSkip}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setWizardStep(5)}
-                            className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] cursor-pointer"
-                          >
-                            {s.wizNext}
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setWizardStep(5)}
+                          className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] cursor-pointer"
+                        >
+                          {s.wizNext}
+                        </button>
                       </div>
                     </div>
                   )}
@@ -930,49 +930,90 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
                         }`}
                       >
-                        <div className="text-sm font-bold">{s.wizStep5Title}</div>
+                        <div>
+                          <div className="text-sm font-bold">{s.wizStep5Title}</div>
+                          <div className={`text-[11px] mt-1 leading-relaxed ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                            {s.wizStep5Sub}
+                          </div>
+                        </div>
                         <div className="grid grid-cols-2 gap-2.5">
                           <div>
                             <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.targetFrom(unitStr)}
                             </div>
-                            <input
-                              type="number"
-                              step={config.unit === 'mmol' ? '0.1' : '5'}
+                            <NumericStepperInput
+                              dark={isDarkTaskbar}
+                              ariaLabel={s.targetFrom(unitStr)}
                               value={config.unit === 'mmol' ? mgdlToMmol(config.targetLowMgDl) : config.targetLowMgDl}
-                              onChange={(e) => {
-                                const raw = Number(e.target.value);
-                                if (Number.isFinite(raw))
-                                  onConfigChange({ targetLowMgDl: config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw) });
+                              step={config.unit === 'mmol' ? 0.1 : 5}
+                              min={config.unit === 'mmol' ? 1.0 : 18}
+                              max={config.unit === 'mmol' ? 14.5 : 261}
+                              decimals={config.unit === 'mmol' ? 1 : 0}
+                              onCommit={(v) => {
+                                const mgdl = clampThresholdLowMgDl(config.unit === 'mmol' ? mmolToMgdl(v) : v);
+                                onConfigChange({ targetLowMgDl: mgdl });
                               }}
-                              className={`w-full h-8.5 px-2.5 rounded-md border font-mono text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
                             />
                           </div>
                           <div>
                             <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.targetTo(unitStr)}
                             </div>
-                            <input
-                              type="number"
-                              step={config.unit === 'mmol' ? '0.1' : '5'}
+                            <NumericStepperInput
+                              dark={isDarkTaskbar}
+                              ariaLabel={s.targetTo(unitStr)}
                               value={config.unit === 'mmol' ? mgdlToMmol(config.targetHighMgDl) : config.targetHighMgDl}
-                              onChange={(e) => {
-                                const raw = Number(e.target.value);
-                                if (Number.isFinite(raw))
-                                  onConfigChange({ targetHighMgDl: config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw) });
+                              step={config.unit === 'mmol' ? 0.1 : 5}
+                              min={config.unit === 'mmol' ? Math.max(1.5, Math.round((mgdlToMmol(config.targetLowMgDl) + 0.5) * 10) / 10) : Math.max(27, config.targetLowMgDl + 9)}
+                              max={config.unit === 'mmol' ? 15.0 : 270}
+                              decimals={config.unit === 'mmol' ? 1 : 0}
+                              onCommit={(v) => {
+                                const mgdl = clampThresholdHighMgDl(config.unit === 'mmol' ? mmolToMgdl(v) : v, config.targetLowMgDl);
+                                onConfigChange({ targetHighMgDl: mgdl });
                               }}
-                              className={`w-full h-8.5 px-2.5 rounded-md border font-mono text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
                             />
                           </div>
                         </div>
+
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div>
+                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                              {s.alarmLowLabel(unitStr)}
+                            </div>
+                            <NumericStepperInput
+                              dark={isDarkTaskbar}
+                              ariaLabel={s.alarmLowLabel(unitStr)}
+                              value={config.unit === 'mmol' ? mgdlToMmol(config.lowThresholdMgDl) : config.lowThresholdMgDl}
+                              step={config.unit === 'mmol' ? 0.1 : 5}
+                              min={config.unit === 'mmol' ? 1.0 : 18}
+                              max={config.unit === 'mmol' ? 14.5 : 261}
+                              decimals={config.unit === 'mmol' ? 1 : 0}
+                              onCommit={(v) => {
+                                const mgdl = clampThresholdLowMgDl(config.unit === 'mmol' ? mmolToMgdl(v) : v);
+                                onConfigChange({ lowThresholdMgDl: mgdl });
+                              }}
+                            />
+                          </div>
+                          <div>
+                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                              {s.alarmHighLabel(unitStr)}
+                            </div>
+                            <NumericStepperInput
+                              dark={isDarkTaskbar}
+                              ariaLabel={s.alarmHighLabel(unitStr)}
+                              value={config.unit === 'mmol' ? mgdlToMmol(config.highThresholdMgDl) : config.highThresholdMgDl}
+                              step={config.unit === 'mmol' ? 0.1 : 5}
+                              min={config.unit === 'mmol' ? Math.max(1.5, Math.round((mgdlToMmol(config.lowThresholdMgDl) + 0.5) * 10) / 10) : Math.max(27, config.lowThresholdMgDl + 9)}
+                              max={config.unit === 'mmol' ? 15.0 : 270}
+                              decimals={config.unit === 'mmol' ? 1 : 0}
+                              onCommit={(v) => {
+                                const mgdl = clampThresholdHighMgDl(config.unit === 'mmol' ? mmolToMgdl(v) : v, config.lowThresholdMgDl);
+                                onConfigChange({ highThresholdMgDl: mgdl });
+                              }}
+                            />
+                          </div>
+                        </div>
+
                         <label className="flex items-center gap-2 cursor-pointer">
                           <input
                             type="checkbox"
@@ -995,26 +1036,13 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         >
                           {s.wizBack}
                         </button>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openFlyoutTab('data')}
-                            className={`px-3 py-2 rounded-md text-xs font-semibold border cursor-pointer ${
-                              isDarkTaskbar
-                                ? 'bg-[#2A313D] border-[#3C4556] text-slate-200'
-                                : 'bg-slate-100 border-slate-300 text-slate-700'
-                            }`}
-                          >
-                            {s.wizSkip}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setWizardStep(6)}
-                            className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] cursor-pointer"
-                          >
-                            {s.wizNext}
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setWizardStep(6)}
+                          className="px-4 py-2 rounded-md text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] cursor-pointer"
+                        >
+                          {s.wizNext}
+                        </button>
                       </div>
                     </div>
                   )}
@@ -1026,49 +1054,46 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
                         }`}
                       >
-                        <div className="text-sm font-bold">{s.wizStep6Title}</div>
+                        <div>
+                          <div className="text-sm font-bold">{s.wizStep6Title}</div>
+                          <div className={`text-[11px] mt-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                            {s.wizStep6Sub}
+                          </div>
+                        </div>
                         <div className="grid grid-cols-2 gap-2.5">
                           <div>
                             <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.chartLength}</div>
-                            <input
-                              type="number"
+                            <NumericStepperInput
+                              dark={isDarkTaskbar}
+                              ariaLabel={s.chartLength}
+                              value={config.chartHours}
+                              step={1}
                               min={1}
                               max={24}
-                              value={config.chartHours}
-                              onChange={(e) =>
-                                onConfigChange({ chartHours: Math.max(1, Math.min(24, Number(e.target.value) || 12)) })
-                              }
-                              className={`w-full h-8.5 px-2.5 rounded-md border font-mono text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
+                              onCommit={(v) => onConfigChange({ chartHours: v })}
                             />
                           </div>
                           <div>
                             <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.pollInterval}</div>
-                            <input
-                              type="number"
-                              value={config.pollIntervalSec}
-                              onChange={(e) =>
-                                onConfigChange({ pollIntervalSec: Math.max(30, Math.min(600, Number(e.target.value) || 60)) })
-                              }
-                              className={`w-full h-8.5 px-2.5 rounded-md border font-mono text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
+                            <NumericStepperInput
+                              dark={isDarkTaskbar}
+                              ariaLabel={s.pollInterval}
+                              value={clampPollMinutes(config.pollIntervalSec / 60)}
+                              step={1}
+                              min={1}
+                              max={10}
+                              onCommit={(m) => onConfigChange({ pollIntervalSec: clampPollMinutes(m) * 60 })}
                             />
                           </div>
                         </div>
                         <label className="flex items-center gap-2 cursor-pointer">
                           <input
                             type="checkbox"
-                            checked={config.startWithWindows}
-                            onChange={(e) => onConfigChange({ startWithWindows: e.target.checked })}
+                            checked={config.showPatientNameInHeader}
+                            onChange={(e) => onConfigChange({ showPatientNameInHeader: e.target.checked })}
                             className="accent-[#2D5F8B]"
                           />
-                          <span>{s.startWithWindows}</span>
+                          <span>{s.showNameInHeader}</span>
                         </label>
                       </div>
                       <div className="flex items-center justify-between">
@@ -1267,7 +1292,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
 
                   {flyoutTab === 'settings' && (
                     <div className="p-4 space-y-2.5 text-xs max-h-[340px] overflow-y-auto">
-                      {/* 1. Connection */}
+                      {/* 1. Připojení LibreLinkUP */}
                       <div
                         className={`rounded-lg border ${
                           isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
@@ -1275,7 +1300,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       >
                         <button
                           type="button"
-                          onClick={() => setConnectionExpanded((v) => !v)}
+                          onClick={() =>
+                            onConfigChange({ expandConnectionSection: !config.expandConnectionSection })
+                          }
                           className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
                         >
                           <div className="flex items-center gap-1.5 min-w-0">
@@ -1284,469 +1311,487 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               · {simAccountConnected ? s.connected : s.disconnected}
                             </span>
                           </div>
-                          {connectionExpanded ? (
+                          {(!simAccountConnected || config.expandConnectionSection) ? (
                             <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
                           ) : (
                             <ChevronRight className="w-4 h-4 opacity-70 shrink-0" />
                           )}
                         </button>
-                        {connectionExpanded && (
-                          <div className="px-3 pb-3 grid grid-cols-3 gap-2">
-                            <input
-                              type="text"
-                              defaultValue="sledujici@example.cz"
-                              aria-label={s.email}
-                              className={`h-8.5 px-2.5 rounded-md border text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-slate-50 border-slate-200 text-slate-900'
-                              }`}
-                            />
-                            <input
-                              type="password"
-                              defaultValue="••••••••"
-                              aria-label={s.password}
-                              className={`h-8.5 px-2.5 rounded-md border text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-slate-50 border-slate-200 text-slate-900'
-                              }`}
-                            />
-                            <select
-                              value={config.region}
-                              onChange={(e) => onConfigChange({ region: e.target.value })}
-                              className={`h-8.5 px-2.5 rounded-md border text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-slate-50 border-slate-200 text-slate-900'
-                              }`}
-                            >
-                              <option value="auto">auto</option>
-                              <option value="eu">eu</option>
-                              <option value="eu2">eu2</option>
-                              <option value="de">de</option>
-                              <option value="us">us</option>
-                            </select>
+                        {(!simAccountConnected || config.expandConnectionSection) && (
+                          <div className="px-3 pb-3 space-y-2.5">
+                            <div className="grid grid-cols-3 gap-2">
+                              <input
+                                type="text"
+                                defaultValue={simAccountConnected ? 'sledujici@example.cz' : ''}
+                                placeholder="sledujici@example.cz"
+                                aria-label={s.email}
+                                className={`h-8.5 px-2.5 rounded-md border text-xs ${
+                                  isDarkTaskbar
+                                    ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                    : 'bg-slate-50 border-slate-200 text-slate-900'
+                                }`}
+                              />
+                              <input
+                                type="password"
+                                defaultValue={simAccountConnected ? '••••••••' : ''}
+                                placeholder="••••••••"
+                                aria-label={s.password}
+                                className={`h-8.5 px-2.5 rounded-md border text-xs ${
+                                  isDarkTaskbar
+                                    ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                    : 'bg-slate-50 border-slate-200 text-slate-900'
+                                }`}
+                              />
+                              <select
+                                value={config.region}
+                                onChange={(e) => onConfigChange({ region: e.target.value })}
+                                className={`h-8.5 px-2.5 rounded-md border text-xs ${
+                                  isDarkTaskbar
+                                    ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                    : 'bg-slate-50 border-slate-200 text-slate-900'
+                                }`}
+                              >
+                                <option value="auto">auto</option>
+                                <option value="eu">eu</option>
+                                <option value="eu2">eu2</option>
+                                <option value="de">de</option>
+                                <option value="us">us</option>
+                              </select>
+                            </div>
+
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={config.showPatientNameInHeader}
+                                onChange={(e) => onConfigChange({ showPatientNameInHeader: e.target.checked })}
+                                className="accent-[#2D5F8B]"
+                              />
+                              <span>{s.showNameInHeader}</span>
+                            </label>
+
+                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                              <button
+                                type="button"
+                                onClick={() => setSaveFeedback(s.refreshedNotice)}
+                                className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
+                                  isDarkTaskbar
+                                    ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                    : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                                }`}
+                              >
+                                {s.refreshBtn}
+                              </button>
+                              {simAccountConnected && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSimAccountConnected(false);
+                                    onConfigChange({ expandConnectionSection: true });
+                                    setSaveFeedback(s.loggedOutNotice);
+                                  }}
+                                  className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
+                                    isDarkTaskbar
+                                      ? 'bg-rose-500/15 border-rose-500/35 text-rose-300 hover:bg-rose-500/25'
+                                      : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+                                  }`}
+                                >
+                                  {s.logoutBtn}
+                                </button>
+                              )}
+                            </div>
                           </div>
                         )}
                       </div>
 
                       {/* 2. Vlastnosti widgetu */}
                       <div
-                        className={`rounded-lg border p-3 space-y-2 ${
+                        className={`rounded-lg border ${
                           isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
                         }`}
                       >
-                        <div className="font-semibold">{s.secWidgetProps}</div>
-                        <div className="grid grid-cols-3 gap-2">
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.widgetSize}</div>
-                            <select
-                              value={config.widgetSize}
-                              onChange={(e) => onConfigChange({ widgetSize: e.target.value as WidgetSizeMode })}
-                              className={`w-full h-8.5 px-2 rounded-md border text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
-                            >
-                              <option value="standard">{s.sizeStandard}</option>
-                              <option value="compact">{s.sizeCompact}</option>
-                            </select>
-                          </div>
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.placement}</div>
-                            <select
-                              value={config.placementMode}
-                              onChange={(e) =>
-                                onConfigChange({ placementMode: e.target.value as WindowsAppConfig['placementMode'] })
-                              }
-                              className={`w-full h-8.5 px-2 rounded-md border text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
-                            >
-                              <option value="both">{s.placeBoth}</option>
-                              <option value="taskbar_left">{s.placeLeft}</option>
-                              <option value="tray_only">{s.placeTray}</option>
-                            </select>
-                          </div>
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.leftOffsetPx}</div>
-                            <input
-                              type="number"
-                              min={0}
-                              max={1200}
-                              value={config.leftOffsetPx}
-                              onChange={(e) => {
-                                const raw = Number(e.target.value);
-                                if (Number.isFinite(raw))
-                                  onConfigChange({ leftOffsetPx: Math.max(0, Math.min(1200, Math.round(raw))) });
-                              }}
-                              className={`w-full h-8.5 px-2 rounded-md border font-mono text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
-                            />
-                          </div>
-                        </div>
-
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={config.showUnitInTaskbar}
-                            onChange={(e) => onConfigChange({ showUnitInTaskbar: e.target.checked })}
-                            className="accent-[#2D5F8B]"
-                          />
-                          <span>{s.showUnitLabel(unitStr)}</span>
-                        </label>
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={config.showAgeInTaskbar}
-                            onChange={(e) => onConfigChange({ showAgeInTaskbar: e.target.checked })}
-                            className="accent-[#2D5F8B]"
-                          />
-                          <span>{s.showAgeLabel(age.compact)}</span>
-                        </label>
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={config.enableStaleGrayout}
-                            onChange={(e) => onConfigChange({ enableStaleGrayout: e.target.checked })}
-                            className="accent-[#2D5F8B]"
-                          />
-                          <span>{s.enableStaleGrayout}</span>
-                        </label>
-
-                        <div className="grid grid-cols-2 gap-2.5 pt-1">
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
-                              {s.ageFormatLabel}
+                        <button
+                          type="button"
+                          onClick={() => onConfigChange({ expandWidgetSection: !config.expandWidgetSection })}
+                          className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                        >
+                          <span className="font-semibold">{s.secWidgetProps}</span>
+                          {config.expandWidgetSection ? (
+                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 opacity-70 shrink-0" />
+                          )}
+                        </button>
+                        {config.expandWidgetSection && (
+                          <div className="px-3 pb-3 space-y-2">
+                            <div className="grid grid-cols-3 gap-2">
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.widgetSize}</div>
+                                <select
+                                  value={config.widgetSize}
+                                  onChange={(e) => onConfigChange({ widgetSize: e.target.value as WidgetSizeMode })}
+                                  className={`w-full h-8.5 px-2 rounded-md border text-xs ${
+                                    isDarkTaskbar
+                                      ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                      : 'bg-white border-slate-200 text-slate-900'
+                                  }`}
+                                >
+                                  <option value="standard">{s.sizeStandard}</option>
+                                  <option value="compact">{s.sizeCompact}</option>
+                                </select>
+                              </div>
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.placement}</div>
+                                <select
+                                  value={config.placementMode}
+                                  onChange={(e) =>
+                                    onConfigChange({ placementMode: e.target.value as WindowsAppConfig['placementMode'] })
+                                  }
+                                  className={`w-full h-8.5 px-2 rounded-md border text-xs ${
+                                    isDarkTaskbar
+                                      ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                      : 'bg-white border-slate-200 text-slate-900'
+                                  }`}
+                                >
+                                  <option value="both">{s.placeBoth}</option>
+                                  <option value="taskbar_left">{s.placeLeft}</option>
+                                  <option value="tray_only">{s.placeTray}</option>
+                                </select>
+                              </div>
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.leftOffsetPx}</div>
+                                <NumericStepperInput
+                                  dark={isDarkTaskbar}
+                                  ariaLabel={s.leftOffsetPx}
+                                  value={config.leftOffsetPx}
+                                  step={4}
+                                  min={0}
+                                  max={1200}
+                                  onCommit={(v) => onConfigChange({ leftOffsetPx: v })}
+                                />
+                              </div>
                             </div>
-                            <select
-                              value={config.ageDisplayMode}
-                              onChange={(e) =>
-                                onConfigChange({ ageDisplayMode: e.target.value as WindowsAppConfig['ageDisplayMode'] })
-                              }
-                              className={`w-full h-8.5 px-2 rounded-md border text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
-                            >
-                              <option value="minutes">{s.ageMin('0 m')}</option>
-                              <option value="seconds">{s.ageSec('23 s')}</option>
-                            </select>
-                          </div>
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
-                              {s.staleMinutesLabel}
+
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={config.showUnitInTaskbar}
+                                onChange={(e) => onConfigChange({ showUnitInTaskbar: e.target.checked })}
+                                className="accent-[#2D5F8B]"
+                              />
+                              <span>{s.showUnitLabel(unitStr)}</span>
+                            </label>
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={config.showAgeInTaskbar}
+                                onChange={(e) => onConfigChange({ showAgeInTaskbar: e.target.checked })}
+                                className="accent-[#2D5F8B]"
+                              />
+                              <span>{s.showAgeLabel(age.compact)}</span>
+                            </label>
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={config.enableStaleGrayout}
+                                onChange={(e) => onConfigChange({ enableStaleGrayout: e.target.checked })}
+                                className="accent-[#2D5F8B]"
+                              />
+                              <span>{s.enableStaleGrayout}</span>
+                            </label>
+
+                            <div className="grid grid-cols-2 gap-2.5 pt-1">
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                                  {s.ageFormatLabel}
+                                </div>
+                                <select
+                                  value={config.ageDisplayMode}
+                                  onChange={(e) =>
+                                    onConfigChange({ ageDisplayMode: e.target.value as WindowsAppConfig['ageDisplayMode'] })
+                                  }
+                                  className={`w-full h-8.5 px-2 rounded-md border text-xs ${
+                                    isDarkTaskbar
+                                      ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                      : 'bg-white border-slate-200 text-slate-900'
+                                  }`}
+                                >
+                                  <option value="minutes">{s.ageMin('0 m')}</option>
+                                  <option value="seconds">{s.ageSec('23 s')}</option>
+                                </select>
+                              </div>
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                                  {s.staleMinutesLabel}
+                                </div>
+                                <NumericStepperInput
+                                  dark={isDarkTaskbar}
+                                  ariaLabel={s.staleMinutesLabel}
+                                  disabled={!config.enableStaleGrayout}
+                                  value={config.staleMinutes}
+                                  step={1}
+                                  min={1}
+                                  max={180}
+                                  onCommit={(v) => onConfigChange({ staleMinutes: v })}
+                                />
+                              </div>
                             </div>
-                            <input
-                              type="number"
-                              min={1}
-                              max={180}
-                              disabled={!config.enableStaleGrayout}
-                              value={config.staleMinutes}
-                              onChange={(e) => {
-                                const raw = Number(e.target.value);
-                                if (Number.isFinite(raw))
-                                  onConfigChange({ staleMinutes: Math.max(1, Math.min(180, Math.round(raw))) });
-                              }}
-                              className={`w-full h-8.5 px-2 rounded-md border font-mono text-xs disabled:opacity-45 ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
-                            />
                           </div>
-                        </div>
+                        )}
                       </div>
 
                       {/* 3. Cílové rozmezí a graf */}
                       <div
-                        className={`rounded-lg border p-3 space-y-2 ${
+                        className={`rounded-lg border ${
                           isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
                         }`}
                       >
-                        <div className="font-semibold">{s.secTargetsChart}</div>
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.units}</div>
-                            <select
-                              value={config.unit}
-                              onChange={(e) => onConfigChange({ unit: e.target.value as WindowsAppConfig['unit'] })}
-                              className={`w-full h-8.5 px-2.5 rounded-md border text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
-                            >
-                              <option value="mmol">mmol/l</option>
-                              <option value="mgdl">mg/dl</option>
-                            </select>
-                          </div>
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.pollInterval}</div>
-                            <input
-                              type="number"
-                              value={config.pollIntervalSec}
-                              onChange={(e) => {
-                                const v = Number(e.target.value);
-                                if (Number.isFinite(v)) onConfigChange({ pollIntervalSec: Math.max(30, Math.min(600, v)) });
-                              }}
-                              className={`w-full h-8.5 px-2.5 rounded-md border font-mono text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
-                            />
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-3 gap-2">
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.targetFrom(unitStr)}</div>
-                            <input
-                              type="number"
-                              step={config.unit === 'mmol' ? '0.1' : '5'}
-                              value={config.unit === 'mmol' ? mgdlToMmol(config.targetLowMgDl) : config.targetLowMgDl}
-                              onChange={(e) => {
-                                const raw = Number(e.target.value);
-                                if (!Number.isFinite(raw)) return;
-                                const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
-                                onConfigChange({ targetLowMgDl: Math.max(45, Math.min(160, mgdl)) });
-                              }}
-                              className={`w-full h-8.5 px-2 rounded-md border font-mono text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
-                            />
-                          </div>
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.targetTo(unitStr)}</div>
-                            <input
-                              type="number"
-                              step={config.unit === 'mmol' ? '0.1' : '5'}
-                              value={config.unit === 'mmol' ? mgdlToMmol(config.targetHighMgDl) : config.targetHighMgDl}
-                              onChange={(e) => {
-                                const raw = Number(e.target.value);
-                                if (!Number.isFinite(raw)) return;
-                                const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
-                                onConfigChange({ targetHighMgDl: Math.max(100, Math.min(350, mgdl)) });
-                              }}
-                              className={`w-full h-8.5 px-2 rounded-md border font-mono text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
-                            />
-                          </div>
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.chartLength}</div>
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => onConfigChange({ chartHours: Math.max(1, config.chartHours - 1) })}
-                                className={`w-8 h-8.5 rounded-md border font-bold cursor-pointer ${
-                                  isDarkTaskbar
-                                    ? 'bg-[#2A313D] border-[#3C4556] text-slate-200'
-                                    : 'bg-slate-100 border-slate-300 text-slate-800'
-                                }`}
-                              >
-                                −
-                              </button>
-                              <input
-                                type="number"
-                                min={1}
-                                max={24}
-                                value={config.chartHours}
-                                onChange={(e) => {
-                                  const raw = Number(e.target.value);
-                                  if (Number.isFinite(raw))
-                                    onConfigChange({ chartHours: Math.max(1, Math.min(24, Math.round(raw))) });
-                                }}
-                                className={`w-full h-8.5 px-1 text-center rounded-md border font-mono text-xs ${
-                                  isDarkTaskbar
-                                    ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                    : 'bg-white border-slate-200 text-slate-900'
-                                }`}
-                              />
-                              <button
-                                type="button"
-                                onClick={() => onConfigChange({ chartHours: Math.min(24, config.chartHours + 1) })}
-                                className={`w-8 h-8.5 rounded-md border font-bold cursor-pointer ${
-                                  isDarkTaskbar
-                                    ? 'bg-[#2A313D] border-[#3C4556] text-slate-200'
-                                    : 'bg-slate-100 border-slate-300 text-slate-800'
-                                }`}
-                              >
-                                +
-                              </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onConfigChange({ expandTargetChartSection: !config.expandTargetChartSection })
+                          }
+                          className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                        >
+                          <span className="font-semibold">{s.secTargetsChart}</span>
+                          {config.expandTargetChartSection ? (
+                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 opacity-70 shrink-0" />
+                          )}
+                        </button>
+                        {config.expandTargetChartSection && (
+                          <div className="px-3 pb-3 space-y-2">
+                            <div className="grid grid-cols-2 gap-2.5">
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.units}</div>
+                                <select
+                                  value={config.unit}
+                                  onChange={(e) => onConfigChange({ unit: e.target.value as WindowsAppConfig['unit'] })}
+                                  className={`w-full h-8.5 px-2.5 rounded-md border text-xs ${
+                                    isDarkTaskbar
+                                      ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                      : 'bg-white border-slate-200 text-slate-900'
+                                  }`}
+                                >
+                                  <option value="mmol">mmol/l</option>
+                                  <option value="mgdl">mg/dl</option>
+                                </select>
+                              </div>
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.pollInterval}</div>
+                                <NumericStepperInput
+                                  dark={isDarkTaskbar}
+                                  ariaLabel={s.pollInterval}
+                                  value={clampPollMinutes(config.pollIntervalSec / 60)}
+                                  step={1}
+                                  min={1}
+                                  max={10}
+                                  onCommit={(m) => onConfigChange({ pollIntervalSec: clampPollMinutes(m) * 60 })}
+                                />
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-3 gap-2">
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.targetFrom(unitStr)}</div>
+                                <NumericStepperInput
+                                  dark={isDarkTaskbar}
+                                  ariaLabel={s.targetFrom(unitStr)}
+                                  value={config.unit === 'mmol' ? mgdlToMmol(config.targetLowMgDl) : config.targetLowMgDl}
+                                  step={config.unit === 'mmol' ? 0.1 : 5}
+                                  min={config.unit === 'mmol' ? 1.0 : 18}
+                                  max={config.unit === 'mmol' ? 14.5 : 261}
+                                  decimals={config.unit === 'mmol' ? 1 : 0}
+                                  onCommit={(v) => {
+                                    const mgdl = clampThresholdLowMgDl(config.unit === 'mmol' ? mmolToMgdl(v) : v);
+                                    onConfigChange({ targetLowMgDl: mgdl });
+                                  }}
+                                />
+                              </div>
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.targetTo(unitStr)}</div>
+                                <NumericStepperInput
+                                  dark={isDarkTaskbar}
+                                  ariaLabel={s.targetTo(unitStr)}
+                                  value={config.unit === 'mmol' ? mgdlToMmol(config.targetHighMgDl) : config.targetHighMgDl}
+                                  step={config.unit === 'mmol' ? 0.1 : 5}
+                                  min={config.unit === 'mmol' ? Math.max(1.5, Math.round((mgdlToMmol(config.targetLowMgDl) + 0.5) * 10) / 10) : Math.max(27, config.targetLowMgDl + 9)}
+                                  max={config.unit === 'mmol' ? 15.0 : 270}
+                                  decimals={config.unit === 'mmol' ? 1 : 0}
+                                  onCommit={(v) => {
+                                    const mgdl = clampThresholdHighMgDl(config.unit === 'mmol' ? mmolToMgdl(v) : v, config.targetLowMgDl);
+                                    onConfigChange({ targetHighMgDl: mgdl });
+                                  }}
+                                />
+                              </div>
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.chartLength}</div>
+                                <NumericStepperInput
+                                  dark={isDarkTaskbar}
+                                  ariaLabel={s.chartLength}
+                                  value={config.chartHours}
+                                  step={1}
+                                  min={1}
+                                  max={24}
+                                  onCommit={(v) => onConfigChange({ chartHours: v })}
+                                />
+                              </div>
                             </div>
                           </div>
-                        </div>
+                        )}
                       </div>
 
-                      {/* 4. Alarmy a blikání na liště */}
+                      {/* 4. Alarmy */}
                       <div
-                        className={`rounded-lg border p-3 space-y-2 ${
+                        className={`rounded-lg border ${
                           isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
                         }`}
                       >
-                        <div className="font-semibold">{s.secAlarms}</div>
-                        <div className="grid grid-cols-3 gap-2">
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.alarmLowLabel(unitStr)}</div>
-                            <input
-                              type="number"
-                              step={config.unit === 'mmol' ? '0.1' : '5'}
-                              value={config.unit === 'mmol' ? mgdlToMmol(config.lowThresholdMgDl) : config.lowThresholdMgDl}
-                              onChange={(e) => {
-                                const raw = Number(e.target.value);
-                                if (!Number.isFinite(raw)) return;
-                                const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
-                                onConfigChange({ lowThresholdMgDl: Math.max(45, Math.min(160, mgdl)) });
-                              }}
-                              className={`w-full h-8.5 px-2 rounded-md border font-mono text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
-                            />
+                        <button
+                          type="button"
+                          onClick={() => onConfigChange({ expandAlarmsSection: !config.expandAlarmsSection })}
+                          className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                        >
+                          <span className="font-semibold">{s.secAlarms}</span>
+                          {config.expandAlarmsSection ? (
+                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 opacity-70 shrink-0" />
+                          )}
+                        </button>
+                        {config.expandAlarmsSection && (
+                          <div className="px-3 pb-3 space-y-2">
+                            <div className="grid grid-cols-3 gap-2">
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.alarmLowLabel(unitStr)}</div>
+                                <NumericStepperInput
+                                  dark={isDarkTaskbar}
+                                  ariaLabel={s.alarmLowLabel(unitStr)}
+                                  value={config.unit === 'mmol' ? mgdlToMmol(config.lowThresholdMgDl) : config.lowThresholdMgDl}
+                                  step={config.unit === 'mmol' ? 0.1 : 5}
+                                  min={config.unit === 'mmol' ? 1.0 : 18}
+                                  max={config.unit === 'mmol' ? 14.5 : 261}
+                                  decimals={config.unit === 'mmol' ? 1 : 0}
+                                  onCommit={(v) => {
+                                    const mgdl = clampThresholdLowMgDl(config.unit === 'mmol' ? mmolToMgdl(v) : v);
+                                    onConfigChange({ lowThresholdMgDl: mgdl });
+                                  }}
+                                />
+                              </div>
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.alarmHighLabel(unitStr)}</div>
+                                <NumericStepperInput
+                                  dark={isDarkTaskbar}
+                                  ariaLabel={s.alarmHighLabel(unitStr)}
+                                  value={config.unit === 'mmol' ? mgdlToMmol(config.highThresholdMgDl) : config.highThresholdMgDl}
+                                  step={config.unit === 'mmol' ? 0.1 : 5}
+                                  min={config.unit === 'mmol' ? Math.max(1.5, Math.round((mgdlToMmol(config.lowThresholdMgDl) + 0.5) * 10) / 10) : Math.max(27, config.lowThresholdMgDl + 9)}
+                                  max={config.unit === 'mmol' ? 15.0 : 270}
+                                  decimals={config.unit === 'mmol' ? 1 : 0}
+                                  onCommit={(v) => {
+                                    const mgdl = clampThresholdHighMgDl(config.unit === 'mmol' ? mmolToMgdl(v) : v, config.lowThresholdMgDl);
+                                    onConfigChange({ highThresholdMgDl: mgdl });
+                                  }}
+                                />
+                              </div>
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.snoozeMinutesLabel}</div>
+                                <NumericStepperInput
+                                  dark={isDarkTaskbar}
+                                  ariaLabel={s.snoozeMinutesLabel}
+                                  value={config.snoozeMinutes}
+                                  step={1}
+                                  min={1}
+                                  max={240}
+                                  onCommit={(v) => onConfigChange({ snoozeMinutes: v })}
+                                />
+                              </div>
+                            </div>
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={config.blinkOnAlarm}
+                                onChange={(e) => onConfigChange({ blinkOnAlarm: e.target.checked })}
+                                className="accent-[#2D5F8B]"
+                              />
+                              <span>{s.blinkOnAlarmLabel}</span>
+                            </label>
                           </div>
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.alarmHighLabel(unitStr)}</div>
-                            <input
-                              type="number"
-                              step={config.unit === 'mmol' ? '0.1' : '5'}
-                              value={config.unit === 'mmol' ? mgdlToMmol(config.highThresholdMgDl) : config.highThresholdMgDl}
-                              onChange={(e) => {
-                                const raw = Number(e.target.value);
-                                if (!Number.isFinite(raw)) return;
-                                const mgdl = config.unit === 'mmol' ? mmolToMgdl(raw) : Math.round(raw);
-                                onConfigChange({ highThresholdMgDl: Math.max(110, Math.min(400, mgdl)) });
-                              }}
-                              className={`w-full h-8.5 px-2 rounded-md border font-mono text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
-                            />
-                          </div>
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.snoozeMinutesLabel}</div>
-                            <input
-                              type="number"
-                              min={1}
-                              max={240}
-                              value={config.snoozeMinutes}
-                              onChange={(e) => {
-                                const raw = Number(e.target.value);
-                                if (Number.isFinite(raw))
-                                  onConfigChange({ snoozeMinutes: Math.max(1, Math.min(240, Math.round(raw))) });
-                              }}
-                              className={`w-full h-8.5 px-2 rounded-md border font-mono text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
-                            />
-                          </div>
-                        </div>
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={config.blinkOnAlarm}
-                            onChange={(e) => onConfigChange({ blinkOnAlarm: e.target.checked })}
-                            className="accent-[#2D5F8B]"
-                          />
-                          <span>{s.blinkOnAlarmLabel}</span>
-                        </label>
+                        )}
                       </div>
 
                       {/* 5. Obecné, motiv a jazyk */}
                       <div
-                        className={`rounded-lg border p-3 space-y-2 ${
+                        className={`rounded-lg border ${
                           isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
                         }`}
                       >
-                        <div className="font-semibold">{s.secGeneral}</div>
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.languageLabel}</div>
-                            <div className="flex items-center gap-1.5">
-                              <CountryFlagIcon code={config.language === 'auto' ? resolvedLang : config.language} />
-                              <select
-                                value={config.language}
-                                onChange={(e) => onConfigChange({ language: e.target.value as AppLanguage })}
-                                className={`w-full h-8.5 px-2 rounded-md border text-xs ${
-                                  isDarkTaskbar
-                                    ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                    : 'bg-white border-slate-200 text-slate-900'
-                                }`}
-                              >
-                                {LANGUAGE_OPTIONS.map((opt) => (
-                                  <option key={opt.code} value={opt.code}>
-                                    {opt.nativeName}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          </div>
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.themeLabel}</div>
-                            <select
-                              value={config.taskbarTheme}
-                              onChange={(e) =>
-                                onConfigChange({ taskbarTheme: e.target.value as WindowsAppConfig['taskbarTheme'] })
-                              }
-                              className={`w-full h-8.5 px-2 rounded-md border text-xs ${
-                                isDarkTaskbar
-                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
-                            >
-                              <option value="auto">{s.themeAuto}</option>
-                              <option value="dark">{s.themeDark}</option>
-                              <option value="light">{s.themeLight}</option>
-                            </select>
-                          </div>
-                        </div>
-
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={config.showPatientNameInHeader}
-                            onChange={(e) => onConfigChange({ showPatientNameInHeader: e.target.checked })}
-                            className="accent-[#2D5F8B]"
-                          />
-                          <span>{s.showNameInHeader}</span>
-                        </label>
-                        <label className="flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={config.startWithWindows}
-                            onChange={(e) => onConfigChange({ startWithWindows: e.target.checked })}
-                            className="accent-[#2D5F8B]"
-                          />
-                          <span>{s.startWithWindows}</span>
-                        </label>
-
                         <button
                           type="button"
-                          onClick={() => openWizard(1)}
-                          className={`px-3 py-1.5 rounded-md text-xs font-medium border cursor-pointer ${
-                            isDarkTaskbar
-                              ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
-                              : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
-                          }`}
+                          onClick={() => onConfigChange({ expandGeneralSection: !config.expandGeneralSection })}
+                          className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
                         >
-                          {s.runWizardBtn}
+                          <span className="font-semibold">{s.secGeneral}</span>
+                          {config.expandGeneralSection ? (
+                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 opacity-70 shrink-0" />
+                          )}
                         </button>
+                        {config.expandGeneralSection && (
+                          <div className="px-3 pb-3 space-y-2">
+                            <div className="grid grid-cols-2 gap-2.5">
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.languageLabel}</div>
+                                <div className="flex items-center gap-1.5">
+                                  <CountryFlagIcon code={config.language === 'auto' ? resolvedLang : config.language} />
+                                  <select
+                                    value={config.language}
+                                    onChange={(e) => onConfigChange({ language: e.target.value as AppLanguage })}
+                                    className={`w-full h-8.5 px-2 rounded-md border text-xs ${
+                                      isDarkTaskbar
+                                        ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                        : 'bg-white border-slate-200 text-slate-900'
+                                    }`}
+                                  >
+                                    {LANGUAGE_OPTIONS.map((opt) => (
+                                      <option key={opt.code} value={opt.code}>
+                                        {opt.code === 'auto' ? autoLangLabel : opt.nativeName}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              </div>
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.themeLabel}</div>
+                                <select
+                                  value={config.taskbarTheme}
+                                  onChange={(e) =>
+                                    onConfigChange({ taskbarTheme: e.target.value as WindowsAppConfig['taskbarTheme'] })
+                                  }
+                                  className={`w-full h-8.5 px-2 rounded-md border text-xs ${
+                                    isDarkTaskbar
+                                      ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                      : 'bg-white border-slate-200 text-slate-900'
+                                  }`}
+                                >
+                                  <option value="auto">{s.themeAuto}</option>
+                                  <option value="dark">{s.themeDark}</option>
+                                  <option value="light">{s.themeLight}</option>
+                                </select>
+                              </div>
+                            </div>
+
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={config.startWithWindows}
+                                onChange={(e) => onConfigChange({ startWithWindows: e.target.checked })}
+                                className="accent-[#2D5F8B]"
+                              />
+                              <span>{s.startWithWindows}</span>
+                            </label>
+                          </div>
+                        )}
                       </div>
 
                       {saveFeedback && (
@@ -1763,17 +1808,6 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           className="flex-1 py-2 rounded-md text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 transition-colors cursor-pointer"
                         >
                           {simAccountConnected ? s.saveBtn : s.saveConnectBtn}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setSaveFeedback(s.refreshedNotice)}
-                          className={`px-3 py-2 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
-                            isDarkTaskbar
-                              ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
-                              : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
-                          }`}
-                        >
-                          {s.refreshBtn}
                         </button>
                         <button
                           type="button"
@@ -1818,7 +1852,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           }`}
                           title="Changelog"
                         >
-                          v0.7.0 <ExternalLink className="w-3 h-3 opacity-70" />
+                          v0.8.0 <ExternalLink className="w-3 h-3 opacity-70" />
                         </span>
                       </div>
 
