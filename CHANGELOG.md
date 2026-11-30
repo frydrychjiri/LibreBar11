@@ -4,6 +4,14 @@
 
 ---
 
+## v0.7.0 — Vlastnosti widgetu, 6 jazyků s vlaječkami a průvodce prvním spuštěním
+- **Nová sekce *Vlastnosti widgetu* a zpřehlednění Nastavení:** Nastavení je nově přehledně rozděleno do samostatných logických sekcí (*Připojení LibreLinkUp*, *Vlastnosti widgetu*, *Cílové rozmezí a graf*, *Alarmy a blikání na liště*, *Obecné, motiv a jazyk*).
+- **Velikost widgetu a odstranění mezery na širokoúhlých monitorech:** Opraveno zbytečné roztahování mezery mezi hodnotou/jednotkou a trendovou šipkou u širokých monitorů (`SizeToContent="Width"`). Nově lze volit mezi velikostí **Standardní** a menší úspornější variantou **Kompaktní**.
+- **Samostatné ovládání prvků na liště:** Přidána možnost skrýt jednotku na liště (**Zobrazovat jednotku (`mmol/l` / `mg/dl`)** s dynamickým názvem dle zvolených jednotek), skrýt stáří hodnoty (**Zobrazovat stáří hodnoty**) a samostatně zapínat či vypínat **Zešednout text při staré hodnotě** spolu s výběrem minut do zešednutí.
+- **Ovládání blikání alarmů:** V sekci alarmů je jasně dostupná volba **Blikat při překročení prahů alarmu** pro uživatele, kteří preferují klidné barevné zvýraznění bez blikání.
+- **6 jazyků s automatickou detekcí Windows 11 a vlaječkami:** Celá aplikace (widget, hlavní okno, menu alarmu i kontextové menu v oznamovací oblasti) nově podporuje **češtinu, slovenštinu, polštinu, angličtinu, němčinu a španělštinu** včetně automatického rozpoznání jazyka operačního systému (`Automaticky (dle Windows)`) a ostrých vektorových vlaječek v nabídce jazyků.
+- **Nový Průvodce prvním spuštěním (2 fáze):** Při prvním spuštění vás průvodce nejprve ve dvou rychlých krocích provede volbou jazyka, motivu a jednotek a připojením účtu LibreLinkUp, načež se na liště okamžitě zobrazí aktuální glykémie. Následně nabídne volitelnou krátkou prohlídku vlastností widgetu, rozmezí/alarmů a grafu s živým náhledem na liště; průvodce lze kdykoliv znovu spustit z Nastavení.
+
 ## v0.6.0 — Vlastní ikona aplikace pro Windows 11
 - **Vícerozlišená ikona aplikace (`app.ico`):** Nahraný grafický motiv aplikace se senzorem a widgetem lišty byl zarovnán na čtvercový formát a převeden do nativní Windows ikony se 7 rozlišeními (`256×256`, `128×128`, `64×64`, `48×48`, `32×32`, `24×24`, `16×16` RGBA) pro ostré zobrazení v Průzkumníku, na ploše i při vysokém DPI.
 - **Ikona přímo uvnitř `LibreBar11.exe` a oken aplikace:** Ikona je nyní vložena nejen jako systémová ikona `.exe` souboru, ale i jako vestavěný WPF zdroj (`Resource`) uvnitř samostatného souboru, takže se spolehlivě zobrazuje v záhlaví hlavního okna i na kartě *O aplikaci*.

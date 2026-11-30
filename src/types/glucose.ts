@@ -14,6 +14,10 @@ export type TrayStyle = 'solid_card' | 'transparent_number' | 'ring_badge';
 
 export type AgeDisplayMode = 'minutes' | 'seconds';
 
+export type WidgetSizeMode = 'standard' | 'compact';
+
+export type AppLanguage = 'auto' | 'cs' | 'sk' | 'pl' | 'en' | 'de' | 'es';
+
 export interface GlucosePoint {
   timestamp: number;
   mgdl: number;
@@ -43,17 +47,20 @@ export interface WindowsAppConfig {
   unit: GlucoseUnit;
   placementMode: PlacementMode;
   trayStyle: TrayStyle;
+  widgetSize: WidgetSizeMode;
   targetLowMgDl: number;
   targetHighMgDl: number;
   lowThresholdMgDl: number;
   highThresholdMgDl: number;
   pollIntervalSec: number;
   snoozeMinutes: number;
+  enableStaleGrayout: boolean;
   staleMinutes: number;
   chartHours: number;
   ageDisplayMode: AgeDisplayMode;
   region: string;
   taskbarTheme: 'auto' | 'dark' | 'light';
+  language: AppLanguage;
   leftOffsetPx: number;
   showUnitInTaskbar: boolean;
   showAgeInTaskbar: boolean;

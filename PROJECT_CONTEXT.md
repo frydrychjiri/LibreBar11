@@ -6,8 +6,8 @@
 
 ## 1. Aktuální verze a pravidla verzování
 
-- **Aktuální verze aplikace:** `v0.6.0`
-- **Schéma verzování:** Výhradně `v0.x.0` (patch číslo vždy zůstává `0`, tj. `v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, …).
+- **Aktuální verze aplikace:** `v0.7.0`
+- **Schéma verzování:** Výhradně `v0.x.0` (patch číslo vždy zůstává `0`, tj. `v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.7.0`, …).
 - **Pravidlo povyšování:** Každý nový uživatelský prompt (i kdyby obsahoval 10–20 dílčích úprav) je **jedna ucelená sada změn** a povyšuje minor verzi **přesně o jeden krok** (`v0.x.0` → `v0.(x+1).0`). Nikdy se nevytváří více verzí na jeden prompt ani samostatná verze pro jednotlivé body.
 - **Pravidlo pro `CHANGELOG.md`:** `CHANGELOG.md` popisuje **výhradně změny samotné aplikace pro Windows 11** (`LibreBar 11`). Nikdy do něj neuvádět zmínky o webovém dashboardu, webovém simulátoru ani exportním rozhraní, protože changelog je určen koncovým uživatelům Windows aplikace.
 
@@ -15,13 +15,17 @@
 1. Přečíst `PROJECT_CONTEXT.md` a zohlednit historii v `CHANGELOG.md`.
 2. Ověřit, že plánované změny nenarážejí na známé slepé uličky, neporušují designový styl a navazují na existující architekturu.
 3. Implementovat kompletní sadu požadavků a povýšit verzi přesně o jeden minor krok (`v0.x.0` → `v0.(x+1).0`).
-4. Zapsat novou verzi a lidsky čitelné shrnutí do `CHANGELOG.md` (nejnovější verze nahoře, pouze pro Windows aplikaci) a doplnit nová poučení, pravidla nebo změněnou verzi do `PROJECT_CONTEXT.md`.
+4. **Povinně aktualizovat všechny 6 jazykových mutací** (`cs`, `sk`, `pl`, `en`, `de`, `es`) v `src/utils/localizationGeneratorCs.ts` i `src/utils/appTranslations.ts` u jakéhokoliv nového textu, popisku, chybové hlášky nebo funkce.
+5. Zapsat novou verzi a lidsky čitelné shrnutí do `CHANGELOG.md` (nejnovější verze nahoře, pouze pro Windows aplikaci) a doplnit nová poučení, pravidla nebo změněnou verzi do `PROJECT_CONTEXT.md`.
 
 ---
 
 ## 2. Design System a jednotný styl (UI/UX)
 
-### Jazyk a závazná terminologie (čeština)
+### Jazyk, závazná terminologie a 6jazyčná lokalizace
+- **Podporované jazyky (6 mutací + autodetekce):** `cs` (čeština — nativní referenční jazyk), `sk` (slovenština), `pl` (polština), `en` (angličtina), `de` (němčina), `es` (španělština) + volba **`Automaticky (dle Windows)`** (`auto`, čte `CultureInfo.CurrentUICulture` / `InstalledUICulture` s fallbackem `en`).
+- **Závazné pravidlo synchronizace překladů:** Při **každé budoucí úpravě funkcí, popisků, nabídek, tlačítek, tooltipů či chybových hlášek** musí být nové/změněné textové klíče doplněny do **všech 6 jazyků** zároveň v `src/utils/localizationGeneratorCs.ts` (`Services/LocalizationService.cs`) i `src/utils/appTranslations.ts`. Nikdy nenechávat text natvrdo v kódu XAML/C#/TSX bez klíče `L.T(...)`.
+- **Vlaječky zemí:** Místo barevně nespolehlivých Unicode emoji vlajek se vždy vykreslují ostré vektorové ikony (`Services/LocalizationService.CreateFlagIcon` ve WPF a `CountryFlagIcon.tsx` na webu).
 - Název aplikace a spustitelného procesu: **`LibreBar 11`** / **`LibreBar11.exe`** (nikdy `LibreTaskbar`).
 - Jednotky glykémie vždy malým `l`: **`mmol/l`** a **`mg/dl`** (nikdy `mmol/L` ani `mg/dL`).
 - Označení sekundárního účtu: **`účet sledujícího`** (malé `s`, nikdy `účet Sledujícího`).
@@ -57,12 +61,15 @@
   - Tlačítko **Obnovit data** NENÍ v patičce karty *Data*, ale v kartě **Nastavení** mezi *Uložit* a *Ukončit aplikaci*.
   - Graf podporuje nastavitelný rozsah **`1–24 h`** (výchozí `12 h`, stepper `− / +`), dynamické škálování osy Y dle hodnot i rozmezí a svislé hodinové značky/tečky na časové ose.
   - Pokud je aktivní časové odložení alarmu (`snoozeUntil`), v banneru se zobrazí přesný čas konce (`do HH:mm`) a tlačítko `Odložit alarm` je skryté, aby nedošlo k nechtěnému trvalému potvrzení.
-- **Záložka Nastavení:**
-  - Obsahuje i `Posun zleva (px)`, `Cílové rozmezí od / do`, `Délku grafu (1–24 h)`, `Zešednutí starých dat po (min)` a `Formát stáří hodnoty` (`Po minutách` s `0 m` vs `Po vteřinách` s `23 s`).
-  - *První spuštění (nebo nepřipojený účet):* startuje na kartě **Nastavení**, sekce `Připojení LibreLinkUp (účet sledujícího)` je rozbalená a hlavní tlačítko zní **`Uložit a připojit`**.
-  - *Připojený účet:* sekce připojení je automaticky sbalená, hlavní tlačítko zní **`Uložit`** a vedle něj stojí **`Obnovit data`** a **`Ukončit aplikaci`**.
+- **Záložka Nastavení (5 logických sekcí):**
+  1. `Připojení LibreLinkUp (účet sledujícího)` (rozbalovací `Expander`, po připojení sbalený)
+  2. `Vlastnosti widgetu`: `Velikost widgetu` (`Standardní` vs `Kompaktní`), `Zobrazovat jednotku (mmol/l)` / `(mg/dl)` (jednotka v popisku dynamicky reaguje na vybrané jednotky), `Zobrazovat stáří hodnoty`, `Zešednout text při staré hodnotě` + `Zešednutí starých dat po (min)` + `Formát stáří hodnoty` a `Posun zleva (px)`.
+  3. `Cílové rozmezí a graf`: `Cílové rozmezí od / do` a `Délka grafu (1–24 h)` (`− / +`).
+  4. `Alarmy a blikání na liště`: `Alarm nízké glykémie`, `Alarm vysoké glykémie`, `Blikat při překročení prahů alarmu`, `Odložení alarmu (min)`.
+  5. `Obecné, motiv a jazyk`: `Jazyk aplikace` (6 jazyků + vlaječky + autodetekce Windows), `Motiv aplikace`, `Umístění`, `Zobrazovat jméno v horním panelu`, `Spustit při startu Windows 11` a tlačítko **`Spustit průvodce prvním spuštěním`** pro kdykoliv dostupné opakování průvodce.
+  - *První spuštění (nebo nedokončený onboarding):* automaticky otevírá 2fázového **Průvodce prvním spuštěním** (`WizardPanel`): Fáze 1 (Krok 1 Jazyk/Motiv/Jednotky + Krok 2 Připojení účtu LibreLinkUp s okamžitým zobrazením glykémie na liště), Fáze 2 (Krok 3 Potvrzení + volitelná 3kroková prohlídka Vlastnosti widgetu / Cílové rozmezí a alarmy / Graf a spouštění s živým náhledem na liště).
 - **Záložka O aplikaci:**
-  - Zobrazuje ikonu aplikace, název, klikací verzi **`v0.6.0`** (připraveno pro odkaz na changelog), blok o vzniku aplikace, odkazy na web/podporu a technicko-zdravotní upozornění.
+  - Zobrazuje ikonu aplikace, název, klikací verzi **`v0.7.0`** (připraveno pro odkaz na changelog), blok o vzniku aplikace, odkazy na web/podporu a technicko-zdravotní upozornění.
 - **Kliknutí na widget / Tray ikonu při blikajícím alarmu:**
   - Otevře širší `AlarmMenuWindow` (`Width="368"`, `TextWrapping="Wrap"`) podporující světlý i tmavý motiv se 3 volbami: *Odložit alarm*, *Odložit alarm na X min*, *Otevřít LibreBar 11*.
 
@@ -87,6 +94,9 @@
    - *Řešení:* PNG vycentrovat průhledně na `1062×1062` a převést přes ImageMagick na 7-vrstvou `.ico` (`256, 128, 64, 48, 32, 24, 16 px`, `/public/app.ico` + `src/utils/appIconData.ts`). V `.csproj` přidat `<Resource Include="app.ico" />` a v `FlyoutWindow` načítat `pack://application:,,,/app.ico` (se zálohou na soubor vedle `.exe`).
 9. **Escapování v generátoru a runtime prostředí bez kompilátoru Windows:**
    - Vždy zdvojovat `\\` v template literálech `windowsProjectGenerator.ts` a nikdy nepředstírat sestavení `.exe` na Linux serveru.
+10. **Velká mezera před trendovou šipkou na širokoúhlých monitorech & průvodce při `Alt+Tab`:**
+   - *Problém:* Pevné `Width` + `<ColumnDefinition Width="*" />` v `TaskbarWidgetWindow.xaml` způsobovalo na širokých/high-DPI monitorech zbytečnou mezeru mezi hodnotou glykémie/jednotkou a trendovou šipkou. Zároveň `FlyoutWindow.Deactivated` by při přepnutí uživatele do prohlížeče (např. pro zkopírování hesla) nečekaně zavřel Průvodce prvním spuštěním.
+   - *Řešení:* `TaskbarWidgetWindow` používá `SizeToContent="Width"` (`MinWidth="68"`) + horizontální `StackPanel` s přesně definovanými rozestupy pro režim `Standard` (`Height=38`) a `Compact` (`Height=32`). `FlyoutWindow.Deactivated` je potlačen při aktivním režimu `_isWizardActive`.
 
 ---
 
@@ -94,9 +104,10 @@
 
 ### Struktura aplikace
 - **`server.ts`:** Express + Vite dev/prod server na portu `3000` (Proxy `/api/llu/connect` a `/api/llu/refresh`).
-- **`src/types/glucose.ts` & `src/utils/glucoseHelpers.ts`:** Typy (`WindowsAppConfig`, `AgeDisplayMode`, `GlucosePoint`), převody (`18.0182`), 24h simulace a formátování stáří.
+- **`src/types/glucose.ts` & `src/utils/glucoseHelpers.ts`:** Typy (`WindowsAppConfig`, `WidgetSizeMode`, `AppLanguage`, `AgeDisplayMode`, `GlucosePoint`), převody (`18.0182`), 24h simulace a formátování stáří.
+- **`src/utils/localizationGeneratorCs.ts` & `src/utils/appTranslations.ts` & `src/components/CountryFlagIcon.tsx`:** Kompletní 6jazyčné slovníky (`cs`, `sk`, `pl`, `en`, `de`, `es`) + autodetekce systému a vektorové vlaječky pro WPF i webový simulátor.
 - **`src/utils/appIconData.ts` & `public/app.ico`:** Převedená 7-rozlišená ikona aplikace (Base64 modul pro synchronní generátor ZIP i statický asset).
-- **`src/utils/windowsProjectGenerator.ts`:** Zdroj pravdy pro `.NET 8 WPF` projekt (`LibreBar11.csproj`, `app.manifest`, binární `app.ico`, `App.xaml*`, `Models/AppConfig.cs`, `Services/*`, `Views/*`, `build-exe.bat`).
+- **`src/utils/windowsProjectGenerator.ts`:** Zdroj pravdy pro `.NET 8 WPF` projekt (`LibreBar11.csproj`, `app.manifest`, binární `app.ico`, `App.xaml*`, `Models/AppConfig.cs`, `Services/LocalizationService.cs`, `Services/*`, `Views/*`, `build-exe.bat`).
 - **`src/App.tsx` & komponenty (`Win11TaskbarSimulator.tsx`, `ProjectExportView.tsx`, `GlucoseChart.tsx`, `FeasibilityView.tsx`, `ConnectModal.tsx`):** Webový přehled, simulátor a export `.zip`.
 
 ### Sdílený datový a alarmový model

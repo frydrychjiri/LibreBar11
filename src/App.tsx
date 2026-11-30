@@ -64,17 +64,20 @@ export default function App() {
     unit: 'mmol',
     placementMode: 'both',
     trayStyle: 'solid_card',
+    widgetSize: 'standard',
     targetLowMgDl: 70,
     targetHighMgDl: 180,
     lowThresholdMgDl: 70,
     highThresholdMgDl: 180,
     pollIntervalSec: 60,
     snoozeMinutes: 15,
+    enableStaleGrayout: true,
     staleMinutes: 15,
     chartHours: 12,
     ageDisplayMode: 'minutes',
     region: 'auto',
     taskbarTheme: 'dark',
+    language: 'auto',
     leftOffsetPx: 64,
     showUnitInTaskbar: true,
     showAgeInTaskbar: true,
@@ -351,7 +354,7 @@ export default function App() {
   const trend = getTrendInfo(trendCode);
   const glycemia = classifyGlycemia(currentMgDl, config.targetLowMgDl, config.targetHighMgDl);
   const age = formatReadingAge(sensorMeta.lastUpdatedAt, nowMs, config.ageDisplayMode);
-  const isStale = age.minutes >= config.staleMinutes;
+  const isStale = config.enableStaleGrayout && age.minutes >= config.staleMinutes;
 
   const visiblePoints = useMemo(
     () => filterPointsByHours(points, config.chartHours, nowMs),

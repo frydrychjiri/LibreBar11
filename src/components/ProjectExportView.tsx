@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Copy, Check, Download, FileCode2, Terminal } from 'lucide-react';
-import type { WindowsAppConfig } from '../types/glucose';
+import type { AppLanguage, WidgetSizeMode, WindowsAppConfig } from '../types/glucose';
 import {
   downloadWindowsProjectZip,
   generateWindowsProjectFiles,
 } from '../utils/windowsProjectGenerator';
 import { mgdlToMmol, mmolToMgdl, unitLabel } from '../utils/glucoseHelpers';
+import { LANGUAGE_OPTIONS } from '../utils/appTranslations';
+import { CountryFlagIcon } from './CountryFlagIcon';
 
 interface ProjectExportViewProps {
   config: WindowsAppConfig;
@@ -318,6 +320,38 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
           </div>
 
           <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Velikost widgetu</label>
+            <select
+              value={config.widgetSize}
+              onChange={(e) => onConfigChange({ widgetSize: e.target.value as WidgetSizeMode })}
+              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
+            >
+              <option value="standard">Standardní (vyvážený)</option>
+              <option value="compact">Kompaktní (menší odsazení)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Jazyk aplikace (6 jazyků)</label>
+            <div className="flex items-center gap-2">
+              <div className="w-10 h-10 border border-slate-200 rounded-lg bg-slate-50 flex items-center justify-center shrink-0">
+                <CountryFlagIcon code={config.language} className="w-5 h-3.5" />
+              </div>
+              <select
+                value={config.language}
+                onChange={(e) => onConfigChange({ language: e.target.value as AppLanguage })}
+                className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
+              >
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.code === 'auto' ? 'Automaticky (dle Windows)' : opt.nativeName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Posun widgetu zleva (px)</label>
             <input
               type="number"
@@ -333,7 +367,34 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             />
           </div>
 
-          <div className="sm:col-span-2 lg:col-span-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+          <div className="sm:col-span-2 lg:col-span-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-slate-100">
+            <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.showUnitInTaskbar}
+                onChange={(e) => onConfigChange({ showUnitInTaskbar: e.target.checked })}
+                className="rounded border-slate-300 accent-[#2D5F8B]"
+              />
+              <span>Zobrazovat jednotku ({unitStr})</span>
+            </label>
+            <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.showAgeInTaskbar}
+                onChange={(e) => onConfigChange({ showAgeInTaskbar: e.target.checked })}
+                className="rounded border-slate-300 accent-[#2D5F8B]"
+              />
+              <span>Zobrazovat stáří hodnoty (· 0 m)</span>
+            </label>
+            <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.enableStaleGrayout}
+                onChange={(e) => onConfigChange({ enableStaleGrayout: e.target.checked })}
+                className="rounded border-slate-300 accent-[#2D5F8B]"
+              />
+              <span>Zešednout text při staré hodnotě</span>
+            </label>
             <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
@@ -341,7 +402,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
                 onChange={(e) => onConfigChange({ blinkOnAlarm: e.target.checked })}
                 className="rounded border-slate-300 accent-[#2D5F8B]"
               />
-              <span>Blikat při překročení alarmu (s menu pro odložení)</span>
+              <span>Blikat při překročení prahů alarmu</span>
             </label>
             <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
               <input
@@ -355,20 +416,11 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
-                checked={config.showAgeInTaskbar}
-                onChange={(e) => onConfigChange({ showAgeInTaskbar: e.target.checked })}
-                className="rounded border-slate-300 accent-[#2D5F8B]"
-              />
-              <span>Zobrazovat stáří hodnoty na liště (např. · 0 m)</span>
-            </label>
-            <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
                 checked={config.startWithWindows}
                 onChange={(e) => onConfigChange({ startWithWindows: e.target.checked })}
                 className="rounded border-slate-300 accent-[#2D5F8B]"
               />
-              <span>Předvolit automatické spuštění po startu Windows 11</span>
+              <span>Automatické spuštění s Windows 11</span>
             </label>
           </div>
         </div>
