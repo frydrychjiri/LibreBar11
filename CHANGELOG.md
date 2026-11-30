@@ -4,6 +4,12 @@
 
 ---
 
+## v0.11.0 — Přesné vystředění kompaktního widgetu, časy bez vteřin a přehlednější patička
+- **Vertikální vystředění kompaktního widgetu na liště:** Upraveno zarovnání plovoucího widgetu na hlavní lištu Windows 11 s přesností na pixely i vykreslování písma uvnitř kompaktní varianty (`32 px`), takže je nyní svisle přesně na středu lišty i rámečku.
+- **Čas aktualizací bez vteřin (`HH:mm`):** Čas poslední aktualizace v okně aplikace i v potvrzení po ručním obnovení se nyní zobrazuje přehledně pouze v hodinách a minutách bez vteřin.
+- **Čas aktualizace vlevo, stáří a SN senzoru vpravo:** Spodní lišta karty *Data* nově zobrazuje vlevo jen informaci o poslední aktualizaci a vpravo samostatně údaj o běhu senzoru včetně jeho sériového čísla (`Senzor Den X/14 · SN ...`).
+- **Úklid záložky *O aplikaci*:** Ze spodního upozornění na kartě *O aplikaci* byly odstraněny nadbytečné údaje o aktivním pacientovi, dni senzoru a jeho sériovém čísle.
+
 ## v0.10.0 — Automatická kontrola aktualizací z GitHub Releases a podpora beta kanálu
 - **Kontrola aktualizací na kartě *O aplikaci*:** Vedle aktuální verze (`v0.10.0`) přibylo tlačítko **Zkontrolovat aktualizace**, které ověří nová vydání na GitHubu (`frydrychjiri/LibreBar11`) a při nálezu novější verze nabídne přímé tlačítko pro stažení `LibreBar11.exe`.
 - **Denní kontrola na pozadí ve 14:00:** Aplikace jednou denně po 14:00 lokálního času zařízení tiše zkontroluje dostupnost nové verze (pokud byl počítač ve 14:00 vypnutý, provede kontrolu po jeho zapnutí v daný den) a při nalezení aktualizace zobrazí nenápadné upozornění v oznamovací oblasti.

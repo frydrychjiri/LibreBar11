@@ -25,6 +25,9 @@ interface Win11TaskbarSimulatorProps {
   trendCode: TrendCode;
   deltaMgDl: number;
   lastUpdatedAt: number;
+  sensorDaysActive?: number;
+  sensorDaysTotal?: number;
+  sensorSerial?: string;
   nowMs: number;
   points: GlucosePoint[];
   config: WindowsAppConfig;
@@ -41,6 +44,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   trendCode,
   deltaMgDl,
   lastUpdatedAt,
+  sensorDaysActive = 6,
+  sensorDaysTotal = 14,
+  sensorSerial = '3MH00DEMO2P',
   nowMs,
   points,
   config,
@@ -1289,6 +1295,24 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           />
                         </svg>
                       </div>
+
+                      <div
+                        className={`flex items-center justify-between gap-3 text-[11px] pt-0.5 ${
+                          isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'
+                        }`}
+                      >
+                        <span className="truncate">
+                          {s.dataFooterUpdated(
+                            new Date(effectiveTimestamp).toLocaleTimeString('cs-CZ', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            }),
+                          )}
+                        </span>
+                        <span className="font-mono tabular-nums whitespace-nowrap shrink-0">
+                          {s.dataFooterSensorDaySn(sensorDaysActive, sensorDaysTotal, sensorSerial)}
+                        </span>
+                      </div>
                     </div>
                   )}
 
@@ -1873,7 +1897,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v0.10.0 <ExternalLink className="w-3 h-3 opacity-70" />
+                              v0.11.0 <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -1986,8 +2010,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   backgroundColor: flashInvert ? glycemia.accentHex : undefined,
                   borderColor: hasUnackAlarm && !isStale ? glycemia.accentHex : undefined,
                 }}
-                className={`flex items-center rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  config.widgetSize === 'compact' ? 'gap-1 px-2 py-1' : 'gap-1.5 px-2.5 py-1.5'
+                className={`flex items-center justify-center rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  config.widgetSize === 'compact' ? 'h-8 gap-1 px-2 py-0' : 'h-[38px] gap-1.5 px-2.5 py-0'
                 } ${
                   flashInvert
                     ? 'text-slate-950'
@@ -2002,7 +2026,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 title="Plovoucí widget LibreBar 11 (SizeToContent=Width, bez mezery)"
               >
                 <span
-                  className={`${config.widgetSize === 'compact' ? 'text-[9px]' : 'text-[10.5px]'} font-bold`}
+                  className={`${config.widgetSize === 'compact' ? 'text-[9px]' : 'text-[10.5px]'} font-bold leading-none`}
                   style={{ color: flashInvert ? '#0F172A' : effectiveAccentHex }}
                   aria-hidden="true"
                 >
@@ -2017,7 +2041,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 </span>
                 {config.showUnitInTaskbar && (
                   <span
-                    className={`${config.widgetSize === 'compact' ? 'text-[9px]' : 'text-[10px]'} font-mono ${
+                    className={`${config.widgetSize === 'compact' ? 'text-[9px]' : 'text-[10px]'} font-mono leading-none ${
                       flashInvert ? 'text-slate-900' : isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'
                     }`}
                   >
@@ -2034,7 +2058,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 </span>
                 {config.showAgeInTaskbar && (
                   <span
-                    className={`${config.widgetSize === 'compact' ? 'text-[9.5px]' : 'text-[10px]'} font-mono tabular-nums ${
+                    className={`${config.widgetSize === 'compact' ? 'text-[9.5px]' : 'text-[10px]'} font-mono tabular-nums leading-none ${
                       flashInvert ? 'text-slate-900' : isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'
                     }`}
                   >

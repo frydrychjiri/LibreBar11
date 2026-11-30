@@ -397,7 +397,6 @@ export default function App() {
   const lastTimeFormatted = new Date(sensorMeta.lastUpdatedAt).toLocaleTimeString('cs-CZ', {
     hour: '2-digit',
     minute: '2-digit',
-    second: '2-digit',
   });
 
   return (
@@ -752,6 +751,9 @@ export default function App() {
             trendCode={trendCode}
             deltaMgDl={deltaMgDl}
             lastUpdatedAt={sensorMeta.lastUpdatedAt}
+            sensorDaysActive={sensorMeta.daysActive}
+            sensorDaysTotal={sensorMeta.daysTotal}
+            sensorSerial={sensorMeta.serial}
             nowMs={nowMs}
             points={points}
             config={config}

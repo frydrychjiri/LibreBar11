@@ -63,7 +63,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>0.10.0</Version>
+    <Version>0.11.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -73,7 +73,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="0.10.0.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="0.11.0.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -601,7 +601,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/0.10.0");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/0.11.0");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -1035,13 +1035,16 @@ namespace LibreBar11.Services
             double taskbarLeftDip = rect.Left / scaleX;
             double taskbarTopDip = rect.Top / scaleY;
             double taskbarHeightDip = (rect.Bottom - rect.Top) / scaleY;
+            double widgetHeightDip = !double.IsNaN(window.Height) && window.Height > 0
+                ? window.Height
+                : (!double.IsNaN(window.ActualHeight) && window.ActualHeight > 0 ? window.ActualHeight : 38.0);
 
-            double targetLeft = taskbarLeftDip + leftOffsetPx;
-            double targetTop = taskbarTopDip + Math.Max(2, (taskbarHeightDip - window.Height) / 2.0);
+            double targetLeft = Math.Round((taskbarLeftDip + leftOffsetPx) * scaleX) / scaleX;
+            double targetTop = Math.Round((taskbarTopDip + Math.Max(0, (taskbarHeightDip - widgetHeightDip) / 2.0)) * scaleY) / scaleY;
 
-            if (Math.Abs(window.Left - targetLeft) >= 1.0)
+            if (Math.Abs(window.Left - targetLeft) >= 0.25)
                 window.Left = targetLeft;
-            if (Math.Abs(window.Top - targetTop) >= 1.0)
+            if (Math.Abs(window.Top - targetTop) >= 0.25)
                 window.Top = targetTop;
 
             EnsureWidgetAboveTaskbar(window);
@@ -1080,6 +1083,9 @@ namespace LibreBar11.Services
         ShowActivated="False"
         Focusable="False"
         ResizeMode="NoResize"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
         MouseLeftButtonUp="OnWidgetClick">
     <Window.ContextMenu>
         <ContextMenu>
@@ -1094,16 +1100,17 @@ namespace LibreBar11.Services
     <Border x:Name="PillBorder"
             CornerRadius="8"
             BorderThickness="1.2"
-            Padding="10,4"
+            Padding="10,0"
+            VerticalAlignment="Stretch"
             Cursor="Hand"
             Background="#E81C2128"
             BorderBrush="#33FFFFFF">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
             <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#10B981" VerticalAlignment="Center" Margin="0,0,7,0"/>
-            <TextBlock x:Name="ValueText" Text="--.-" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center"/>
-            <TextBlock x:Name="UnitText" Text="mmol/l" FontSize="10" Foreground="#94A3B8" Margin="4,3,0,0" VerticalAlignment="Center"/>
-            <TextBlock x:Name="TrendText" Text="→" FontSize="15" FontWeight="Bold" Foreground="#10B981" VerticalAlignment="Center" Margin="5,0,0,0"/>
-            <TextBlock x:Name="AgeText" Text="· 0 m" FontSize="10" Foreground="#94A3B8" VerticalAlignment="Center" Margin="5,1,0,0"/>
+            <TextBlock x:Name="ValueText" Text="--.-" FontSize="15" FontWeight="Bold" LineHeight="18" LineStackingStrategy="BlockLineHeight" Padding="0,0.5,0,0" Foreground="#F8FAFC" VerticalAlignment="Center"/>
+            <TextBlock x:Name="UnitText" Text="mmol/l" FontSize="10" LineHeight="12" LineStackingStrategy="BlockLineHeight" Foreground="#94A3B8" Margin="4,2,0,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="TrendText" Text="→" FontSize="15" FontWeight="Bold" LineHeight="18" LineStackingStrategy="BlockLineHeight" Foreground="#10B981" VerticalAlignment="Center" Margin="5,0,0,0"/>
+            <TextBlock x:Name="AgeText" Text="· 0 m" FontSize="10" LineHeight="12" LineStackingStrategy="BlockLineHeight" Foreground="#94A3B8" VerticalAlignment="Center" Margin="5,1,0,0"/>
         </StackPanel>
     </Border>
 </Window>
@@ -1194,17 +1201,21 @@ namespace LibreBar11.Views
                 Height = targetHeight;
 
             PillBorder.CornerRadius = new CornerRadius(compact ? 7 : 8);
-            PillBorder.Padding = compact ? new Thickness(7, 2, 7, 2) : new Thickness(10, 4, 10, 4);
+            PillBorder.Padding = compact ? new Thickness(8, 0, 8, 0) : new Thickness(10, 0, 10, 0);
             StatusDot.Width = compact ? 6.5 : 8;
             StatusDot.Height = compact ? 6.5 : 8;
             StatusDot.Margin = new Thickness(0, 0, compact ? 5 : 7, 0);
             ValueText.FontSize = compact ? 13.5 : 15;
+            ValueText.LineHeight = compact ? 16 : 18;
             UnitText.FontSize = compact ? 9.5 : 10;
-            UnitText.Margin = compact ? new Thickness(3, 2, 0, 0) : new Thickness(4, 3, 0, 0);
+            UnitText.LineHeight = compact ? 11 : 12;
+            UnitText.Margin = compact ? new Thickness(3, 1.5, 0, 0) : new Thickness(4, 2, 0, 0);
             TrendText.FontSize = compact ? 13.5 : 15;
+            TrendText.LineHeight = compact ? 16 : 18;
             TrendText.Margin = new Thickness(compact ? 3.5 : 5, 0, 0, 0);
             AgeText.FontSize = compact ? 9.5 : 10;
-            AgeText.Margin = new Thickness(compact ? 4 : 5, 1, 0, 0);
+            AgeText.LineHeight = compact ? 11 : 12;
+            AgeText.Margin = compact ? new Thickness(4, 0.5, 0, 0) : new Thickness(5, 1, 0, 0);
 
             ValueText.Text = valueStr;
             UnitText.Text = unitStr;
@@ -1916,7 +1927,14 @@ namespace LibreBar11.Views
                     </Grid>
                 </Border>
 
-                <TextBlock x:Name="DataStatusFooter" Grid.Row="3" Margin="0,10,0,0" Text="Připraveno" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <Grid Grid.Row="3" Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="DataStatusFooter" Grid.Column="0" Text="Připraveno" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="DataSensorFooter" Grid.Column="1" Text="" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0" Visibility="Collapsed"/>
+                </Grid>
             </Grid>
 
             <!-- TAB 2: NASTAVENÍ (5 sbalovacích sekcí) -->
@@ -2273,7 +2291,7 @@ namespace LibreBar11.Views
                                     <TextBlock x:Name="AboutDescText" Text="Nativní zobrazovač glykémie ze senzoru FreeStyle Libre 2+ na hlavní lištu Windows 11." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v0.10.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v0.11.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                             </Grid>
@@ -2314,9 +2332,8 @@ namespace LibreBar11.Views
                     <Border Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="16,14">
                         <StackPanel>
                             <TextBlock x:Name="AboutNoticeTitleText" Text="Připojení a důležité upozornění" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock x:Name="AboutSensorSummaryText" Text="Senzor: čekám na připojení k LibreLinkUP" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             <TextBlock x:Name="AboutDisclaimerText" Text="LibreBar 11 slouží pouze pro informativní zobrazení hodnot přebíraných z účtu sledujícího LibreLinkUP. Nenahrazuje oficiální aplikaci FreeStyle Libre ani lékařské rozhodování a zvukové alarmy v mobilním telefonu."
-                                       FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="17"/>
+                                       FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="17"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -2646,7 +2663,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v0.10.0";
+        public const string AppVersionLabel = "v0.11.0";
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
@@ -2890,7 +2907,8 @@ namespace LibreBar11.Views
                 if (_lastReading == null)
                 {
                     KpiStatusText.Text = L.T("KpiWaiting");
-                    AboutSensorSummaryText.Text = L.T("AboutSensorWaiting");
+                    DataSensorFooter.Text = string.Empty;
+                    DataSensorFooter.Visibility = Visibility.Collapsed;
                     if (string.IsNullOrEmpty(_lastStatusNote))
                         DataStatusFooter.Text = L.T("DataFooterReady");
                 }
@@ -3597,15 +3615,17 @@ namespace LibreBar11.Views
             if (reading == null)
             {
                 AlarmBanner.Visibility = Visibility.Collapsed;
-                AboutSensorSummaryText.Text = L.T("AboutSensorWaiting");
+                DataSensorFooter.Text = string.Empty;
+                DataSensorFooter.Visibility = Visibility.Collapsed;
                 KpiStatusText.Text = L.T("KpiWaiting");
                 return;
             }
 
             HeaderSourceText.Text = $"· {reading.PatientName}";
-            AboutSensorSummaryText.Text = string.IsNullOrEmpty(reading.SensorSerial)
-                ? L.F("AboutSensorSummary", reading.PatientName, reading.SensorDay)
-                : L.F("AboutSensorSummarySn", reading.PatientName, reading.SensorDay, reading.SensorSerial);
+            DataSensorFooter.Text = string.IsNullOrWhiteSpace(reading.SensorSerial)
+                ? L.F("DataFooterSensorDay", reading.SensorDay)
+                : L.F("DataFooterSensorDaySn", reading.SensorDay, reading.SensorSerial);
+            DataSensorFooter.Visibility = Visibility.Visible;
 
             bool useMmol = _config.Unit == GlucoseUnit.MmolL;
             string unitStr = useMmol ? "mmol/l" : "mg/dl";
@@ -4261,6 +4281,7 @@ namespace LibreBar11
         private AlarmKind _acknowledgedAlarmKind = AlarmKind.None;
         private DateTimeOffset? _snoozeUntilUtc;
         private bool _blinkPhase;
+        private bool _lastFetchFailed;
         private bool _updateCheckInFlight;
         private DateTime _lastUpdateClockTickUtc = DateTime.MinValue;
 
@@ -4323,6 +4344,10 @@ namespace LibreBar11
                     }
                     _activeAlarmKind = recalc;
                 }
+                if (_latestReading != null && !_lastFetchFailed)
+                {
+                    _lastStatusNote = L.F("DataFooterUpdated", _latestReading.TimestampUtc.ToLocalTime().ToString("HH:mm"));
+                }
                 _lastWidgetSignature = string.Empty;
                 _lastTraySignature = string.Empty;
                 RenderVisualState();
@@ -4358,9 +4383,8 @@ namespace LibreBar11
                     _flyout.SetConnectionState(true);
 
                     _activeAlarmKind = EvaluateAlarm(_latestReading.ValueMgDl);
-                    _lastStatusNote = string.IsNullOrEmpty(_latestReading.SensorSerial)
-                        ? L.F("DataFooterUpdated", _latestReading.TimestampUtc.ToLocalTime().ToString("HH:mm:ss"))
-                        : L.F("DataFooterUpdatedDay", _latestReading.TimestampUtc.ToLocalTime().ToString("HH:mm:ss"), _latestReading.SensorDay);
+                    _lastFetchFailed = false;
+                    _lastStatusNote = L.F("DataFooterUpdated", _latestReading.TimestampUtc.ToLocalTime().ToString("HH:mm"));
                     _lastWidgetSignature = string.Empty;
                     _lastTraySignature = string.Empty;
                     RenderVisualState();
@@ -4613,10 +4637,9 @@ namespace LibreBar11
                 }
                 _activeAlarmKind = newAlarm;
 
-                string timeStr = _latestReading.TimestampUtc.ToLocalTime().ToString("HH:mm:ss");
-                _lastStatusNote = string.IsNullOrEmpty(_latestReading.SensorSerial)
-                    ? L.F("DataFooterUpdated", timeStr)
-                    : L.F("DataFooterUpdatedDay", timeStr, _latestReading.SensorDay);
+                string timeStr = _latestReading.TimestampUtc.ToLocalTime().ToString("HH:mm");
+                _lastFetchFailed = false;
+                _lastStatusNote = L.F("DataFooterUpdated", timeStr);
                 _lastWidgetSignature = string.Empty;
                 _lastTraySignature = string.Empty;
                 RenderVisualState();
@@ -4626,6 +4649,7 @@ namespace LibreBar11
             }
             catch (Exception ex)
             {
+                _lastFetchFailed = true;
                 _flyout.SetConnectionState(false, L.T("ConnErrShort"));
                 _lastStatusNote = L.F("DataFooterError", ex.Message);
                 _flyout.RenderReading(_latestReading, _lastStatusNote, _activeAlarmKind != AlarmKind.None, _activeAlarmKind == _acknowledgedAlarmKind, _snoozeUntilUtc);
@@ -4760,6 +4784,8 @@ namespace LibreBar11
                     isStale,
                     flashInvert,
                     hasUnackAlarm);
+                if (_widget.IsVisible)
+                    Win32TaskbarHelper.AnchorToTaskbarLeft(_widget, _config.LeftOffsetPx);
             }
 
             string traySig = $"{valueStr}|{(isLow ? 'L' : isHigh ? 'H' : 'N')}|{_config.TrayStyle}|{darkTheme}|{isStale}|{flashInvert}";
@@ -4917,7 +4943,7 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v0.10.0)
+4. FUNKCE APLIKACE (v0.11.0)
    - Všech 5 sekcí v Nastavení je sbalovacích (s uloženým stavem), každé číselné pole má krokovací tlačítka „− / +“ a přijímá tečku i čárku.
    - V sekci Připojení LibreLinkUP najdete volbu zobrazování jména v horním panelu, tlačítko „Aktualizovat hodnotu glykémie“ a tlačítko „Odhlásit se“.
    - Interval obnovy se nastavuje přehledně v minutách (1–10 min); cílové rozmezí i alarmy jsou bezpečně omezeny na 1,0–15,0 mmol/l (18–270 mg/dl).

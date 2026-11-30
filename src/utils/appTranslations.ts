@@ -54,6 +54,8 @@ export interface AppStrings {
   aboveTargetRange: string;
   olderThanMin: (m: number) => string;
   chartTrendTitle: (h: number, low: string, high: string, unit: string) => string;
+  dataFooterUpdated: (time: string) => string;
+  dataFooterSensorDaySn: (day: number, total: number, sn: string) => string;
   alarmLowTitle: string;
   alarmHighTitle: string;
   snoozeAlarm: string;
@@ -165,6 +167,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboveTargetRange: 'Nad cílovým rozmezím',
     olderThanMin: (m) => `Starší než ${m} min`,
     chartTrendTitle: (h, low, high, unit) => `${h}hodinový trend · Cílové rozmezí ${low}–${high} ${unit}`,
+    dataFooterUpdated: (time) => `Aktualizováno ${time}`,
+    dataFooterSensorDaySn: (day, total, sn) => (sn ? `Senzor Den ${day}/${total} · SN ${sn}` : `Senzor Den ${day}/${total}`),
     alarmLowTitle: 'Alarm nízké glykémie',
     alarmHighTitle: 'Alarm vysoké glykémie',
     snoozeAlarm: 'Odložit alarm',
@@ -274,6 +278,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboveTargetRange: 'Nad cieľovým rozmedzím',
     olderThanMin: (m) => `Staršie ako ${m} min`,
     chartTrendTitle: (h, low, high, unit) => `${h}-hodinový trend · Cieľové rozmedzie ${low}–${high} ${unit}`,
+    dataFooterUpdated: (time) => `Aktualizované ${time}`,
+    dataFooterSensorDaySn: (day, total, sn) => (sn ? `Senzor Deň ${day}/${total} · SN ${sn}` : `Senzor Deň ${day}/${total}`),
     alarmLowTitle: 'Alarm nízkej glykémie',
     alarmHighTitle: 'Alarm vysokej glykémie',
     snoozeAlarm: 'Odložiť alarm',
@@ -383,6 +389,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboveTargetRange: 'Powyżej zakresu',
     olderThanMin: (m) => `Starsze niż ${m} min`,
     chartTrendTitle: (h, low, high, unit) => `Trend ${h}-godzinny · Zakres ${low}–${high} ${unit}`,
+    dataFooterUpdated: (time) => `Zaktualizowano ${time}`,
+    dataFooterSensorDaySn: (day, total, sn) => (sn ? `Sensor Dzień ${day}/${total} · SN ${sn}` : `Sensor Dzień ${day}/${total}`),
     alarmLowTitle: 'Alarm niskiej glikemii',
     alarmHighTitle: 'Alarm wysokiej glikemii',
     snoozeAlarm: 'Wycisz alarm',
@@ -492,6 +500,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboveTargetRange: 'Above target range',
     olderThanMin: (m) => `Older than ${m} min`,
     chartTrendTitle: (h, low, high, unit) => `${h}-hour trend · Target range ${low}–${high} ${unit}`,
+    dataFooterUpdated: (time) => `Updated ${time}`,
+    dataFooterSensorDaySn: (day, total, sn) => (sn ? `Sensor Day ${day}/${total} · SN ${sn}` : `Sensor Day ${day}/${total}`),
     alarmLowTitle: 'Low glucose alarm',
     alarmHighTitle: 'High glucose alarm',
     snoozeAlarm: 'Snooze alarm',
@@ -601,6 +611,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboveTargetRange: 'Über Zielbereich',
     olderThanMin: (m) => `Älter als ${m} Min.`,
     chartTrendTitle: (h, low, high, unit) => `${h}-Stunden-Verlauf · Zielbereich ${low}–${high} ${unit}`,
+    dataFooterUpdated: (time) => `Aktualisiert ${time}`,
+    dataFooterSensorDaySn: (day, total, sn) => (sn ? `Sensor Tag ${day}/${total} · SN ${sn}` : `Sensor Tag ${day}/${total}`),
     alarmLowTitle: 'Niedrig-Alarm',
     alarmHighTitle: 'Hoch-Alarm',
     snoozeAlarm: 'Alarm schlummern',
@@ -710,6 +722,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboveTargetRange: 'Por encima del rango',
     olderThanMin: (m) => `Mayor de ${m} min`,
     chartTrendTitle: (h, low, high, unit) => `Tendencia ${h} h · Rango objetivo ${low}–${high} ${unit}`,
+    dataFooterUpdated: (time) => `Actualizado ${time}`,
+    dataFooterSensorDaySn: (day, total, sn) => (sn ? `Sensor Día ${day}/${total} · SN ${sn}` : `Sensor Día ${day}/${total}`),
     alarmLowTitle: 'Alarma de glucosa baja',
     alarmHighTitle: 'Alarma de glucosa alta',
     snoozeAlarm: 'Posponer alarma',

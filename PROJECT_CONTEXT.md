@@ -6,8 +6,8 @@
 
 ## 1. Aktuální verze a pravidla verzování
 
-- **Aktuální verze aplikace:** `v0.10.0`
-- **Schéma verzování:** Výhradně `v0.x.0` (patch číslo vždy zůstává `0`, tj. `v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.7.0`, `v0.8.0`, `v0.9.0`, `v0.10.0`, …).
+- **Aktuální verze aplikace:** `v0.11.0`
+- **Schéma verzování:** Výhradně `v0.x.0` (patch číslo vždy zůstává `0`, tj. `v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.7.0`, `v0.8.0`, `v0.9.0`, `v0.10.0`, `v0.11.0`, …).
 - **Pravidlo povyšování:** Každý nový uživatelský prompt (i kdyby obsahoval 10–20 dílčích úprav) je **jedna ucelená sada změn** a povyšuje minor verzi **přesně o jeden krok** (`v0.x.0` → `v0.(x+1).0`). Nikdy se nevytváří více verzí na jeden prompt ani samostatná verze pro jednotlivé body.
 - **Pravidlo pro `CHANGELOG.md`:** `CHANGELOG.md` popisuje **výhradně změny samotné aplikace pro Windows 11** (`LibreBar 11`). Nikdy do něj neuvádět zmínky o webovém dashboardu, webovém simulátoru ani exportním rozhraní, protože changelog je určen koncovým uživatelům Windows aplikace.
 
@@ -59,6 +59,8 @@
   - Všechny tematické barvy v `FlyoutWindow.xaml` a `AlarmMenuWindow.xaml` jsou definovány přes `{DynamicResource ...Brush}` a přepínány centrálně v `ApplyTheme(bool isDark)`.
 - **Záložka Data & graf:**
   - Tlačítko **`Aktualizovat hodnotu glykémie`** NENÍ v patičce karty *Data* ani ve spodní liště *Nastavení*, ale přímo v sekci **1. Připojení LibreLinkUP** vedle tlačítka **`Odhlásit se`**.
+  - **Časy aktualizací globálně bez vteřin (`HH:mm`):** Čas poslední aktualizace v patičce karty *Data* i potvrzovací hláška po ruční aktualizaci používají výhradně hodiny a minuty (`HH:mm`).
+  - **Rozdělená patička karty *Data*:** Vlevo zůstává pouze stav/čas aktualizace (`Aktualizováno HH:mm`), vpravo se samostatně zobrazuje stáří senzoru a jeho sériové číslo (`Senzor Den X/14 · SN ...`).
   - Graf podporuje nastavitelný rozsah **`1–24 h`** (výchozí `12 h`, stepper `− / +`), dynamické škálování osy Y dle hodnot i rozmezí (včetně reálných hodnot vysoko nad `15 mmol/l`) a svislé hodinové značky/tečky na časové ose.
   - Pokud je aktivní časové odložení alarmu (`snoozeUntil`), v banneru se zobrazí přesný čas konce (`do HH:mm`) a tlačítko `Odložit alarm` je skryté, aby nedošlo k nechtěnému trvalému potvrzení.
 - **Záložka Nastavení (všech 5 sekcí jako rozbalovací `Expander` s uloženým stavem):**
@@ -74,7 +76,7 @@
   - Spodní lišta Nastavení obsahuje pouze **`Uložit`** / **`Uložit a připojit`** a **`Ukončit aplikaci`**.
   - *První spuštění (nebo nedokončený onboarding):* automaticky otevírá 2fázového **Průvodce prvním spuštěním** (`WizardPanel`): Fáze 1 (Krok 1 Jazyk s rozpoznanou vlaječkou + Motiv + Jednotky + Autostart Windows 11; Krok 2 Připojení účtu LibreLinkUP s okamžitým zobrazením glykémie na liště), Fáze 2 (Krok 3 Potvrzení + volitelná 3kroková prohlídka bez tlačítek *Přeskočit*: Vlastnosti widgetu / Cílové rozmezí pro TIR a Alarmy pro blikání / Graf a interval obnovy).
 - **Záložka O aplikaci & Aktualizace (`frydrychjiri/LibreBar11`):**
-  - Zobrazuje ikonu aplikace, název, klikací verzi **`v0.10.0`** (odkaz na `CHANGELOG.md` na GitHubu), tlačítko **`Zkontrolovat aktualizace`** přímo vedle verze, stavový řádek s tlačítkem **`Stáhnout aktualizaci (tag)`** při dostupné nové verzi, blok o vzniku aplikace, odkazy na GitHub a Releases a technicko-zdravotní upozornění (`LibreLinkUP`).
+  - Zobrazuje ikonu aplikace, název, klikací verzi **`v0.11.0`** (odkaz na `CHANGELOG.md` na GitHubu), tlačítko **`Zkontrolovat aktualizace`** přímo vedle verze, stavový řádek s tlačítkem **`Stáhnout aktualizaci (tag)`** při dostupné nové verzi, blok o vzniku aplikace, odkazy na GitHub a Releases a technicko-zdravotní upozornění (`LibreLinkUP`). Údaje o aktivním pacientovi, dni senzoru a SN senzoru se na kartě *O aplikaci* nezobrazují (jsou v patičce karty *Data*).
   - **Denní kontrola ve 14:00 lokálního času zařízení:** `App.OnOneSecondTick` kontroluje `DateTime.Now.Hour >= 14` vůči uloženému `LastUpdateCheckLocalDate` (`yyyy-MM-dd`) a jednou denně tiše ověří `https://api.github.com/repos/frydrychjiri/LibreBar11/releases`. Případné `HTTP 404` u soukromého repozitáře tiše ignoruje bez obtěžování uživatele; při dostupné aktualizaci zobrazí systémovou notifikaci (balloon tip) a odkaz na kartě *O aplikaci*.
   - **Validace URL aktualizací:** Otevírají se výhradně odkazy začínající `https://github.com/frydrychjiri/LibreBar11/` nebo `https://objects.githubusercontent.com/`.
 - **Kliknutí na widget / Tray ikonu při blikajícím alarmu:**
@@ -107,9 +109,12 @@
 11. **Oprava podpisu metod `TaskbarWidgetWindow` a ochrana stavu `Expander` při přepínání záložek:**
    - *Problém:* V `App.xaml.cs` z předchozí refaktorizace zůstalo volání neexistující metody `_widget.RefreshMenuTexts()` (správně `RefreshTranslations()`) a prohozené parametry `_widget.UpdateDisplay(..., showUnit, showAge, bool, ...)` oproti signatuře `(..., WidgetSizeMode, bool showUnit, bool showAge, ...)`. Zároveň programové rozbalení `ConnectionExpander` při odhlášení bez hlídače `_isInitializing` přepisovalo uložený stav `ExpandConnectionSection`.
    - *Řešení:* Sjednoceny signatury `RefreshTranslations()` a `UpdateDisplay(...)`; všechny programové změny `Expander.IsExpanded` a `SetConnectionState` probíhají pod hlídačem `_isInitializing`, takže uživatelský stav všech 5 sekcí zůstává věrně uložený.
-12. **GitHub Actions `setup-node` a instalace bez `package-lock.json`:**
-   - *Problém:* Repozitář používá `bun.lock` (nemá `package-lock.json`) a má v `package.json` kombinaci `vite@^8.3` s `esbuild@^0.25`, takže `cache: 'npm'` u `actions/setup-node@v4` i `npm ci` / holý `npm install` selžou (`Dependencies lock file is not found` / `ERESOLVE`).
-   - *Řešení:* V `.github/workflows/release.yml` nepoužívat `cache: 'npm'` ani `npm ci`, ale `npm install --no-audit --no-fund --legacy-peer-deps` a následně `npx --no-install tsx scripts/export-win-project.ts ./win-build`.
+12. **GitHub Actions `setup-node`, instalace bez `package-lock.json` a Node 24 akce:**
+   - *Problém:* Repozitář používá `bun.lock` (nemá `package-lock.json`) a má v `package.json` kombinaci `vite@^8.3` s `esbuild@^0.25`, takže `cache: 'npm'` i `npm ci` / holý `npm install` selžou (`Dependencies lock file is not found` / `ERESOLVE`). Starší verze akcí (`@v4`, `action-gh-release@v2`) navíc na GitHub Actions vyvolávají varování o ukončení podpory Node.js 20.
+   - *Řešení:* V `.github/workflows/release.yml` používat Node 24 nativní verze akcí (`actions/checkout@v7`, `actions/setup-node@v7`, `actions/setup-dotnet@v6`, `actions/upload-artifact@v7`, `softprops/action-gh-release@v3`), vynechat `cache: 'npm'` i `npm ci`, instalovat přes `npm install --no-audit --no-fund --legacy-peer-deps` a exportovat přes `npx --no-install tsx scripts/export-win-project.ts ./win-build`.
+13. **Vertikální vystředění kompaktního widgetu na liště:**
+   - *Problém:* V kompaktní velikosti (`Height=32`) působil widget i jeho vnitřní text mírně nevycentrovaně — jednak kvůli prahu `>= 1.0` a `Math.Max(2, ...)` v `AnchorToTaskbarLeft` při přepočtu podle `scaleY`, jednak kvůli svislému paddingu `PillBorder` a typografické výšce písma `Segoe UI` (prázdné místo pro spodní dotahy pod číslicemi).
+   - *Řešení:* V `AnchorToTaskbarLeft` používat `window.Height`, `Math.Max(0, ...)`, zaokrouhlení na fyzické pixely a toleranci `0.25`; po každém překreslení velikosti ihned zavolat kotvení. Na `TaskbarWidgetWindow` zapnout `UseLayoutRounding="True"`, `SnapsToDevicePixels="True"`, nulový svislý `Padding` u `PillBorder` a pevné `LineStackingStrategy="BlockLineHeight"` + `LineHeight` na `TextBlock` prvcích.
 
 ---
 
