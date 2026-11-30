@@ -4,6 +4,12 @@
 
 ---
 
+## v0.10.0 — Automatická kontrola aktualizací z GitHub Releases a podpora beta kanálu
+- **Kontrola aktualizací na kartě *O aplikaci*:** Vedle aktuální verze (`v0.10.0`) přibylo tlačítko **Zkontrolovat aktualizace**, které ověří nová vydání na GitHubu (`frydrychjiri/LibreBar11`) a při nálezu novější verze nabídne přímé tlačítko pro stažení `LibreBar11.exe`.
+- **Denní kontrola na pozadí ve 14:00:** Aplikace jednou denně po 14:00 lokálního času zařízení tiše zkontroluje dostupnost nové verze (pokud byl počítač ve 14:00 vypnutý, provede kontrolu po jeho zapnutí v daný den) a při nalezení aktualizace zobrazí nenápadné upozornění v oznamovací oblasti.
+- **Volba testovacích (beta / pre-release) verzí:** V sekci *Obecné, motiv a jazyk* přibylo zaškrtávátko **Zahrnout testovací (beta) verze při kontrole aktualizací** (ve výchozím stavu vypnuto — sleduje jen stabilní vydání).
+- **Propojení odkazů na GitHub projektu:** Odkaz na changelog, web projektu i přehled vydání v záložce *O aplikaci* nyní směřuje přímo na repozitář `frydrychjiri/LibreBar11`.
+
 ## v0.9.0 — Hláška nad tlačítkem aktualizace glykémie a intuitivní směr šipek sekcí
 - **Hláška přímo u akčního tlačítka:** Po kliknutí na **Aktualizovat hodnotu glykémie** nebo **Odhlásit se** v první sekci nastavení se potvrzovací či chybová zpráva nově zobrazí přímo nad příslušnými tlačítky v sekci *Připojení LibreLinkUP*, nikoliv dole nad tlačítkem *Uložit*.
 - **Směr šipek sbalovacích sekcí:** Sbalené sekce v Nastavení nyní ukazují šipkou dolů (rozbalit) a rozbalené sekce šipkou nahoru (sbalit).

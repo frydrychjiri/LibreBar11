@@ -6,8 +6,8 @@
 
 ## 1. Aktuální verze a pravidla verzování
 
-- **Aktuální verze aplikace:** `v0.9.0`
-- **Schéma verzování:** Výhradně `v0.x.0` (patch číslo vždy zůstává `0`, tj. `v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.7.0`, `v0.8.0`, `v0.9.0`, …).
+- **Aktuální verze aplikace:** `v0.10.0`
+- **Schéma verzování:** Výhradně `v0.x.0` (patch číslo vždy zůstává `0`, tj. `v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.7.0`, `v0.8.0`, `v0.9.0`, `v0.10.0`, …).
 - **Pravidlo povyšování:** Každý nový uživatelský prompt (i kdyby obsahoval 10–20 dílčích úprav) je **jedna ucelená sada změn** a povyšuje minor verzi **přesně o jeden krok** (`v0.x.0` → `v0.(x+1).0`). Nikdy se nevytváří více verzí na jeden prompt ani samostatná verze pro jednotlivé body.
 - **Pravidlo pro `CHANGELOG.md`:** `CHANGELOG.md` popisuje **výhradně změny samotné aplikace pro Windows 11** (`LibreBar 11`). Nikdy do něj neuvádět zmínky o webovém dashboardu, webovém simulátoru ani exportním rozhraní, protože changelog je určen koncovým uživatelům Windows aplikace.
 
@@ -70,11 +70,13 @@
   2. `Vlastnosti widgetu`: `Velikost widgetu` (`Standardní` vs `Kompaktní`), `Umístění`, `Posun zleva (px)`, `Zobrazovat jednotku (mmol/l)` / `(mg/dl)`, `Zobrazovat stáří hodnoty`, `Zešednout text při staré hodnotě`, `Formát stáří hodnoty`, `Zešednutí starých dat po (min)`.
   3. `Cílové rozmezí a graf`: `Jednotky`, **`Interval obnovy (min)`** (`1–10 min` celočíselně), `Cílové rozmezí od / do` a `Délka grafu (1–24 h)`.
   4. `Alarmy`: `Alarm nízké glykémie`, `Alarm vysoké glykémie`, `Odložení alarmu (min)`, `Blikat při překročení prahů alarmu`.
-  5. `Obecné, motiv a jazyk`: `Jazyk aplikace` (6 jazyků + vlaječky + autodetekce s rozpoznanou vlaječkou/názvem), `Motiv aplikace`, `Spouštět automaticky po startu Windows 11`. *(Tlačítko pro ruční spuštění průvodce v Nastavení není.)*
+  5. `Obecné, motiv a jazyk`: `Jazyk aplikace` (6 jazyků + vlaječky + autodetekce s rozpoznanou vlaječkou/názvem), `Motiv aplikace`, `Spouštět automaticky po startu Windows 11`, **`Zahrnout testovací (beta) verze při kontrole aktualizací`** (`IncludeBetaUpdates`, výchozí `false`). *(Tlačítko pro ruční spuštění průvodce v Nastavení není.)*
   - Spodní lišta Nastavení obsahuje pouze **`Uložit`** / **`Uložit a připojit`** a **`Ukončit aplikaci`**.
   - *První spuštění (nebo nedokončený onboarding):* automaticky otevírá 2fázového **Průvodce prvním spuštěním** (`WizardPanel`): Fáze 1 (Krok 1 Jazyk s rozpoznanou vlaječkou + Motiv + Jednotky + Autostart Windows 11; Krok 2 Připojení účtu LibreLinkUP s okamžitým zobrazením glykémie na liště), Fáze 2 (Krok 3 Potvrzení + volitelná 3kroková prohlídka bez tlačítek *Přeskočit*: Vlastnosti widgetu / Cílové rozmezí pro TIR a Alarmy pro blikání / Graf a interval obnovy).
-- **Záložka O aplikaci:**
-  - Zobrazuje ikonu aplikace, název, klikací verzi **`v0.9.0`** (připraveno pro odkaz na changelog), blok o vzniku aplikace, odkazy na web/podporu a technicko-zdravotní upozornění (`LibreLinkUP`).
+- **Záložka O aplikaci & Aktualizace (`frydrychjiri/LibreBar11`):**
+  - Zobrazuje ikonu aplikace, název, klikací verzi **`v0.10.0`** (odkaz na `CHANGELOG.md` na GitHubu), tlačítko **`Zkontrolovat aktualizace`** přímo vedle verze, stavový řádek s tlačítkem **`Stáhnout aktualizaci (tag)`** při dostupné nové verzi, blok o vzniku aplikace, odkazy na GitHub a Releases a technicko-zdravotní upozornění (`LibreLinkUP`).
+  - **Denní kontrola ve 14:00 lokálního času zařízení:** `App.OnOneSecondTick` kontroluje `DateTime.Now.Hour >= 14` vůči uloženému `LastUpdateCheckLocalDate` (`yyyy-MM-dd`) a jednou denně tiše ověří `https://api.github.com/repos/frydrychjiri/LibreBar11/releases`. Případné `HTTP 404` u soukromého repozitáře tiše ignoruje bez obtěžování uživatele; při dostupné aktualizaci zobrazí systémovou notifikaci (balloon tip) a odkaz na kartě *O aplikaci*.
+  - **Validace URL aktualizací:** Otevírají se výhradně odkazy začínající `https://github.com/frydrychjiri/LibreBar11/` nebo `https://objects.githubusercontent.com/`.
 - **Kliknutí na widget / Tray ikonu při blikajícím alarmu:**
   - Otevře širší `AlarmMenuWindow` (`Width="368"`, `TextWrapping="Wrap"`) podporující světlý i tmavý motiv se 3 volbami: *Odložit alarm*, *Odložit alarm na X min*, *Otevřít LibreBar 11*.
 
@@ -115,7 +117,8 @@
 - **`src/types/glucose.ts` & `src/utils/glucoseHelpers.ts`:** Typy (`WindowsAppConfig`, `WidgetSizeMode`, `AppLanguage`, `AgeDisplayMode`, `GlucosePoint`), převody (`18.0182`), 24h simulace a formátování stáří.
 - **`src/utils/localizationGeneratorCs.ts` & `src/utils/appTranslations.ts` & `src/components/CountryFlagIcon.tsx`:** Kompletní 6jazyčné slovníky (`cs`, `sk`, `pl`, `en`, `de`, `es`) + autodetekce systému a vektorové vlaječky pro WPF i webový simulátor.
 - **`src/utils/appIconData.ts` & `public/app.ico`:** Převedená 7-rozlišená ikona aplikace (Base64 modul pro synchronní generátor ZIP i statický asset).
-- **`src/utils/windowsProjectGenerator.ts`:** Zdroj pravdy pro `.NET 8 WPF` projekt (`LibreBar11.csproj`, `app.manifest`, binární `app.ico`, `App.xaml*`, `Models/AppConfig.cs`, `Services/LocalizationService.cs`, `Services/*`, `Views/*`, `build-exe.bat`).
+- **`src/utils/windowsProjectGenerator.ts`:** Zdroj pravdy pro `.NET 8 WPF` projekt (`LibreBar11.csproj`, `app.manifest`, binární `app.ico`, `App.xaml*`, `Models/AppConfig.cs`, `Services/LocalizationService.cs`, `Services/UpdateCheckerService.cs`, `Services/*`, `Views/*`, `build-exe.bat`).
+- **`.github/workflows/release.yml` & `scripts/export-win-project.ts`:** Cloudový CI build pro `frydrychjiri/LibreBar11` na `windows-latest` spouštěný pouze při tagu `v*` nebo ručně (`workflow_dispatch`); exportuje čistý .NET projekt z generátoru, publikuje `LibreBar11.exe` a u tagů `v0.*` / `-beta` automaticky nastavuje příznak `Pre-release`.
 - **`src/App.tsx` & komponenty (`Win11TaskbarSimulator.tsx`, `ProjectExportView.tsx`, `GlucoseChart.tsx`, `FeasibilityView.tsx`, `ConnectModal.tsx`):** Webový přehled, simulátor a export `.zip`.
 
 ### Sdílený datový a alarmový model

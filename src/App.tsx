@@ -87,6 +87,7 @@ export default function App() {
     showPatientNameInHeader: true,
     blinkOnAlarm: true,
     startWithWindows: true,
+    includeBetaUpdates: false,
     expandConnectionSection: false,
     expandWidgetSection: true,
     expandTargetChartSection: true,

@@ -1,0 +1,108 @@
+name: Build & Release LibreBar 11
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Verze sestavení bez "v" (např. 0.10.0 nebo 1.0.0; prázdné = verze z projektu)'
+        required: false
+        default: ''
+      create_release:
+        description: 'Vytvořit GitHub Release při ručním spuštění?'
+        type: boolean
+        required: false
+        default: false
+      prerelease:
+        description: 'Označit ruční Release jako Pre-release (beta)?'
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Export .NET 8 WPF project
+        run: npx tsx scripts/export-win-project.ts ./win-build
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Resolve build version
+        id: ver
+        shell: pwsh
+        run: |
+          $rawTag = "${{ github.ref_name }}"
+          $inputVer = "${{ inputs.version }}".Trim().TrimStart('v')
+          if ("${{ github.event_name }}" -eq "push" -and "${{ github.ref }}".StartsWith("refs/tags/v")) {
+            $ver = $rawTag.TrimStart('v')
+          } elseif (-not [string]::IsNullOrWhiteSpace($inputVer)) {
+            $ver = $inputVer
+          } else {
+            [xml]$proj = Get-Content "./win-build/LibreBar11.csproj"
+            $ver = $proj.Project.PropertyGroup.Version.Trim()
+          }
+          $baseNum = ($ver -split '-')[0]
+          $parts = $baseNum.Split('.')
+          while ($parts.Count -lt 4) { $parts += '0' }
+          $num4 = ($parts[0..3] -join '.')
+          $isPre = if ("${{ github.event_name }}" -eq "push") {
+            ($ver.Contains('-') -or $ver.StartsWith('0.')).ToString().ToLower()
+          } else {
+            "${{ inputs.prerelease }}".ToLower()
+          }
+          "semver=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "num4=$num4" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "is_prerelease=$isPre" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag_name=v$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Publish single-file LibreBar11.exe
+        run: >
+          dotnet publish ./win-build/LibreBar11.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:Version=${{ steps.ver.outputs.semver }}
+          -p:AssemblyVersion=${{ steps.ver.outputs.num4 }}
+          -p:FileVersion=${{ steps.ver.outputs.num4 }}
+          -o ./dist-exe
+
+      - name: Upload LibreBar11.exe workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LibreBar11-win-x64-${{ steps.ver.outputs.semver }}
+          path: ./dist-exe/LibreBar11.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag_name }}
+          name: LibreBar 11 ${{ steps.ver.outputs.tag_name }}
+          files: ./dist-exe/LibreBar11.exe
+          prerelease: ${{ steps.ver.outputs.is_prerelease }}
+          generate_release_notes: true

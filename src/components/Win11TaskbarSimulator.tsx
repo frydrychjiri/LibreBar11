@@ -60,6 +60,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [simStaleDemo, setSimStaleDemo] = useState(false);
   const [connectionFeedback, setConnectionFeedback] = useState<string | null>(null);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [aboutUpdateChecked, setAboutUpdateChecked] = useState(false);
   const [dpiScale, setDpiScale] = useState<'100' | '125' | '150'>('100');
   const [blinkPhase, setBlinkPhase] = useState(false);
 
@@ -1795,6 +1796,15 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               />
                               <span>{s.startWithWindows}</span>
                             </label>
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={config.includeBetaUpdates}
+                                onChange={(e) => onConfigChange({ includeBetaUpdates: e.target.checked })}
+                                className="accent-[#2D5F8B]"
+                              />
+                              <span>{s.includeBetaUpdatesLabel}</span>
+                            </label>
                           </div>
                         )}
                       </div>
@@ -1833,33 +1843,66 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   {flyoutTab === 'about' && (
                     <div className="p-4 space-y-3 text-xs max-h-[340px] overflow-y-auto">
                       <div
-                        className={`rounded-lg border p-3 flex items-start justify-between gap-3 ${
+                        className={`rounded-lg border p-3 space-y-2.5 ${
                           isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
                         }`}
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <img
-                            src="/assets/aistudio/LibreBar11_f499fedd.png"
-                            alt="LibreBar 11"
-                            className="w-10 h-10 rounded-lg shrink-0"
-                          />
-                          <div>
-                            <div className="text-sm font-bold">LibreBar 11</div>
-                            <div className={`text-[11px] mt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
-                              {s.aboutDesc}
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <img
+                              src="/assets/aistudio/LibreBar11_f499fedd.png"
+                              alt="LibreBar 11"
+                              className="w-10 h-10 rounded-lg shrink-0"
+                            />
+                            <div>
+                              <div className="text-sm font-bold">LibreBar 11</div>
+                              <div className={`text-[11px] mt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {s.aboutDesc}
+                              </div>
                             </div>
                           </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <a
+                              href="https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border font-mono text-[11px] font-semibold transition-colors ${
+                                isDarkTaskbar
+                                  ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                  : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
+                              }`}
+                              title="Changelog"
+                            >
+                              v0.10.0 <ExternalLink className="w-3 h-3 opacity-70" />
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => setAboutUpdateChecked(true)}
+                              className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer ${
+                                isDarkTaskbar
+                                  ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                  : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
+                              }`}
+                            >
+                              {s.checkUpdatesBtn}
+                            </button>
+                          </div>
                         </div>
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border font-mono text-[11px] font-semibold shrink-0 ${
-                            isDarkTaskbar
-                              ? 'bg-[#2A313D] border-[#3C4556] text-slate-200'
-                              : 'bg-slate-100 border-slate-300 text-slate-800'
+                        <div
+                          className={`text-[11px] ${
+                            aboutUpdateChecked
+                              ? 'text-emerald-500 font-medium'
+                              : isDarkTaskbar
+                                ? 'text-slate-400'
+                                : 'text-slate-500'
                           }`}
-                          title="Changelog"
                         >
-                          v0.9.0 <ExternalLink className="w-3 h-3 opacity-70" />
-                        </span>
+                          {aboutUpdateChecked
+                            ? config.includeBetaUpdates
+                              ? s.updateSimResultBeta
+                              : s.updateSimResultStable
+                            : s.updateScheduleHint}
+                        </div>
                       </div>
 
                       <div
@@ -1874,18 +1917,26 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       </div>
 
                       <div className="grid grid-cols-2 gap-2.5">
-                        <div
-                          className={`rounded-lg border p-2.5 text-center font-semibold ${
+                        <a
+                          href="https://github.com/frydrychjiri/LibreBar11"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`rounded-lg border p-2.5 text-center font-semibold transition-colors ${
                             isDarkTaskbar
-                              ? 'bg-[#2A313D] border-[#3C4556] text-slate-200'
-                              : 'bg-slate-100 border-slate-300 text-slate-800'
+                              ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                              : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
                           }`}
                         >
                           {s.aboutWebBtn}
-                        </div>
-                        <div className="rounded-lg border border-[#4782B5] bg-[#2D5F8B] text-white p-2.5 text-center font-semibold">
+                        </a>
+                        <a
+                          href="https://github.com/frydrychjiri/LibreBar11/releases"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-lg border border-[#4782B5] bg-[#2D5F8B] hover:bg-[#244E73] text-white p-2.5 text-center font-semibold transition-colors"
+                        >
                           {s.aboutSupportBtn}
-                        </div>
+                        </a>
                       </div>
 
                       <div

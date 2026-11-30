@@ -1,0 +1,54 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { generateWindowsProjectFiles } from '../src/utils/windowsProjectGenerator';
+import type { WindowsAppConfig } from '../src/types/glucose';
+
+const outDir = path.resolve(process.argv[2] ?? 'win-build');
+
+const defaultConfig: WindowsAppConfig = {
+  unit: 'mmol',
+  placementMode: 'both',
+  trayStyle: 'solid_card',
+  widgetSize: 'standard',
+  targetLowMgDl: 70,
+  targetHighMgDl: 180,
+  lowThresholdMgDl: 70,
+  highThresholdMgDl: 180,
+  pollIntervalSec: 60,
+  snoozeMinutes: 15,
+  enableStaleGrayout: true,
+  staleMinutes: 15,
+  chartHours: 12,
+  ageDisplayMode: 'minutes',
+  region: 'auto',
+  taskbarTheme: 'auto',
+  language: 'auto',
+  leftOffsetPx: 64,
+  showUnitInTaskbar: true,
+  showAgeInTaskbar: true,
+  showPatientNameInHeader: true,
+  blinkOnAlarm: true,
+  startWithWindows: true,
+  includeBetaUpdates: false,
+  expandConnectionSection: false,
+  expandWidgetSection: true,
+  expandTargetChartSection: true,
+  expandAlarmsSection: true,
+  expandGeneralSection: true,
+};
+
+fs.rmSync(outDir, { recursive: true, force: true });
+fs.mkdirSync(outDir, { recursive: true });
+
+const files = generateWindowsProjectFiles(defaultConfig);
+for (const file of files) {
+  const dest = path.join(outDir, file.path);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  if (file.binaryContent) {
+    fs.writeFileSync(dest, file.binaryContent);
+  } else {
+    fs.writeFileSync(dest, file.content, 'utf8');
+  }
+}
+
+console.log(`Exported ${files.length} files to ${outDir}`);
