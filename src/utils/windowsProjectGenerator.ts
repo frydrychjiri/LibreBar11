@@ -63,7 +63,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>0.8.0</Version>
+    <Version>0.9.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -73,7 +73,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="0.8.0.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="0.9.0.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -1568,12 +1568,12 @@ namespace LibreBar11.Views
                                                         <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
                                                     <ContentPresenter ContentSource="Content" VerticalAlignment="Center"/>
-                                                    <TextBlock x:Name="Arrow" Grid.Column="1" Text="▸" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                                    <Path x:Name="Arrow" Grid.Column="1" Data="M 0,1 L 4.5,5.5 L 9,1" Width="10" Height="6" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center"/>
                                                 </Grid>
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsChecked" Value="True">
-                                                    <Setter TargetName="Arrow" Property="Text" Value="▾"/>
+                                                    <Setter TargetName="Arrow" Property="Data" Value="M 0,5.5 L 4.5,1 L 9,5.5"/>
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -1759,6 +1759,7 @@ namespace LibreBar11.Views
 
                             <CheckBox x:Name="ShowNameHeaderCheck" Content="Zobrazovat jméno v horním panelu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,10"/>
 
+                            <TextBlock x:Name="ConnectionActionNotice" Text="" FontSize="11.5" Foreground="#10B981" Margin="0,0,0,6" TextWrapping="Wrap" Visibility="Collapsed"/>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -2067,7 +2068,7 @@ namespace LibreBar11.Views
                                 <TextBlock Text="LibreBar 11" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                 <TextBlock x:Name="AboutDescText" Text="Nativní zobrazovač glykémie ze senzoru FreeStyle Libre 2+ na hlavní lištu Windows 11." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
-                            <Button x:Name="VersionLinkBtn" Grid.Column="2" Content="v0.8.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="12,6" VerticalAlignment="Top"/>
+                            <Button x:Name="VersionLinkBtn" Grid.Column="2" Content="v0.9.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="12,6" VerticalAlignment="Top"/>
                         </Grid>
                     </Border>
 
@@ -2429,7 +2430,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        private const string AppVersionLabel = "v0.8.0";
+        private const string AppVersionLabel = "v0.9.0";
         private const string ChangelogUrl = "https://github.com/vas-ucet/librebar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://example.com/librebar11";
         private const string SupportUrl = "https://example.com/librebar11-podpora";
@@ -2458,7 +2459,7 @@ namespace LibreBar11.Views
         public DateTime LastDeactivatedUtc { get; private set; } = DateTime.MinValue;
 
         public event Action<bool>? ConfigSaved;
-        public event Action? RefreshRequested;
+        public event Action? RefreshFromSettingsRequested;
         public event Action? LogoutRequested;
         public event Action? AcknowledgeAlarmRequested;
         public event Action? ExitRequested;
@@ -2845,6 +2846,7 @@ namespace LibreBar11.Views
             AboutPanel.Visibility = Visibility.Collapsed;
             WizardPanel.Visibility = Visibility.Collapsed;
             SettingsSaveNotice.Visibility = Visibility.Collapsed;
+            ConnectionActionNotice.Visibility = Visibility.Collapsed;
             UpdateTabButtons();
         }
 
@@ -2873,6 +2875,7 @@ namespace LibreBar11.Views
             AboutPanel.Visibility = Visibility.Visible;
             WizardPanel.Visibility = Visibility.Collapsed;
             SettingsSaveNotice.Visibility = Visibility.Collapsed;
+            ConnectionActionNotice.Visibility = Visibility.Collapsed;
             UpdateTabButtons();
         }
 
@@ -2887,6 +2890,7 @@ namespace LibreBar11.Views
             AboutPanel.Visibility = Visibility.Collapsed;
             WizardPanel.Visibility = Visibility.Visible;
             SettingsSaveNotice.Visibility = Visibility.Collapsed;
+            ConnectionActionNotice.Visibility = Visibility.Collapsed;
 
             SyncWizardInputsFromConfig();
             SetWizardStep(startStep);
@@ -3836,6 +3840,7 @@ namespace LibreBar11.Views
             ApplyTheme(ResolveIsDarkTheme());
             RefreshTranslations();
 
+            ConnectionActionNotice.Visibility = Visibility.Collapsed;
             SettingsSaveNotice.Text = L.T("MsgSaved");
             SettingsSaveNotice.Visibility = Visibility.Visible;
             ConfigSaved?.Invoke(credentialsChanged || !_isAccountConnected);
@@ -3874,7 +3879,21 @@ namespace LibreBar11.Views
             ClosedOrHidden?.Invoke();
         }
 
-        private void OnRefreshClick(object sender, RoutedEventArgs e) => RefreshRequested?.Invoke();
+        public void NotifyConnectionRefreshResult(bool success, string message)
+        {
+            RefreshBtn.IsEnabled = true;
+            ConnectionActionNotice.Foreground = success ? GreenAccent : RoseAccent;
+            ConnectionActionNotice.Text = message;
+            ConnectionActionNotice.Visibility = Visibility.Visible;
+        }
+
+        private void OnRefreshClick(object sender, RoutedEventArgs e)
+        {
+            RefreshBtn.IsEnabled = false;
+            SettingsSaveNotice.Visibility = Visibility.Collapsed;
+            ConnectionActionNotice.Visibility = Visibility.Collapsed;
+            RefreshFromSettingsRequested?.Invoke();
+        }
 
         private void OnLogoutClick(object sender, RoutedEventArgs e)
         {
@@ -3892,8 +3911,10 @@ namespace LibreBar11.Views
                 _isInitializing = prev;
             }
             SetConnectionState(false);
-            SettingsSaveNotice.Text = L.T("MsgLoggedOut");
-            SettingsSaveNotice.Visibility = Visibility.Visible;
+            SettingsSaveNotice.Visibility = Visibility.Collapsed;
+            ConnectionActionNotice.Foreground = GreenAccent;
+            ConnectionActionNotice.Text = L.T("MsgLoggedOut");
+            ConnectionActionNotice.Visibility = Visibility.Visible;
             LogoutRequested?.Invoke();
         }
 
@@ -4061,7 +4082,7 @@ namespace LibreBar11
                 }
             };
 
-            _flyout.RefreshRequested += async () => await RefreshDataAsync();
+            _flyout.RefreshFromSettingsRequested += async () => await RefreshDataAsync(fromSettingsButton: true);
             _flyout.LogoutRequested += HandleLogoutRequested;
             _flyout.AcknowledgeAlarmRequested += AcknowledgeUntilNormal;
             _flyout.ExitRequested += ShutdownApp;
@@ -4265,7 +4286,7 @@ namespace LibreBar11
             RenderVisualState();
         }
 
-        private async Task RefreshDataAsync()
+        private async Task RefreshDataAsync(bool fromSettingsButton = false)
         {
             _pollTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(_config.PollIntervalSeconds, 60, 600));
             string password = _config.GetPassword();
@@ -4274,6 +4295,8 @@ namespace LibreBar11
                 _flyout.SetConnectionState(false);
                 _lastStatusNote = L.T("DataFooterFillCreds");
                 _flyout.RenderReading(null, _lastStatusNote, false, false, null);
+                if (fromSettingsButton)
+                    _flyout.NotifyConnectionRefreshResult(false, _lastStatusNote);
                 return;
             }
 
@@ -4300,6 +4323,8 @@ namespace LibreBar11
                 _lastTraySignature = string.Empty;
                 RenderVisualState();
                 UpdateTaskbarPosition();
+                if (fromSettingsButton)
+                    _flyout.NotifyConnectionRefreshResult(true, L.F("MsgRefreshedTime", timeStr));
             }
             catch (Exception ex)
             {
@@ -4307,6 +4332,8 @@ namespace LibreBar11
                 _lastStatusNote = L.F("DataFooterError", ex.Message);
                 _flyout.RenderReading(_latestReading, _lastStatusNote, _activeAlarmKind != AlarmKind.None, _activeAlarmKind == _acknowledgedAlarmKind, _snoozeUntilUtc);
                 _trayIcon.Text = Truncate63(L.T("TrayError"));
+                if (fromSettingsButton)
+                    _flyout.NotifyConnectionRefreshResult(false, ex.Message);
             }
         }
 
@@ -4540,7 +4567,7 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v0.8.0)
+4. FUNKCE APLIKACE (v0.9.0)
    - Všech 5 sekcí v Nastavení je nově sbalovacích (s uloženým stavem), každé číselné pole má krokovací tlačítka „− / +“ a přijímá tečku i čárku.
    - V sekci Připojení LibreLinkUP najdete volbu zobrazování jména v horním panelu, tlačítko „Aktualizovat hodnotu glykémie“ a tlačítko „Odhlásit se“.
    - Interval obnovy se nastavuje přehledně v minutách (1–10 min); cílové rozmezí i alarmy jsou bezpečně omezeny na 1,0–15,0 mmol/l (18–270 mg/dl).

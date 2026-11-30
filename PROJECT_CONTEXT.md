@@ -6,8 +6,8 @@
 
 ## 1. Aktuální verze a pravidla verzování
 
-- **Aktuální verze aplikace:** `v0.8.0`
-- **Schéma verzování:** Výhradně `v0.x.0` (patch číslo vždy zůstává `0`, tj. `v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.7.0`, `v0.8.0`, …).
+- **Aktuální verze aplikace:** `v0.9.0`
+- **Schéma verzování:** Výhradně `v0.x.0` (patch číslo vždy zůstává `0`, tj. `v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.7.0`, `v0.8.0`, `v0.9.0`, …).
 - **Pravidlo povyšování:** Každý nový uživatelský prompt (i kdyby obsahoval 10–20 dílčích úprav) je **jedna ucelená sada změn** a povyšuje minor verzi **přesně o jeden krok** (`v0.x.0` → `v0.(x+1).0`). Nikdy se nevytváří více verzí na jeden prompt ani samostatná verze pro jednotlivé body.
 - **Pravidlo pro `CHANGELOG.md`:** `CHANGELOG.md` popisuje **výhradně změny samotné aplikace pro Windows 11** (`LibreBar 11`). Nikdy do něj neuvádět zmínky o webovém dashboardu, webovém simulátoru ani exportním rozhraní, protože changelog je určen koncovým uživatelům Windows aplikace.
 
@@ -64,7 +64,9 @@
 - **Záložka Nastavení (všech 5 sekcí jako rozbalovací `Expander` s uloženým stavem):**
   - Všechna číselná pole v Nastavení i Průvodci mají krokovací tlačítka **`− / +`** a akceptují jak tečku `.`, tak čárku `,` jako desetinný oddělovač.
   - Meze pro **Cílové rozmezí** i **Alarmy** jsou bezpečně omezeny na **`1,0–15,0 mmol/l`** (**`18–270 mg/dl`**), aby nešla zadat `0` ani nesmyslně vysoká mez.
-  1. `Připojení LibreLinkUP (účet sledujícího)` (po připojení automaticky sbaleno, při odpojení rozbaleno; obsahuje E-mail, Heslo, Region, **`Zobrazovat jméno v horním panelu`**, **`Aktualizovat hodnotu glykémie`** a **`Odhlásit se`**)
+  - **Šipky sbalovacích sekcí:** U sbalené sekce směřuje šipka vždy **dolů**, u rozbalené sekce **nahoru** (`Win11Expander` v WPF i v simulátoru).
+  - **Umístění stavových hlášek v Nastavení:** Hlášky z akcí v první sekci (*Aktualizovat hodnotu glykémie*, *Odhlásit se*) se zobrazují lokálně přímo nad tlačítky této sekce (`ConnectionActionNotice`), nikoliv dole nad tlačítkem `Uložit` (`SettingsSaveNotice` slouží výhradně pro uložení nastavení).
+  1. `Připojení LibreLinkUP (účet sledujícího)` (po připojení automaticky sbaleno, při odpojení rozbaleno; obsahuje E-mail, Heslo, Region, **`Zobrazovat jméno v horním panelu`**, lokální oznamovací proužek **`ConnectionActionNotice`**, **`Aktualizovat hodnotu glykémie`** a **`Odhlásit se`**)
   2. `Vlastnosti widgetu`: `Velikost widgetu` (`Standardní` vs `Kompaktní`), `Umístění`, `Posun zleva (px)`, `Zobrazovat jednotku (mmol/l)` / `(mg/dl)`, `Zobrazovat stáří hodnoty`, `Zešednout text při staré hodnotě`, `Formát stáří hodnoty`, `Zešednutí starých dat po (min)`.
   3. `Cílové rozmezí a graf`: `Jednotky`, **`Interval obnovy (min)`** (`1–10 min` celočíselně), `Cílové rozmezí od / do` a `Délka grafu (1–24 h)`.
   4. `Alarmy`: `Alarm nízké glykémie`, `Alarm vysoké glykémie`, `Odložení alarmu (min)`, `Blikat při překročení prahů alarmu`.
@@ -72,7 +74,7 @@
   - Spodní lišta Nastavení obsahuje pouze **`Uložit`** / **`Uložit a připojit`** a **`Ukončit aplikaci`**.
   - *První spuštění (nebo nedokončený onboarding):* automaticky otevírá 2fázového **Průvodce prvním spuštěním** (`WizardPanel`): Fáze 1 (Krok 1 Jazyk s rozpoznanou vlaječkou + Motiv + Jednotky + Autostart Windows 11; Krok 2 Připojení účtu LibreLinkUP s okamžitým zobrazením glykémie na liště), Fáze 2 (Krok 3 Potvrzení + volitelná 3kroková prohlídka bez tlačítek *Přeskočit*: Vlastnosti widgetu / Cílové rozmezí pro TIR a Alarmy pro blikání / Graf a interval obnovy).
 - **Záložka O aplikaci:**
-  - Zobrazuje ikonu aplikace, název, klikací verzi **`v0.8.0`** (připraveno pro odkaz na changelog), blok o vzniku aplikace, odkazy na web/podporu a technicko-zdravotní upozornění (`LibreLinkUP`).
+  - Zobrazuje ikonu aplikace, název, klikací verzi **`v0.9.0`** (připraveno pro odkaz na changelog), blok o vzniku aplikace, odkazy na web/podporu a technicko-zdravotní upozornění (`LibreLinkUP`).
 - **Kliknutí na widget / Tray ikonu při blikajícím alarmu:**
   - Otevře širší `AlarmMenuWindow` (`Width="368"`, `TextWrapping="Wrap"`) podporující světlý i tmavý motiv se 3 volbami: *Odložit alarm*, *Odložit alarm na X min*, *Otevřít LibreBar 11*.
 

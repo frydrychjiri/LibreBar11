@@ -4,6 +4,10 @@
 
 ---
 
+## v0.9.0 — Hláška nad tlačítkem aktualizace glykémie a intuitivní směr šipek sekcí
+- **Hláška přímo u akčního tlačítka:** Po kliknutí na **Aktualizovat hodnotu glykémie** nebo **Odhlásit se** v první sekci nastavení se potvrzovací či chybová zpráva nově zobrazí přímo nad příslušnými tlačítky v sekci *Připojení LibreLinkUP*, nikoliv dole nad tlačítkem *Uložit*.
+- **Směr šipek sbalovacích sekcí:** Sbalené sekce v Nastavení nyní ukazují šipkou dolů (rozbalit) a rozbalené sekce šipkou nahoru (sbalit).
+
 ## v0.8.0 — Sbalovací sekce Nastavení, krokovací tlačítka, odhlášení a vylepšený průvodce
 - **Přehlednější Nastavení se 5 sbalovacími sekcemi:** Všech 5 sekcí v Nastavení (*Připojení LibreLinkUP*, *Vlastnosti widgetu*, *Cílové rozmezí a graf*, *Alarmy*, *Obecné, motiv a jazyk*) lze nově nezávisle sbalit i rozbalit a jejich stav se pamatuje mezi spuštěními.
 - **Odhlášení a okamžitá aktualizace přímo v sekci Připojení LibreLinkUP:** Do první sekce přibylo tlačítko **Odhlásit se** (smaže uložené údaje, resetuje relaci a vyčistí widget), volba **Zobrazovat jméno v horním panelu** a přejmenované tlačítko **Aktualizovat hodnotu glykémie**.

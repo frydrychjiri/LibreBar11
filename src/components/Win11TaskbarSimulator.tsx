@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, ChevronDown, ChevronRight, ExternalLink, Monitor, Search, Volume2, Wifi } from 'lucide-react';
+import { Bell, ChevronDown, ChevronUp, ExternalLink, Monitor, Search, Volume2, Wifi } from 'lucide-react';
 import type { AlarmDirection, AppLanguage, GlucosePoint, TrendCode, WidgetSizeMode, WindowsAppConfig } from '../types/glucose';
 import {
   clampPollMinutes,
@@ -58,6 +58,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [simAccountConnected, setSimAccountConnected] = useState(true);
   const [simStaleDemo, setSimStaleDemo] = useState(false);
+  const [connectionFeedback, setConnectionFeedback] = useState<string | null>(null);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
   const [dpiScale, setDpiScale] = useState<'100' | '125' | '150'>('100');
   const [blinkPhase, setBlinkPhase] = useState(false);
@@ -1312,9 +1313,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                             </span>
                           </div>
                           {(!simAccountConnected || config.expandConnectionSection) ? (
-                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
+                            <ChevronUp className="w-4 h-4 opacity-70 shrink-0" />
                           ) : (
-                            <ChevronRight className="w-4 h-4 opacity-70 shrink-0" />
+                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
                           )}
                         </button>
                         {(!simAccountConnected || config.expandConnectionSection) && (
@@ -1369,10 +1370,13 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               <span>{s.showNameInHeader}</span>
                             </label>
 
+                            {connectionFeedback && (
+                              <div className="text-[11px] font-medium text-emerald-500">{connectionFeedback}</div>
+                            )}
                             <div className="flex flex-wrap items-center gap-2 pt-0.5">
                               <button
                                 type="button"
-                                onClick={() => setSaveFeedback(s.refreshedNotice)}
+                                onClick={() => setConnectionFeedback(s.refreshedNotice)}
                                 className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
                                   isDarkTaskbar
                                     ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
@@ -1387,7 +1391,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   onClick={() => {
                                     setSimAccountConnected(false);
                                     onConfigChange({ expandConnectionSection: true });
-                                    setSaveFeedback(s.loggedOutNotice);
+                                    setSaveFeedback(null);
+                                    setConnectionFeedback(s.loggedOutNotice);
                                   }}
                                   className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
                                     isDarkTaskbar
@@ -1416,9 +1421,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         >
                           <span className="font-semibold">{s.secWidgetProps}</span>
                           {config.expandWidgetSection ? (
-                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
+                            <ChevronUp className="w-4 h-4 opacity-70 shrink-0" />
                           ) : (
-                            <ChevronRight className="w-4 h-4 opacity-70 shrink-0" />
+                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
                           )}
                         </button>
                         {config.expandWidgetSection && (
@@ -1554,9 +1559,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         >
                           <span className="font-semibold">{s.secTargetsChart}</span>
                           {config.expandTargetChartSection ? (
-                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
+                            <ChevronUp className="w-4 h-4 opacity-70 shrink-0" />
                           ) : (
-                            <ChevronRight className="w-4 h-4 opacity-70 shrink-0" />
+                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
                           )}
                         </button>
                         {config.expandTargetChartSection && (
@@ -1653,9 +1658,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         >
                           <span className="font-semibold">{s.secAlarms}</span>
                           {config.expandAlarmsSection ? (
-                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
+                            <ChevronUp className="w-4 h-4 opacity-70 shrink-0" />
                           ) : (
-                            <ChevronRight className="w-4 h-4 opacity-70 shrink-0" />
+                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
                           )}
                         </button>
                         {config.expandAlarmsSection && (
@@ -1732,9 +1737,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         >
                           <span className="font-semibold">{s.secGeneral}</span>
                           {config.expandGeneralSection ? (
-                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
+                            <ChevronUp className="w-4 h-4 opacity-70 shrink-0" />
                           ) : (
-                            <ChevronRight className="w-4 h-4 opacity-70 shrink-0" />
+                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
                           )}
                         </button>
                         {config.expandGeneralSection && (
@@ -1803,6 +1808,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           type="button"
                           onClick={() => {
                             setSimAccountConnected(true);
+                            setConnectionFeedback(null);
                             setSaveFeedback(s.savedNotice);
                           }}
                           className="flex-1 py-2 rounded-md text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 transition-colors cursor-pointer"
@@ -1852,7 +1858,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           }`}
                           title="Changelog"
                         >
-                          v0.8.0 <ExternalLink className="w-3 h-3 opacity-70" />
+                          v0.9.0 <ExternalLink className="w-3 h-3 opacity-70" />
                         </span>
                       </div>
 
