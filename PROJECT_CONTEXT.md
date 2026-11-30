@@ -107,6 +107,9 @@
 11. **Oprava podpisu metod `TaskbarWidgetWindow` a ochrana stavu `Expander` při přepínání záložek:**
    - *Problém:* V `App.xaml.cs` z předchozí refaktorizace zůstalo volání neexistující metody `_widget.RefreshMenuTexts()` (správně `RefreshTranslations()`) a prohozené parametry `_widget.UpdateDisplay(..., showUnit, showAge, bool, ...)` oproti signatuře `(..., WidgetSizeMode, bool showUnit, bool showAge, ...)`. Zároveň programové rozbalení `ConnectionExpander` při odhlášení bez hlídače `_isInitializing` přepisovalo uložený stav `ExpandConnectionSection`.
    - *Řešení:* Sjednoceny signatury `RefreshTranslations()` a `UpdateDisplay(...)`; všechny programové změny `Expander.IsExpanded` a `SetConnectionState` probíhají pod hlídačem `_isInitializing`, takže uživatelský stav všech 5 sekcí zůstává věrně uložený.
+12. **GitHub Actions `setup-node` a instalace bez `package-lock.json`:**
+   - *Problém:* Repozitář používá `bun.lock` (nemá `package-lock.json`) a má v `package.json` kombinaci `vite@^8.3` s `esbuild@^0.25`, takže `cache: 'npm'` u `actions/setup-node@v4` i `npm ci` / holý `npm install` selžou (`Dependencies lock file is not found` / `ERESOLVE`).
+   - *Řešení:* V `.github/workflows/release.yml` nepoužívat `cache: 'npm'` ani `npm ci`, ale `npm install --no-audit --no-fund --legacy-peer-deps` a následně `npx --no-install tsx scripts/export-win-project.ts ./win-build`.
 
 ---
 
