@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Verze sestavení bez "v" (např. 0.10.0 nebo 1.0.0; prázdné = verze z projektu)'
+        description: 'Verze sestavení bez "v" (např. 0.12.0 nebo 1.0.0; prázdné = verze z projektu)'
         required: false
         default: ''
       create_release:

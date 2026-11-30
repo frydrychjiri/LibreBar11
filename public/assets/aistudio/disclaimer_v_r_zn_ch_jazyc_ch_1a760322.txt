@@ -1,0 +1,85 @@
+Implementuj do aplikace **LibreBar11** kompletní právní upozornění (Disclaimer) a potvrzení při prvním spuštění ve všech 6 podporovaných jazykových mutacích (`cs`, `sk`, `en`, `de`, `pl`, `es`).
+
+### 1. Potvrzení při prvním spuštění (First-Run Modal Dialog)
+* **Chování:** Při úplně prvním spuštění aplikace (pokud v konfiguračním souboru / nastavení není uložen příznak `disclaimerAccepted = true`) zobraz modální dialogové okno dříve, než se načte hlavní rozhraní nebo přihlášení k LibreLinkUp.
+* **Ovládání:** Dialog nesmí jít zavřít křížkem ani klávesou ESC bez potvrzení. Uživatel musí kliknout na tlačítko potvrzení, čímž se uloží `disclaimerAccepted = true` (plus případně verze disclaimeru a časové razítko) do lokální konfigurace a okno se už při dalších spuštěních nezobrazí.
+* **Jazyk:** Okno se zobrazí v aktuálně zvoleném jazyce aplikace (pokud jazyk ještě není zvolen, detekuj jazyk systému Windows, výchozí fallback je `en`).
+
+### 2. Karta „O aplikaci / Právní informace“ (About / Legal)
+* Do karty s informacemi o aplikaci (v nastavení) přidej plný text právního upozornění, ochrany soukromí a ochranných známek v aktuálně zvoleném jazyce aplikace.
+
+---
+
+### 3. Lokalizované texty (použij přesně tyto překlady)
+
+#### Čeština (`cs`)
+* **First-Run Title:** Důležité upozornění před prvním použitím
+* **First-Run Body:** LibreBar11 není zdravotnický prostředek a zobrazené hodnoty mohou být zpožděné nebo nedostupné. Nikdy podle nich nedávkujte inzulín – před každým léčebným rozhodnutím vždy ověřte glykémii oficiální aplikací, čtečkou nebo glukometrem. Vaše přihlašovací údaje slouží pouze pro přímé spojení se službou LibreLinkUp a nikam se neodesílají.
+* **First-Run Button:** Rozumím a souhlasím
+* **Full Legal Title:** Právní upozornění, ochrana soukromí a vyloučení odpovědnosti
+* **Full Legal Body:**
+  **Zdravotní upozornění:** LibreBar11 je nezávislý informační nástroj určený výhradně pro přehledové zobrazení dat a není certifikovaným zdravotnickým prostředkem. Aplikace nenahrazuje oficiální aplikaci FreeStyle LibreLink, čtečku ani odbornou lékařskou péči. Zobrazené hodnoty jsou přebírány ze služby LibreLinkUp a mohou být zpožděné, neúplné nebo nedostupné z důvodu výpadku sítě či služeb třetích stran. Nikdy nepoužívejte údaje z této aplikace jako jediný podklad pro rozhodování o léčbě nebo dávkování inzulínu – před každým léčebným zásahem vždy ověřte hodnotu glykémie oficiální aplikací, čtečkou nebo měřením z krve. Autor aplikace nenese žádnou odpovědnost za případnou újmu na zdraví či jiné škody vzniklé v důsledku používání tohoto softwaru nebo spoléhání se na jím zobrazená data.
+
+  **Ochrana soukromí a zabezpečení dat:** Aplikace funguje čistě lokálně na vašem počítači. Vaše přihlašovací údaje k účtu LibreLinkUp ani zdravotní data nejsou odesílány na žádné servery autora ani třetích stran (kromě přímé autentizace a komunikace se službou LibreLinkUp).
+
+  **Ochranné známky:** LibreBar11 je nezávislý projekt a není nijak spojen, sponzorován, schválen ani podporován společnostmi Abbott Laboratories nebo Microsoft Corporation. FreeStyle, Libre, LibreLink a LibreLinkUp jsou ochranné známky skupiny společností Abbott; Windows je ochranná známka společnosti Microsoft Corporation. Uvedení těchto názvů slouží výhradně k označení technické kompatibility.
+
+#### Slovenčina (`sk`)
+* **First-Run Title:** Dôležité upozornenie pred prvým použitím
+* **First-Run Body:** LibreBar11 nie je zdravotnícka pomôcka a zobrazené hodnoty môžu byť oneskorené alebo nedostupné. Nikdy podľa nich nedávkujte inzulín – pred každým liečebným rozhodnutím vždy overte glykémiu oficiálnou aplikáciou, čítačkou alebo glukomerom. Vaše prihlasovacie údaje slúžia len na priame spojenie so službou LibreLinkUp a nikam sa neodosielajú.
+* **First-Run Button:** Rozumiem a súhlasím
+* **Full Legal Title:** Právne upozornenie, ochrana súkromia a vylúčenie zodpovednosti
+* **Full Legal Body:**
+  **Zdravotné upozornenie:** LibreBar11 je nezávislý informačný nástroj určený výhradne na prehľadové zobrazenie údajov a nie je certifikovanou zdravotníckou pomôckou. Aplikácia nenahrádza oficiálnu aplikáciu FreeStyle LibreLink, čítačku ani odbornú lekársku starostlivosť. Zobrazené hodnoty sú preberané zo služby LibreLinkUp a môžu byť oneskorené, neúplné alebo nedostupné z dôvodu výpadku siete či služieb tretích strán. Nikdy nepoužívajte údaje z tejto aplikácie ako jediný podklad na rozhodovanie o liečbe alebo dávkovaní inzulínu – pred každým liečebným zásahom vždy overte hodnotu glykémie oficiálnou aplikáciou, čítačkou alebo meraním z krvi. Autor aplikácie nenesie žiadnu zodpovednosť za prípadnú ujmu na zdraví či iné škody vzniknuté v dôsledku používania tohto softvéru alebo spoliehania sa na ním zobrazené údaje.
+
+  **Ochrana súkromia a zabezpečenie údajov:** Aplikácia funguje čisto lokálne vo vašom počítači. Vaše prihlasovacie údaje k účtu LibreLinkUp ani zdravotné údaje nie sú odosielané na žiadne servery autora ani tretích strán (okrem priamej autentifikácie a komunikácie so službou LibreLinkUp).
+
+  **Ochranné známky:** LibreBar11 je nezávislý projekt a nie je nijako spojený, sponzorovaný, schválený ani podporovaný spoločnosťami Abbott Laboratories alebo Microsoft Corporation. FreeStyle, Libre, LibreLink a LibreLinkUp sú ochranné známky skupiny spoločností Abbott; Windows je ochranná známka spoločnosti Microsoft Corporation. Uvedenie týchto názvov slúži výhradne na označenie technickej kompatibility.
+
+#### English (`en`)
+* **First-Run Title:** Important Notice Before First Use
+* **First-Run Body:** LibreBar11 is not a medical device, and displayed glucose values may be delayed or unavailable. Never use this app for insulin dosing – always verify readings with an official app, reader, or blood glucose meter before making any treatment decisions. Your credentials are used solely for direct connection to LibreLinkUp and are never sent elsewhere.
+* **First-Run Button:** I Understand and Agree
+* **Full Legal Title:** Legal Disclaimer, Privacy & Limitation of Liability
+* **Full Legal Body:**
+  **Medical Disclaimer:** LibreBar11 is an independent informational utility intended solely for convenience display purposes and is not a certified medical device. This application does not replace the official FreeStyle LibreLink app, reader, or professional medical advice. Displayed values are retrieved from the LibreLinkUp service and may be delayed, incomplete, or unavailable due to network outages or third-party service disruptions. Never rely on data from this application as the sole basis for treatment decisions or insulin dosing – always verify your blood glucose levels using an official app, reader, or blood glucose meter prior to making any medical decisions. The author assumes no liability for any personal injury, health issues, or other damages resulting from the use of this software or reliance on the data displayed.
+
+  **Privacy & Data Security:** This application runs strictly locally on your computer. Your LibreLinkUp login credentials and health data are never transmitted to or stored on any servers belonging to the author or third parties (other than direct authentication and communication with the official LibreLinkUp service).
+
+  **Trademarks:** LibreBar11 is an independent project and is not affiliated with, sponsored, endorsed, or supported by Abbott Laboratories or Microsoft Corporation. FreeStyle, Libre, LibreLink, and LibreLinkUp are trademarks of the Abbott group of companies; Windows is a trademark of Microsoft Corporation. Any use of these names is strictly for descriptive purposes to indicate technical compatibility.
+
+#### Deutsch (`de`)
+* **First-Run Title:** Wichtiger Hinweis vor der ersten Verwendung
+* **First-Run Body:** LibreBar11 ist kein Medizinprodukt und die angezeigten Werte können verzögert oder nicht verfügbar sein. Dosieren Sie Insulin niemals auf Grundlage dieser Anzeige – überprüfen Sie den Wert vor jeder Therapieentscheidung immer mit einer offiziellen App, einem Lesegerät oder einem Blutzuckermessgerät. Ihre Zugangsdaten dienen ausschließlich der direkten Verbindung mit LibreLinkUp und werden nirgendwohin gesendet.
+* **First-Run Button:** Verstanden und akzeptieren
+* **Full Legal Title:** Rechtlicher Hinweis, Datenschutz und Haftungsausschluss
+* **Full Legal Body:**
+  **Medizinischer Hinweis:** LibreBar11 ist ein unabhängiges Informationsprogramm, das ausschließlich zur übersichtlichen Anzeige von Daten dient, und ist kein zertifiziertes Medizinprodukt. Die Anwendung ersetzt weder die offizielle FreeStyle LibreLink App noch das Lesegerät oder eine ärztliche Beratung. Die angezeigten Werte werden über den Dienst LibreLinkUp abgerufen und können aufgrund von Netzwerkstörungen oder Ausfällen von Drittanbieterdiensten verzögert, unvollständig oder nicht verfügbar sein. Verwenden Sie die Daten dieser Anwendung niemals als alleinige Grundlage für Therapieentscheidungen oder die Insulindosierung – überprüfen Sie Ihren Glukosewert vor jeder medizinischen Maßnahme immer mit einer offiziellen App, einem Lesegerät oder durch eine Blutzuckermessung. Der Autor übernimmt keinerlei Haftung für gesundheitliche Schäden oder sonstige Verluste, die aus der Nutzung dieser Software oder dem Vertrauen auf die angezeigten Daten entstehen.
+
+  **Datenschutz und Datensicherheit:** Die Anwendung arbeitet rein lokal auf Ihrem Computer. Ihre LibreLinkUp-Zugangsdaten sowie Ihre Gesundheitsdaten werden weder an Server des Autors noch an Dritte übermittelt oder dort gespeichert (abgesehen von der direkten Authentifizierung und Kommunikation mit dem offiziellen LibreLinkUp-Dienst).
+
+  **Markenzeichen:** LibreBar11 ist ein unabhängiges Projekt und steht in keiner Verbindung zu Abbott Laboratories oder der Microsoft Corporation und wird von diesen weder gesponsert noch genehmigt oder unterstützt. FreeStyle, Libre, LibreLink und LibreLinkUp sind Marken der Abbott-Unternehmensgruppe; Windows ist eine Marke der Microsoft Corporation. Die Nennung dieser Namen dient ausschließlich der Beschreibung der technischen Kompatibilität.
+
+#### Polski (`pl`)
+* **First-Run Title:** Ważna informacja przed pierwszym użyciem
+* **First-Run Body:** LibreBar11 nie jest wyrobem medycznym, a wyświetlane wartości mogą być opóźnione lub niedostępne. Nigdy nie dawkuj insuliny na ich podstawie – przed każdą decyzją terapeutyczną zawsze sprawdź wynik w oficjalnej aplikacji, czytniku lub glukometrze. Twoje dane logowania służą wyłącznie do bezpośredniego połączenia z usługą LibreLinkUp i nie są nigdzie wysyłane.
+* **First-Run Button:** Rozumiem i akceptuję
+* **Full Legal Title:** Nota prawna, prywatność i wyłączenie odpowiedzialności
+* **Full Legal Body:**
+  **Ostrzeżenie medyczne:** LibreBar11 to niezależne narzędzie informacyjne przeznaczone wyłącznie do poglądowego wyświetlania danych i nie jest certyfikowanym wyrobem medycznym. Aplikacja nie zastępuje oficjalnej aplikacji FreeStyle LibreLink, czytnika ani profesjonalnej porady lekarskiej. Wyświetlane wartości są pobierane z usługi LibreLinkUp i mogą być opóźnione, niekompletne lub niedostępne z powodu awarii sieci lub usług podmiotów trzecich. Nigdy nie używaj danych z tej aplikacji jako jedynej podstawy do podejmowania decyzji terapeutycznych lub dawkowania insuliny – przed każdą decyzją medyczną zawsze zweryfikuj poziom glukozy za pomocą oficjalnej aplikacji, czytnika lub glukometru. Autor aplikacji nie ponosi żadnej odpowiedzialności za ewentualny uszczerbek na zdrowiu ani inne szkody wynikające z korzystania z tego oprogramowania lub polegania na wyświetlanych przez nie danych.
+
+  **Prywatność i bezpieczeństwo danych:** Aplikacja działa wyłącznie lokalnie na Twoim komputerze. Twoje dane logowania do konta LibreLinkUp ani dane zdrowotne nie są wysyłane ani przechowywane na żadnych serwerach autora ani podmiotów trzecich (poza bezpośrednim uwierzytelnianiem i komunikacją z oficjalną usługą LibreLinkUp).
+
+  **Znaki towarowe:** LibreBar11 jest projektem niezależnym i nie jest w żaden sposób powiązany, sponsorowany, zatwierdzony ani wspierany przez firmy Abbott Laboratories lub Microsoft Corporation. FreeStyle, Libre, LibreLink oraz LibreLinkUp są znakami towarowymi grupy spółek Abbott; Windows jest znakiem towarowym firmy Microsoft Corporation. Użycie tych nazw służy wyłącznie do określenia kompatybilności technicznej.
+
+#### Español (`es`)
+* **First-Run Title:** Aviso importante antes del primer uso
+* **First-Run Body:** LibreBar11 no es un producto sanitario y los valores mostrados pueden sufrir retrasos o no estar disponibles. Nunca administre insulina basándose en estos datos; verifique siempre la glucosa con una aplicación oficial, un lector o un glucómetro antes de tomar decisiones médicas. Sus credenciales se utilizan únicamente para conectarse directamente a LibreLinkUp y no se envían a ningún otro lugar.
+* **First-Run Button:** Entiendo y acepto
+* **Full Legal Title:** Aviso legal, privacidad y exención de responsabilidad
+* **Full Legal Body:**
+  **Advertencia médica:** LibreBar11 es una herramienta informativa independiente diseñada únicamente para la visualización rápida de datos y no es un producto sanitario certificado. Esta aplicación no sustituye a la aplicación oficial FreeStyle LibreLink, al lector ni al consejo médico profesional. Los valores mostrados se obtienen del servicio LibreLinkUp y pueden sufrir retrasos, estar incompletos o no estar disponibles debido a fallos de red o interrupciones de servicios de terceros. Nunca utilice los datos de esta aplicación como única base para tomar decisiones de tratamiento o dosificación de insulina; verifique siempre sus niveles de glucosa mediante una aplicación oficial, un lector o una medición en sangre antes de tomar cualquier decisión médica. El autor no asume ninguna responsabilidad por lesiones personales, problemas de salud u otros daños derivados del uso de este software o de la confianza depositada en los datos mostrados.
+
+  **Privacidad y seguridad de los datos:** Esta aplicación funciona de forma estrictamente local en su ordenador. Sus credenciales de inicio de sesión de LibreLinkUp y sus datos de salud nunca se envían ni se almacenan en servidores del autor ni de terceros (salvo la autenticación y comunicación directa con el servicio oficial LibreLinkUp).
+
+  **Marcas comerciales:** LibreBar11 es un proyecto independiente y no está afiliado, patrocinado, aprobado ni respaldado por Abbott Laboratories ni por Microsoft Corporation. FreeStyle, Libre, LibreLink y LibreLinkUp son marcas comerciales del grupo de empresas Abbott; Windows es una marca comercial de Microsoft Corporation. El uso de estos nombres tiene como único fin indicar la compatibilidad técnica.
