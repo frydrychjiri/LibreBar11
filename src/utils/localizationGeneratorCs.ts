@@ -116,6 +116,34 @@ namespace LibreBar11.Services
             _ => "English"
         };
 
+        public static StackPanel CreateLanguageChipContent(string flagCode, string label)
+        {
+            var panel = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            panel.Children.Add(CreateFlagIcon(flagCode));
+            panel.Children.Add(new TextBlock
+            {
+                Text = label,
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            return panel;
+        }
+
+        public static AppLanguage ParseLanguageCode(string? code) => code switch
+        {
+            "cs" => AppLanguage.Cs,
+            "de" => AppLanguage.De,
+            "en" => AppLanguage.En,
+            "es" => AppLanguage.Es,
+            "pl" => AppLanguage.Pl,
+            "sk" => AppLanguage.Sk,
+            _ => AppLanguage.Auto
+        };
+
         public static void PopulateLanguageCombo(ComboBox combo)
         {
             combo.Items.Clear();
@@ -126,32 +154,19 @@ namespace LibreBar11.Services
             {
                 ("auto", detectedCode, autoLabel),
                 ("cs", "cs", "Čeština"),
-                ("sk", "sk", "Slovenčina"),
-                ("pl", "pl", "Polski"),
-                ("en", "en", "English"),
                 ("de", "de", "Deutsch"),
-                ("es", "es", "Español")
+                ("en", "en", "English"),
+                ("es", "es", "Español"),
+                ("pl", "pl", "Polski"),
+                ("sk", "sk", "Slovenčina")
             };
 
             foreach (var (code, flagCode, label) in items)
             {
-                var panel = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                panel.Children.Add(CreateFlagIcon(flagCode));
-                panel.Children.Add(new TextBlock
-                {
-                    Text = label,
-                    Margin = new Thickness(8, 0, 0, 0),
-                    VerticalAlignment = VerticalAlignment.Center
-                });
-
                 combo.Items.Add(new ComboBoxItem
                 {
                     Tag = code,
-                    Content = panel
+                    Content = CreateLanguageChipContent(flagCode, label)
                 });
             }
         }
@@ -160,16 +175,7 @@ namespace LibreBar11.Services
         {
             if (combo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
             {
-                return tag switch
-                {
-                    "cs" => AppLanguage.Cs,
-                    "sk" => AppLanguage.Sk,
-                    "pl" => AppLanguage.Pl,
-                    "en" => AppLanguage.En,
-                    "de" => AppLanguage.De,
-                    "es" => AppLanguage.Es,
-                    _ => AppLanguage.Auto
-                };
+                return ParseLanguageCode(tag);
             }
             return AppLanguage.Auto;
         }
@@ -449,7 +455,8 @@ namespace LibreBar11.Services
                 ["WizStep6Title"] = "Krok 3/3 · Graf a obnovování",
                 ["WizStep6Sub"] = "Dolaďte délku grafu, interval obnovy a zobrazování jména v horním panelu.",
                 ["WizNext"] = "Další",
-                ["WizFinish"] = "Uložit a dokončit"
+                ["WizFinish"] = "Uložit a dokončit",
+                ["WizMoreLanguages"] = "Další jazyky"
             },
             ["sk"] = new()
             {
@@ -613,7 +620,8 @@ namespace LibreBar11.Services
                 ["WizStep6Title"] = "Krok 3/3 · Graf a obnovovanie",
                 ["WizStep6Sub"] = "Dolaďte dĺžku grafu, interval obnovy a zobrazovanie mena v hornom paneli.",
                 ["WizNext"] = "Ďalej",
-                ["WizFinish"] = "Uložiť a dokončiť"
+                ["WizFinish"] = "Uložiť a dokončiť",
+                ["WizMoreLanguages"] = "Ďalšie jazyky"
             },
             ["pl"] = new()
             {
@@ -777,7 +785,8 @@ namespace LibreBar11.Services
                 ["WizStep6Title"] = "Krok 3/3 · Wykres i odświeżanie",
                 ["WizStep6Sub"] = "Dopasuj długość wykresu, interwał odświeżania oraz pokazywanie imienia w nagłówku.",
                 ["WizNext"] = "Dalej",
-                ["WizFinish"] = "Zapisz i zakończ"
+                ["WizFinish"] = "Zapisz i zakończ",
+                ["WizMoreLanguages"] = "Więcej języków"
             },
             ["en"] = new()
             {
@@ -941,7 +950,8 @@ namespace LibreBar11.Services
                 ["WizStep6Title"] = "Step 3/3 · Chart & Refresh",
                 ["WizStep6Sub"] = "Adjust chart span, polling interval, and showing patient name in the header.",
                 ["WizNext"] = "Next",
-                ["WizFinish"] = "Save & finish"
+                ["WizFinish"] = "Save & finish",
+                ["WizMoreLanguages"] = "More languages"
             },
             ["de"] = new()
             {
@@ -1105,7 +1115,8 @@ namespace LibreBar11.Services
                 ["WizStep6Title"] = "Schritt 3/3 · Verlauf & Abruf",
                 ["WizStep6Sub"] = "Passen Sie Verlaufsdauer, Abrufintervall und die Anzeige des Namens in der Kopfzeile an.",
                 ["WizNext"] = "Weiter",
-                ["WizFinish"] = "Speichern & fertigstellen"
+                ["WizFinish"] = "Speichern & fertigstellen",
+                ["WizMoreLanguages"] = "Weitere Sprachen"
             },
             ["es"] = new()
             {
@@ -1269,7 +1280,8 @@ namespace LibreBar11.Services
                 ["WizStep6Title"] = "Paso 3/3 · Gráfica y actualización",
                 ["WizStep6Sub"] = "Ajusta la duración de la gráfica, el intervalo y si se muestra el nombre en la cabecera.",
                 ["WizNext"] = "Siguiente",
-                ["WizFinish"] = "Guardar y finalizar"
+                ["WizFinish"] = "Guardar y finalizar",
+                ["WizMoreLanguages"] = "Más idiomas"
             }
         };
     }

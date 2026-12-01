@@ -63,7 +63,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>0.12.0</Version>
+    <Version>0.13.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -73,7 +73,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="0.12.0.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="0.13.0.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -607,7 +607,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/0.12.0");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/0.13.0");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -654,7 +654,7 @@ namespace LibreBar11.Services
         public static async Task<UpdateCheckResult> CheckForUpdateAsync(string currentVersionStr, bool includeBeta)
         {
             if (!TryParseSemVer(currentVersionStr, out var currentVer, out bool currentSuffixPre))
-                currentVer = new Version(0, 12, 0);
+                currentVer = new Version(0, 13, 0);
             bool currentIsPre = currentSuffixPre || currentVer.Major == 0;
 
             try
@@ -2521,7 +2521,7 @@ namespace LibreBar11.Views
                                     <TextBlock x:Name="AboutDescText" Text="Nativní zobrazovač glykémie ze senzoru FreeStyle Libre 2+ na hlavní lištu Windows 11." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v0.12.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v0.13.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                             </Grid>
@@ -2586,8 +2586,14 @@ namespace LibreBar11.Views
                                 <TextBlock x:Name="WizStep1TitleText" Text="Vítejte v LibreBar 11" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                                 <TextBlock x:Name="WizStep1SubText" Text="Nejprve vyberte jazyk, vzhled lišty, jednotky a zda se má aplikace spouštět s Windows." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,16" TextWrapping="Wrap"/>
 
-                                <TextBlock x:Name="WizLblLanguageText" Text="Jazyk aplikace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                                <ComboBox x:Name="WizLanguageCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizLanguageSelectionChanged" Margin="0,0,0,12"/>
+                                <TextBlock x:Name="WizLblLanguageText" Text="Jazyk aplikace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6"/>
+                                <WrapPanel x:Name="WizPrimaryLanguagesPanel" Margin="0,0,0,4"/>
+                                <Expander x:Name="WizMoreLanguagesExpander" Style="{StaticResource Win11Expander}" IsExpanded="False" Margin="0,0,0,12">
+                                    <Expander.Header>
+                                        <TextBlock x:Name="WizMoreLanguagesText" Text="Další jazyky" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    </Expander.Header>
+                                    <WrapPanel x:Name="WizMoreLanguagesPanel" Margin="0,2,0,-6"/>
+                                </Expander>
 
                                 <Grid Margin="0,0,0,12">
                                     <Grid.ColumnDefinitions>
@@ -2900,7 +2906,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v0.12.0";
+        public const string AppVersionLabel = "v0.13.0";
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
@@ -2910,9 +2916,15 @@ namespace LibreBar11.Views
         private static readonly Brush RoseAccent = Freeze(Color.FromRgb(244, 63, 94));
         private static readonly Brush StaleDarkBrush = Freeze(Color.FromRgb(148, 163, 184));
         private static readonly Brush StaleLightBrush = Freeze(Color.FromRgb(100, 116, 139));
+        private static readonly Brush ActiveLangBgBrush = Freeze(Color.FromRgb(45, 95, 139));
+        private static readonly Brush ActiveLangHoverBrush = Freeze(Color.FromRgb(55, 112, 163));
+        private static readonly Brush ActiveLangBorderBrush = Freeze(Color.FromRgb(71, 130, 181));
+        private static readonly Brush ActiveLangFgBrush = Freeze(Color.FromRgb(248, 250, 252));
         private static readonly Brush TransparentBrush = Freeze(Colors.Transparent);
 
         private readonly AppConfig _config;
+        private readonly List<Button> _wizLanguageButtons = new();
+        private Button? _wizAutoLangButton;
         private bool _isInitializing = true;
         private bool _isAccountConnected;
         private bool _isDarkTheme = true;
@@ -2949,7 +2961,7 @@ namespace LibreBar11.Views
             VersionLinkBtn.Content = AppVersionLabel;
 
             L.PopulateLanguageCombo(LanguageCombo);
-            L.PopulateLanguageCombo(WizLanguageCombo);
+            PopulateWizardLanguageButtons();
 
             LoadFromConfig();
             RefreshTranslations();
@@ -3055,6 +3067,7 @@ namespace LibreBar11.Views
                 Resources["ScrollThumbHoverBrush"] = Freeze(Color.FromRgb(148, 163, 184));
             }
             UpdateTabButtons();
+            UpdateWizardLanguageButtonsState();
         }
 
         private void UpdateTabButtons()
@@ -3218,6 +3231,7 @@ namespace LibreBar11.Views
                 WizStep1TitleText.Text = L.T("WizStep1Title");
                 WizStep1SubText.Text = L.T("WizStep1Sub");
                 WizLblLanguageText.Text = L.T("LblLanguage");
+                WizMoreLanguagesText.Text = L.T("WizMoreLanguages");
                 WizLblThemeText.Text = L.T("LblTheme");
                 WizLblUnitsText.Text = L.T("LblUnits");
                 SetComboItemText(WizThemeCombo, 0, L.T("ThemeAuto"));
@@ -3275,13 +3289,12 @@ namespace LibreBar11.Views
                 // Repopulate language auto item label while preserving selection
                 string autoText = L.F("LangAutoOption", L.GetDetectedNativeName(L.ResolveLanguageCode(AppLanguage.Auto)));
                 int langIdx = LanguageCombo.SelectedIndex;
-                int wizLangIdx = WizLanguageCombo.SelectedIndex;
                 if (LanguageCombo.Items.Count > 0 && LanguageCombo.Items[0] is ComboBoxItem autoItem && autoItem.Content is StackPanel sp && sp.Children.Count > 1 && sp.Children[1] is TextBlock tb)
                     tb.Text = autoText;
-                if (WizLanguageCombo.Items.Count > 0 && WizLanguageCombo.Items[0] is ComboBoxItem wizAuto && wizAuto.Content is StackPanel wsp && wsp.Children.Count > 1 && wsp.Children[1] is TextBlock wtb)
+                if (_wizAutoLangButton?.Content is StackPanel wsp && wsp.Children.Count > 1 && wsp.Children[1] is TextBlock wtb)
                     wtb.Text = autoText;
                 if (langIdx >= 0) LanguageCombo.SelectedIndex = langIdx;
-                if (wizLangIdx >= 0) WizLanguageCombo.SelectedIndex = wizLangIdx;
+                UpdateWizardLanguageButtonsState();
             }
             finally
             {
@@ -3477,7 +3490,8 @@ namespace LibreBar11.Views
             _isInitializing = true;
             try
             {
-                L.SelectLanguage(WizLanguageCombo, _config.Language);
+                UpdateWizardLanguageButtonsState();
+                WizMoreLanguagesExpander.IsExpanded = _config.Language is AppLanguage.De or AppLanguage.Es or AppLanguage.Pl;
                 WizThemeCombo.SelectedIndex = _config.Theme switch
                 {
                     TaskbarThemeMode.Auto => 0,
@@ -3633,16 +3647,108 @@ namespace LibreBar11.Views
             RefreshTranslations();
         }
 
-        private void OnWizLanguageSelectionChanged(object sender, SelectionChangedEventArgs e)
+        private void PopulateWizardLanguageButtons()
+        {
+            WizPrimaryLanguagesPanel.Children.Clear();
+            WizMoreLanguagesPanel.Children.Clear();
+            _wizLanguageButtons.Clear();
+            _wizAutoLangButton = null;
+
+            string detectedCode = L.ResolveLanguageCode(AppLanguage.Auto);
+            string autoLabel = L.F("LangAutoOption", L.GetDetectedNativeName(detectedCode));
+
+            var primaryItems = new (string Code, string FlagCode, string Label)[]
+            {
+                ("auto", detectedCode, autoLabel),
+                ("cs", "cs", "Čeština"),
+                ("en", "en", "English"),
+                ("sk", "sk", "Slovenčina")
+            };
+
+            var moreItems = new (string Code, string FlagCode, string Label)[]
+            {
+                ("de", "de", "Deutsch"),
+                ("es", "es", "Español"),
+                ("pl", "pl", "Polski")
+            };
+
+            var btnStyle = (Style)Resources["Win11Button"];
+
+            Button CreateLangBtn(string code, string flagCode, string label)
+            {
+                var btn = new Button
+                {
+                    Style = btnStyle,
+                    Tag = code,
+                    Content = L.CreateLanguageChipContent(flagCode, label),
+                    Padding = new Thickness(10, 6, 10, 6),
+                    Margin = new Thickness(0, 0, 6, 6),
+                    FontSize = 11.5
+                };
+                btn.Click += OnWizLanguageButtonClick;
+                _wizLanguageButtons.Add(btn);
+                return btn;
+            }
+
+            foreach (var (code, flagCode, label) in primaryItems)
+            {
+                var btn = CreateLangBtn(code, flagCode, label);
+                if (code == "auto") _wizAutoLangButton = btn;
+                WizPrimaryLanguagesPanel.Children.Add(btn);
+            }
+
+            foreach (var (code, flagCode, label) in moreItems)
+            {
+                WizMoreLanguagesPanel.Children.Add(CreateLangBtn(code, flagCode, label));
+            }
+        }
+
+        private void UpdateWizardLanguageButtonsState()
+        {
+            string activeCode = _config.Language switch
+            {
+                AppLanguage.Cs => "cs",
+                AppLanguage.De => "de",
+                AppLanguage.En => "en",
+                AppLanguage.Es => "es",
+                AppLanguage.Pl => "pl",
+                AppLanguage.Sk => "sk",
+                _ => "auto"
+            };
+
+            foreach (var btn in _wizLanguageButtons)
+            {
+                bool isActive = string.Equals(btn.Tag as string, activeCode, StringComparison.Ordinal);
+                if (isActive)
+                {
+                    btn.Background = ActiveLangBgBrush;
+                    btn.BorderBrush = ActiveLangBorderBrush;
+                    btn.Foreground = ActiveLangFgBrush;
+                    btn.Resources["ButtonHoverBrush"] = ActiveLangHoverBrush;
+                }
+                else
+                {
+                    btn.ClearValue(BackgroundProperty);
+                    btn.ClearValue(BorderBrushProperty);
+                    btn.ClearValue(ForegroundProperty);
+                    btn.Resources.Remove("ButtonHoverBrush");
+                }
+            }
+        }
+
+        private void OnWizLanguageButtonClick(object sender, RoutedEventArgs e)
         {
             if (_isInitializing) return;
-            _config.Language = L.GetSelectedLanguage(WizLanguageCombo);
-            L.SetLanguage(_config.Language);
-            _isInitializing = true;
-            L.SelectLanguage(LanguageCombo, _config.Language);
-            _isInitializing = false;
-            RefreshTranslations();
-            WizardLivePreviewRequested?.Invoke();
+            if (sender is Button btn && btn.Tag is string code)
+            {
+                _config.Language = L.ParseLanguageCode(code);
+                L.SetLanguage(_config.Language);
+                _isInitializing = true;
+                L.SelectLanguage(LanguageCombo, _config.Language);
+                _isInitializing = false;
+                RefreshTranslations();
+                WizardLivePreviewRequested?.Invoke();
+            }
         }
 
         private void OnWizThemeSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -5201,14 +5307,15 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v0.12.0)
+4. FUNKCE APLIKACE (v0.13.0)
    - Při prvním spuštění zobrazí povinné právní a zdravotní potvrzení v jazyce uživatele (nebo dle jazyka Windows) a uloží souhlas před načtením rozhraní a účtu LibreLinkUP.
    - Záložka O aplikaci obsahuje kompletní právní upozornění, informace o ochraně soukromí (lokální DPAPI šifrování, přímé spojení bez telemetrie) a ochranných známkách v 6 jazycích.
+   - Průvodce prvním spuštěním zobrazuje jako hlavní jazyky Automaticky, Češtinu, English a Slovenčinu, zatímco další jazyky (Deutsch, Español, Polski) jsou přehledně v rozbalovací sekci; v Nastavení jsou všechny jazyky seřazeny abecedně.
    - Všech 5 sekcí v Nastavení je sbalovacích (s uloženým stavem), každé číselné pole má krokovací tlačítka „− / +“ a přijímá tečku i čárku.
    - V sekci Připojení LibreLinkUP najdete volbu zobrazování jména v horním panelu, tlačítko „Aktualizovat hodnotu glykémie“ a tlačítko „Odhlásit se“.
    - Interval obnovy se nastavuje přehledně v minutách (1–10 min); cílové rozmezí i alarmy jsou bezpečně omezeny na 1,0–15,0 mmol/l (18–270 mg/dl).
    - Kontrola aktualizací z GitHub Releases (frydrychjiri/LibreBar11) probíhá automaticky denně ve 14:00 lokálního času a kdykoliv ručně na kartě O aplikaci (s volbou beta verzí v Nastavení).
-   - Plná 6jazyčná lokalizace (čeština, slovenština, polština, angličtina, němčina, španělština) a kompletní světlý i tmavý režim Windows 11.
+   - Plná 6jazyčná lokalizace (čeština, němčina, angličtina, španělština, polština, slovenština) a kompletní světlý i tmavý režim Windows 11.
 `;
 
   const iconBytes = getAppIconBytes();

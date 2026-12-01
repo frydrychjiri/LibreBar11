@@ -4,6 +4,11 @@
 
 ---
 
+## v0.13.0 — Abecední řazení jazyků, přehlednější výběr jazyka v průvodci a dvojjazyčné README
+- **Abecední řazení jazyků v Nastavení:** Nabídka jazyků v sekci *Obecné, motiv a jazyk* je nyní po volbě *Automaticky* seřazena přehledně abecedně podle nativního názvu (`Čeština`, `Deutsch`, `English`, `Español`, `Polski`, `Slovenčina`).
+- **Hlavní a rozbalovací jazyky v Průvodci prvním spuštěním:** V úvodním kroku průvodce jsou přímo zobrazeny hlavní volby (`Automaticky`, `Čeština`, `English`, `Slovenčina`) jako přehledné tlačítkové štítky s vlaječkou a ostatní jazyky (`Deutsch`, `Español`, `Polski`) jsou úsporně schovány v rozbalovací sekci **Další jazyky** (všech 6 jazykových mutací).
+- **Dvojjazyčná dokumentace repozitáře (`README.md`):** Připraven přehledný český i anglický popis aplikace včetně příběhu vzniku, návodu ke stažení, přehledu funkcí a složky `docs/images/` pro nahrání screenshotů.
+
 ## v0.12.0 — Povinné potvrzení před prvním použitím a kompletní právní informace
 - **Modální upozornění před prvním spuštěním:** Pokud uživatel ještě nepotvrdil podmínky (`disclaimerAccepted`), zobrazí se před načtením widgetu, hlavního rozhraní i připojením ke službě LibreLinkUP povinné dialogové okno s upozorněním (v aktuálním jazyce aplikace nebo automaticky dle jazyka Windows s výchozím anglickým fallbackem). Okno nelze zavřít křížkem, klávesou `Esc` ani `Alt+F4` bez potvrzení a po odsouhlasení se volba trvale uloží do konfigurace včetně verze a časového razítka.
 - **Rozšířené právní upozornění na kartě *O aplikaci*:** Původní krátká poznámka byla nahrazena plným textem ve všech 6 jazycích (`cs`, `sk`, `en`, `de`, `pl`, `es`) rozděleným na části *Zdravotní upozornění*, *Ochrana soukromí a zabezpečení dat* a *Ochranné známky*.

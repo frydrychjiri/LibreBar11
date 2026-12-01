@@ -16,7 +16,14 @@ import {
   mmolToMgdl,
   unitLabel,
 } from '../utils/glucoseHelpers';
-import { getAppStrings, getNativeLanguageName, LANGUAGE_OPTIONS, resolveWebLanguage } from '../utils/appTranslations';
+import {
+  getAppStrings,
+  getNativeLanguageName,
+  LANGUAGE_OPTIONS,
+  MORE_WIZARD_LANGUAGE_CODES,
+  PRIMARY_WIZARD_LANGUAGE_CODES,
+  resolveWebLanguage,
+} from '../utils/appTranslations';
 import { CountryFlagIcon } from './CountryFlagIcon';
 import { NumericStepperInput } from './NumericStepperInput';
 
@@ -62,6 +69,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [flyoutTab, setFlyoutTab] = useState<'data' | 'settings' | 'about'>('data');
   const [wizardOpen, setWizardOpen] = useState(false);
   const [disclaimerOpen, setDisclaimerOpen] = useState(false);
+  const [wizMoreLangOpen, setWizMoreLangOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [simAccountConnected, setSimAccountConnected] = useState(true);
   const [simStaleDemo, setSimStaleDemo] = useState(false);
@@ -279,6 +287,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
 
   const openWizard = (step: 1 | 2 | 3 | 4 | 5 | 6 = 1) => {
     setWizardStep(step);
+    setWizMoreLangOpen(MORE_WIZARD_LANGUAGE_CODES.includes(config.language));
     setWizardOpen(true);
     setAlarmMenuOpen(false);
     setFlyoutOpen(true);
@@ -695,12 +704,12 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           </div>
                         </div>
 
-                        <div>
-                          <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                        <div className="space-y-2">
+                          <div className={`${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                             {s.languageLabel}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
-                            {LANGUAGE_OPTIONS.map((opt) => {
+                            {LANGUAGE_OPTIONS.filter((opt) => PRIMARY_WIZARD_LANGUAGE_CODES.includes(opt.code)).map((opt) => {
                               const active = config.language === opt.code;
                               const flagCode = opt.code === 'auto' ? autoDetectedLang : opt.code;
                               const label = opt.code === 'auto' ? autoLangLabel : opt.nativeName;
@@ -722,6 +731,46 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 </button>
                               );
                             })}
+                          </div>
+                          <div
+                            className={`rounded-md border ${
+                              isDarkTaskbar ? 'border-[#2D3442] bg-[#181C24]' : 'border-slate-200 bg-slate-50/70'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setWizMoreLangOpen((v) => !v)}
+                              className={`w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
+                                isDarkTaskbar ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                              }`}
+                            >
+                              <span>{s.wizMoreLanguages}</span>
+                              {wizMoreLangOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                            </button>
+                            {wizMoreLangOpen && (
+                              <div className="px-2.5 pb-2.5 pt-0.5 flex flex-wrap gap-1.5">
+                                {LANGUAGE_OPTIONS.filter((opt) => MORE_WIZARD_LANGUAGE_CODES.includes(opt.code)).map((opt) => {
+                                  const active = config.language === opt.code;
+                                  return (
+                                    <button
+                                      key={opt.code}
+                                      type="button"
+                                      onClick={() => onConfigChange({ language: opt.code })}
+                                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-medium cursor-pointer ${
+                                        active
+                                          ? 'border-[#4782B5] bg-[#2D5F8B] text-white'
+                                          : isDarkTaskbar
+                                            ? 'border-[#333C4D] bg-[#141820] text-slate-200 hover:bg-[#252B36]'
+                                            : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-100'
+                                      }`}
+                                    >
+                                      <CountryFlagIcon code={opt.code} />
+                                      <span>{opt.nativeName}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
                         </div>
 
@@ -1965,7 +2014,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v0.12.0 <ExternalLink className="w-3 h-3 opacity-70" />
+                              v0.13.0 <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"

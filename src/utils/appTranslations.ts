@@ -11,12 +11,15 @@ export interface LanguageOptionMeta {
 export const LANGUAGE_OPTIONS: LanguageOptionMeta[] = [
   { code: 'auto', nativeName: 'Auto', shortCode: 'AUTO' },
   { code: 'cs', nativeName: 'Čeština', shortCode: 'CS' },
-  { code: 'sk', nativeName: 'Slovenčina', shortCode: 'SK' },
-  { code: 'pl', nativeName: 'Polski', shortCode: 'PL' },
-  { code: 'en', nativeName: 'English', shortCode: 'EN' },
   { code: 'de', nativeName: 'Deutsch', shortCode: 'DE' },
+  { code: 'en', nativeName: 'English', shortCode: 'EN' },
   { code: 'es', nativeName: 'Español', shortCode: 'ES' },
+  { code: 'pl', nativeName: 'Polski', shortCode: 'PL' },
+  { code: 'sk', nativeName: 'Slovenčina', shortCode: 'SK' },
 ];
+
+export const PRIMARY_WIZARD_LANGUAGE_CODES: AppLanguage[] = ['auto', 'cs', 'en', 'sk'];
+export const MORE_WIZARD_LANGUAGE_CODES: AppLanguage[] = ['de', 'es', 'pl'];
 
 export function getNativeLanguageName(resolved: ResolvedLanguage): string {
   switch (resolved) {
@@ -154,6 +157,7 @@ export interface AppStrings {
   wizStep6Sub: string;
   wizNext: string;
   wizFinishBtn: string;
+  wizMoreLanguages: string;
   langAutoFmt: (detected: string) => string;
   trend1: string;
   trend2: string;
@@ -276,6 +280,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStep6Sub: 'Dolaďte délku grafu, interval obnovy a zobrazování jména v horním panelu.',
     wizNext: 'Další',
     wizFinishBtn: 'Dokončit průvodce',
+    wizMoreLanguages: 'Další jazyky',
     langAutoFmt: (d) => `Automaticky (${d})`,
     trend1: 'Rychle klesá',
     trend2: 'Mírně klesá',
@@ -396,6 +401,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStep6Sub: 'Dolaďte dĺžku grafu, interval obnovy a zobrazovanie mena v hornom paneli.',
     wizNext: 'Ďalej',
     wizFinishBtn: 'Dokončiť sprievodcu',
+    wizMoreLanguages: 'Ďalšie jazyky',
     langAutoFmt: (d) => `Automaticky (${d})`,
     trend1: 'Rýchlo klesá',
     trend2: 'Mierne klesá',
@@ -516,6 +522,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStep6Sub: 'Dopasuj długość wykresu, interwał odświeżania oraz pokazywanie imienia w nagłówku.',
     wizNext: 'Dalej',
     wizFinishBtn: 'Zakończ kreator',
+    wizMoreLanguages: 'Więcej języków',
     langAutoFmt: (d) => `Automatycznie (${d})`,
     trend1: 'Szybko spada',
     trend2: 'Lekko spada',
@@ -636,6 +643,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStep6Sub: 'Adjust chart span, refresh interval, and showing patient name in the header.',
     wizNext: 'Next',
     wizFinishBtn: 'Finish wizard',
+    wizMoreLanguages: 'More languages',
     langAutoFmt: (d) => `Automatic (${d})`,
     trend1: 'Falling fast',
     trend2: 'Falling slowly',
@@ -756,6 +764,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStep6Sub: 'Passen Sie Verlaufsdauer, Abrufintervall und die Anzeige des Namens in der Kopfzeile an.',
     wizNext: 'Weiter',
     wizFinishBtn: 'Assistent abschließen',
+    wizMoreLanguages: 'Weitere Sprachen',
     langAutoFmt: (d) => `Automatisch (${d})`,
     trend1: 'Fällt schnell',
     trend2: 'Fällt langsam',
@@ -876,6 +885,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStep6Sub: 'Ajusta la duración de la gráfica, el intervalo y si se muestra el nombre en la cabecera.',
     wizNext: 'Siguiente',
     wizFinishBtn: 'Finalizar asistente',
+    wizMoreLanguages: 'Más idiomas',
     langAutoFmt: (d) => `Automático (${d})`,
     trend1: 'Bajando rápido',
     trend2: 'Bajando despacio',
