@@ -16,6 +16,8 @@ export type AgeDisplayMode = 'minutes' | 'seconds';
 
 export type WidgetSizeMode = 'standard' | 'compact';
 
+export type WidgetBorderWidthMode = 'thin' | 'standard';
+
 export type AppLanguage = 'auto' | 'cs' | 'sk' | 'pl' | 'en' | 'de' | 'es';
 
 export interface GlucosePoint {
@@ -48,6 +50,7 @@ export interface WindowsAppConfig {
   placementMode: PlacementMode;
   trayStyle: TrayStyle;
   widgetSize: WidgetSizeMode;
+  widgetBorderWidth: WidgetBorderWidthMode;
   targetLowMgDl: number;
   targetHighMgDl: number;
   lowThresholdMgDl: number;
@@ -74,5 +77,6 @@ export interface WindowsAppConfig {
   expandTargetChartSection: boolean;
   expandAlarmsSection: boolean;
   expandGeneralSection: boolean;
+  expandAboutHelpSection: boolean;
   expandAboutLinksSection: boolean;
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, ChevronDown, ChevronUp, ExternalLink, Monitor, Search, Volume2, Wifi } from 'lucide-react';
-import type { AlarmDirection, AppLanguage, GlucosePoint, TrendCode, WidgetSizeMode, WindowsAppConfig } from '../types/glucose';
+import type { AlarmDirection, AppLanguage, GlucosePoint, TrendCode, WidgetBorderWidthMode, WidgetSizeMode, WindowsAppConfig } from '../types/glucose';
 import {
   clampPollMinutes,
   clampThresholdHighMgDl,
@@ -53,6 +53,7 @@ function pickSettingsSnapshot(cfg: WindowsAppConfig): string {
     placementMode: cfg.placementMode,
     trayStyle: cfg.trayStyle,
     widgetSize: cfg.widgetSize,
+    widgetBorderWidth: cfg.widgetBorderWidth,
     targetLowMgDl: cfg.targetLowMgDl,
     targetHighMgDl: cfg.targetHighMgDl,
     lowThresholdMgDl: cfg.lowThresholdMgDl,
@@ -106,7 +107,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [simAccountConnected, setSimAccountConnected] = useState(true);
   const [simStaleDemo, setSimStaleDemo] = useState(false);
   const [connectionFeedback, setConnectionFeedback] = useState<string | null>(null);
-  const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [savedFeedback, setSavedFeedback] = useState(false);
+  const saveFeedbackTimerRef = useRef<number | null>(null);
   const [savedSettingsSnapshot, setSavedSettingsSnapshot] = useState<string>(() => pickSettingsSnapshot(config));
   const [aboutUpdateChecked, setAboutUpdateChecked] = useState(false);
   const [dpiScale, setDpiScale] = useState<'100' | '125' | '150'>('100');
@@ -237,9 +239,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   );
 
   const miniChart = useMemo(() => {
-    const w = 440;
-    const h = 112;
-    const padL = 28;
+    const w = 480;
+    const h = 156;
+    const padL = 30;
     const padR = 8;
     const padT = 8;
     const padB = 20;
@@ -256,12 +258,14 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     const rawTicks: Array<{ mg: number; label: string }> = [];
 
     if (config.unit === 'mmol') {
+      const hasBelow2Mmol = rawMin < 2.0 * 18.0182;
+      const floorCapMmol = hasBelow2Mmol ? 1.0 : 2.0;
       const dataMinMmol = rawMin / 18.0182;
       const dataMaxMmol = rawMax / 18.0182;
-      const roughSpan = Math.max(4.0, dataMaxMmol - dataMinMmol);
-      const step = roughSpan > 16 ? 4.0 : roughSpan > 11 ? 3.0 : roughSpan > 7 ? 2.0 : roughSpan > 4.5 ? 1.5 : 1.0;
+      const roughSpan = Math.max(3.0, dataMaxMmol - dataMinMmol);
+      const step = roughSpan > 16 ? 4.0 : roughSpan > 11 ? 3.0 : roughSpan > 6.5 ? 2.0 : roughSpan > 4.5 ? 1.5 : 1.0;
 
-      const minMmol = Math.max(1.0, Math.floor((dataMinMmol - 0.25) / step) * step);
+      const minMmol = Math.max(floorCapMmol, Math.floor((dataMinMmol - 0.2) / step) * step);
       let maxMmol = Math.ceil((dataMaxMmol + 0.25) / step) * step;
       while (maxMmol < dataMaxMmol + 0.15) maxMmol += step;
       while (maxMmol - minMmol < step * 3) maxMmol += step;
@@ -275,10 +279,12 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
         rawTicks.push({ mg: v * 18.0182, label: v.toFixed(1) });
       }
     } else {
-      const roughSpanMg = Math.max(80, rawMax - rawMin);
+      const hasBelow36Mg = rawMin < 36;
+      const floorCapMg = hasBelow36Mg ? 20 : 36;
+      const roughSpanMg = Math.max(70, rawMax - rawMin);
       const stepMg = roughSpanMg > 300 ? 75 : roughSpanMg > 200 ? 50 : roughSpanMg > 130 ? 40 : 25;
 
-      const minRound = Math.max(20, Math.floor((rawMin - 5) / stepMg) * stepMg);
+      const minRound = Math.max(floorCapMg, Math.floor((rawMin - 5) / stepMg) * stepMg);
       let maxRound = Math.ceil((rawMax + 6) / stepMg) * stepMg;
       while (maxRound < rawMax + 3) maxRound += stepMg;
       while (maxRound - minRound < stepMg * 3) maxRound += stepMg;
@@ -338,6 +344,25 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   }, [visibleSeries, config.chartHours, config.targetLowMgDl, config.targetHighMgDl, config.unit, nowMs]);
 
   const isSettingsDirty = pickSettingsSnapshot(config) !== savedSettingsSnapshot;
+
+  useEffect(() => {
+    if (isSettingsDirty && savedFeedback) {
+      setSavedFeedback(false);
+      if (saveFeedbackTimerRef.current !== null) {
+        window.clearTimeout(saveFeedbackTimerRef.current);
+        saveFeedbackTimerRef.current = null;
+      }
+    }
+  }, [isSettingsDirty, savedFeedback]);
+
+  useEffect(() => {
+    return () => {
+      if (saveFeedbackTimerRef.current !== null) {
+        window.clearTimeout(saveFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
   const rawPatientName = patientName?.trim() || 'Jan Novák';
   const truncatedPatientName = rawPatientName.length > 20 ? `${rawPatientName.slice(0, 20)}...` : rawPatientName;
   const showHeaderPatient = config.showPatientNameInHeader && simAccountConnected && (!wizardOpen || wizardStep >= 3);
@@ -356,7 +381,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const openFlyoutTab = (tab: 'data' | 'settings' | 'about') => {
     setWizardOpen(false);
     setFlyoutTab(tab);
-    setSaveFeedback(null);
+    setSavedFeedback(false);
     if (tab === 'settings' && !simAccountConnected) {
       onConfigChange({ expandConnectionSection: true });
     }
@@ -426,7 +451,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 pt-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 pt-4">
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1.5">Režim zobrazení</label>
             <select
@@ -449,6 +474,18 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
             >
               <option value="standard">Standardní (vyvážený bez mezery)</option>
               <option value="compact">Kompaktní (menší odsazení)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1.5">Okraje widgetu</label>
+            <select
+              value={config.widgetBorderWidth}
+              onChange={(e) => onConfigChange({ widgetBorderWidth: e.target.value as WidgetBorderWidthMode })}
+              className="w-full h-9.5 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2D5F8B]"
+            >
+              <option value="thin">Úzké (1,0 px)</option>
+              <option value="standard">Standardní (1,5 px)</option>
             </select>
           </div>
 
@@ -1428,7 +1465,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           </div>
                           <div className="text-sm font-bold font-mono mt-1">{tir.inRangePct} %</div>
                           <div className={`text-[10px] font-mono mt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
-                            {tir.lowPct}%↓ · {tir.highPct}%↑
+                            <span className="font-bold text-emerald-500">↓</span> {tir.lowPct} % ·{' '}
+                            <span className="font-bold text-amber-500">↑</span> {tir.highPct} %
                           </div>
                         </div>
                         <div className={`border-l pl-2 ${isDarkTaskbar ? 'border-white/10' : 'border-slate-200'}`}>
@@ -1440,7 +1478,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               isStale ? 'text-slate-400' : isDarkTaskbar ? 'text-sky-400' : 'text-[#2D5F8B]'
                             }`}
                           >
-                            {age.long}
+                            {age.noPrefixLong}
                           </div>
                           {isStale && (
                             <div className="text-[10px] text-slate-400 mt-0.5">
@@ -1451,19 +1489,11 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       </div>
 
                       <div
-                        className={`rounded-lg p-2.5 border ${
+                        className={`rounded-lg p-2 border ${
                           isDarkTaskbar ? 'bg-[#141820] border-white/10' : 'bg-white border-slate-200'
                         }`}
                       >
-                        <div className={`text-[10px] mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
-                          {s.chartTrendTitle(
-                            config.chartHours,
-                            formatGlucoseValue(config.targetLowMgDl, config.unit),
-                            formatGlucoseValue(config.targetHighMgDl, config.unit),
-                            unitStr,
-                          )}
-                        </div>
-                        <svg viewBox={`0 0 ${miniChart.w} ${miniChart.h}`} className="w-full h-28">
+                        <svg viewBox={`0 0 ${miniChart.w} ${miniChart.h}`} className="w-full h-36">
                           <rect
                             x={miniChart.padL}
                             y={miniChart.targetHighY}
@@ -1482,7 +1512,6 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 stroke={isDarkTaskbar ? '#334155' : '#E2E8F0'}
                                 strokeDasharray="2 3"
                               />
-                              <circle cx={hr.x} cy={miniChart.h - miniChart.padB} r={2.2} fill="#94A3B8" />
                               {hr.showLabel && (
                                 <text
                                   x={hr.x}
@@ -1554,7 +1583,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   )}
 
                   {flyoutTab === 'settings' && (
-                    <div className="p-4 space-y-2.5 text-xs max-h-[340px] overflow-y-auto">
+                    <div className="h-[340px] flex flex-col text-xs">
+                      <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
                       {/* 1. Připojení LibreLinkUP */}
                       <div
                         className={`rounded-lg border ${
@@ -1668,7 +1698,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   onClick={() => {
                                     setSimAccountConnected(false);
                                     onConfigChange({ expandConnectionSection: true });
-                                    setSaveFeedback(null);
+                                    setSavedFeedback(false);
                                     setConnectionFeedback(s.loggedOutNotice);
                                   }}
                                   className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
@@ -1705,7 +1735,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         </button>
                         {config.expandWidgetSection && (
                           <div className="px-3 pb-3 space-y-2">
-                            <div className="grid grid-cols-3 gap-2">
+                            <div className="grid grid-cols-2 gap-2">
                               <div>
                                 <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.placement}</div>
                                 <select
@@ -1737,6 +1767,21 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 >
                                   <option value="standard">{s.sizeStandard}</option>
                                   <option value="compact">{s.sizeCompact}</option>
+                                </select>
+                              </div>
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.borderWidthLabel}</div>
+                                <select
+                                  value={config.widgetBorderWidth}
+                                  onChange={(e) => onConfigChange({ widgetBorderWidth: e.target.value as WidgetBorderWidthMode })}
+                                  className={`w-full h-8.5 px-2 rounded-md border text-xs ${
+                                    isDarkTaskbar
+                                      ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                      : 'bg-white border-slate-200 text-slate-900'
+                                  }`}
+                                >
+                                  <option value="thin">{s.borderThin}</option>
+                                  <option value="standard">{s.borderStandard}</option>
                                 </select>
                               </div>
                               <div>
@@ -2093,19 +2138,27 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           </div>
                         )}
                       </div>
+                      </div>
 
-                      {saveFeedback && (
-                        <div className="text-[11px] font-medium text-emerald-500">{saveFeedback}</div>
-                      )}
-
-                      <div className="flex items-center gap-2 pt-1">
+                      <div
+                        className={`px-4 py-2.5 border-t flex items-center gap-2 shrink-0 ${
+                          isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                        }`}
+                      >
                         <button
                           type="button"
                           onClick={() => {
                             setSimAccountConnected(true);
                             setConnectionFeedback(null);
                             setSavedSettingsSnapshot(pickSettingsSnapshot(config));
-                            setSaveFeedback(s.savedNotice);
+                            setSavedFeedback(true);
+                            if (saveFeedbackTimerRef.current !== null) {
+                              window.clearTimeout(saveFeedbackTimerRef.current);
+                            }
+                            saveFeedbackTimerRef.current = window.setTimeout(() => {
+                              setSavedFeedback(false);
+                              saveFeedbackTimerRef.current = null;
+                            }, 2500);
                           }}
                           className={`flex-1 py-2 rounded-md text-xs font-semibold text-white border transition-colors cursor-pointer ${
                             isSettingsDirty
@@ -2113,7 +2166,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               : 'bg-[#2D5F8B] hover:bg-[#244E73] border-[#4782B5]/60'
                           }`}
                         >
-                          {simAccountConnected ? s.saveBtn : s.saveConnectBtn}
+                          {savedFeedback ? s.savedBtnLabel : simAccountConnected ? s.saveBtn : s.saveConnectBtn}
                         </button>
                         <button
                           type="button"
@@ -2158,7 +2211,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v0.14.0 <ExternalLink className="w-3 h-3 opacity-70" />
+                              v0.15.0 <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -2179,6 +2232,62 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         {aboutUpdateChecked && (
                           <div className="text-[11px] text-emerald-500 font-medium">
                             {config.includeBetaUpdates ? s.updateSimResultBeta : s.updateSimResultStable}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Collapsible Help & Tips Card */}
+                      <div
+                        className={`rounded-lg border ${
+                          isDarkTaskbar ? 'bg-[#1E232D] border-white/10 text-slate-400' : 'bg-white border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onConfigChange({ expandAboutHelpSection: !config.expandAboutHelpSection })}
+                          className={`w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer ${
+                            isDarkTaskbar ? 'text-slate-100' : 'text-slate-900'
+                          }`}
+                        >
+                          <span className="font-semibold">{s.aboutHelpTitle}</span>
+                          {config.expandAboutHelpSection ? (
+                            <ChevronUp className="w-4 h-4 opacity-70 shrink-0" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
+                          )}
+                        </button>
+                        {config.expandAboutHelpSection && (
+                          <div className="px-3 pb-3 space-y-2 text-[11px] leading-relaxed">
+                            <p>
+                              <strong className={isDarkTaskbar ? 'text-slate-200' : 'text-slate-800'}>
+                                {s.helpDeltaLead}
+                              </strong>
+                              {s.helpDeltaBody}
+                            </p>
+                            <p>
+                              <strong className={isDarkTaskbar ? 'text-slate-200' : 'text-slate-800'}>
+                                {s.helpStaleLead}
+                              </strong>
+                              {s.helpStaleBody}
+                            </p>
+                            <p>
+                              <strong className={isDarkTaskbar ? 'text-slate-200' : 'text-slate-800'}>
+                                {s.helpBetaLead}
+                              </strong>
+                              {s.helpBetaBody}
+                            </p>
+                            <p>
+                              <strong className={isDarkTaskbar ? 'text-slate-200' : 'text-slate-800'}>
+                                {s.helpUpdatesLead}
+                              </strong>
+                              {s.helpUpdatesBody}
+                            </p>
+                            <div className="pt-1">
+                              <div className={`font-semibold mb-0.5 ${isDarkTaskbar ? 'text-slate-200' : 'text-slate-800'}`}>
+                                {s.helpFeaturesTitle}
+                              </div>
+                              <div className="whitespace-pre-line">{s.helpFeaturesBody}</div>
+                            </div>
                           </div>
                         )}
                       </div>
@@ -2234,47 +2343,6 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                             </div>
                           </div>
                         )}
-                      </div>
-
-                      {/* Help & Tips Card */}
-                      <div
-                        className={`rounded-lg border p-3 space-y-2 text-[11px] leading-relaxed ${
-                          isDarkTaskbar ? 'bg-[#1E232D] border-white/10 text-slate-400' : 'bg-white border-slate-200 text-slate-600'
-                        }`}
-                      >
-                        <div className={`text-xs font-semibold ${isDarkTaskbar ? 'text-slate-100' : 'text-slate-900'}`}>
-                          {s.aboutHelpTitle}
-                        </div>
-                        <p>
-                          <strong className={isDarkTaskbar ? 'text-slate-200' : 'text-slate-800'}>
-                            {s.helpDeltaLead}
-                          </strong>
-                          {s.helpDeltaBody}
-                        </p>
-                        <p>
-                          <strong className={isDarkTaskbar ? 'text-slate-200' : 'text-slate-800'}>
-                            {s.helpStaleLead}
-                          </strong>
-                          {s.helpStaleBody}
-                        </p>
-                        <p>
-                          <strong className={isDarkTaskbar ? 'text-slate-200' : 'text-slate-800'}>
-                            {s.helpBetaLead}
-                          </strong>
-                          {s.helpBetaBody}
-                        </p>
-                        <p>
-                          <strong className={isDarkTaskbar ? 'text-slate-200' : 'text-slate-800'}>
-                            {s.helpUpdatesLead}
-                          </strong>
-                          {s.helpUpdatesBody}
-                        </p>
-                        <div className="pt-1">
-                          <div className={`font-semibold mb-0.5 ${isDarkTaskbar ? 'text-slate-200' : 'text-slate-800'}`}>
-                            {s.helpFeaturesTitle}
-                          </div>
-                          <div className="whitespace-pre-line">{s.helpFeaturesBody}</div>
-                        </div>
                       </div>
 
                       <div
@@ -2347,6 +2415,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 style={{
                   marginLeft: `${Math.max(0, Math.round((config.leftOffsetPx - 56) / 6))}px`,
                   transform: dpiScale === '150' ? 'scale(1.06)' : dpiScale === '125' ? 'scale(1.03)' : 'none',
+                  borderWidth: config.widgetBorderWidth === 'standard' ? '1.5px' : '1px',
                   backgroundColor: flashInvert ? glycemia.accentHex : undefined,
                   borderColor: flashInvert
                     ? '#FFFFFF'
@@ -2354,7 +2423,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       ? glycemia.accentHex
                       : undefined,
                 }}
-                className={`flex items-center justify-center rounded-lg border-[1.5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`flex items-center justify-center rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   config.widgetSize === 'compact' ? 'h-8 gap-1 px-2 py-0' : 'h-[38px] gap-1.5 px-2.5 py-0'
                 } ${
                   flashInvert
@@ -2406,7 +2475,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       flashInvert ? 'text-slate-900' : isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'
                     }`}
                   >
-                    · {age.compact}
+                    {age.compact}
                   </span>
                 )}
               </button>
@@ -2560,7 +2629,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 onChange={(e) => onConfigChange({ showAgeInTaskbar: e.target.checked })}
                 className="rounded border-slate-300 accent-[#2D5F8B]"
               />
-              <span>Zobrazovat stáří hodnoty na liště (· {age.compact})</span>
+              <span>Zobrazovat stáří hodnoty na liště ({age.compact})</span>
             </label>
             <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
               <input

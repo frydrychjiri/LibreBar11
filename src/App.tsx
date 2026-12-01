@@ -68,6 +68,7 @@ export default function App() {
     placementMode: 'both',
     trayStyle: 'solid_card',
     widgetSize: 'standard',
+    widgetBorderWidth: 'thin',
     targetLowMgDl: 70,
     targetHighMgDl: 180,
     lowThresholdMgDl: 70,
@@ -94,6 +95,7 @@ export default function App() {
     expandTargetChartSection: true,
     expandAlarmsSection: true,
     expandGeneralSection: true,
+    expandAboutHelpSection: true,
     expandAboutLinksSection: true,
   });
 
@@ -647,8 +649,12 @@ export default function App() {
                 <div className="mt-2 text-3xl font-bold font-mono tabular-nums text-slate-900">
                   {tir.inRangePct} %
                 </div>
-                <div className="mt-2 text-xs font-mono tabular-nums text-slate-500">
-                  Nízká: {tir.lowPct} % · Vysoká: {tir.highPct} %
+                <div className="mt-2 text-xs font-mono tabular-nums text-slate-500 flex items-center gap-1">
+                  <span className="text-emerald-600 font-bold" aria-hidden="true">↓</span>
+                  <span>{tir.lowPct} %</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-amber-600 font-bold" aria-hidden="true">↑</span>
+                  <span>{tir.highPct} %</span>
                 </div>
               </div>
 
@@ -659,7 +665,7 @@ export default function App() {
                     isStale ? 'text-slate-500' : 'text-slate-900'
                   }`}
                 >
-                  {age.long}
+                  {age.noPrefixLong}
                 </div>
                 {isStale && (
                   <div className="mt-2 text-xs text-slate-500">

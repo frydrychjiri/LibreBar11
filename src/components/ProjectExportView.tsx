@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Copy, Check, Download, FileCode2, Terminal } from 'lucide-react';
-import type { AppLanguage, PlacementMode, WidgetSizeMode, WindowsAppConfig } from '../types/glucose';
+import type { AppLanguage, PlacementMode, WidgetBorderWidthMode, WidgetSizeMode, WindowsAppConfig } from '../types/glucose';
 import {
   downloadWindowsProjectZip,
   generateWindowsProjectFiles,
@@ -332,6 +332,18 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
           </div>
 
           <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Okraje widgetu</label>
+            <select
+              value={config.widgetBorderWidth}
+              onChange={(e) => onConfigChange({ widgetBorderWidth: e.target.value as WidgetBorderWidthMode })}
+              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
+            >
+              <option value="thin">Úzké (1,0 px · výchozí)</option>
+              <option value="standard">Standardní (1,5 px)</option>
+            </select>
+          </div>
+
+          <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Jazyk aplikace (6 jazyků)</label>
             <div className="flex items-center gap-2">
               <div className="w-10 h-10 border border-slate-200 rounded-lg bg-slate-50 flex items-center justify-center shrink-0">
@@ -383,7 +395,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
                 onChange={(e) => onConfigChange({ showAgeInTaskbar: e.target.checked })}
                 className="rounded border-slate-300 accent-[#2D5F8B]"
               />
-              <span>Zobrazovat stáří hodnoty (· 0 m)</span>
+              <span>Zobrazovat stáří hodnoty (0 m)</span>
             </label>
             <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
               <input

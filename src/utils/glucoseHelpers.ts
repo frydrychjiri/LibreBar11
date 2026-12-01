@@ -253,6 +253,7 @@ export function formatReadingAge(
   mode: AgeDisplayMode = 'minutes',
 ): {
   long: string;
+  noPrefixLong: string;
   compact: string;
   minutes: number;
 } {
@@ -262,6 +263,7 @@ export function formatReadingAge(
   if (mode === 'seconds' && diffSec < 60) {
     return {
       long: `před ${diffSec} s`,
+      noPrefixLong: `${diffSec} s`,
       compact: `${diffSec} s`,
       minutes: 0,
     };
@@ -270,6 +272,7 @@ export function formatReadingAge(
   if (diffMin < 60) {
     return {
       long: `před ${diffMin} min`,
+      noPrefixLong: `${diffMin} min`,
       compact: `${diffMin} m`,
       minutes: diffMin,
     };
@@ -279,6 +282,7 @@ export function formatReadingAge(
   const remMin = diffMin % 60;
   return {
     long: remMin > 0 ? `před ${hours} h ${remMin} m` : `před ${hours} h`,
+    noPrefixLong: remMin > 0 ? `${hours} h ${remMin} m` : `${hours} h`,
     compact: remMin > 0 ? `${hours} h ${remMin} m` : `${hours} h`,
     minutes: diffMin,
   };

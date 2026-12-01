@@ -10,6 +10,7 @@ const defaultConfig: WindowsAppConfig = {
   placementMode: 'both',
   trayStyle: 'solid_card',
   widgetSize: 'standard',
+  widgetBorderWidth: 'thin',
   targetLowMgDl: 70,
   targetHighMgDl: 180,
   lowThresholdMgDl: 70,
@@ -36,6 +37,7 @@ const defaultConfig: WindowsAppConfig = {
   expandTargetChartSection: true,
   expandAlarmsSection: true,
   expandGeneralSection: true,
+  expandAboutHelpSection: true,
   expandAboutLinksSection: true,
 };
 

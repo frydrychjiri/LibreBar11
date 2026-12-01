@@ -40,8 +40,6 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
   const { minMg, maxMg, yTicks } = useMemo(() => {
     const values = visiblePoints.map((p) => p.mgdl);
     values.push(targetLowMgDl, targetHighMgDl);
-    if (lowThresholdMgDl !== undefined) values.push(lowThresholdMgDl);
-    if (highThresholdMgDl !== undefined) values.push(highThresholdMgDl);
 
     const rawMin = Math.min(...values);
     const rawMax = Math.max(...values);
@@ -49,19 +47,13 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
     if (unit === 'mmol') {
       const dataMinMmol = rawMin / 18.0182;
       const dataMaxMmol = rawMax / 18.0182;
-      const roughSpan = Math.max(4.0, dataMaxMmol - dataMinMmol);
-      const step = roughSpan > 16 ? 4.0 : roughSpan > 11 ? 3.0 : roughSpan > 7 ? 2.0 : roughSpan > 4.5 ? 1.5 : 1.0;
+      const minFloorMmol = rawMin < 36 ? 1.0 : 2.0;
+      const minMmol = Math.max(minFloorMmol, Math.floor((dataMinMmol - 0.15) * 2) / 2);
+      const maxMmolNeed = dataMaxMmol + 0.2;
+      const roughSpan = Math.max(3.0, maxMmolNeed - minMmol);
+      const step = roughSpan > 15 ? 4.0 : roughSpan > 10.5 ? 2.5 : roughSpan > 7 ? 2.0 : roughSpan > 4.5 ? 1.5 : 1.0;
 
-      const minMmol = Math.max(1.0, Math.floor((dataMinMmol - 0.25) / step) * step);
-      let maxMmol = Math.ceil((dataMaxMmol + 0.25) / step) * step;
-      while (maxMmol < dataMaxMmol + 0.15) {
-        maxMmol += step;
-      }
-      while (maxMmol - minMmol < step * 3) {
-        maxMmol += step;
-      }
-
-      const tickCount = Math.max(2, Math.round((maxMmol - minMmol) / step));
+      const tickCount = Math.max(3, Math.ceil((maxMmolNeed - minMmol) / step));
       const adjustedMaxMmol = minMmol + tickCount * step;
 
       const ticks: Array<{ mg: number; label: string }> = [];
@@ -76,19 +68,13 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
       };
     }
 
-    const roughSpanMg = Math.max(80, rawMax - rawMin);
-    const stepMg = roughSpanMg > 300 ? 75 : roughSpanMg > 200 ? 50 : roughSpanMg > 130 ? 40 : 25;
+    const minFloorMg = rawMin < 36 ? 18 : 36;
+    const minRound = Math.max(minFloorMg, Math.floor((rawMin - 4) / 10) * 10);
+    const maxNeedMg = rawMax + 6;
+    const roughSpanMg = Math.max(50, maxNeedMg - minRound);
+    const stepMg = roughSpanMg > 280 ? 70 : roughSpanMg > 180 ? 50 : roughSpanMg > 120 ? 30 : 20;
 
-    const minRound = Math.max(20, Math.floor((rawMin - 5) / stepMg) * stepMg);
-    let maxRound = Math.ceil((rawMax + 6) / stepMg) * stepMg;
-    while (maxRound < rawMax + 3) {
-      maxRound += stepMg;
-    }
-    while (maxRound - minRound < stepMg * 3) {
-      maxRound += stepMg;
-    }
-
-    const tickCount = Math.max(2, Math.round((maxRound - minRound) / stepMg));
+    const tickCount = Math.max(3, Math.ceil((maxNeedMg - minRound) / stepMg));
     const adjustedMaxMg = minRound + tickCount * stepMg;
 
     const ticks: Array<{ mg: number; label: string }> = [];
@@ -97,7 +83,7 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
       ticks.push({ mg: v, label: String(v) });
     }
     return { minMg: minRound, maxMg: adjustedMaxMg, yTicks: ticks };
-  }, [visiblePoints, unit, targetLowMgDl, targetHighMgDl, lowThresholdMgDl, highThresholdMgDl]);
+  }, [visiblePoints, unit, targetLowMgDl, targetHighMgDl]);
 
   const { windowStart, windowEnd } = useMemo(() => {
     const lastTs = visiblePoints.length > 0 ? visiblePoints[visiblePoints.length - 1].timestamp : Date.now();
@@ -190,15 +176,7 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
 
   return (
     <div className="relative">
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-3">
-        <div className="flex items-center gap-3 text-xs text-slate-500">
-          <span>{chartHours}hodinový trend</span>
-          <span aria-hidden="true">·</span>
-          <span>
-            Cílové rozmezí {formatGlucoseValue(targetLowMgDl, unit)}–{formatGlucoseValue(targetHighMgDl, unit)}{' '}
-            {unitLabel(unit)}
-          </span>
-        </div>
+      <div className="flex items-center justify-end mb-2">
         <div className="h-5 flex items-center text-xs font-mono tabular-nums text-slate-700">
           {activePoint ? (
             <span>
@@ -256,7 +234,7 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
           );
         })}
 
-        {/* Vertical hourly grid lines & baseline hourly dots */}
+        {/* Vertical hourly grid lines */}
         {hourlyMarkers.map((m) => (
           <g key={m.ts}>
             <line
@@ -267,12 +245,6 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
               stroke="#E2E8F0"
               strokeWidth={1}
               strokeDasharray="2 3"
-            />
-            <circle
-              cx={m.x}
-              cy={height - padBottom}
-              r={2.4}
-              fill="#94A3B8"
             />
             {m.showLabel && (
               <text
@@ -319,28 +291,18 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
           strokeLinejoin="round"
         />
 
-        {/* Point markers */}
-        {coords.map((pt, i) => {
-          const color =
-            pt.mgdl < targetLowMgDl
-              ? '#E11D48'
-              : pt.mgdl > targetHighMgDl
-                ? '#D97706'
-                : '#059669';
-          const isLast = i === coords.length - 1;
-          const isHovered = hoverIndex === i;
-          return (
-            <circle
-              key={`${pt.timestamp}-${i}`}
-              cx={pt.x}
-              cy={pt.y}
-              r={isHovered ? 5 : isLast ? 4 : 2.3}
-              fill={color}
-              stroke="#FFFFFF"
-              strokeWidth={isHovered || isLast ? 1.75 : 0.75}
-            />
-          );
-        })}
+        {/* Active crosshair dot */}
+        {activePoint && (
+          <circle
+            cx={activePoint.x}
+            cy={activePoint.y}
+            r={4.5}
+            fill="#0284C7"
+            stroke="#FFFFFF"
+            strokeWidth={1.75}
+            pointerEvents="none"
+          />
+        )}
 
         {/* Active crosshair */}
         {activePoint && (
