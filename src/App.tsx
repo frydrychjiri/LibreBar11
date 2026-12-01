@@ -88,6 +88,7 @@ export default function App() {
     showPatientNameInHeader: true,
     blinkOnAlarm: true,
     showOverFullscreenOnAlarm: false,
+    keepBorderOnTimedSnooze: false,
     startWithWindows: true,
     includeBetaUpdates: false,
     expandConnectionSection: false,

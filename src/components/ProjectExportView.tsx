@@ -365,10 +365,11 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             </div>
           </div>
 
-          <div>
+          <div className={config.placementMode === 'tray_only' ? 'opacity-50' : ''}>
             <label className="block text-xs font-medium text-slate-600 mb-1">Posun widgetu zleva (px)</label>
             <NumericStepperInput
               heightClass="h-10"
+              disabled={config.placementMode === 'tray_only'}
               ariaLabel="Posun widgetu zleva (px)"
               value={config.leftOffsetPx}
               step={4}
@@ -423,6 +424,15 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
                 className="rounded border-slate-300 accent-[#2D5F8B]"
               />
               <span>Zobrazit widget přes celou obrazovku při blikajícím alarmu</span>
+            </label>
+            <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.keepBorderOnTimedSnooze}
+                onChange={(e) => onConfigChange({ keepBorderOnTimedSnooze: e.target.checked })}
+                className="rounded border-slate-300 accent-[#2D5F8B]"
+              />
+              <span>Nechat widget orámovaný v případě časového odložení alarmu</span>
             </label>
             <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
               <input

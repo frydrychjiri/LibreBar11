@@ -70,6 +70,7 @@ export interface WindowsAppConfig {
   showPatientNameInHeader: boolean;
   blinkOnAlarm: boolean;
   showOverFullscreenOnAlarm: boolean;
+  keepBorderOnTimedSnooze: boolean;
   startWithWindows: boolean;
   includeBetaUpdates: boolean;
   expandConnectionSection: boolean;

@@ -73,6 +73,7 @@ function pickSettingsSnapshot(cfg: WindowsAppConfig): string {
     showPatientNameInHeader: cfg.showPatientNameInHeader,
     blinkOnAlarm: cfg.blinkOnAlarm,
     showOverFullscreenOnAlarm: cfg.showOverFullscreenOnAlarm,
+    keepBorderOnTimedSnooze: cfg.keepBorderOnTimedSnooze,
     startWithWindows: cfg.startWithWindows,
     includeBetaUpdates: cfg.includeBetaUpdates,
   });
@@ -151,6 +152,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     activeAlarm !== 'none' && !isAlarmAcknowledged && snoozeUntilMs !== null && nowMs < snoozeUntilMs;
   const hasUnackAlarm = activeAlarm !== 'none' && !isAlarmAcknowledged;
   const isActivelyBlinking = hasUnackAlarm && !isAlarmSnoozed && config.blinkOnAlarm;
+  const showAlarmBorder = hasUnackAlarm && (!isAlarmSnoozed || config.keepBorderOnTimedSnooze);
 
   useEffect(() => {
     if (!isActivelyBlinking) {
@@ -502,18 +504,19 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
             </select>
           </div>
 
-          <div>
+          <div className={config.placementMode === 'tray_only' ? 'opacity-50' : ''}>
             <label className="block text-xs font-medium text-slate-600 mb-1.5">
-              Odsazení widgetu zleva ({config.leftOffsetPx} px)
+              Posun widgetu zleva ({config.leftOffsetPx} px)
             </label>
             <input
               type="range"
               min={12}
               max={240}
               step={4}
+              disabled={config.placementMode === 'tray_only'}
               value={config.leftOffsetPx}
               onChange={(e) => onConfigChange({ leftOffsetPx: Number(e.target.value) })}
-              className="w-full accent-[#2D5F8B] mt-2"
+              className="w-full accent-[#2D5F8B] mt-2 disabled:cursor-not-allowed"
             />
           </div>
 
@@ -1097,6 +1100,19 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               <option value="tray_only">{s.placeTray}</option>
                             </select>
                           </div>
+                          <div className={config.placementMode === 'tray_only' ? 'opacity-45' : ''}>
+                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.leftOffsetPx}</div>
+                            <NumericStepperInput
+                              dark={isDarkTaskbar}
+                              disabled={config.placementMode === 'tray_only'}
+                              ariaLabel={s.leftOffsetPx}
+                              value={config.leftOffsetPx}
+                              step={4}
+                              min={0}
+                              max={1200}
+                              onCommit={(v) => onConfigChange({ leftOffsetPx: v })}
+                            />
+                          </div>
                           <div>
                             <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.widgetSize}</div>
                             <select
@@ -1111,18 +1127,6 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               <option value="standard">{s.sizeStandard}</option>
                               <option value="compact">{s.sizeCompact}</option>
                             </select>
-                          </div>
-                          <div>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.leftOffsetPx}</div>
-                            <NumericStepperInput
-                              dark={isDarkTaskbar}
-                              ariaLabel={s.leftOffsetPx}
-                              value={config.leftOffsetPx}
-                              step={4}
-                              min={0}
-                              max={1200}
-                              onCommit={(v) => onConfigChange({ leftOffsetPx: v })}
-                            />
                           </div>
                         </div>
                         <label className="flex items-center gap-2 cursor-pointer">
@@ -1754,6 +1758,19 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   <option value="tray_only">{s.placeTray}</option>
                                 </select>
                               </div>
+                              <div className={config.placementMode === 'tray_only' ? 'opacity-45' : ''}>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.leftOffsetPx}</div>
+                                <NumericStepperInput
+                                  dark={isDarkTaskbar}
+                                  disabled={config.placementMode === 'tray_only'}
+                                  ariaLabel={s.leftOffsetPx}
+                                  value={config.leftOffsetPx}
+                                  step={4}
+                                  min={0}
+                                  max={1200}
+                                  onCommit={(v) => onConfigChange({ leftOffsetPx: v })}
+                                />
+                              </div>
                               <div>
                                 <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.widgetSize}</div>
                                 <select
@@ -1783,18 +1800,6 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   <option value="thin">{s.borderThin}</option>
                                   <option value="standard">{s.borderStandard}</option>
                                 </select>
-                              </div>
-                              <div>
-                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.leftOffsetPx}</div>
-                                <NumericStepperInput
-                                  dark={isDarkTaskbar}
-                                  ariaLabel={s.leftOffsetPx}
-                                  value={config.leftOffsetPx}
-                                  step={4}
-                                  min={0}
-                                  max={1200}
-                                  onCommit={(v) => onConfigChange({ leftOffsetPx: v })}
-                                />
                               </div>
                             </div>
 
@@ -2050,6 +2055,15 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 className="accent-[#2D5F8B]"
                               />
                               <span>{s.showOverFullscreenOnAlarmLabel}</span>
+                            </label>
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={config.keepBorderOnTimedSnooze}
+                                onChange={(e) => onConfigChange({ keepBorderOnTimedSnooze: e.target.checked })}
+                                className="accent-[#2D5F8B]"
+                              />
+                              <span>{s.keepBorderOnTimedSnoozeLabel}</span>
                             </label>
                           </div>
                         )}
@@ -2419,7 +2433,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   backgroundColor: flashInvert ? glycemia.accentHex : undefined,
                   borderColor: flashInvert
                     ? '#FFFFFF'
-                    : hasUnackAlarm && !isStale
+                    : showAlarmBorder && !isStale
                       ? glycemia.accentHex
                       : undefined,
                 }}
