@@ -66,6 +66,7 @@ export interface WindowsAppConfig {
   showAgeInTaskbar: boolean;
   showPatientNameInHeader: boolean;
   blinkOnAlarm: boolean;
+  showOverFullscreenOnAlarm: boolean;
   startWithWindows: boolean;
   includeBetaUpdates: boolean;
   expandConnectionSection: boolean;
@@ -73,4 +74,5 @@ export interface WindowsAppConfig {
   expandTargetChartSection: boolean;
   expandAlarmsSection: boolean;
   expandGeneralSection: boolean;
+  expandAboutLinksSection: boolean;
 }

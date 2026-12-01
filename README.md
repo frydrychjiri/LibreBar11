@@ -5,7 +5,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/images/banner.png" alt="LibreBar11 Banner" />
+  <img src="docs/images/banner.jpg" alt="LibreBar11 Banner" />
 </p>
 
 <h1 align="center">LibreBar11</h1>

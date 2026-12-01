@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Copy, Check, Download, FileCode2, Terminal } from 'lucide-react';
-import type { AppLanguage, WidgetSizeMode, WindowsAppConfig } from '../types/glucose';
+import type { AppLanguage, PlacementMode, WidgetSizeMode, WindowsAppConfig } from '../types/glucose';
 import {
   downloadWindowsProjectZip,
   generateWindowsProjectFiles,
@@ -307,6 +307,19 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
           </div>
 
           <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Umístění widgetu</label>
+            <select
+              value={config.placementMode}
+              onChange={(e) => onConfigChange({ placementMode: e.target.value as PlacementMode })}
+              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
+            >
+              <option value="both">Vlevo na liště + Tray</option>
+              <option value="taskbar_left">Pouze vlevo na liště</option>
+              <option value="tray_only">Pouze ikona u hodin</option>
+            </select>
+          </div>
+
+          <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Velikost widgetu</label>
             <select
               value={config.widgetSize}
@@ -389,6 +402,15 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
                 className="rounded border-slate-300 accent-[#2D5F8B]"
               />
               <span>Blikat při překročení prahů alarmu</span>
+            </label>
+            <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.showOverFullscreenOnAlarm}
+                onChange={(e) => onConfigChange({ showOverFullscreenOnAlarm: e.target.checked })}
+                className="rounded border-slate-300 accent-[#2D5F8B]"
+              />
+              <span>Zobrazit widget přes celou obrazovku při blikajícím alarmu</span>
             </label>
             <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
               <input

@@ -28,6 +28,7 @@ const defaultConfig: WindowsAppConfig = {
   showAgeInTaskbar: true,
   showPatientNameInHeader: true,
   blinkOnAlarm: true,
+  showOverFullscreenOnAlarm: false,
   startWithWindows: true,
   includeBetaUpdates: false,
   expandConnectionSection: false,
@@ -35,6 +36,7 @@ const defaultConfig: WindowsAppConfig = {
   expandTargetChartSection: true,
   expandAlarmsSection: true,
   expandGeneralSection: true,
+  expandAboutLinksSection: true,
 };
 
 fs.rmSync(outDir, { recursive: true, force: true });

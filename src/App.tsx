@@ -86,6 +86,7 @@ export default function App() {
     showAgeInTaskbar: true,
     showPatientNameInHeader: true,
     blinkOnAlarm: true,
+    showOverFullscreenOnAlarm: false,
     startWithWindows: true,
     includeBetaUpdates: false,
     expandConnectionSection: false,
@@ -93,6 +94,7 @@ export default function App() {
     expandTargetChartSection: true,
     expandAlarmsSection: true,
     expandGeneralSection: true,
+    expandAboutLinksSection: true,
   });
 
   const initialSim = useMemo(() => generateSimulatedSeries('stable', 24), []);
@@ -469,7 +471,7 @@ export default function App() {
                 <span className="font-medium text-slate-800">{sensorMeta.sourceLabel}</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">
-                  Senzor Den {sensorMeta.daysActive}/{sensorMeta.daysTotal} ({sensorMeta.serial})
+                  Senzor: den {sensorMeta.daysActive}/{sensorMeta.daysTotal} · SN {sensorMeta.serial}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">
@@ -754,6 +756,7 @@ export default function App() {
             sensorDaysActive={sensorMeta.daysActive}
             sensorDaysTotal={sensorMeta.daysTotal}
             sensorSerial={sensorMeta.serial}
+            patientName={liveSession?.patientName}
             nowMs={nowMs}
             points={points}
             config={config}

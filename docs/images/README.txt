@@ -1,6 +1,6 @@
 Do této složky nahrajte obrázky pro hlavní README.md repozitáře LibreBar11:
 
-1. banner.png
+1. banner.jpg
    - Úvodní banner aplikace v hlavičce README.md (doporučený rozměr: 1200 x 420 px, případně 1280 x 450 px).
 
 2. taskbar-preview.png

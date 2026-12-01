@@ -47,40 +47,56 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
     const rawMax = Math.max(...values);
 
     if (unit === 'mmol') {
-      const minMmolRaw = Math.max(1.5, rawMin / 18.0182 - 0.6);
-      const maxMmolRaw = rawMax / 18.0182 + 1.0;
-      const span = Math.max(6.0, maxMmolRaw - minMmolRaw);
-      const step = span > 18 ? 4 : span > 12 ? 3 : span > 7 ? 2 : 1.5;
+      const dataMinMmol = rawMin / 18.0182;
+      const dataMaxMmol = rawMax / 18.0182;
+      const roughSpan = Math.max(4.0, dataMaxMmol - dataMinMmol);
+      const step = roughSpan > 16 ? 4.0 : roughSpan > 11 ? 3.0 : roughSpan > 7 ? 2.0 : roughSpan > 4.5 ? 1.5 : 1.0;
 
-      const minMmol = Math.max(1, Math.floor(minMmolRaw / step) * step);
-      let maxMmol = Math.ceil(maxMmolRaw / step) * step;
-      if (maxMmol - minMmol < 6) maxMmol = minMmol + 6;
+      const minMmol = Math.max(1.0, Math.floor((dataMinMmol - 0.25) / step) * step);
+      let maxMmol = Math.ceil((dataMaxMmol + 0.25) / step) * step;
+      while (maxMmol < dataMaxMmol + 0.15) {
+        maxMmol += step;
+      }
+      while (maxMmol - minMmol < step * 3) {
+        maxMmol += step;
+      }
+
+      const tickCount = Math.max(2, Math.round((maxMmol - minMmol) / step));
+      const adjustedMaxMmol = minMmol + tickCount * step;
 
       const ticks: Array<{ mg: number; label: string }> = [];
-      for (let v = minMmol; v <= maxMmol + 0.01; v += step) {
+      for (let i = 0; i <= tickCount; i++) {
+        const v = minMmol + i * step;
         ticks.push({ mg: v * 18.0182, label: v.toFixed(1) });
       }
       return {
         minMg: minMmol * 18.0182,
-        maxMg: maxMmol * 18.0182,
+        maxMg: adjustedMaxMmol * 18.0182,
         yTicks: ticks,
       };
     }
 
-    const minRawMg = Math.max(25, rawMin - 12);
-    const maxRawMg = rawMax + 20;
-    const spanMg = Math.max(110, maxRawMg - minRawMg);
-    const stepMg = spanMg > 320 ? 75 : spanMg > 210 ? 50 : spanMg > 140 ? 40 : 25;
+    const roughSpanMg = Math.max(80, rawMax - rawMin);
+    const stepMg = roughSpanMg > 300 ? 75 : roughSpanMg > 200 ? 50 : roughSpanMg > 130 ? 40 : 25;
 
-    const minRound = Math.max(20, Math.floor(minRawMg / stepMg) * stepMg);
-    let maxRound = Math.ceil(maxRawMg / stepMg) * stepMg;
-    if (maxRound - minRound < 100) maxRound = minRound + 100;
+    const minRound = Math.max(20, Math.floor((rawMin - 5) / stepMg) * stepMg);
+    let maxRound = Math.ceil((rawMax + 6) / stepMg) * stepMg;
+    while (maxRound < rawMax + 3) {
+      maxRound += stepMg;
+    }
+    while (maxRound - minRound < stepMg * 3) {
+      maxRound += stepMg;
+    }
+
+    const tickCount = Math.max(2, Math.round((maxRound - minRound) / stepMg));
+    const adjustedMaxMg = minRound + tickCount * stepMg;
 
     const ticks: Array<{ mg: number; label: string }> = [];
-    for (let v = minRound; v <= maxRound + 1; v += stepMg) {
+    for (let i = 0; i <= tickCount; i++) {
+      const v = minRound + i * stepMg;
       ticks.push({ mg: v, label: String(v) });
     }
-    return { minMg: minRound, maxMg: maxRound, yTicks: ticks };
+    return { minMg: minRound, maxMg: adjustedMaxMg, yTicks: ticks };
   }, [visiblePoints, unit, targetLowMgDl, targetHighMgDl, lowThresholdMgDl, highThresholdMgDl]);
 
   const { windowStart, windowEnd } = useMemo(() => {
