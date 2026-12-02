@@ -116,6 +116,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [wizTaskbarToastOpen, setWizTaskbarToastOpen] = useState(false);
+  const [supportRevealed, setSupportRevealed] = useState(false);
+  const [supportMethod, setSupportMethod] = useState<'czk' | 'eur' | 'revolut' | null>(null);
+  const [copiedKey, setCopiedKey] = useState<'email' | 'row1' | 'row2' | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const [dpiScale, setDpiScale] = useState<'100' | '125' | '150'>('100');
   const [blinkPhase, setBlinkPhase] = useState(false);
 
@@ -366,8 +370,29 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
       if (saveFeedbackTimerRef.current !== null) {
         window.clearTimeout(saveFeedbackTimerRef.current);
       }
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
     };
   }, []);
+
+  const handleCopyText = (key: 'email' | 'row1' | 'row2', value: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        void navigator.clipboard.writeText(value);
+      }
+    } catch {
+      // Ignore clipboard permission errors in sandboxed iframes
+    }
+    setCopiedKey(key);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedKey(null);
+      copyTimerRef.current = null;
+    }, 2000);
+  };
 
   useEffect(() => {
     if (!exitConfirmOpen) return;
@@ -447,7 +472,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v0.16.0')}
+              {s.whatsNewBadge('v0.17.0')}
             </button>
             <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 cursor-pointer">
               <input
@@ -1402,6 +1427,15 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           />
                           <span>{s.showNameInHeader}</span>
                         </label>
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={config.showWhatsNewAfterUpdate}
+                            onChange={(e) => onConfigChange({ showWhatsNewAfterUpdate: e.target.checked })}
+                            className="accent-[#2D5F8B]"
+                          />
+                          <span>{s.showWhatsNewLabel}</span>
+                        </label>
                       </div>
                       <div className="flex items-center justify-between">
                         <button
@@ -1556,11 +1590,11 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         {whatsNewOpen ? (
                           <div className="p-2 space-y-2 text-xs">
                             <span className="inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 text-[10.5px] font-semibold text-[#60A5FA]">
-                              {s.whatsNewBadge('v0.16.0')}
+                              {s.whatsNewBadge('v0.17.0')}
                             </span>
                             <div className="text-sm font-bold">{s.whatsNewTitle}</div>
                             <div
-                              className={`text-[11px] leading-relaxed whitespace-pre-line max-h-[68px] overflow-y-auto pr-1 ${
+                              className={`text-[11px] leading-relaxed whitespace-pre-line max-h-[84px] overflow-y-auto pr-1 ${
                                 isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'
                               }`}
                             >
@@ -2338,7 +2372,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v0.16.0 <ExternalLink className="w-3 h-3 opacity-70" />
+                              v0.17.0 <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -2419,6 +2453,54 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         )}
                       </div>
 
+                      {/* Collapsible Contact & Feedback Card */}
+                      <div
+                        className={`rounded-lg border ${
+                          isDarkTaskbar ? 'bg-[#1E232D] border-white/10 text-slate-400' : 'bg-white border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onConfigChange({ expandAboutContactSection: !config.expandAboutContactSection })}
+                          className={`w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer ${
+                            isDarkTaskbar ? 'text-slate-100' : 'text-slate-900'
+                          }`}
+                        >
+                          <span className="font-semibold">{s.aboutContactTitle}</span>
+                          {config.expandAboutContactSection ? (
+                            <ChevronUp className="w-4 h-4 opacity-70 shrink-0" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
+                          )}
+                        </button>
+                        {config.expandAboutContactSection && (
+                          <div className="px-3 pb-3 space-y-2 text-[11px] leading-relaxed">
+                            <p>
+                              {s.aboutContactBody1Pre}
+                              <strong className={isDarkTaskbar ? 'text-slate-100' : 'text-slate-900'}>
+                                {s.aboutContactEmail}
+                              </strong>
+                              {s.aboutContactBody1Post}
+                            </p>
+                            <p>{s.aboutContactBody2}</p>
+                            <p>{s.aboutContactBody3}</p>
+                            <div className="pt-1">
+                              <button
+                                type="button"
+                                onClick={() => handleCopyText('email', 'librebar11@jirifrydrych.cz')}
+                                className={`px-2.5 py-1.5 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer ${
+                                  isDarkTaskbar
+                                    ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                    : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
+                                }`}
+                              >
+                                {copiedKey === 'email' ? s.supportCopied : s.aboutContactCopyBtn}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
                       {/* Collapsible Links & Voluntary Support Card */}
                       <div
                         className={`rounded-lg border ${
@@ -2459,15 +2541,209 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 href="https://github.com/frydrychjiri/LibreBar11/releases"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="rounded-lg border border-[#4782B5] bg-[#2D5F8B] hover:bg-[#244E73] text-white p-2 text-center font-semibold transition-colors"
+                                className={`rounded-lg border p-2 text-center font-semibold transition-colors ${
+                                  isDarkTaskbar
+                                    ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                    : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
+                                }`}
                               >
                                 {s.aboutSupportBtn}
                               </a>
                             </div>
-                            <div className={`text-[10.5px] leading-relaxed space-y-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
-                              <p>{s.aboutLinksQrNote1}</p>
-                              <p>{s.aboutLinksQrNote2}</p>
+                            <div className={`text-[10.5px] leading-relaxed space-y-1.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                              <p>{s.aboutLinksSupportNote1}</p>
+                              <p>{s.aboutLinksSupportNote2}</p>
+                              <p className={`font-semibold ${isDarkTaskbar ? 'text-slate-200' : 'text-slate-800'}`}>
+                                {s.aboutLinksThanks}
+                              </p>
                             </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                              <button
+                                type="button"
+                                disabled={supportRevealed}
+                                onClick={() => setSupportRevealed(true)}
+                                className={`px-3 py-1.5 rounded-md border border-[#4782B5] bg-[#2D5F8B] text-white text-[11px] font-semibold transition-colors ${
+                                  supportRevealed ? 'opacity-45 cursor-not-allowed' : 'hover:bg-[#244E73] cursor-pointer'
+                                }`}
+                              >
+                                {s.supportRevealBtn}
+                              </button>
+                              {supportRevealed && (
+                                <>
+                                  {(['czk', 'eur', 'revolut'] as const).map((methodKey) => {
+                                    const active = supportMethod === methodKey;
+                                    const label =
+                                      methodKey === 'czk'
+                                        ? s.supportCzkBtn
+                                        : methodKey === 'eur'
+                                          ? s.supportEurBtn
+                                          : s.supportRevolutBtn;
+                                    return (
+                                      <button
+                                        key={methodKey}
+                                        type="button"
+                                        onClick={() => {
+                                          setSupportMethod(methodKey);
+                                          setCopiedKey(null);
+                                        }}
+                                        className={`px-2.5 py-1.5 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer ${
+                                          active
+                                            ? 'bg-[#2D5F8B] border-[#4782B5] text-white'
+                                            : isDarkTaskbar
+                                              ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                              : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
+                                        }`}
+                                      >
+                                        {label}
+                                      </button>
+                                    );
+                                  })}
+                                </>
+                              )}
+                            </div>
+
+                            {supportRevealed && supportMethod && (
+                              <div
+                                className={`rounded-lg border p-2.5 space-y-2 text-[11px] ${
+                                  isDarkTaskbar
+                                    ? 'bg-[#141820] border-white/10 text-slate-300'
+                                    : 'bg-slate-50 border-slate-200 text-slate-700'
+                                }`}
+                              >
+                                {supportMethod === 'czk' && (
+                                  <>
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div>
+                                        <span className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}>{s.supportAccountLabel}</span>
+                                        <strong className={isDarkTaskbar ? 'text-slate-100' : 'text-slate-900'}>1504293032/3030</strong>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopyText('row1', '1504293032/3030')}
+                                        className={`px-2 py-1 rounded border text-[10.5px] font-semibold shrink-0 cursor-pointer ${
+                                          isDarkTaskbar
+                                            ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                            : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+                                        }`}
+                                      >
+                                        {copiedKey === 'row1' ? s.supportCopied : s.supportCopyBtn}
+                                      </button>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div>
+                                        <span className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}>{s.supportIbanLabel}</span>
+                                        <strong className={`font-mono ${isDarkTaskbar ? 'text-slate-100' : 'text-slate-900'}`}>CZ02 3030 0000 0015 0429 3032</strong>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopyText('row2', 'CZ0230300000001504293032')}
+                                        className={`px-2 py-1 rounded border text-[10.5px] font-semibold shrink-0 cursor-pointer ${
+                                          isDarkTaskbar
+                                            ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                            : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+                                        }`}
+                                      >
+                                        {copiedKey === 'row2' ? s.supportCopied : s.supportCopyBtn}
+                                      </button>
+                                    </div>
+                                    <div className="inline-block bg-white p-1.5 rounded-lg">
+                                      <img
+                                        src="/assets/aistudio/CZK_3f3daf4f.jpeg"
+                                        alt="CZK QR"
+                                        className="w-40 h-auto object-contain"
+                                      />
+                                    </div>
+                                  </>
+                                )}
+
+                                {supportMethod === 'eur' && (
+                                  <>
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div>
+                                        <span className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}>{s.supportAccountLabel}</span>
+                                        <strong className={isDarkTaskbar ? 'text-slate-100' : 'text-slate-900'}>1504293104/3030</strong>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopyText('row1', '1504293104/3030')}
+                                        className={`px-2 py-1 rounded border text-[10.5px] font-semibold shrink-0 cursor-pointer ${
+                                          isDarkTaskbar
+                                            ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                            : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+                                        }`}
+                                      >
+                                        {copiedKey === 'row1' ? s.supportCopied : s.supportCopyBtn}
+                                      </button>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div>
+                                        <span className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}>{s.supportIbanLabel}</span>
+                                        <strong className={`font-mono ${isDarkTaskbar ? 'text-slate-100' : 'text-slate-900'}`}>CZ95 3030 0000 0015 0429 3104</strong>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopyText('row2', 'CZ9530300000001504293104')}
+                                        className={`px-2 py-1 rounded border text-[10.5px] font-semibold shrink-0 cursor-pointer ${
+                                          isDarkTaskbar
+                                            ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                            : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+                                        }`}
+                                      >
+                                        {copiedKey === 'row2' ? s.supportCopied : s.supportCopyBtn}
+                                      </button>
+                                    </div>
+                                    <p className={`text-[10.5px] leading-relaxed pt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                                      {s.supportEurNoQrNote}
+                                    </p>
+                                  </>
+                                )}
+
+                                {supportMethod === 'revolut' && (
+                                  <>
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div>
+                                        <span className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}>{s.supportRevolutUrlLabel}</span>
+                                        <strong className={isDarkTaskbar ? 'text-slate-100' : 'text-slate-900'}>http://revolut.me/ji4v5ww</strong>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopyText('row1', 'http://revolut.me/ji4v5ww')}
+                                        className={`px-2 py-1 rounded border text-[10.5px] font-semibold shrink-0 cursor-pointer ${
+                                          isDarkTaskbar
+                                            ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                            : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+                                        }`}
+                                      >
+                                        {copiedKey === 'row1' ? s.supportCopied : s.supportCopyBtn}
+                                      </button>
+                                    </div>
+                                    <div className="inline-block bg-white p-1.5 rounded-lg">
+                                      <img
+                                        src="/assets/aistudio/Revolut_a28d9b17.jpeg"
+                                        alt="Revolut QR"
+                                        className="w-40 h-auto object-contain"
+                                      />
+                                    </div>
+                                    <p className={`text-[10.5px] leading-relaxed pt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                                      {s.supportRevolutPreferNote}
+                                    </p>
+                                  </>
+                                )}
+                              </div>
+                            )}
+
+                            {supportRevealed && (
+                              <div
+                                className={`rounded-md border p-2 text-[10px] leading-relaxed ${
+                                  isDarkTaskbar
+                                    ? 'bg-[#141820] border-white/10 text-slate-400'
+                                    : 'bg-slate-50 border-slate-200 text-slate-500'
+                                }`}
+                              >
+                                {s.supportOperatorInfo}
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
