@@ -66,7 +66,11 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
-    <Version>0.15.0</Version>
+    <Authors>Jiří Frydrych</Authors>
+    <Company>LibreBar 11</Company>
+    <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
+    <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
+    <Version>0.16.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -76,7 +80,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="0.15.0.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="0.16.0.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -128,6 +132,8 @@ namespace LibreBar11.Models
         public bool KeepBorderOnTimedSnooze { get; set; } = ${config.keepBorderOnTimedSnooze ? 'true' : 'false'};
         public bool StartWithWindows { get; set; } = ${config.startWithWindows ? 'true' : 'false'};
         public bool IncludeBetaUpdates { get; set; } = ${config.includeBetaUpdates ? 'true' : 'false'};
+        public bool ShowWhatsNewAfterUpdate { get; set; } = ${config.showWhatsNewAfterUpdate ? 'true' : 'false'};
+        public string LastSeenChangelogVersion { get; set; } = string.Empty;
         public string LastUpdateCheckLocalDate { get; set; } = string.Empty;
         public bool HasCompletedOnboarding { get; set; } = false;
         [System.Text.Json.Serialization.JsonPropertyName("disclaimerAccepted")]
@@ -152,19 +158,79 @@ namespace LibreBar11.Models
 
         private static string ConfigPath => Path.Combine(ConfigDir, "config.json");
 
+        public AppConfig Clone()
+        {
+            var copy = new AppConfig();
+            copy.CopyFrom(this);
+            return copy;
+        }
+
+        public void CopyFrom(AppConfig src)
+        {
+            Email = src.Email;
+            EncryptedPasswordBase64 = src.EncryptedPasswordBase64;
+            Region = src.Region;
+            Unit = src.Unit;
+            Placement = src.Placement;
+            TrayStyle = src.TrayStyle;
+            WidgetSize = src.WidgetSize;
+            WidgetBorderWidth = src.WidgetBorderWidth;
+            Theme = src.Theme;
+            Language = src.Language;
+            TargetLowMgDl = src.TargetLowMgDl;
+            TargetHighMgDl = src.TargetHighMgDl;
+            LowThresholdMgDl = src.LowThresholdMgDl;
+            HighThresholdMgDl = src.HighThresholdMgDl;
+            PollIntervalSeconds = src.PollIntervalSeconds;
+            SnoozeMinutes = src.SnoozeMinutes;
+            EnableStaleGrayout = src.EnableStaleGrayout;
+            StaleMinutes = src.StaleMinutes;
+            ChartHours = src.ChartHours;
+            AgeFormat = src.AgeFormat;
+            LeftOffsetPx = src.LeftOffsetPx;
+            ShowUnitInTaskbar = src.ShowUnitInTaskbar;
+            ShowAgeInTaskbar = src.ShowAgeInTaskbar;
+            ShowPatientNameInHeader = src.ShowPatientNameInHeader;
+            BlinkOnAlarm = src.BlinkOnAlarm;
+            ShowOverFullscreenOnAlarm = src.ShowOverFullscreenOnAlarm;
+            KeepBorderOnTimedSnooze = src.KeepBorderOnTimedSnooze;
+            StartWithWindows = src.StartWithWindows;
+            IncludeBetaUpdates = src.IncludeBetaUpdates;
+            ShowWhatsNewAfterUpdate = src.ShowWhatsNewAfterUpdate;
+            LastSeenChangelogVersion = src.LastSeenChangelogVersion;
+            LastUpdateCheckLocalDate = src.LastUpdateCheckLocalDate;
+            HasCompletedOnboarding = src.HasCompletedOnboarding;
+            DisclaimerAccepted = src.DisclaimerAccepted;
+            DisclaimerVersion = src.DisclaimerVersion;
+            DisclaimerAcceptedAtUtc = src.DisclaimerAcceptedAtUtc;
+            ExpandConnectionSection = src.ExpandConnectionSection;
+            ExpandWidgetSection = src.ExpandWidgetSection;
+            ExpandTargetChartSection = src.ExpandTargetChartSection;
+            ExpandAlarmsSection = src.ExpandAlarmsSection;
+            ExpandGeneralSection = src.ExpandGeneralSection;
+            ExpandAboutHelpSection = src.ExpandAboutHelpSection;
+            ExpandAboutLinksSection = src.ExpandAboutLinksSection;
+        }
+
         public string GetPassword()
         {
             if (string.IsNullOrWhiteSpace(EncryptedPasswordBase64))
                 return string.Empty;
+            byte[]? plain = null;
             try
             {
                 byte[] encrypted = Convert.FromBase64String(EncryptedPasswordBase64);
-                byte[] plain = DpapiHelper.Unprotect(encrypted);
+                plain = DpapiHelper.Unprotect(encrypted);
                 return Encoding.UTF8.GetString(plain);
             }
             catch
             {
                 return string.Empty;
+            }
+            finally
+            {
+                if (plain != null)
+                    CryptographicOperations.ZeroMemory(plain);
             }
         }
 
@@ -176,8 +242,15 @@ namespace LibreBar11.Models
                 return;
             }
             byte[] plain = Encoding.UTF8.GetBytes(plainPassword);
-            byte[] encrypted = DpapiHelper.Protect(plain);
-            EncryptedPasswordBase64 = Convert.ToBase64String(encrypted);
+            try
+            {
+                byte[] encrypted = DpapiHelper.Protect(plain);
+                EncryptedPasswordBase64 = Convert.ToBase64String(encrypted);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(plain);
+            }
         }
 
         public void ClampValues()
@@ -235,6 +308,8 @@ namespace LibreBar11.Models
 
     internal static class DpapiHelper
     {
+        private static readonly byte[] AppEntropy = Encoding.UTF8.GetBytes("LibreBar11-Config-DPAPI-v1");
+
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         private struct DATA_BLOB
         {
@@ -251,16 +326,41 @@ namespace LibreBar11.Models
         [System.Runtime.InteropServices.DllImport("kernel32.dll")]
         private static extern IntPtr LocalFree(IntPtr hMem);
 
+        private static (IntPtr StructPtr, IntPtr DataPtr) AllocBlob(byte[]? bytes)
+        {
+            if (bytes == null || bytes.Length == 0)
+                return (IntPtr.Zero, IntPtr.Zero);
+            IntPtr dataPtr = System.Runtime.InteropServices.Marshal.AllocHGlobal(bytes.Length);
+            System.Runtime.InteropServices.Marshal.Copy(bytes, 0, dataPtr, bytes.Length);
+            var blob = new DATA_BLOB { cbData = bytes.Length, pbData = dataPtr };
+            IntPtr structPtr = System.Runtime.InteropServices.Marshal.AllocHGlobal(System.Runtime.InteropServices.Marshal.SizeOf<DATA_BLOB>());
+            System.Runtime.InteropServices.Marshal.StructureToPtr(blob, structPtr, false);
+            return (structPtr, dataPtr);
+        }
+
+        private static void FreeBlob(IntPtr structPtr, IntPtr dataPtr, int len)
+        {
+            if (dataPtr != IntPtr.Zero)
+            {
+                if (len > 0)
+                    System.Runtime.InteropServices.Marshal.Copy(new byte[len], 0, dataPtr, len);
+                System.Runtime.InteropServices.Marshal.FreeHGlobal(dataPtr);
+            }
+            if (structPtr != IntPtr.Zero)
+                System.Runtime.InteropServices.Marshal.FreeHGlobal(structPtr);
+        }
+
         public static byte[] Protect(byte[] data)
         {
             DATA_BLOB inBlob = default;
             DATA_BLOB outBlob = default;
+            var (entropyPtr, entropyDataPtr) = AllocBlob(AppEntropy);
             try
             {
                 inBlob.cbData = data.Length;
                 inBlob.pbData = System.Runtime.InteropServices.Marshal.AllocHGlobal(data.Length);
                 System.Runtime.InteropServices.Marshal.Copy(data, 0, inBlob.pbData, data.Length);
-                if (!CryptProtectData(ref inBlob, "LibreBar11", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, ref outBlob))
+                if (!CryptProtectData(ref inBlob, "LibreBar11", entropyPtr, IntPtr.Zero, IntPtr.Zero, 0, ref outBlob))
                     throw new CryptographicException("CryptProtectData failed.");
                 byte[] result = new byte[outBlob.cbData];
                 System.Runtime.InteropServices.Marshal.Copy(outBlob.pbData, result, 0, outBlob.cbData);
@@ -268,30 +368,48 @@ namespace LibreBar11.Models
             }
             finally
             {
-                if (inBlob.pbData != IntPtr.Zero) System.Runtime.InteropServices.Marshal.FreeHGlobal(inBlob.pbData);
+                if (inBlob.pbData != IntPtr.Zero)
+                {
+                    System.Runtime.InteropServices.Marshal.Copy(new byte[inBlob.cbData], 0, inBlob.pbData, inBlob.cbData);
+                    System.Runtime.InteropServices.Marshal.FreeHGlobal(inBlob.pbData);
+                }
                 if (outBlob.pbData != IntPtr.Zero) LocalFree(outBlob.pbData);
+                FreeBlob(entropyPtr, entropyDataPtr, AppEntropy.Length);
             }
         }
 
         public static byte[] Unprotect(byte[] data)
         {
+            if (TryUnprotectWithEntropy(data, AppEntropy, out byte[]? modern))
+                return modern!;
+            if (TryUnprotectWithEntropy(data, null, out byte[]? legacy))
+                return legacy!;
+            throw new CryptographicException("CryptUnprotectData failed.");
+        }
+
+        private static bool TryUnprotectWithEntropy(byte[] data, byte[]? entropy, out byte[]? result)
+        {
+            result = null;
             DATA_BLOB inBlob = default;
             DATA_BLOB outBlob = default;
+            var (entropyPtr, entropyDataPtr) = AllocBlob(entropy);
             try
             {
                 inBlob.cbData = data.Length;
                 inBlob.pbData = System.Runtime.InteropServices.Marshal.AllocHGlobal(data.Length);
                 System.Runtime.InteropServices.Marshal.Copy(data, 0, inBlob.pbData, data.Length);
-                if (!CryptUnprotectData(ref inBlob, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, ref outBlob))
-                    throw new CryptographicException("CryptUnprotectData failed.");
-                byte[] result = new byte[outBlob.cbData];
+                if (!CryptUnprotectData(ref inBlob, IntPtr.Zero, entropyPtr, IntPtr.Zero, IntPtr.Zero, 0, ref outBlob))
+                    return false;
+                result = new byte[outBlob.cbData];
                 System.Runtime.InteropServices.Marshal.Copy(outBlob.pbData, result, 0, outBlob.cbData);
-                return result;
+                return true;
             }
             finally
             {
-                if (inBlob.pbData != IntPtr.Zero) System.Runtime.InteropServices.Marshal.FreeHGlobal(inBlob.pbData);
+                if (inBlob.pbData != IntPtr.Zero)
+                    System.Runtime.InteropServices.Marshal.FreeHGlobal(inBlob.pbData);
                 if (outBlob.pbData != IntPtr.Zero) LocalFree(outBlob.pbData);
+                FreeBlob(entropyPtr, entropyDataPtr, entropy?.Length ?? 0);
             }
         }
     }
@@ -305,6 +423,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using LibreBar11.Models;
 
@@ -384,10 +503,14 @@ namespace LibreBar11.Services
             _tokenExpiresEpoch = 0;
         }
 
+        private static readonly Regex SafeRegionRegex = new("^[a-z0-9]{2,4}$", RegexOptions.Compiled);
+
         private static string ResolveBaseUrl(string region)
         {
             string key = (region ?? "auto").Trim().ToLowerInvariant();
-            return key == "auto" ? "https://api.libreview.io" : $"https://api-{key}.libreview.io";
+            if (key == "auto" || !SafeRegionRegex.IsMatch(key))
+                return "https://api.libreview.io";
+            return $"https://api-{key}.libreview.io";
         }
 
         private static string ComputeSha256Hex(string input)
@@ -616,7 +739,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/0.15.0");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/0.16.0");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -663,7 +786,7 @@ namespace LibreBar11.Services
         public static async Task<UpdateCheckResult> CheckForUpdateAsync(string currentVersionStr, bool includeBeta)
         {
             if (!TryParseSemVer(currentVersionStr, out var currentVer, out bool currentSuffixPre))
-                currentVer = new Version(0, 15, 0);
+                currentVer = new Version(0, 16, 0);
             bool currentIsPre = currentSuffixPre || currentVer.Major == 0;
 
             try
@@ -880,6 +1003,7 @@ namespace LibreBar11.Services
 `;
 
   const win32HelperCs = `using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
@@ -895,7 +1019,6 @@ namespace LibreBar11.Services
         private const int WS_EX_TOPMOST = 0x00000008;
         private const int WS_EX_TOOLWINDOW = 0x00000080;
         private const int WS_EX_NOACTIVATE = 0x08000000;
-        private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
         private static readonly IntPtr HWND_TOPMOST = new(-1);
         private static readonly IntPtr HWND_NOTOPMOST = new(-2);
@@ -965,7 +1088,6 @@ namespace LibreBar11.Services
         private static bool _forceReassertOnNextPass;
         private static DateTime _lastReshowUtc = DateTime.MinValue;
         private static readonly StringBuilder _clsBuf = new(128);
-        private static readonly StringBuilder _procBuf = new(260);
 
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         private static extern IntPtr FindWindow(string lpClassName, string? lpWindowName);
@@ -1012,15 +1134,6 @@ namespace LibreBar11.Services
         [DllImport("user32.dll")]
         private static extern bool UnhookWinEvent(IntPtr hWinEventHook);
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
-
-        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        private static extern bool QueryFullProcessImageName(IntPtr hProcess, uint dwFlags, StringBuilder lpExeName, ref uint lpdwSize);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool CloseHandle(IntPtr hObject);
-
         [DllImport("shell32.dll")]
         private static extern int SHQueryUserNotificationState(out QUERY_USER_NOTIFICATION_STATE pquns);
 
@@ -1041,13 +1154,28 @@ namespace LibreBar11.Services
             return DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0;
         }
 
+        private static bool IsShellOverlayWindow(IntPtr hwnd)
+        {
+            _clsBuf.Clear();
+            int clsLen = GetClassName(hwnd, _clsBuf, _clsBuf.Capacity);
+            if (clsLen <= 0) return false;
+            string cls = _clsBuf.ToString();
+            return string.Equals(cls, "Windows.UI.Core.CoreWindow", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "StartMenuSizingFrame", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "ControlCenterWindow", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "SearchPane", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "TopLevelWindowForOverflowXamlIsland", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "XamlExplorerHostWindow", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "LockScreenControllerProxyWindow", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "ForegroundStaging", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static bool IsShellOverlayOpen()
         {
             IntPtr fgHwnd = GetForegroundWindow();
             if (fgHwnd == IntPtr.Zero || !IsWindowVisible(fgHwnd) || IsIconic(fgHwnd) || IsWindowCloaked(fgHwnd))
                 return false;
-            GetWindowThreadProcessId(fgHwnd, out uint fgPid);
-            return IsShellHostProcess(fgPid);
+            return IsShellOverlayWindow(fgHwnd);
         }
 
         private static void TriggerReanchorSequence(Window target, bool forceFirstPass)
@@ -1251,34 +1379,6 @@ namespace LibreBar11.Services
             SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
         }
 
-        private static bool IsShellHostProcess(uint pid)
-        {
-            if (pid == 0) return false;
-            IntPtr hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
-            if (hProc == IntPtr.Zero) return false;
-            try
-            {
-                _procBuf.Clear();
-                uint len = (uint)_procBuf.Capacity;
-                if (!QueryFullProcessImageName(hProc, 0, _procBuf, ref len) || len == 0)
-                    return false;
-
-                string full = _procBuf.ToString();
-                int slash = full.LastIndexOf('\\\\');
-                string exe = slash >= 0 ? full[(slash + 1)..] : full;
-                return string.Equals(exe, "StartMenuExperienceHost.exe", StringComparison.OrdinalIgnoreCase) ||
-                       string.Equals(exe, "SearchHost.exe", StringComparison.OrdinalIgnoreCase) ||
-                       string.Equals(exe, "SearchApp.exe", StringComparison.OrdinalIgnoreCase) ||
-                       string.Equals(exe, "ShellExperienceHost.exe", StringComparison.OrdinalIgnoreCase) ||
-                       string.Equals(exe, "TextInputHost.exe", StringComparison.OrdinalIgnoreCase) ||
-                       string.Equals(exe, "LockApp.exe", StringComparison.OrdinalIgnoreCase);
-            }
-            finally
-            {
-                CloseHandle(hProc);
-            }
-        }
-
         public static bool IsFullscreenAppActive()
         {
             IntPtr fgHwnd = GetForegroundWindow();
@@ -1288,7 +1388,7 @@ namespace LibreBar11.Services
                     return false;
 
                 GetWindowThreadProcessId(fgHwnd, out uint fgPid);
-                if (fgPid == (uint)Environment.ProcessId || IsShellHostProcess(fgPid))
+                if (fgPid == (uint)Environment.ProcessId || IsShellOverlayWindow(fgHwnd))
                     return false;
 
                 _clsBuf.Clear();
@@ -1298,10 +1398,7 @@ namespace LibreBar11.Services
                     string.Equals(cls, "WorkerW", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(cls, "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(cls, "Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(cls, "NotifyIconOverflowWindow", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(cls, "TopLevelWindowForOverflowXamlIsland", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(cls, "XamlExplorerHostWindow", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(cls, "Windows.UI.Core.CoreWindow", StringComparison.OrdinalIgnoreCase))
+                    string.Equals(cls, "NotifyIconOverflowWindow", StringComparison.OrdinalIgnoreCase))
                 {
                     return false;
                 }
@@ -1396,6 +1493,18 @@ namespace LibreBar11.Services
             else
             {
                 key.DeleteValue("LibreBar11", false);
+            }
+        }
+
+        public static void OpenWindowsTaskbarSettings()
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo("ms-settings:taskbar") { UseShellExecute = true });
+            }
+            catch
+            {
+                // Ignore if Windows URI handler is restricted
             }
         }
     }
@@ -2053,6 +2162,7 @@ namespace LibreBar11.Views
         ResizeMode="NoResize"
         Topmost="True"
         ShowInTaskbar="False"
+        PreviewKeyDown="OnWindowPreviewKeyDown"
         Foreground="{DynamicResource TextPrimaryBrush}">
     <Window.Resources>
         <!-- Themeable Fluent Brushes (updated dynamically in ApplyTheme) -->
@@ -2523,9 +2633,28 @@ namespace LibreBar11.Views
                     </Grid>
                 </Border>
 
-                <!-- Dynamic Glucose Chart -->
+                <!-- Dynamic Glucose Chart / Post-Update What's New View -->
                 <Border Grid.Row="2" Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="8,8,8,6">
-                    <Canvas x:Name="TrendCanvas" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ClipToBounds="True" SizeChanged="OnTrendCanvasSizeChanged"/>
+                    <Grid>
+                        <Canvas x:Name="TrendCanvas" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ClipToBounds="True" SizeChanged="OnTrendCanvasSizeChanged"/>
+                        <Grid x:Name="WhatsNewPanel" Visibility="Collapsed" Margin="8,6,8,6">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0">
+                                <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v0.16.0" FontSize="11" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                </Border>
+                                <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6"/>
+                            </StackPanel>
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
+                                <TextBlock x:Name="WhatsNewBodyText" Text="" FontSize="11.5" Foreground="{DynamicResource TextCheckBrush}" TextWrapping="Wrap" LineHeight="17.5"/>
+                            </ScrollViewer>
+                            <Button x:Name="WhatsNewDismissBtn" Grid.Row="2" Content="Rozumím, zobrazit graf" Click="OnWhatsNewDismissClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,7" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                        </Grid>
+                    </Grid>
                 </Border>
 
                 <Grid Grid.Row="3" Margin="0,10,0,0">
@@ -2873,22 +3002,26 @@ namespace LibreBar11.Views
                                 </StackPanel>
                             </Grid>
                             <CheckBox x:Name="AutoStartCheck" Content="Spouštět automaticky po startu Windows 11" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
-                            <CheckBox x:Name="IncludeBetaUpdatesCheck" Content="Zahrnout testovací (beta) verze při kontrole aktualizací" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,2"/>
+                            <CheckBox x:Name="IncludeBetaUpdatesCheck" Content="Zahrnout testovací (beta) verze při kontrole aktualizací" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
+                            <CheckBox x:Name="ShowWhatsNewCheck" Content="Zobrazit přehled novinek po aktualizaci aplikace" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,2"/>
                         </StackPanel>
                     </Expander>
                 </StackPanel>
                 </ScrollViewer>
 
-                <!-- Sticky Bottom Actions (Uložit | Ukončit aplikaci) -->
+                <!-- Sticky Bottom Actions (Uložit | Zahodit změny | Ukončit aplikaci) -->
                 <Border Grid.Row="1" Background="{DynamicResource HeaderBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" CornerRadius="0,0,12,12" Padding="18,10">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="8"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <Button x:Name="SaveButton" Grid.Column="0" Content="Uložit a připojit" Click="OnSaveClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,9"/>
-                        <Button x:Name="ExitBtn" Grid.Column="2" Content="Ukončit aplikaci" Click="OnExitClick" Style="{StaticResource Win11Button}" Padding="14,9"/>
+                        <Button x:Name="DiscardButton" Grid.Column="2" Content="Zahodit změny" Click="OnDiscardClick" IsEnabled="False" Style="{StaticResource Win11Button}" Padding="12,9"/>
+                        <Button x:Name="ExitBtn" Grid.Column="4" Content="Ukončit aplikaci" Click="OnExitClick" Style="{StaticResource Win11Button}" Padding="14,9"/>
                     </Grid>
                 </Border>
             </Grid>
@@ -2911,7 +3044,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v0.15.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v0.16.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="18"/>
@@ -3142,6 +3275,12 @@ namespace LibreBar11.Views
                                 <CheckBox x:Name="WizShowAgeCheck" Content="Zobrazovat stáří hodnoty" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizLiveWidgetChanged" Unchecked="OnWizLiveWidgetChanged" Margin="0,0,0,5"/>
                                 <CheckBox x:Name="WizEnableStaleGrayCheck" Content="Zešednout text při staré hodnotě" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizLiveWidgetChanged" Unchecked="OnWizLiveWidgetChanged"/>
                                 <TextBlock x:Name="WizStaleGrayNoteText" Text="" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="20,4,0,0" TextWrapping="Wrap" LineHeight="16"/>
+                                <Border Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,10,0,0">
+                                    <StackPanel>
+                                        <TextBlock x:Name="WizTaskbarAlignNoteText" Text="" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="15.5"/>
+                                        <Button x:Name="WizOpenTaskbarSettingsBtn" Content="Otevřít nastavení hlavního panelu Windows" Click="OnWizOpenTaskbarSettingsClick" Style="{StaticResource Win11Button}" Padding="10,5" Margin="0,7,0,0" HorizontalAlignment="Left"/>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </Border>
                         <Grid>
@@ -3297,6 +3436,28 @@ namespace LibreBar11.Views
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>
+
+            <!-- In-Window Exit Confirmation Modal -->
+            <Grid x:Name="ExitConfirmOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="#8C0B0F17" MouseLeftButtonDown="OnExitOverlayBackdropClick">
+                <Border Width="372" VerticalAlignment="Center" HorizontalAlignment="Center"
+                        Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource WindowBorderBrush}"
+                        BorderThickness="1" CornerRadius="10" Padding="18,16"
+                        MouseLeftButtonDown="OnExitOverlayCardClick">
+                    <StackPanel>
+                        <TextBlock x:Name="ExitConfirmTitleText" Text="Ukončit LibreBar 11?" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="ExitConfirmBodyText" Text="Aplikace přestane zobrazovat glykémii na hlavní liště i v oznamovací oblasti. Opravdu ji chcete ukončit?" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="17" Margin="0,8,0,14"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="ExitConfirmNoBtn" Grid.Column="0" Content="Zůstat" Click="OnExitConfirmNoClick" Style="{StaticResource Win11Button}" Padding="12,8"/>
+                            <Button x:Name="ExitConfirmYesBtn" Grid.Column="2" Content="Ukončit aplikaci" Click="OnExitConfirmYesClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,8"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
         </Grid>
     </Border>
 </Window>
@@ -3322,7 +3483,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v0.15.0";
+        public const string AppVersionLabel = "v0.16.0";
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
@@ -3353,14 +3514,16 @@ namespace LibreBar11.Views
         private static readonly Brush TransparentBrush = Freeze(Colors.Transparent);
 
         private readonly AppConfig _config;
+        private readonly AppConfig _savedSnapshot;
         private readonly List<Button> _wizLanguageButtons = new();
         private readonly DispatcherTimer _saveFeedbackTimer;
         private Button? _wizAutoLangButton;
-        private AppLanguage _savedSettingsLanguage = AppLanguage.Auto;
         private bool _isInitializing = true;
         private bool _isAccountConnected;
         private bool _showingSavedFeedback;
         private bool _isDarkTheme = true;
+        private bool _hasAppliedTheme;
+        private bool _isWhatsNewPending;
         private bool _isWizardActive;
         private bool _isWizardConnecting;
         private bool _isCheckingUpdates;
@@ -3383,6 +3546,7 @@ namespace LibreBar11.Views
         public DateTime LastDeactivatedUtc { get; private set; } = DateTime.MinValue;
 
         public event Action<bool>? ConfigSaved;
+        public event Action? SettingsLivePreviewRequested;
         public event Action? RefreshFromSettingsRequested;
         public event Action? LogoutRequested;
         public event Action? AcknowledgeAlarmRequested;
@@ -3397,6 +3561,7 @@ namespace LibreBar11.Views
         {
             InitializeComponent();
             _config = config;
+            _savedSnapshot = config.Clone();
             _saveFeedbackTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
             _saveFeedbackTimer.Tick += (_, _) =>
             {
@@ -3422,6 +3587,7 @@ namespace LibreBar11.Views
             {
                 if (_isWizardActive)
                     return; // Keep wizard visible during Alt+Tab to browser / password manager
+                ExitConfirmOverlay.Visibility = Visibility.Collapsed;
                 LastDeactivatedUtc = DateTime.UtcNow;
                 Hide();
                 ClosedOrHidden?.Invoke();
@@ -3477,6 +3643,8 @@ namespace LibreBar11.Views
 
         public void ApplyTheme(bool isDark)
         {
+            if (_hasAppliedTheme && _isDarkTheme == isDark) return;
+            _hasAppliedTheme = true;
             _isDarkTheme = isDark;
             if (isDark)
             {
@@ -3546,6 +3714,7 @@ namespace LibreBar11.Views
         {
             e.Cancel = true;
             _isWizardActive = false;
+            ExitConfirmOverlay.Visibility = Visibility.Collapsed;
             Hide();
             ClosedOrHidden?.Invoke();
         }
@@ -3591,6 +3760,47 @@ namespace LibreBar11.Views
             }
         }
 
+        public void SyncSavedSnapshotFromConfig()
+        {
+            _savedSnapshot.CopyFrom(_config);
+            UpdateSaveButtonDirtyState();
+        }
+
+        public void ClearSavedCredentialsSnapshot()
+        {
+            _savedSnapshot.Email = string.Empty;
+            _savedSnapshot.SetPassword(string.Empty);
+            UpdateSaveButtonDirtyState();
+        }
+
+        public void UpdateSavedUpdateCheckDate(string todayKey)
+        {
+            _config.LastUpdateCheckLocalDate = todayKey;
+            _savedSnapshot.LastUpdateCheckLocalDate = todayKey;
+        }
+
+        public void SetWhatsNewPending(bool pending)
+        {
+            _isWhatsNewPending = pending;
+            WhatsNewPanel.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
+            TrendCanvas.Visibility = pending ? Visibility.Collapsed : Visibility.Visible;
+            if (!pending && _lastChartHistory != null)
+            {
+                _lastChartSignature = string.Empty;
+                DrawChart(_lastChartHistory, _lastChartWindowStart, _lastChartWindowEnd, _lastChartHours, _lastChartUseMmol);
+            }
+        }
+
+        private void OnWhatsNewDismissClick(object sender, RoutedEventArgs e)
+        {
+            _config.LastSeenChangelogVersion = AppVersionLabel;
+            _savedSnapshot.LastSeenChangelogVersion = AppVersionLabel;
+            var diskCfg = AppConfig.Load();
+            diskCfg.LastSeenChangelogVersion = AppVersionLabel;
+            diskCfg.Save();
+            SetWhatsNewPending(false);
+        }
+
         private void OnSettingsExpanderChanged(object sender, RoutedEventArgs e)
         {
             if (_isInitializing) return;
@@ -3599,68 +3809,163 @@ namespace LibreBar11.Views
             _config.ExpandTargetChartSection = TargetsChartExpander.IsExpanded;
             _config.ExpandAlarmsSection = AlarmsExpander.IsExpanded;
             _config.ExpandGeneralSection = GeneralExpander.IsExpanded;
-            _config.Save();
+            _savedSnapshot.ExpandConnectionSection = _config.ExpandConnectionSection;
+            _savedSnapshot.ExpandWidgetSection = _config.ExpandWidgetSection;
+            _savedSnapshot.ExpandTargetChartSection = _config.ExpandTargetChartSection;
+            _savedSnapshot.ExpandAlarmsSection = _config.ExpandAlarmsSection;
+            _savedSnapshot.ExpandGeneralSection = _config.ExpandGeneralSection;
+            _savedSnapshot.Save();
         }
 
         private void OnAboutHelpExpanderChanged(object sender, RoutedEventArgs e)
         {
             if (_isInitializing) return;
             _config.ExpandAboutHelpSection = AboutHelpExpander.IsExpanded;
-            _config.Save();
+            _savedSnapshot.ExpandAboutHelpSection = _config.ExpandAboutHelpSection;
+            _savedSnapshot.Save();
         }
 
         private void OnAboutLinksExpanderChanged(object sender, RoutedEventArgs e)
         {
             if (_isInitializing) return;
             _config.ExpandAboutLinksSection = AboutLinksExpander.IsExpanded;
-            _config.Save();
+            _savedSnapshot.ExpandAboutLinksSection = _config.ExpandAboutLinksSection;
+            _savedSnapshot.Save();
         }
 
         private void HookSettingsDirtyTracking()
         {
-            TextChangedEventHandler onText = (_, _) => UpdateSaveButtonDirtyState();
-            SelectionChangedEventHandler onCombo = (_, _) => UpdateSaveButtonDirtyState();
-            RoutedEventHandler onCheck = (_, _) => UpdateSaveButtonDirtyState();
+            TextChangedEventHandler onVisualText = (_, _) => OnSettingsInputEdited(affectsVisuals: true);
+            TextChangedEventHandler onNonVisualText = (_, _) => OnSettingsInputEdited(affectsVisuals: false);
+            SelectionChangedEventHandler onVisualCombo = (_, _) => OnSettingsInputEdited(affectsVisuals: true);
+            SelectionChangedEventHandler onNonVisualCombo = (_, _) => OnSettingsInputEdited(affectsVisuals: false);
+            RoutedEventHandler onVisualCheck = (_, _) => OnSettingsInputEdited(affectsVisuals: true);
+            RoutedEventHandler onNonVisualCheck = (_, _) => OnSettingsInputEdited(affectsVisuals: false);
 
-            EmailBox.TextChanged += onText;
-            PasswordBox.PasswordChanged += (_, _) => UpdateSaveButtonDirtyState();
-            OffsetBox.TextChanged += onText;
-            StaleMinutesBox.TextChanged += onText;
-            PollMinBox.TextChanged += onText;
-            TargetLowBox.TextChanged += onText;
-            TargetHighBox.TextChanged += onText;
-            ChartHoursBox.TextChanged += onText;
-            LowAlarmBox.TextChanged += onText;
-            HighAlarmBox.TextChanged += onText;
-            SnoozeMinutesBox.TextChanged += onText;
+            EmailBox.TextChanged += onNonVisualText;
+            PasswordBox.PasswordChanged += (_, _) => OnSettingsInputEdited(affectsVisuals: false);
+            PollMinBox.TextChanged += onNonVisualText;
 
-            RegionCombo.SelectionChanged += onCombo;
-            WidgetSizeCombo.SelectionChanged += onCombo;
-            WidgetBorderWidthCombo.SelectionChanged += onCombo;
-            PlacementCombo.SelectionChanged += onCombo;
-            PlacementCombo.SelectionChanged += (_, _) => UpdatePlacementDependentControls();
-            AgeFormatCombo.SelectionChanged += onCombo;
-            UnitCombo.SelectionChanged += onCombo;
-            ThemeCombo.SelectionChanged += onCombo;
+            OffsetBox.TextChanged += onVisualText;
+            StaleMinutesBox.TextChanged += onVisualText;
+            TargetLowBox.TextChanged += onVisualText;
+            TargetHighBox.TextChanged += onVisualText;
+            ChartHoursBox.TextChanged += onVisualText;
+            LowAlarmBox.TextChanged += onVisualText;
+            HighAlarmBox.TextChanged += onVisualText;
+            SnoozeMinutesBox.TextChanged += onVisualText;
 
-            ShowNameHeaderCheck.Checked += onCheck;
-            ShowNameHeaderCheck.Unchecked += onCheck;
-            ShowUnitCheck.Checked += onCheck;
-            ShowUnitCheck.Unchecked += onCheck;
-            ShowAgeCheck.Checked += onCheck;
-            ShowAgeCheck.Unchecked += onCheck;
-            EnableStaleGrayCheck.Checked += onCheck;
-            EnableStaleGrayCheck.Unchecked += onCheck;
-            BlinkAlarmCheck.Checked += onCheck;
-            BlinkAlarmCheck.Unchecked += onCheck;
-            ShowOverFullscreenOnAlarmCheck.Checked += onCheck;
-            ShowOverFullscreenOnAlarmCheck.Unchecked += onCheck;
-            KeepBorderOnTimedSnoozeCheck.Checked += onCheck;
-            KeepBorderOnTimedSnoozeCheck.Unchecked += onCheck;
-            AutoStartCheck.Checked += onCheck;
-            AutoStartCheck.Unchecked += onCheck;
-            IncludeBetaUpdatesCheck.Checked += onCheck;
-            IncludeBetaUpdatesCheck.Unchecked += onCheck;
+            RegionCombo.SelectionChanged += onNonVisualCombo;
+            WidgetSizeCombo.SelectionChanged += onVisualCombo;
+            WidgetBorderWidthCombo.SelectionChanged += onVisualCombo;
+            PlacementCombo.SelectionChanged += (_, _) =>
+            {
+                UpdatePlacementDependentControls();
+                OnSettingsInputEdited(affectsVisuals: true);
+            };
+            AgeFormatCombo.SelectionChanged += onVisualCombo;
+            ThemeCombo.SelectionChanged += onVisualCombo;
+
+            ShowNameHeaderCheck.Checked += onVisualCheck;
+            ShowNameHeaderCheck.Unchecked += onVisualCheck;
+            ShowUnitCheck.Checked += onVisualCheck;
+            ShowUnitCheck.Unchecked += onVisualCheck;
+            ShowAgeCheck.Checked += onVisualCheck;
+            ShowAgeCheck.Unchecked += onVisualCheck;
+            EnableStaleGrayCheck.Checked += onVisualCheck;
+            EnableStaleGrayCheck.Unchecked += onVisualCheck;
+            BlinkAlarmCheck.Checked += onVisualCheck;
+            BlinkAlarmCheck.Unchecked += onVisualCheck;
+            ShowOverFullscreenOnAlarmCheck.Checked += onVisualCheck;
+            ShowOverFullscreenOnAlarmCheck.Unchecked += onVisualCheck;
+            KeepBorderOnTimedSnoozeCheck.Checked += onVisualCheck;
+            KeepBorderOnTimedSnoozeCheck.Unchecked += onVisualCheck;
+
+            AutoStartCheck.Checked += onNonVisualCheck;
+            AutoStartCheck.Unchecked += onNonVisualCheck;
+            IncludeBetaUpdatesCheck.Checked += onNonVisualCheck;
+            IncludeBetaUpdatesCheck.Unchecked += onNonVisualCheck;
+            ShowWhatsNewCheck.Checked += onNonVisualCheck;
+            ShowWhatsNewCheck.Unchecked += onNonVisualCheck;
+        }
+
+        private void ApplySettingsPreviewToConfig()
+        {
+            if (_isInitializing || _isWizardActive) return;
+
+            bool useMmol = UnitCombo.SelectedIndex == 0;
+            _config.Unit = useMmol ? GlucoseUnit.MmolL : GlucoseUnit.MgDl;
+
+            if (TryParseFlexibleDouble(TargetLowBox.Text, out double tLow))
+            {
+                int tLowMg = useMmol ? (int)Math.Round(tLow * 18.0182) : (int)Math.Round(tLow);
+                _config.TargetLowMgDl = ClampThresholdLowMg(tLowMg);
+            }
+            if (TryParseFlexibleDouble(TargetHighBox.Text, out double tHigh))
+            {
+                int tHighMg = useMmol ? (int)Math.Round(tHigh * 18.0182) : (int)Math.Round(tHigh);
+                _config.TargetHighMgDl = ClampThresholdHighMg(tHighMg, _config.TargetLowMgDl);
+            }
+            if (TryParseFlexibleDouble(LowAlarmBox.Text, out double lowVal))
+            {
+                int lowMg = useMmol ? (int)Math.Round(lowVal * 18.0182) : (int)Math.Round(lowVal);
+                _config.LowThresholdMgDl = ClampThresholdLowMg(lowMg);
+            }
+            if (TryParseFlexibleDouble(HighAlarmBox.Text, out double highVal))
+            {
+                int highMg = useMmol ? (int)Math.Round(highVal * 18.0182) : (int)Math.Round(highVal);
+                _config.HighThresholdMgDl = ClampThresholdHighMg(highMg, _config.LowThresholdMgDl);
+            }
+
+            if (TryParseFlexibleInt(SnoozeMinutesBox.Text, out int snoozeMin))
+                _config.SnoozeMinutes = Math.Clamp(snoozeMin, 1, 240);
+            if (TryParseFlexibleInt(StaleMinutesBox.Text, out int staleMin))
+                _config.StaleMinutes = Math.Clamp(staleMin, 1, 180);
+            if (TryParseFlexibleInt(ChartHoursBox.Text, out int chartHrs))
+                _config.ChartHours = Math.Clamp(chartHrs, 1, 24);
+            if (TryParseFlexibleInt(OffsetBox.Text, out int offset))
+                _config.LeftOffsetPx = Math.Clamp(offset, 0, 1200);
+
+            _config.EnableStaleGrayout = EnableStaleGrayCheck.IsChecked == true;
+            _config.AgeFormat = AgeFormatCombo.SelectedIndex == 1 ? AgeDisplayMode.Seconds : AgeDisplayMode.Minutes;
+            _config.WidgetSize = WidgetSizeCombo.SelectedIndex == 1 ? WidgetSizeMode.Compact : WidgetSizeMode.Standard;
+            _config.WidgetBorderWidth = WidgetBorderWidthCombo.SelectedIndex == 1 ? WidgetBorderWidthMode.Standard : WidgetBorderWidthMode.Thin;
+
+            _config.Placement = PlacementCombo.SelectedIndex switch
+            {
+                0 => PlacementMode.Both,
+                1 => PlacementMode.TaskbarLeftOnly,
+                _ => PlacementMode.TrayOnly
+            };
+            _config.Theme = ThemeCombo.SelectedIndex switch
+            {
+                0 => TaskbarThemeMode.Auto,
+                1 => TaskbarThemeMode.Dark,
+                _ => TaskbarThemeMode.Light
+            };
+            _config.Language = L.GetSelectedLanguage(LanguageCombo);
+
+            _config.BlinkOnAlarm = BlinkAlarmCheck.IsChecked == true;
+            _config.ShowOverFullscreenOnAlarm = ShowOverFullscreenOnAlarmCheck.IsChecked == true;
+            _config.KeepBorderOnTimedSnooze = KeepBorderOnTimedSnoozeCheck.IsChecked == true;
+            _config.ShowPatientNameInHeader = ShowNameHeaderCheck.IsChecked == true;
+            _config.ShowUnitInTaskbar = ShowUnitCheck.IsChecked == true;
+            _config.ShowAgeInTaskbar = ShowAgeCheck.IsChecked == true;
+
+            SnoozeMinBtn.Content = L.F("BtnSnoozeMinutesShort", _config.SnoozeMinutes);
+            UpdateHeaderPatientVisibility();
+            ApplyTheme(ResolveIsDarkTheme());
+        }
+
+        private void OnSettingsInputEdited(bool affectsVisuals)
+        {
+            if (_isInitializing) return;
+            UpdateSaveButtonDirtyState();
+            if (affectsVisuals && !_isWizardActive)
+            {
+                ApplySettingsPreviewToConfig();
+                SettingsLivePreviewRequested?.Invoke();
+            }
         }
 
         private static bool ThresholdBoxDiffers(TextBox box, int savedMg, bool useMmol)
@@ -3676,53 +3981,54 @@ namespace LibreBar11.Views
 
         private bool ComputeSettingsDirty()
         {
-            if (!string.Equals(EmailBox.Text.Trim(), _config.Email, StringComparison.Ordinal)) return true;
-            if (!string.Equals(PasswordBox.Password, _config.GetPassword(), StringComparison.Ordinal)) return true;
+            if (!string.Equals(EmailBox.Text.Trim(), _savedSnapshot.Email, StringComparison.Ordinal)) return true;
+            if (!string.Equals(PasswordBox.Password, _savedSnapshot.GetPassword(), StringComparison.Ordinal)) return true;
             string selectedRegion = RegionCombo.SelectedItem is ComboBoxItem regItem ? (regItem.Content?.ToString() ?? "auto") : "auto";
-            if (!string.Equals(selectedRegion, _config.Region, StringComparison.OrdinalIgnoreCase)) return true;
+            if (!string.Equals(selectedRegion, _savedSnapshot.Region, StringComparison.OrdinalIgnoreCase)) return true;
 
-            if ((ShowNameHeaderCheck.IsChecked == true) != _config.ShowPatientNameInHeader) return true;
-            if ((WidgetSizeCombo.SelectedIndex == 1 ? WidgetSizeMode.Compact : WidgetSizeMode.Standard) != _config.WidgetSize) return true;
-            if ((WidgetBorderWidthCombo.SelectedIndex == 1 ? WidgetBorderWidthMode.Standard : WidgetBorderWidthMode.Thin) != _config.WidgetBorderWidth) return true;
+            if ((ShowNameHeaderCheck.IsChecked == true) != _savedSnapshot.ShowPatientNameInHeader) return true;
+            if ((WidgetSizeCombo.SelectedIndex == 1 ? WidgetSizeMode.Compact : WidgetSizeMode.Standard) != _savedSnapshot.WidgetSize) return true;
+            if ((WidgetBorderWidthCombo.SelectedIndex == 1 ? WidgetBorderWidthMode.Standard : WidgetBorderWidthMode.Thin) != _savedSnapshot.WidgetBorderWidth) return true;
             var selPlacement = PlacementCombo.SelectedIndex switch
             {
                 0 => PlacementMode.Both,
                 1 => PlacementMode.TaskbarLeftOnly,
                 _ => PlacementMode.TrayOnly
             };
-            if (selPlacement != _config.Placement) return true;
-            if (!TryParseFlexibleInt(OffsetBox.Text, out int off) || Math.Clamp(off, 0, 1200) != _config.LeftOffsetPx) return true;
-            if ((ShowUnitCheck.IsChecked == true) != _config.ShowUnitInTaskbar) return true;
-            if ((ShowAgeCheck.IsChecked == true) != _config.ShowAgeInTaskbar) return true;
-            if ((EnableStaleGrayCheck.IsChecked == true) != _config.EnableStaleGrayout) return true;
-            if ((AgeFormatCombo.SelectedIndex == 1 ? AgeDisplayMode.Seconds : AgeDisplayMode.Minutes) != _config.AgeFormat) return true;
-            if (!TryParseFlexibleInt(StaleMinutesBox.Text, out int staleM) || Math.Clamp(staleM, 1, 180) != _config.StaleMinutes) return true;
+            if (selPlacement != _savedSnapshot.Placement) return true;
+            if (!TryParseFlexibleInt(OffsetBox.Text, out int off) || Math.Clamp(off, 0, 1200) != _savedSnapshot.LeftOffsetPx) return true;
+            if ((ShowUnitCheck.IsChecked == true) != _savedSnapshot.ShowUnitInTaskbar) return true;
+            if ((ShowAgeCheck.IsChecked == true) != _savedSnapshot.ShowAgeInTaskbar) return true;
+            if ((EnableStaleGrayCheck.IsChecked == true) != _savedSnapshot.EnableStaleGrayout) return true;
+            if ((AgeFormatCombo.SelectedIndex == 1 ? AgeDisplayMode.Seconds : AgeDisplayMode.Minutes) != _savedSnapshot.AgeFormat) return true;
+            if (!TryParseFlexibleInt(StaleMinutesBox.Text, out int staleM) || Math.Clamp(staleM, 1, 180) != _savedSnapshot.StaleMinutes) return true;
 
             bool useMmol = UnitCombo.SelectedIndex == 0;
-            if ((useMmol ? GlucoseUnit.MmolL : GlucoseUnit.MgDl) != _config.Unit) return true;
-            int savedPollMin = Math.Clamp((int)Math.Round(_config.PollIntervalSeconds / 60.0), 1, 10);
+            if ((useMmol ? GlucoseUnit.MmolL : GlucoseUnit.MgDl) != _savedSnapshot.Unit) return true;
+            int savedPollMin = Math.Clamp((int)Math.Round(_savedSnapshot.PollIntervalSeconds / 60.0), 1, 10);
             if (!TryParseFlexibleInt(PollMinBox.Text, out int pollMin) || Math.Clamp(pollMin, 1, 10) != savedPollMin) return true;
-            if (ThresholdBoxDiffers(TargetLowBox, ClampThresholdLowMg(_config.TargetLowMgDl), useMmol)) return true;
-            if (ThresholdBoxDiffers(TargetHighBox, ClampThresholdHighMg(_config.TargetHighMgDl, _config.TargetLowMgDl), useMmol)) return true;
-            if (!TryParseFlexibleInt(ChartHoursBox.Text, out int ch) || Math.Clamp(ch, 1, 24) != _config.ChartHours) return true;
+            if (ThresholdBoxDiffers(TargetLowBox, ClampThresholdLowMg(_savedSnapshot.TargetLowMgDl), useMmol)) return true;
+            if (ThresholdBoxDiffers(TargetHighBox, ClampThresholdHighMg(_savedSnapshot.TargetHighMgDl, _savedSnapshot.TargetLowMgDl), useMmol)) return true;
+            if (!TryParseFlexibleInt(ChartHoursBox.Text, out int ch) || Math.Clamp(ch, 1, 24) != _savedSnapshot.ChartHours) return true;
 
-            if (ThresholdBoxDiffers(LowAlarmBox, ClampThresholdLowMg(_config.LowThresholdMgDl), useMmol)) return true;
-            if (ThresholdBoxDiffers(HighAlarmBox, ClampThresholdHighMg(_config.HighThresholdMgDl, _config.LowThresholdMgDl), useMmol)) return true;
-            if (!TryParseFlexibleInt(SnoozeMinutesBox.Text, out int sn) || Math.Clamp(sn, 1, 240) != _config.SnoozeMinutes) return true;
-            if ((BlinkAlarmCheck.IsChecked == true) != _config.BlinkOnAlarm) return true;
-            if ((ShowOverFullscreenOnAlarmCheck.IsChecked == true) != _config.ShowOverFullscreenOnAlarm) return true;
-            if ((KeepBorderOnTimedSnoozeCheck.IsChecked == true) != _config.KeepBorderOnTimedSnooze) return true;
+            if (ThresholdBoxDiffers(LowAlarmBox, ClampThresholdLowMg(_savedSnapshot.LowThresholdMgDl), useMmol)) return true;
+            if (ThresholdBoxDiffers(HighAlarmBox, ClampThresholdHighMg(_savedSnapshot.HighThresholdMgDl, _savedSnapshot.LowThresholdMgDl), useMmol)) return true;
+            if (!TryParseFlexibleInt(SnoozeMinutesBox.Text, out int sn) || Math.Clamp(sn, 1, 240) != _savedSnapshot.SnoozeMinutes) return true;
+            if ((BlinkAlarmCheck.IsChecked == true) != _savedSnapshot.BlinkOnAlarm) return true;
+            if ((ShowOverFullscreenOnAlarmCheck.IsChecked == true) != _savedSnapshot.ShowOverFullscreenOnAlarm) return true;
+            if ((KeepBorderOnTimedSnoozeCheck.IsChecked == true) != _savedSnapshot.KeepBorderOnTimedSnooze) return true;
 
-            if (L.GetSelectedLanguage(LanguageCombo) != _savedSettingsLanguage) return true;
+            if (L.GetSelectedLanguage(LanguageCombo) != _savedSnapshot.Language) return true;
             var selTheme = ThemeCombo.SelectedIndex switch
             {
                 0 => TaskbarThemeMode.Auto,
                 1 => TaskbarThemeMode.Dark,
                 _ => TaskbarThemeMode.Light
             };
-            if (selTheme != _config.Theme) return true;
-            if ((AutoStartCheck.IsChecked == true) != _config.StartWithWindows) return true;
-            if ((IncludeBetaUpdatesCheck.IsChecked == true) != _config.IncludeBetaUpdates) return true;
+            if (selTheme != _savedSnapshot.Theme) return true;
+            if ((AutoStartCheck.IsChecked == true) != _savedSnapshot.StartWithWindows) return true;
+            if ((IncludeBetaUpdatesCheck.IsChecked == true) != _savedSnapshot.IncludeBetaUpdates) return true;
+            if ((ShowWhatsNewCheck.IsChecked == true) != _savedSnapshot.ShowWhatsNewAfterUpdate) return true;
 
             return false;
         }
@@ -3731,6 +4037,7 @@ namespace LibreBar11.Views
         {
             if (_isInitializing) return;
             bool dirty = ComputeSettingsDirty();
+            DiscardButton.IsEnabled = dirty;
             if (dirty && _showingSavedFeedback)
             {
                 _showingSavedFeedback = false;
@@ -3838,7 +4145,19 @@ namespace LibreBar11.Views
                 SetComboItemText(ThemeCombo, 2, L.T("ThemeLight"));
                 AutoStartCheck.Content = L.T("ChkAutoStart");
                 IncludeBetaUpdatesCheck.Content = L.T("ChkIncludeBeta");
+                ShowWhatsNewCheck.Content = L.T("ChkShowWhatsNew");
+                DiscardButton.Content = L.T("BtnDiscardChanges");
                 ExitBtn.Content = L.T("BtnExit");
+
+                // What's New & Exit Confirmation Modal
+                WhatsNewBadgeText.Text = L.F("WhatsNewBadge", AppVersionLabel);
+                WhatsNewTitleText.Text = L.T("WhatsNewTitle");
+                WhatsNewBodyText.Text = L.T("WhatsNewBody");
+                WhatsNewDismissBtn.Content = L.T("WhatsNewDismissBtn");
+                ExitConfirmTitleText.Text = L.T("ExitConfirmTitle");
+                ExitConfirmBodyText.Text = L.T("ExitConfirmBody");
+                ExitConfirmYesBtn.Content = L.T("ExitConfirmYes");
+                ExitConfirmNoBtn.Content = L.T("ExitConfirmNo");
 
                 // About Tab
                 AboutDescText.Text = L.T("AboutDesc");
@@ -3913,6 +4232,8 @@ namespace LibreBar11.Views
                 WizShowAgeCheck.Content = L.T("ChkShowAge");
                 WizEnableStaleGrayCheck.Content = L.T("ChkEnableStaleGray");
                 WizStaleGrayNoteText.Text = L.T("WizStaleGrayNote");
+                WizTaskbarAlignNoteText.Text = L.T("WizTaskbarAlignNote");
+                WizOpenTaskbarSettingsBtn.Content = L.T("WizOpenTaskbarSettingsBtn");
                 WizBack4Btn.Content = L.T("WizBack");
                 WizNext4Btn.Content = L.T("WizNext");
 
@@ -4073,6 +4394,7 @@ namespace LibreBar11.Views
                 else
                     WizStep3ReadingText.Text = L.T("BadgeConnected");
                 SyncWizardInputsFromConfig();
+                _savedSnapshot.CopyFrom(_config);
                 LoadFromConfig();
                 SetWizardStep(3);
             }
@@ -4124,7 +4446,6 @@ namespace LibreBar11.Views
                     _ => 2
                 };
                 L.SelectLanguage(LanguageCombo, _config.Language);
-                _savedSettingsLanguage = _config.Language;
                 OffsetBox.Text = Math.Clamp(_config.LeftOffsetPx, 0, 1200).ToString(CultureInfo.InvariantCulture);
                 BlinkAlarmCheck.IsChecked = _config.BlinkOnAlarm;
                 ShowOverFullscreenOnAlarmCheck.IsChecked = _config.ShowOverFullscreenOnAlarm;
@@ -4134,6 +4455,7 @@ namespace LibreBar11.Views
                 ShowAgeCheck.IsChecked = _config.ShowAgeInTaskbar;
                 AutoStartCheck.IsChecked = _config.StartWithWindows;
                 IncludeBetaUpdatesCheck.IsChecked = _config.IncludeBetaUpdates;
+                ShowWhatsNewCheck.IsChecked = _config.ShowWhatsNewAfterUpdate;
                 UpdatePlacementDependentControls();
                 RefreshThresholdInputs(_config.Unit == GlucoseUnit.MmolL);
                 SetExpandersFromConfig();
@@ -4290,7 +4612,19 @@ namespace LibreBar11.Views
         private void OnUnitSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_isInitializing) return;
-            RefreshThresholdInputs(UnitCombo.SelectedIndex == 0);
+            bool prevInit = _isInitializing;
+            _isInitializing = true;
+            try
+            {
+                bool useMmol = UnitCombo.SelectedIndex == 0;
+                _config.Unit = useMmol ? GlucoseUnit.MmolL : GlucoseUnit.MgDl;
+                RefreshThresholdInputs(useMmol);
+            }
+            finally
+            {
+                _isInitializing = prevInit;
+            }
+            OnSettingsInputEdited(affectsVisuals: true);
         }
 
         private void OnEnableStaleGrayChanged(object sender, RoutedEventArgs e)
@@ -4315,9 +4649,11 @@ namespace LibreBar11.Views
         private void OnSettingsLanguageSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_isInitializing) return;
-            L.SetLanguage(L.GetSelectedLanguage(LanguageCombo));
+            _config.Language = L.GetSelectedLanguage(LanguageCombo);
+            L.SetLanguage(_config.Language);
             RefreshTranslations();
             UpdateSaveButtonDirtyState();
+            SettingsLivePreviewRequested?.Invoke();
         }
 
         private void OnWizShowNameHeaderChanged(object sender, RoutedEventArgs e)
@@ -4498,7 +4834,9 @@ namespace LibreBar11.Views
             _config.StartWithWindows = WizAutoStartCheck.IsChecked == true;
             Win32TaskbarHelper.SetAutoStart(_config.StartWithWindows);
             _config.HasCompletedOnboarding = true;
+            _config.LastSeenChangelogVersion = AppVersionLabel;
             _config.Save();
+            _savedSnapshot.CopyFrom(_config);
             LoadFromConfig();
             _isWizardActive = false;
             ShowDataTab();
@@ -4545,6 +4883,8 @@ namespace LibreBar11.Views
 
         private void OnWizOffsetDecClick(object sender, RoutedEventArgs e) => StepIntTextBox(WizOffsetBox, -4, 0, 1200, _config.LeftOffsetPx);
         private void OnWizOffsetIncClick(object sender, RoutedEventArgs e) => StepIntTextBox(WizOffsetBox, 4, 0, 1200, _config.LeftOffsetPx);
+
+        private void OnWizOpenTaskbarSettingsClick(object sender, RoutedEventArgs e) => Win32TaskbarHelper.OpenWindowsTaskbarSettings();
 
         private void OnWizBack4Click(object sender, RoutedEventArgs e) => SetWizardStep(3);
         private void OnWizNext4Click(object sender, RoutedEventArgs e)
@@ -4615,9 +4955,11 @@ namespace LibreBar11.Views
             _config.ShowPatientNameInHeader = WizShowNameHeaderCheck.IsChecked == true;
             _config.StartWithWindows = WizAutoStartCheck.IsChecked == true;
             _config.HasCompletedOnboarding = true;
+            _config.LastSeenChangelogVersion = AppVersionLabel;
 
             Win32TaskbarHelper.SetAutoStart(_config.StartWithWindows);
             _config.Save();
+            _savedSnapshot.CopyFrom(_config);
             LoadFromConfig();
             _isWizardActive = false;
             ShowDataTab();
@@ -4759,7 +5101,7 @@ namespace LibreBar11.Views
 
         private void OnTrendCanvasSizeChanged(object sender, SizeChangedEventArgs e)
         {
-            if (_lastChartHistory != null)
+            if (!_isWhatsNewPending && _lastChartHistory != null)
             {
                 DrawChart(_lastChartHistory, _lastChartWindowStart, _lastChartWindowEnd, _lastChartHours, _lastChartUseMmol);
             }
@@ -4792,6 +5134,7 @@ namespace LibreBar11.Views
             int chartHours,
             bool useMmol)
         {
+            if (_isWhatsNewPending) return;
             double w = TrendCanvas.ActualWidth > 20 ? TrendCanvas.ActualWidth : 548;
             double h = TrendCanvas.ActualHeight > 20 ? TrendCanvas.ActualHeight : 272;
 
@@ -5012,11 +5355,25 @@ namespace LibreBar11.Views
         private void OnSnoozeMinDecClick(object sender, RoutedEventArgs e) => StepIntTextBox(SnoozeMinutesBox, -1, 1, 240, _config.SnoozeMinutes);
         private void OnSnoozeMinIncClick(object sender, RoutedEventArgs e) => StepIntTextBox(SnoozeMinutesBox, 1, 1, 240, _config.SnoozeMinutes);
 
+        private void OnDiscardClick(object sender, RoutedEventArgs e)
+        {
+            _config.CopyFrom(_savedSnapshot);
+            L.SetLanguage(_config.Language);
+            _saveFeedbackTimer.Stop();
+            _showingSavedFeedback = false;
+            ConnectionActionNotice.Visibility = Visibility.Collapsed;
+            LoadFromConfig();
+            ApplyTheme(ResolveIsDarkTheme());
+            RefreshTranslations();
+            UpdateSaveButtonDirtyState();
+            SettingsLivePreviewRequested?.Invoke();
+        }
+
         private void OnSaveClick(object sender, RoutedEventArgs e)
         {
-            string prevEmail = _config.Email;
-            string prevRegion = _config.Region;
-            string prevPass = _config.GetPassword();
+            string prevEmail = _savedSnapshot.Email;
+            string prevRegion = _savedSnapshot.Region;
+            string prevPass = _savedSnapshot.GetPassword();
 
             _config.Email = EmailBox.Text.Trim();
             if (!string.IsNullOrEmpty(PasswordBox.Password))
@@ -5094,6 +5451,7 @@ namespace LibreBar11.Views
             _config.ShowAgeInTaskbar = ShowAgeCheck.IsChecked == true;
             _config.StartWithWindows = AutoStartCheck.IsChecked == true;
             _config.IncludeBetaUpdates = IncludeBetaUpdatesCheck.IsChecked == true;
+            _config.ShowWhatsNewAfterUpdate = ShowWhatsNewCheck.IsChecked == true;
             _config.ExpandConnectionSection = ConnectionExpander.IsExpanded;
             _config.ExpandWidgetSection = WidgetPropsExpander.IsExpanded;
             _config.ExpandTargetChartSection = TargetsChartExpander.IsExpanded;
@@ -5103,10 +5461,15 @@ namespace LibreBar11.Views
             _config.ExpandAboutLinksSection = AboutLinksExpander.IsExpanded;
 
             if (!string.IsNullOrWhiteSpace(_config.Email) && !string.IsNullOrWhiteSpace(_config.GetPassword()))
+            {
+                if (!_config.HasCompletedOnboarding)
+                    _config.LastSeenChangelogVersion = AppVersionLabel;
                 _config.HasCompletedOnboarding = true;
+            }
 
             Win32TaskbarHelper.SetAutoStart(_config.StartWithWindows);
             _config.Save();
+            _savedSnapshot.CopyFrom(_config);
             LoadFromConfig();
             ApplyTheme(ResolveIsDarkTheme());
             RefreshTranslations();
@@ -5219,6 +5582,7 @@ namespace LibreBar11.Views
         private void OnHideClick(object sender, RoutedEventArgs e)
         {
             _isWizardActive = false;
+            ExitConfirmOverlay.Visibility = Visibility.Collapsed;
             Hide();
             ClosedOrHidden?.Invoke();
         }
@@ -5266,7 +5630,41 @@ namespace LibreBar11.Views
 
         private void OnAcknowledgeAlarmClick(object sender, RoutedEventArgs e) => AcknowledgeAlarmRequested?.Invoke();
         private void OnSnoozeMinutesClick(object sender, RoutedEventArgs e) => SnoozeAlarmMinutesRequested?.Invoke();
-        private void OnExitClick(object sender, RoutedEventArgs e) => ExitRequested?.Invoke();
+
+        private void OnExitClick(object sender, RoutedEventArgs e)
+        {
+            ExitConfirmOverlay.Visibility = Visibility.Visible;
+        }
+
+        private void OnExitConfirmYesClick(object sender, RoutedEventArgs e)
+        {
+            ExitConfirmOverlay.Visibility = Visibility.Collapsed;
+            ExitRequested?.Invoke();
+        }
+
+        private void OnExitConfirmNoClick(object sender, RoutedEventArgs e)
+        {
+            ExitConfirmOverlay.Visibility = Visibility.Collapsed;
+        }
+
+        private void OnExitOverlayBackdropClick(object sender, MouseButtonEventArgs e)
+        {
+            ExitConfirmOverlay.Visibility = Visibility.Collapsed;
+        }
+
+        private void OnExitOverlayCardClick(object sender, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+        }
+
+        private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape && ExitConfirmOverlay.Visibility == Visibility.Visible)
+            {
+                ExitConfirmOverlay.Visibility = Visibility.Collapsed;
+                e.Handled = true;
+            }
+        }
     }
 }
 `;
@@ -5466,6 +5864,28 @@ namespace LibreBar11
                     await RefreshDataAsync();
             };
 
+            _flyout.SettingsLivePreviewRequested += () =>
+            {
+                L.SetLanguage(_config.Language);
+                RefreshTrayContextMenuTexts();
+                _widget.RefreshTranslations();
+                if (_latestReading != null)
+                {
+                    AlarmKind recalc = EvaluateAlarm(_latestReading.ValueMgDl);
+                    if (recalc == AlarmKind.None)
+                    {
+                        _acknowledgedAlarmKind = AlarmKind.None;
+                        _snoozeUntilUtc = null;
+                    }
+                    _activeAlarmKind = recalc;
+                }
+                _lastWidgetSignature = string.Empty;
+                _lastTraySignature = string.Empty;
+                UpdateAgeTimerInterval();
+                RenderVisualState();
+                UpdateTaskbarPosition();
+            };
+
             _flyout.WizardLivePreviewRequested += () =>
             {
                 L.SetLanguage(_config.Language);
@@ -5491,6 +5911,7 @@ namespace LibreBar11
                     MergeHistory24h(reading);
                     _latestReading = reading;
                     _config.Save();
+                    _flyout.SyncSavedSnapshotFromConfig();
                     _flyout.SetConnectionState(true);
 
                     _activeAlarmKind = EvaluateAlarm(_latestReading.ValueMgDl);
@@ -5591,15 +6012,26 @@ namespace LibreBar11
             }
             else
             {
+                if (_config.ShowWhatsNewAfterUpdate &&
+                    !string.Equals(_config.LastSeenChangelogVersion, FlyoutWindow.AppVersionLabel, StringComparison.OrdinalIgnoreCase))
+                {
+                    _flyout.SetWhatsNewPending(true);
+                    _flyout.ShowDataTab();
+                    ShowFlyout();
+                }
                 _ = RefreshDataAsync();
             }
         }
 
         private void HandleLogoutRequested()
         {
+            var diskCfg = AppConfig.Load();
+            diskCfg.Email = string.Empty;
+            diskCfg.SetPassword(string.Empty);
+            diskCfg.Save();
             _config.Email = string.Empty;
             _config.SetPassword(string.Empty);
-            _config.Save();
+            _flyout.ClearSavedCredentialsSnapshot();
             _client.ResetSession();
             _historyCache24h.Clear();
             _latestReading = null;
@@ -5806,8 +6238,10 @@ namespace LibreBar11
 
                 if (result.Status != UpdateCheckStatus.NetworkError)
                 {
-                    _config.LastUpdateCheckLocalDate = todayKey;
-                    _config.Save();
+                    var diskCfg = AppConfig.Load();
+                    diskCfg.LastUpdateCheckLocalDate = todayKey;
+                    diskCfg.Save();
+                    _flyout.UpdateSavedUpdateCheckDate(todayKey);
                 }
 
                 if (manual || result.Status == UpdateCheckStatus.UpdateAvailable || result.Status == UpdateCheckStatus.RepoPrivateOrNoReleases)
@@ -6097,12 +6531,11 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v0.15.0)
-   - Ochrana jedné instance a spolehlivé držení widgetu nad hlavní lištou Windows 11 i při otevření nabídky Start nebo vyhledávání (s nižší zátěží CPU a paměti RAM).
-   - Volitelná šířka okrajů widgetu (Úzké 1,0 px jako výchozí pro čistší zaoblené rohy, nebo Standardní 1,5 px), zobrazení stáří na liště bez vodicí tečky a vylepšená karta Data se zvětšeným grafem bez nadbytečných teček.
-   - Přichycená spodní lišta Nastavení s okamžitým potvrzením „✓ Uloženo“ přímo na tlačítku a sbalovací sekce Nápověda a tipy nad sekcí Odkazy a podpora dalšího vývoje.
-   - Při úplně prvním spuštění zobrazí povinné právní a zdravotní potvrzení v jazyce uživatele (nebo dle jazyka Windows) a po aktualizacích na novou verzi už již potvrzený souhlas neobtěžuje znovu.
-   - Plná 6jazyčná lokalizace (čeština, němčina, angličtina, španělština, polština, slovenština) a kompletní světlý i tmavý režim Windows 11.
+4. FUNKCE APLIKACE (v0.16.0)
+   - Nižší citlivost bezpečnostních skenerů a ochrana citlivých údajů (bezpečnější detekce oken bez přístupu k cizím procesům, šifrování hesla přes DPAPI s aplikační entropií a zpětnou kompatibilitou).
+   - Živý náhled úprav v Nastavení přímo na liště a v dashboardu ještě před uložením, doplněný o tlačítko „Zahodit změny“ a potvrzovací dialog při ukončení aplikace.
+   - Jednorázový přehled novinek po aktualizaci přímo v prostoru grafu (lze kdykoliv vypnout v Nastavení), plus tip v Průvodci pro výchozí zarovnání hlavního panelu Windows 11 s odkazem na jeho nastavení.
+   - Spolehlivé držení widgetu nad hlavní lištou Windows 11, 24h cache historie, volitelné okraje widgetu (1,0 / 1,5 px), 6 jazyků a světlý i tmavý režim Windows 11.
 `;
 
   const iconBytes = getAppIconBytes();

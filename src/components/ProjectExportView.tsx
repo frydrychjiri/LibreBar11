@@ -452,6 +452,15 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
               />
               <span>Automatické spuštění s Windows 11</span>
             </label>
+            <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.showWhatsNewAfterUpdate}
+                onChange={(e) => onConfigChange({ showWhatsNewAfterUpdate: e.target.checked })}
+                className="rounded border-slate-300 accent-[#2D5F8B]"
+              />
+              <span>Zobrazit přehled novinek po aktualizaci aplikace</span>
+            </label>
           </div>
         </div>
       </div>

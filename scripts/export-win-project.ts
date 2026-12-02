@@ -33,6 +33,7 @@ const defaultConfig: WindowsAppConfig = {
   keepBorderOnTimedSnooze: false,
   startWithWindows: true,
   includeBetaUpdates: false,
+  showWhatsNewAfterUpdate: true,
   expandConnectionSection: false,
   expandWidgetSection: true,
   expandTargetChartSection: true,

@@ -6,8 +6,8 @@
 
 ## 1. Aktuální verze a pravidla verzování
 
-- **Aktuální verze aplikace:** `v0.15.0`
-- **Schéma verzování:** Výhradně `v0.x.0` (patch číslo vždy zůstává `0`, tj. `v0.1.0`, `v0.2.0`, …, `v0.14.0`, `v0.15.0`, …).
+- **Aktuální verze aplikace:** `v0.16.0`
+- **Schéma verzování:** Výhradně `v0.x.0` (patch číslo vždy zůstává `0`, tj. `v0.1.0`, `v0.2.0`, …, `v0.15.0`, `v0.16.0`, …).
 - **Pravidlo povyšování:** Každý nový uživatelský prompt (i kdyby obsahoval 10–20 dílčích úprav) je **jedna ucelená sada změn** a povyšuje minor verzi **přesně o jeden krok** (`v0.x.0` → `v0.(x+1).0`). Nikdy se nevytváří více verzí na jeden prompt ani samostatná verze pro jednotlivé body.
 - **Pravidlo pro `CHANGELOG.md`:** `CHANGELOG.md` popisuje **výhradně změny samotné aplikace pro Windows 11** (`LibreBar 11`). Nikdy do něj neuvádět zmínky o webovém dashboardu, webovém simulátoru ani exportním rozhraní, protože changelog je určen koncovým uživatelům Windows aplikace.
 
@@ -124,6 +124,9 @@
 15. **Nabídka Start (klávesa Win / kliknutí na Start / klik na lištu) a spotřeba CPU/RAM (`v0.15.0`):**
     - *Problém:* Otevření nabídky Start (`StartMenuExperienceHost`) zvedá nad widget vrstvu `Shell_TrayWnd`; po zavření Startu klávesou `Win`, klikem na Start nebo klikem kamkoliv na lištu (kdy fokus zůstane na `Shell_TrayWnd` nebo na DWM-skrytém/cloaked okně Startu) samotné `SetWindowPos(HWND_TOPMOST)` někdy nevrátilo widget nad lištu až do kliku na okno jiné aplikace. Zároveň `250 ms` `_anchorTimer`, neuvolňovaný obal `Icon.FromHandle(hIcon)` v `TrayIconRenderer`, výchozí `RetainVMGarbageCollection` a opakované alokace štětců zbytečně zvedaly využití CPU (~0,1 %) a RAM (`63,7 → 130 MB`).
     - *Řešení:* `Win32TaskbarHelper` detekuje reálný stav nabídky Start i přes `DWMWA_CLOAKED`, během otevření Startu s ní nesoupeří a přes dočasný `_shellWatchTimer` (`180 ms`) + třístupňové re-ankorování (`80 / 220 / 480 ms`) + neaktivující `Hide(); Show();` zálohu vrací widget spolehlivě nad `Shell_TrayWnd` ihned po zavření Startu i při fokusu na liště. `TrayIconRenderer` okamžitě uvolňuje `Icon.FromHandle`, nevýznamné povrchy se v `TaskbarLeftOnly` / `TrayOnly` nepřekreslují, `.csproj` vypíná `ServerGarbageCollection` a `RetainVMGarbageCollection`, `FlyoutWindow` i `TaskbarWidgetWindow` cachují zmrazené štětce a časovače běží úsporněji (`1500 ms` / `15 s`).
+16. **Citlivost antivirových skenerů, živý náhled Nastavení, potvrzení ukončení & What's New (`v0.16.0`):**
+    - *Problém:* Heuristické antivirové skenery a Chrome Safe Browsing reagovaly na nepodepsaný single-file `.NET` spustitelný soubor obsahující volání `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` + `QueryFullProcessImageName` a chybějící PE metadata v `.csproj`. Dále úpravy v záložce *Nastavení* vyžadovaly klikat *Uložit* po každé drobné změně, hrozilo nechtěné ukončení jedním klikem na *Ukončit aplikaci* a chyběla možnost zobrazit souhrn změn po aktualizaci bez rozbití pevné výšky `FlyoutWindow` (`Height="648"`).
+    - *Řešení:* Z `Win32TaskbarHelper` byla úplně odstraněna API pro otevírání cizích procesů (nahrazena kontrolou tříd oken přes `GetClassName` + `DWMWA_CLOAKED`) a `.csproj` doplněn o PE metadata; `AppConfig` přidává DPAPI aplikační entropii s automatickým čtením starších hesel z `v0.15.0` a `CryptographicOperations.ZeroMemory` pro dočasná hesla v paměti; `LibreLinkUpClient` a `server.ts` striktně validují region a cílová URL. `FlyoutWindow` drží oddělený `_savedSnapshot`, takže změny v Nastavení živě upravují `_config` i widget bez zápisu na disk, tlačítko **Zahodit změny** (`DiscardButton`) vrátí vše zpět a `ApplyTheme` přeskakuje redundantní alokace pomocí `_hasAppliedTheme`. V prostoru `TrendCanvas` se po aktualizaci zobrazí `WhatsNewPanel` (řízeno přes `ShowWhatsNewAfterUpdate` a `LastSeenChangelogVersion`), `ExitConfirmOverlay` chrání tlačítko Ukončit a Krok 4 Průvodce doplňuje odkaz na `ms-settings:taskbar`.
 
 ---
 

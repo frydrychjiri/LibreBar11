@@ -73,6 +73,7 @@ export interface WindowsAppConfig {
   keepBorderOnTimedSnooze: boolean;
   startWithWindows: boolean;
   includeBetaUpdates: boolean;
+  showWhatsNewAfterUpdate: boolean;
   expandConnectionSection: boolean;
   expandWidgetSection: boolean;
   expandTargetChartSection: boolean;

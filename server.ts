@@ -105,7 +105,10 @@ interface LluConnection {
 }
 
 async function fetchLluJson<T>(url: string, init: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
+  const response = await fetch(url, {
+    ...init,
+    signal: init.signal ?? AbortSignal.timeout(20_000),
+  });
   const text = await response.text();
   let parsed: T;
   try {
@@ -253,22 +256,30 @@ async function fetchPatientGraph(baseUrl: string, token: string, userId: string,
 
 async function startServer() {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '32kb' }));
 
   app.post('/api/llu/connect', async (req: Request, res: Response) => {
     try {
       const { email, password, region } = req.body as {
-        email?: string;
-        password?: string;
-        region?: string;
+        email?: unknown;
+        password?: unknown;
+        region?: unknown;
       };
 
-      if (!email || !password) {
-        res.status(400).json({ error: 'Zadejte prosím e-mail a heslo k účtu LibreLinkUp.' });
+      if (
+        typeof email !== 'string' ||
+        typeof password !== 'string' ||
+        email.trim().length === 0 ||
+        email.trim().length > 254 ||
+        password.length === 0 ||
+        password.length > 512
+      ) {
+        res.status(400).json({ error: 'Zadejte prosím platný e-mail a heslo k účtu LibreLinkUp.' });
         return;
       }
 
-      const auth = await loginToLlu(email.trim(), password, region || 'eu');
+      const safeRegion = typeof region === 'string' && region.trim() ? region.trim() : 'eu';
+      const auth = await loginToLlu(email.trim(), password, safeRegion);
       const payload = await fetchPatientGraph(auth.baseUrl, auth.token, auth.userId);
 
       res.json({
@@ -290,19 +301,33 @@ async function startServer() {
   app.post('/api/llu/refresh', async (req: Request, res: Response) => {
     try {
       const { baseUrl, token, userId, patientId } = req.body as {
-        baseUrl?: string;
-        token?: string;
-        userId?: string;
-        patientId?: string;
+        baseUrl?: unknown;
+        token?: unknown;
+        userId?: unknown;
+        patientId?: unknown;
       };
 
-      if (!baseUrl || !token || !userId) {
+      if (
+        typeof baseUrl !== 'string' ||
+        typeof token !== 'string' ||
+        typeof userId !== 'string' ||
+        !baseUrl ||
+        !token ||
+        !userId ||
+        token.length > 4096 ||
+        userId.length > 128
+      ) {
         res.status(400).json({ error: 'Chybí aktivní relace LibreLinkUp.' });
         return;
       }
 
-      if (!baseUrl.startsWith('https://api') || !baseUrl.endsWith('.libreview.io')) {
+      if (!/^https:\/\/api(?:-[a-z0-9]{2,4})?\.libreview\.io$/.test(baseUrl)) {
         res.status(400).json({ error: 'Neplatná adresa regionálního serveru LibreView.' });
+        return;
+      }
+
+      if (patientId !== undefined && (typeof patientId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(patientId))) {
+        res.status(400).json({ error: 'Neplatný identifikátor sledovaného senzoru.' });
         return;
       }
 

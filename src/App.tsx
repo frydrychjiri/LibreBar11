@@ -91,6 +91,7 @@ export default function App() {
     keepBorderOnTimedSnooze: false,
     startWithWindows: true,
     includeBetaUpdates: false,
+    showWhatsNewAfterUpdate: true,
     expandConnectionSection: false,
     expandWidgetSection: true,
     expandTargetChartSection: true,

@@ -76,6 +76,7 @@ function pickSettingsSnapshot(cfg: WindowsAppConfig): string {
     keepBorderOnTimedSnooze: cfg.keepBorderOnTimedSnooze,
     startWithWindows: cfg.startWithWindows,
     includeBetaUpdates: cfg.includeBetaUpdates,
+    showWhatsNewAfterUpdate: cfg.showWhatsNewAfterUpdate,
   });
 }
 
@@ -112,6 +113,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const saveFeedbackTimerRef = useRef<number | null>(null);
   const [savedSettingsSnapshot, setSavedSettingsSnapshot] = useState<string>(() => pickSettingsSnapshot(config));
   const [aboutUpdateChecked, setAboutUpdateChecked] = useState(false);
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [wizTaskbarToastOpen, setWizTaskbarToastOpen] = useState(false);
   const [dpiScale, setDpiScale] = useState<'100' | '125' | '150'>('100');
   const [blinkPhase, setBlinkPhase] = useState(false);
 
@@ -365,6 +369,15 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (!exitConfirmOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExitConfirmOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [exitConfirmOpen]);
+
   const rawPatientName = patientName?.trim() || 'Jan Novák';
   const truncatedPatientName = rawPatientName.length > 20 ? `${rawPatientName.slice(0, 20)}...` : rawPatientName;
   const showHeaderPatient = config.showPatientNameInHeader && simAccountConnected && (!wizardOpen || wizardStep >= 3);
@@ -420,6 +433,22 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setWizardOpen(false);
+                setFlyoutTab('data');
+                setFlyoutOpen(true);
+                setWhatsNewOpen((v) => !v);
+              }}
+              className={`px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+                whatsNewOpen
+                  ? 'border-[#4782B5] bg-[#2D5F8B] text-white'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {s.whatsNewBadge('v0.16.0')}
+            </button>
             <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
@@ -727,7 +756,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
           {flyoutOpen && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className={`w-full max-w-[540px] rounded-xl border shadow-[0_12px_32px_rgba(0,0,0,0.28)] overflow-hidden mb-1 ${
+              className={`relative w-full max-w-[540px] rounded-xl border shadow-[0_12px_32px_rgba(0,0,0,0.28)] overflow-hidden mb-1 ${
                 isDarkTaskbar
                   ? 'border-white/15 bg-[#181C24]/95 text-slate-100'
                   : 'border-slate-300/90 bg-[#F8FAFC]/95 text-slate-900'
@@ -1150,6 +1179,33 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         <div className={`text-[10.5px] leading-snug pt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
                           {s.wizStaleGrayNote}
                         </div>
+                        <div
+                          className={`rounded-md border p-2.5 space-y-2 ${
+                            isDarkTaskbar ? 'bg-[#141820] border-white/10' : 'bg-slate-50 border-slate-200'
+                          }`}
+                        >
+                          <div className={`text-[10.5px] leading-snug ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                            {s.wizTaskbarAlignNote}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setWizTaskbarToastOpen(true)}
+                              className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer ${
+                                isDarkTaskbar
+                                  ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                  : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+                              }`}
+                            >
+                              {s.wizOpenTaskbarSettingsBtn}
+                            </button>
+                            {wizTaskbarToastOpen && (
+                              <span className="text-[10.5px] font-mono text-sky-400">
+                                ms-settings:taskbar
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </div>
                       <div className="flex items-center justify-between">
                         <button
@@ -1493,77 +1549,100 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       </div>
 
                       <div
-                        className={`rounded-lg p-2 border ${
+                        className={`rounded-lg p-2 border min-h-[162px] flex flex-col justify-center ${
                           isDarkTaskbar ? 'bg-[#141820] border-white/10' : 'bg-white border-slate-200'
                         }`}
                       >
-                        <svg viewBox={`0 0 ${miniChart.w} ${miniChart.h}`} className="w-full h-36">
-                          <rect
-                            x={miniChart.padL}
-                            y={miniChart.targetHighY}
-                            width={miniChart.plotW}
-                            height={Math.max(2, miniChart.targetLowY - miniChart.targetHighY)}
-                            fill="#10B981"
-                            fillOpacity={0.12}
-                          />
-                          {miniChart.hours.map((hr, i) => (
-                            <g key={i}>
-                              <line
-                                x1={hr.x}
-                                y1={miniChart.padT}
-                                x2={hr.x}
-                                y2={miniChart.h - miniChart.padB}
-                                stroke={isDarkTaskbar ? '#334155' : '#E2E8F0'}
-                                strokeDasharray="2 3"
-                              />
-                              {hr.showLabel && (
-                                <text
-                                  x={hr.x}
-                                  y={miniChart.h - 5}
-                                  textAnchor="middle"
-                                  className="fill-slate-400 text-[9px] font-mono"
-                                >
-                                  {hr.label}
-                                </text>
-                              )}
-                            </g>
-                          ))}
-                          {miniChart.yTicks.map((tick, i) => {
-                            const showLabel =
-                              miniChart.yTicks.length <= 5 ||
-                              i === 0 ||
-                              i === miniChart.yTicks.length - 1 ||
-                              i % 2 === 0;
-                            return (
-                              <g key={tick.label}>
+                        {whatsNewOpen ? (
+                          <div className="p-2 space-y-2 text-xs">
+                            <span className="inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 text-[10.5px] font-semibold text-[#60A5FA]">
+                              {s.whatsNewBadge('v0.16.0')}
+                            </span>
+                            <div className="text-sm font-bold">{s.whatsNewTitle}</div>
+                            <div
+                              className={`text-[11px] leading-relaxed whitespace-pre-line max-h-[68px] overflow-y-auto pr-1 ${
+                                isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'
+                              }`}
+                            >
+                              {s.whatsNewBody}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setWhatsNewOpen(false)}
+                              className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 cursor-pointer"
+                            >
+                              {s.whatsNewDismissBtn}
+                            </button>
+                          </div>
+                        ) : (
+                          <svg viewBox={`0 0 ${miniChart.w} ${miniChart.h}`} className="w-full h-36">
+                            <rect
+                              x={miniChart.padL}
+                              y={miniChart.targetHighY}
+                              width={miniChart.plotW}
+                              height={Math.max(2, miniChart.targetLowY - miniChart.targetHighY)}
+                              fill="#10B981"
+                              fillOpacity={0.12}
+                            />
+                            {miniChart.hours.map((hr, i) => (
+                              <g key={i}>
                                 <line
-                                  x1={miniChart.padL}
-                                  y1={tick.y}
-                                  x2={miniChart.w - miniChart.padR}
-                                  y2={tick.y}
-                                  stroke={isDarkTaskbar ? '#293241' : '#E2E8F0'}
+                                  x1={hr.x}
+                                  y1={miniChart.padT}
+                                  x2={hr.x}
+                                  y2={miniChart.h - miniChart.padB}
+                                  stroke={isDarkTaskbar ? '#334155' : '#E2E8F0'}
                                   strokeDasharray="2 3"
                                 />
-                                {showLabel && (
+                                {hr.showLabel && (
                                   <text
-                                    x={2}
-                                    y={Math.max(miniChart.padT + 7, Math.min(miniChart.h - miniChart.padB, tick.y + 3))}
-                                    className="fill-slate-400 text-[8.5px] font-mono"
+                                    x={hr.x}
+                                    y={miniChart.h - 5}
+                                    textAnchor="middle"
+                                    className="fill-slate-400 text-[9px] font-mono"
                                   >
-                                    {tick.label}
+                                    {hr.label}
                                   </text>
                                 )}
                               </g>
-                            );
-                          })}
-                          <path
-                            d={miniChart.path}
-                            fill="none"
-                            stroke={isDarkTaskbar ? '#60A5FA' : '#2D5F8B'}
-                            strokeWidth="2.1"
-                            strokeLinecap="round"
-                          />
-                        </svg>
+                            ))}
+                            {miniChart.yTicks.map((tick, i) => {
+                              const showLabel =
+                                miniChart.yTicks.length <= 5 ||
+                                i === 0 ||
+                                i === miniChart.yTicks.length - 1 ||
+                                i % 2 === 0;
+                              return (
+                                <g key={tick.label}>
+                                  <line
+                                    x1={miniChart.padL}
+                                    y1={tick.y}
+                                    x2={miniChart.w - miniChart.padR}
+                                    y2={tick.y}
+                                    stroke={isDarkTaskbar ? '#293241' : '#E2E8F0'}
+                                    strokeDasharray="2 3"
+                                  />
+                                  {showLabel && (
+                                    <text
+                                      x={2}
+                                      y={Math.max(miniChart.padT + 7, Math.min(miniChart.h - miniChart.padB, tick.y + 3))}
+                                      className="fill-slate-400 text-[8.5px] font-mono"
+                                    >
+                                      {tick.label}
+                                    </text>
+                                  )}
+                                </g>
+                              );
+                            })}
+                            <path
+                              d={miniChart.path}
+                              fill="none"
+                              stroke={isDarkTaskbar ? '#60A5FA' : '#2D5F8B'}
+                              strokeWidth="2.1"
+                              strokeLinecap="round"
+                            />
+                          </svg>
+                        )}
                       </div>
 
                       <div
@@ -2149,6 +2228,15 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               />
                               <span>{s.includeBetaUpdatesLabel}</span>
                             </label>
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={config.showWhatsNewAfterUpdate}
+                                onChange={(e) => onConfigChange({ showWhatsNewAfterUpdate: e.target.checked })}
+                                className="accent-[#2D5F8B]"
+                              />
+                              <span>{s.showWhatsNewLabel}</span>
+                            </label>
                           </div>
                         )}
                       </div>
@@ -2184,7 +2272,32 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setFlyoutOpen(false)}
+                          disabled={!isSettingsDirty}
+                          onClick={() => {
+                            try {
+                              const prev = JSON.parse(savedSettingsSnapshot) as Partial<WindowsAppConfig>;
+                              onConfigChange(prev);
+                            } catch {
+                              // Ignore malformed snapshot
+                            }
+                            setSavedFeedback(false);
+                            setConnectionFeedback(null);
+                          }}
+                          className={`px-3 py-2 rounded-md text-xs font-semibold border transition-colors ${
+                            !isSettingsDirty
+                              ? 'opacity-45 cursor-not-allowed'
+                              : 'cursor-pointer'
+                          } ${
+                            isDarkTaskbar
+                              ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                              : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                          }`}
+                        >
+                          {s.discardChangesBtn}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExitConfirmOpen(true)}
                           className={`px-3 py-2 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
                             isDarkTaskbar
                               ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
@@ -2225,7 +2338,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v0.15.0 <ExternalLink className="w-3 h-3 opacity-70" />
+                              v0.16.0 <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -2397,6 +2510,50 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                     </div>
                   )}
                 </>
+              )}
+
+              {exitConfirmOpen && (
+                <div
+                  onClick={() => setExitConfirmOpen(false)}
+                  className="absolute inset-0 z-30 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className={`w-full max-w-[340px] rounded-xl border p-4 shadow-2xl space-y-3 ${
+                      isDarkTaskbar
+                        ? 'bg-[#1E232D] border-white/15 text-slate-100'
+                        : 'bg-white border-slate-200 text-slate-900'
+                    }`}
+                  >
+                    <div className="text-sm font-bold">{s.exitConfirmTitle}</div>
+                    <div className={`text-xs leading-relaxed ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                      {s.exitConfirmBody}
+                    </div>
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setExitConfirmOpen(false)}
+                        className={`px-3 py-1.5 rounded-md text-xs font-semibold border cursor-pointer ${
+                          isDarkTaskbar
+                            ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                            : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {s.exitConfirmNo}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExitConfirmOpen(false);
+                          setFlyoutOpen(false);
+                        }}
+                        className="px-3.5 py-1.5 rounded-md text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 cursor-pointer"
+                      >
+                        {s.exitConfirmYes}
+                      </button>
+                    </div>
+                  </div>
+                </div>
               )}
             </div>
           )}
