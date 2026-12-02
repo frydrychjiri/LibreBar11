@@ -70,12 +70,12 @@ Aplikace automaticky jednou denně (ve 14:00 lokálního času zařízení) i kd
 
 ---
 
-## Stažení aplikace a rychlý návod ke spuštění
+## Stažení aplikace a návod ke spuštění
 
 Nejnovější verzi si vždy stáhnete přímo na stránce **[Releases na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases)**.
 
-1. **Připravte si účet sledujícího (Follower):** LibreBar11 čte data přes **LibreLinkUP**. Proto si ji prosím nainstalujte
-2. **Zprovoznění aplikace LibreLinkUP:** V mobilní aplikaci FreeStyle LibreLink (v té aplikaci, kterou skenujete senzor) pošlete e-mailovou pozvánku na svůj jiný (sekundární) e-mail (Menu → *Propojené aplikace* → *LibreLinkUP*) a pozvánku potvrďte v e-mailu a mobilní aplikaci LibreLinkUP. Použití jiné e-mailové adresy, než která je použita pro registraci účtu LibreLink, je přímé doporučení poskytovatelů aplikace. Provázání se shodnou e-mailovou adresou v obou aplikacích netestováno.
+1. **Připravte si účet sledujícího (Follower):** LibreBar11 čte data přes **LibreLinkUP**. Proto si ji prosím nainstalujte.
+2. **Zprovoznění aplikace LibreLinkUP:** V mobilní aplikaci FreeStyle LibreLink (v té aplikaci, kterou skenujete senzor) pošlete e-mailovou pozvánku na svůj jiný (sekundární) e-mail (Menu → *Propojené aplikace* → *LibreLinkUP*) a pozvánku potvrďte v e-mailu a mobilní aplikaci LibreLinkUP. *(Použití jiné e-mailové adresy, než která je použita pro registraci účtu LibreLink, je přímé doporučení poskytovatelů aplikace. Provázání se shodnou e-mailovou adresou v obou aplikacích netestováno.)*
 3. **Stáhněte `LibreBar11.exe`:** Na stránce **[Releases](https://github.com/frydrychjiri/LibreBar11/releases)** rozklikněte poslední vydání, stáhněte soubor `LibreBar11.exe` (nebo ZIP s ním) a uložte ho na libovolné místo v počítači.
 4. **Spusťte aplikaci:** Při prvním spuštění se může objevit modré okno **Windows SmartScreen** (*Systém Windows ochrannil váš počítač*). Je to běžné u nezávislých open-source aplikací bez komerčního podpisového certifikátu — klikněte na **Další informace** a poté na **Přesto spustit**.
 5. **Projděte krátkým průvodcem:** Vyberte si jazyk, vzhled lišty, jednotky a přihlaste se účtem sledujícího LibreLinkUP. Během minuty máte glykémii na liště.
@@ -174,7 +174,7 @@ LibreBar11 checks GitHub Releases silently once a day at 14:00 local time (and m
 Grab the latest build directly from the **[GitHub Releases page](https://github.com/frydrychjiri/LibreBar11/releases)**.
 
 1. **Prepare a Follower Account:** LibreBar11 reads data via **LibreLinkUP**. Please install this application.
-2. **Setting up LibreLinkUP:** In the FreeStyle LibreLink mobile app (the app you use to scan your sensor), send an email invitation to a different (secondary) email address (Menu → *Connected Apps* → *LibreLinkUP*). Then, confirm the invitation via the email received and within the LibreLinkUP mobile app. The apps developers specifically recommend using an email address different from the one used for your main LibreLink account. Using the same email address for both applications has not been tested.
+2. **Setting up LibreLinkUP:** In the FreeStyle LibreLink mobile app (the app you use to scan your sensor), send an email invitation to a different (secondary) email address (Menu → *Connected Apps* → *LibreLinkUP*). Then, confirm the invitation via the email received and within the LibreLinkUP mobile app. *(The apps developers specifically recommend using an email address different from the one used for your main LibreLink account. Using the same email address for both applications has not been tested.)*
 3. **Download `LibreBar11.exe`:** Open **[Releases](https://github.com/frydrychjiri/LibreBar11/releases)**, download `LibreBar11.exe` (or the release ZIP), and place it in any folder you like on your computer.
 4. **Launch & SmartScreen Note:** On first launch, Windows may show a **Windows SmartScreen** prompt (*Windows protected your PC*). That happens because independent open-source builds aren't signed with a paid commercial certificate — click **More info** and then **Run anyway**.
 5. **Follow the quick setup guide:** Select your preferred language, the appearance of the bar, and your units of measurement, then log in using your LibreLinkUP follower account. Within a minute, your blood glucose level will appear on the bar.
