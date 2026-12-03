@@ -114,6 +114,10 @@ export interface AppStrings {
   themeAuto: string;
   themeDark: string;
   themeLight: string;
+  fontSizeLabel: string;
+  fontSizeMinimalist: string;
+  fontSizeLarger: string;
+  fontSizeLargest: string;
   showNameInHeader: string;
   startWithWindows: string;
   saveBtn: string;
@@ -152,6 +156,7 @@ export interface AppStrings {
   aboutContactBody2: string;
   aboutContactBody3: string;
   aboutContactCopyBtn: string;
+  aboutContactMailBtn: string;
   aboutWebBtn: string;
   aboutSupportBtn: string;
   aboutHelpTitle: string;
@@ -294,6 +299,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     themeAuto: 'Automaticky (Windows)',
     themeDark: 'Tmavý',
     themeLight: 'Světlý',
+    fontSizeLabel: 'Velikost písma',
+    fontSizeMinimalist: 'Minimalistická',
+    fontSizeLarger: 'Větší',
+    fontSizeLargest: 'Největší',
     showNameInHeader: 'Zobrazovat jméno v horním panelu',
     startWithWindows: 'Spouštět automaticky po startu Windows 11',
     saveBtn: 'Uložit',
@@ -332,6 +341,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboutContactBody2: 'Pokud narazíte na chybu, zkuste ji prosím co nejpodrobněji popsat, ideálně včetně toho, co jste právě dělali a co se stalo. Díky tomu budu mít větší šanci problém najít a opravit v některé z dalších verzí.',
     aboutContactBody3: 'Těším se na vaše zprávy!',
     aboutContactCopyBtn: 'Kopírovat e-mail',
+    aboutContactMailBtn: 'Otevřít e-mailový klient',
     aboutWebBtn: 'GitHub projektu',
     aboutSupportBtn: 'Vydání a soubory (.exe)',
     aboutHelpTitle: 'Nápověda a tipy',
@@ -356,7 +366,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Otevřít nastavení hlavního panelu Windows',
     whatsNewBadge: (ver) => `Novinky ve verzi ${ver}`,
     whatsNewTitle: 'Přehled změn po aktualizaci',
-    whatsNewBody: '• Lepší stabilita widgetu na liště při zavření nabídky Start kliknutím přímo na hlavní panel.\n• Nová sekce „Kontakt a zpětná vazba“ a interaktivní podpora projektu (CZK, EUR, Revolut) v záložce O aplikaci.\n• Opravený odkaz na GitHub projektu a sjednocený vzhled tlačítek.\n• Možnost zapnout nebo vypnout přehled novinek po aktualizaci přímo v Průvodci prvním spuštěním (novým uživatelům se po prvním spuštění zbytečně nezobrazuje).',
+    whatsNewBody: '• Nová volba „Velikost písma“ v Nastavení (Minimalistická, Větší, Největší) pro pohodlnější čitelnost celého otevřeného okna aplikace bez vlivu na widget na liště.\n• Sjednocená velikost písma popisků v záložce O aplikaci včetně údajů o provozovateli.\n• Sekce dobrovolné podpory se po zavření či minimalizaci okna automaticky vrátí do výchozího sbaleného stavu.\n• Po prokliku na odkaz nebo e-mail se aplikace příště otevře na stejném místě a v sekci Kontakt přibylo tlačítko „Otevřít e-mailový klient“.\n• Okamžité skrytí widgetu při videu na celou obrazovku, čistý start bez probliknutí v rohu, zpřesněná kontrola stáří senzoru a téměř nulová zátěž CPU v klidu.',
     whatsNewDismissBtn: 'Rozumím, zobrazit graf',
     checkUpdatesBtn: 'Zkontrolovat aktualizace',
     updateSimResultStable: '✓ Stabilní kanál · repozitář frydrychjiri/LibreBar11',
@@ -472,6 +482,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     themeAuto: 'Automaticky (Windows)',
     themeDark: 'Tmavý',
     themeLight: 'Svetlý',
+    fontSizeLabel: 'Veľkosť písma',
+    fontSizeMinimalist: 'Minimalistická',
+    fontSizeLarger: 'Väčšia',
+    fontSizeLargest: 'Najväčšia',
     showNameInHeader: 'Zobrazovať meno v hornom paneli',
     startWithWindows: 'Spúšťať automaticky po štarte Windows 11',
     saveBtn: 'Uložiť',
@@ -510,6 +524,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboutContactBody2: 'Ak narazíte na chybu, skúste ju prosím čo najpodrobnejšie opísať, ideálne vrátane toho, čo ste práve robili a čo sa stalo. Vďaka tomu budem mať väčšiu šancu problém nájsť a opraviť v niektorej z ďalších verzií.',
     aboutContactBody3: 'Teším sa na vaše správy!',
     aboutContactCopyBtn: 'Kopírovať e-mail',
+    aboutContactMailBtn: 'Otvoriť e-mailového klienta',
     aboutWebBtn: 'GitHub projektu',
     aboutSupportBtn: 'Vydania a súbory (.exe)',
     aboutHelpTitle: 'Nápoveda a tipy',
@@ -534,7 +549,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Otvoriť nastavenie panela úloh Windows',
     whatsNewBadge: (ver) => `Novinky vo verzii ${ver}`,
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
-    whatsNewBody: '• Lepšia stabilita widgetu na lište pri zatvorení ponuky Štart kliknutím priamo na hlavný panel.\n• Nová sekcia „Kontakt a spätná väzba“ a interaktívna podpora projektu (CZK, EUR, Revolut) v karte O aplikácii.\n• Opravený odkaz na GitHub projektu a zjednotený vzhľad tlačidiel.\n• Možnosť zapnúť alebo vypnúť prehľad noviniek po aktualizácii priamo v Sprievodcovi prvým spustením (novým používateľom sa po prvom spustení zbytočne nezobrazuje).',
+    whatsNewBody: '• Nová voľba „Veľkosť písma“ v Nastaveniach (Minimalistická, Väčšia, Najväčšia) pre pohodlnejšiu čitateľnosť celého otvoreného okna aplikácie bez vplyvu na widget na lište.\n• Zjednotená veľkosť písma popisov v karte O aplikácii vrátane údajov o prevádzkovateľovi.\n• Sekcia dobrovoľnej podpory sa po zatvorení či minimalizácii okna automaticky vráti do predvoleného zbaleného stavu.\n• Po prekliku na odkaz alebo e-mail sa aplikácia nabudúce otvorí na rovnakom mieste a v sekcii Kontakt pribudlo tlačidlo „Otvoriť e-mailového klienta“.\n• Okamžité skrytie widgetu pri videu na celú obrazovku, čistý štart bez prebliknutia v rohu, spresnená kontrola veku senzora a takmer nulová záťaž CPU v pokoji.',
     whatsNewDismissBtn: 'Rozumiem, zobraziť graf',
     checkUpdatesBtn: 'Skontrolovať aktualizácie',
     updateSimResultStable: '✓ Stabilný kanál · repozitár frydrychjiri/LibreBar11',
@@ -650,6 +665,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     themeAuto: 'Automatyczny (Windows)',
     themeDark: 'Ciemny',
     themeLight: 'Jasny',
+    fontSizeLabel: 'Rozmiar czcionki',
+    fontSizeMinimalist: 'Minimalistyczny',
+    fontSizeLarger: 'Większy',
+    fontSizeLargest: 'Największy',
     showNameInHeader: 'Pokaż imię w górnym pasku',
     startWithWindows: 'Uruchamiaj automatycznie ze startem Windows 11',
     saveBtn: 'Zapisz',
@@ -688,6 +707,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboutContactBody2: 'Jeśli napotkasz błąd, spróbuj opisać go możliwie dokładnie, najlepiej łącznie z tym, co akurat robiłeś i co się stało. Dzięki temu będę mieć większą szansę znaleźć i naprawić problem w jednej z kolejnych wersji.',
     aboutContactBody3: 'Czekam na Twoje wiadomości!',
     aboutContactCopyBtn: 'Kopiuj e-mail',
+    aboutContactMailBtn: 'Otwórz klienta poczty',
     aboutWebBtn: 'GitHub projektu',
     aboutSupportBtn: 'Wydania i pliki (.exe)',
     aboutHelpTitle: 'Pomoc i wskazówki',
@@ -712,7 +732,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Otwórz ustawienia paska zadań Windows',
     whatsNewBadge: (ver) => `Nowości w wersji ${ver}`,
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
-    whatsNewBody: '• Lepsza stabilność widżetu na pasku zadań po zamknięciu menu Start kliknięciem bezpośrednio w pasek zadań.\n• Nowa sekcja „Kontakt i opinie” oraz interaktywne wsparcie projektu (CZK, EUR, Revolut) w zakładce O aplikacji.\n• Naprawiony link do GitHuba projektu i spójny styl przycisków.\n• Możliwość włączenia lub wyłączenia podsumowania nowości po aktualizacji bezpośrednio w Kreatorze pierwszego uruchomienia.',
+    whatsNewBody: '• Nowa opcja „Rozmiar czcionki” w Ustawieniach (Minimalistyczny, Większy, Największy) skalująca całe otwarte okno aplikacji bez wpływu na widżet na pasku.\n• Ujednolicony rozmiar czcionki opisów w zakładce O aplikacji wraz z danymi operatora.\n• Sekcja dobrowolnego wsparcia po zamknięciu lub zminimalizowaniu okna automatycznie wraca do stanu domyślnego.\n• Po kliknięciu linku zewnętrznego lub e-maila aplikacja otworzy się kolejnym razem w tym samym miejscu, a w sekcji Kontakt pojawił się przycisk „Otwórz klienta poczty”.\n• Natychmiastowe ukrywanie widżetu podczas wideo na pełnym ekranie, czysty start bez mignięcia w rogu, dokładniejsze sprawdzanie wieku sensora i niemal zerowe obciążenie CPU w spoczynku.',
     whatsNewDismissBtn: 'Rozumiem, pokaż wykres',
     checkUpdatesBtn: 'Sprawdź aktualizacje',
     updateSimResultStable: '✓ Kanał stabilny · repozytorium frydrychjiri/LibreBar11',
@@ -828,6 +848,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     themeAuto: 'Automatic (Windows)',
     themeDark: 'Dark',
     themeLight: 'Light',
+    fontSizeLabel: 'Font size',
+    fontSizeMinimalist: 'Minimalist',
+    fontSizeLarger: 'Larger',
+    fontSizeLargest: 'Largest',
     showNameInHeader: 'Show patient name in header',
     startWithWindows: 'Start automatically with Windows 11',
     saveBtn: 'Save',
@@ -866,6 +890,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboutContactBody2: 'If you run into a bug, please try to describe it in as much detail as possible, ideally including what you were doing and what happened. That gives me a much better chance of finding and fixing it in an upcoming release.',
     aboutContactBody3: 'Looking forward to hearing from you!',
     aboutContactCopyBtn: 'Copy e-mail',
+    aboutContactMailBtn: 'Open email client',
     aboutWebBtn: 'Project GitHub',
     aboutSupportBtn: 'Releases & (.exe)',
     aboutHelpTitle: 'Help & Tips',
@@ -890,7 +915,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Open Windows Taskbar settings',
     whatsNewBadge: (ver) => `What's new in ${ver}`,
     whatsNewTitle: 'Update highlights',
-    whatsNewBody: '• Improved taskbar widget Z-order stability when closing the Start menu by clicking directly on the taskbar.\n• New Contact & Feedback section and interactive voluntary support options (CZK, EUR, Revolut) in the About tab.\n• Fixed the Project GitHub link and unified button styling.\n• Added the What\'s New after update toggle right into the First-Run Setup Wizard (and suppressed it on very first launch).',
+    whatsNewBody: '• New “Font size” setting (Minimalist, Larger, Largest) scaling the entire open app window without affecting the taskbar widget or tray icon.\n• Unified label typography across the About tab, including operator information.\n• Voluntary support section automatically resets to its collapsed default state whenever the window closes or minimizes.\n• Reopening the app after clicking an external link or email returns to the same tab and scroll position, plus a new “Open email client” button in Contact & Feedback.\n• Instant widget hiding during fullscreen video, zero corner flash on startup, hardened sensor day parsing, and near-zero idle CPU usage.',
     whatsNewDismissBtn: 'Got it, show chart',
     checkUpdatesBtn: 'Check for updates',
     updateSimResultStable: '✓ Stable channel · repo frydrychjiri/LibreBar11',
@@ -1006,6 +1031,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     themeAuto: 'Automatisch (Windows)',
     themeDark: 'Dunkel',
     themeLight: 'Hell',
+    fontSizeLabel: 'Schriftgröße',
+    fontSizeMinimalist: 'Minimalistisch',
+    fontSizeLarger: 'Größer',
+    fontSizeLargest: 'Am größten',
     showNameInHeader: 'Namen in der Kopfzeile anzeigen',
     startWithWindows: 'Automatisch mit Windows 11 starten',
     saveBtn: 'Speichern',
@@ -1044,6 +1073,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboutContactBody2: 'Falls Sie auf einen Fehler stoßen, beschreiben Sie ihn bitte möglichst genau, idealerweise einschließlich dessen, was Sie gerade getan haben und was passiert ist. So habe ich eine deutlich bessere Chance, das Problem zu finden und in einer der nächsten Versionen zu beheben.',
     aboutContactBody3: 'Ich freue mich auf Ihre Nachrichten!',
     aboutContactCopyBtn: 'E-Mail kopieren',
+    aboutContactMailBtn: 'E-Mail-Programm öffnen',
     aboutWebBtn: 'Projekt-GitHub',
     aboutSupportBtn: 'Releases & (.exe)',
     aboutHelpTitle: 'Hilfe & Tipps',
@@ -1068,7 +1098,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Windows-Taskleisteneinstellungen öffnen',
     whatsNewBadge: (ver) => `Neuigkeiten in ${ver}`,
     whatsNewTitle: 'Übersicht der Neuerungen',
-    whatsNewBody: '• Verbesserte Stabilität des Taskleisten-Widgets beim Schließen des Startmenüs durch Klick direkt auf die Taskleiste.\n• Neuer Bereich „Kontakt & Feedback“ sowie interaktive Unterstützungsoptionen (CZK, EUR, Revolut) im Tab „Über“.\n• Korrigierter Projekt-GitHub-Link und einheitliches Button-Design.\n• Option für Update-Neuigkeiten direkt im Ersteinrichtungs-Assistenten (wird beim allerersten Start nicht angezeigt).',
+    whatsNewBody: '• Neue Einstellung „Schriftgröße“ (Minimalistisch, Größer, Am größten) für das gesamte geöffnete Anwendungsfenster ohne Auswirkung auf Taskleisten-Widget oder Tray-Symbol.\n• Einheitliche Schriftgrößen im Tab „Über“ einschließlich der Betreiberangaben.\n• Der Bereich für freiwillige Unterstützung wird beim Schließen oder Minimieren automatisch auf den Standardzustand zurückgesetzt.\n• Nach dem Klick auf einen externen Link oder die E-Mail-Schaltfläche öffnet sich die App beim nächsten Mal an derselben Stelle; neu im Kontaktbereich ist „E-Mail-Programm öffnen“.\n• Sofortiges Ausblenden des Widgets bei Vollbildvideos, sauberer Start ohne kurzes Aufblitzen in der Ecke, präzisere Sensor-Altersprüfung und nahezu null CPU-Last im Leerlauf.',
     whatsNewDismissBtn: 'Verstanden, Diagramm zeigen',
     checkUpdatesBtn: 'Nach Updates suchen',
     updateSimResultStable: '✓ Stabiler Kanal · Repo frydrychjiri/LibreBar11',
@@ -1184,6 +1214,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     themeAuto: 'Automático (Windows)',
     themeDark: 'Oscuro',
     themeLight: 'Claro',
+    fontSizeLabel: 'Tamaño de fuente',
+    fontSizeMinimalist: 'Minimalista',
+    fontSizeLarger: 'Grande',
+    fontSizeLargest: 'Muy grande',
     showNameInHeader: 'Mostrar nombre en la cabecera',
     startWithWindows: 'Iniciar automáticamente con Windows 11',
     saveBtn: 'Guardar',
@@ -1222,6 +1256,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboutContactBody2: 'Si encuentras un error, intenta describirlo con el mayor detalle posible, incluyendo idealmente qué estabas haciendo y qué ocurrió. Así tendré muchas más posibilidades de localizarlo y corregirlo en una próxima versión.',
     aboutContactBody3: '¡Espero tus mensajes!',
     aboutContactCopyBtn: 'Copiar correo',
+    aboutContactMailBtn: 'Abrir cliente de correo',
     aboutWebBtn: 'GitHub del proyecto',
     aboutSupportBtn: 'Versiones y (.exe)',
     aboutHelpTitle: 'Ayuda y consejos',
@@ -1246,7 +1281,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Abrir configuración de barra de tareas',
     whatsNewBadge: (ver) => `Novedades en ${ver}`,
     whatsNewTitle: 'Resumen de cambios de la actualización',
-    whatsNewBody: '• Mayor estabilidad del widget en la barra de tareas al cerrar el menú Inicio haciendo clic directamente en la barra.\n• Nueva sección «Contacto y comentarios» y opciones interactivas de apoyo (CZK, EUR, Revolut) en la pestaña Acerca de.\n• Enlace de GitHub del proyecto corregido y estilo de botones unificado.\n• Opción para mostrar novedades tras actualizar incluida en el asistente inicial (ocultada en el primer inicio).',
+    whatsNewBody: '• Nueva opción «Tamaño de fuente» en Ajustes (Minimalista, Grande, Muy grande) para escalar toda la ventana abierta sin afectar al widget ni al icono de la bandeja.\n• Tamaños de texto unificados en la pestaña Acerca de, incluida la información del operador.\n• La sección de apoyo voluntario vuelve automáticamente a su estado inicial plegado al cerrar o minimizar la ventana.\n• Al abrir de nuevo la app tras pulsar un enlace externo o correo volverás al mismo lugar, y en Contacto se añadió el botón «Abrir cliente de correo».\n• Ocultación instantánea del widget en vídeos a pantalla completa, inicio limpio sin destello en la esquina, cálculo reforzado del día del sensor y consumo de CPU casi nulo en reposo.',
     whatsNewDismissBtn: 'Entendido, ver gráfico',
     checkUpdatesBtn: 'Buscar actualizaciones',
     updateSimResultStable: '✓ Canal estable · repo frydrychjiri/LibreBar11',

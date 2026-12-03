@@ -11,6 +11,7 @@ interface NumericStepperInputProps {
   ariaLabel?: string;
   dark?: boolean;
   heightClass?: string;
+  fontSizeClass?: string;
   onCommit: (nextValue: number) => void;
 }
 
@@ -24,6 +25,7 @@ export const NumericStepperInput: React.FC<NumericStepperInputProps> = ({
   ariaLabel,
   dark = false,
   heightClass = 'h-8.5',
+  fontSizeClass = 'text-xs',
   onCommit,
 }) => {
   const formatVal = (v: number) =>
@@ -104,7 +106,7 @@ export const NumericStepperInput: React.FC<NumericStepperInputProps> = ({
             (e.target as HTMLInputElement).blur();
           }
         }}
-        className={`w-full min-w-0 ${heightClass} px-1.5 text-center rounded-md border font-mono text-xs disabled:opacity-45 focus:outline-none focus:ring-1 focus:ring-[#4782B5] ${inputCls}`}
+        className={`w-full min-w-0 ${heightClass} px-1.5 text-center rounded-md border font-mono ${fontSizeClass} disabled:opacity-45 focus:outline-none focus:ring-1 focus:ring-[#4782B5] ${inputCls}`}
       />
       <button
         type="button"

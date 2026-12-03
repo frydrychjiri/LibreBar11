@@ -24,6 +24,7 @@ const defaultConfig: WindowsAppConfig = {
   region: 'auto',
   taskbarTheme: 'auto',
   language: 'auto',
+  fontSize: 'minimalist',
   leftOffsetPx: 64,
   showUnitInTaskbar: true,
   showAgeInTaskbar: true,

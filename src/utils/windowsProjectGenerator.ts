@@ -45,6 +45,8 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
               : config.language === 'es'
                 ? 'Es'
                 : 'Auto';
+  const fontSizeEnum =
+    config.fontSize === 'larger' ? 'Larger' : config.fontSize === 'largest' ? 'Largest' : 'Minimalist';
 
   const csproj = `<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -71,7 +73,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>0.17.0</Version>
+    <Version>0.18.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -83,7 +85,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="0.17.0.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="0.18.0.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -103,6 +105,7 @@ namespace LibreBar11.Models
     public enum TaskbarThemeMode { Auto, Dark, Light }
     public enum AgeDisplayMode { Minutes, Seconds }
     public enum AppLanguage { Auto, Cs, Sk, Pl, En, De, Es }
+    public enum AppFontSize { Minimalist, Larger, Largest }
 
     public sealed class AppConfig
     {
@@ -116,6 +119,7 @@ namespace LibreBar11.Models
         public WidgetBorderWidthMode WidgetBorderWidth { get; set; } = WidgetBorderWidthMode.${borderWidthEnum};
         public TaskbarThemeMode Theme { get; set; } = TaskbarThemeMode.${themeEnum};
         public AppLanguage Language { get; set; } = AppLanguage.${languageEnum};
+        public AppFontSize FontSize { get; set; } = AppFontSize.${fontSizeEnum};
         public int TargetLowMgDl { get; set; } = ${config.targetLowMgDl};
         public int TargetHighMgDl { get; set; } = ${config.targetHighMgDl};
         public int LowThresholdMgDl { get; set; } = ${config.lowThresholdMgDl};
@@ -181,6 +185,7 @@ namespace LibreBar11.Models
             WidgetBorderWidth = src.WidgetBorderWidth;
             Theme = src.Theme;
             Language = src.Language;
+            FontSize = src.FontSize;
             TargetLowMgDl = src.TargetLowMgDl;
             TargetHighMgDl = src.TargetHighMgDl;
             LowThresholdMgDl = src.LowThresholdMgDl;
@@ -658,16 +663,78 @@ namespace LibreBar11.Services
 
             string serial = string.Empty;
             int sensorDay = 1;
-            if (connectionEl.TryGetProperty("sensor", out var sensorEl))
+            long nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+            static long? TryReadActivationEpoch(JsonElement sEl, long nowUnixSec)
+            {
+                if (!sEl.TryGetProperty("a", out var actEl) || actEl.ValueKind != JsonValueKind.Number)
+                    return null;
+                long raw = actEl.TryGetInt64(out var i64)
+                    ? i64
+                    : (long)Math.Truncate(actEl.GetDouble());
+                if (raw > 10_000_000_000L)
+                    raw /= 1000;
+                if (raw < 1_500_000_000L || raw > nowUnixSec + 86400)
+                    return null;
+                return raw;
+            }
+
+            long? actEpoch = null;
+            if (connectionEl.TryGetProperty("sensor", out var sensorEl) && sensorEl.ValueKind == JsonValueKind.Object)
             {
                 if (sensorEl.TryGetProperty("sn", out var snEl))
                     serial = snEl.GetString() ?? string.Empty;
-                if (sensorEl.TryGetProperty("a", out var actEl) && actEl.ValueKind == JsonValueKind.Number)
+                actEpoch = TryReadActivationEpoch(sensorEl, nowSec);
+            }
+
+            if (dataEl.TryGetProperty("activeSensors", out var activeSensorsEl) && activeSensorsEl.ValueKind == JsonValueKind.Array)
+            {
+                long? bestMatchingEpoch = null;
+                long? newestValidEpoch = null;
+                string newestSerial = string.Empty;
+
+                foreach (var entry in activeSensorsEl.EnumerateArray())
                 {
-                    long actEpoch = actEl.GetInt64();
-                    long diffDays = (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - actEpoch) / 86400;
-                    sensorDay = (int)Math.Clamp(diffDays + 1, 1, 14);
+                    var sObj = entry.TryGetProperty("sensor", out var nestedSensor) && nestedSensor.ValueKind == JsonValueKind.Object
+                        ? nestedSensor
+                        : entry;
+                    if (sObj.ValueKind != JsonValueKind.Object)
+                        continue;
+
+                    string entrySn = sObj.TryGetProperty("sn", out var entrySnEl) ? (entrySnEl.GetString() ?? string.Empty) : string.Empty;
+                    long? entryEpoch = TryReadActivationEpoch(sObj, nowSec);
+                    if (!entryEpoch.HasValue)
+                        continue;
+
+                    if (!string.IsNullOrEmpty(serial) && string.Equals(entrySn, serial, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!bestMatchingEpoch.HasValue || entryEpoch.Value > bestMatchingEpoch.Value)
+                            bestMatchingEpoch = entryEpoch.Value;
+                    }
+
+                    if (!newestValidEpoch.HasValue || entryEpoch.Value > newestValidEpoch.Value)
+                    {
+                        newestValidEpoch = entryEpoch.Value;
+                        newestSerial = entrySn;
+                    }
                 }
+
+                if (bestMatchingEpoch.HasValue && (!actEpoch.HasValue || bestMatchingEpoch.Value > actEpoch.Value))
+                {
+                    actEpoch = bestMatchingEpoch.Value;
+                }
+                else if ((!actEpoch.HasValue || (nowSec - actEpoch.Value) >= 14L * 86400L) && newestValidEpoch.HasValue)
+                {
+                    actEpoch = newestValidEpoch.Value;
+                    if (!string.IsNullOrEmpty(newestSerial))
+                        serial = newestSerial;
+                }
+            }
+
+            if (actEpoch.HasValue)
+            {
+                long diffDays = Math.Max(0, nowSec - actEpoch.Value) / 86400;
+                sensorDay = (int)Math.Clamp(diffDays + 1, 1, 14);
             }
 
             var history = new List<(DateTimeOffset, int)>();
@@ -744,7 +811,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/0.17.0");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/0.18.0");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -794,7 +861,7 @@ namespace LibreBar11.Services
         public static async Task<UpdateCheckResult> CheckForUpdateAsync(string currentVersionStr, bool includeBeta)
         {
             if (!TryParseSemVer(currentVersionStr, out var currentVer, out bool currentSuffixPre))
-                currentVer = new Version(0, 17, 0);
+                currentVer = new Version(0, 18, 0);
             bool currentIsPre = currentSuffixPre || currentVer.Major == 0;
 
             try
@@ -1049,11 +1116,15 @@ namespace LibreBar11.Services
         private const uint EVENT_SYSTEM_MOVESIZEEND = 0x000B;
         private const uint EVENT_SYSTEM_DIALOGEND = 0x0011;
         private const uint EVENT_SYSTEM_SWITCHEND = 0x0015;
+        private const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
         private const uint EVENT_SYSTEM_MINIMIZEEND = 0x0017;
         private const uint EVENT_OBJECT_FOCUS = 0x8005;
+        private const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
         private const uint EVENT_OBJECT_CLOAKED = 0x8017;
         private const uint EVENT_OBJECT_UNCLOAKED = 0x8018;
         private const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+
+        public static event Action<bool>? FullscreenOrGeometryChanged;
 
         [StructLayout(LayoutKind.Sequential)]
         public struct RECT
@@ -1092,8 +1163,10 @@ namespace LibreBar11.Services
         private static IntPtr _hookMoveSize = IntPtr.Zero;
         private static IntPtr _hookDialogEnd = IntPtr.Zero;
         private static IntPtr _hookSwitch = IntPtr.Zero;
+        private static IntPtr _hookMinStart = IntPtr.Zero;
         private static IntPtr _hookMinEnd = IntPtr.Zero;
         private static IntPtr _hookFocus = IntPtr.Zero;
+        private static IntPtr _hookLocation = IntPtr.Zero;
         private static IntPtr _hookCloak = IntPtr.Zero;
         private static WeakReference<Window>? _trackedWidget;
         private static DispatcherTimer? _reanchorTimer;
@@ -1103,10 +1176,20 @@ namespace LibreBar11.Services
         private static bool _wasShellOverlayOpen;
         private static bool _forceReassertOnNextPass;
         private static DateTime _lastReshowUtc = DateTime.MinValue;
+        private static IntPtr _cachedTaskbarHwnd = IntPtr.Zero;
+        private static bool _displayEventsSubscribed;
+        private static HwndSource? _widgetHwndSource;
+        private static uint _taskbarCreatedMsg;
         private static readonly StringBuilder _clsBuf = new(128);
 
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         private static extern IntPtr FindWindow(string lpClassName, string? lpWindowName);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern uint RegisterWindowMessage(string lpString);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetDpiForWindow(IntPtr hwnd);
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
@@ -1249,9 +1332,45 @@ namespace LibreBar11.Services
             }
         }
 
+        private static void OnDisplaySettingsChanged(object? sender, EventArgs e)
+        {
+            _cachedTaskbarHwnd = FindWindow("Shell_TrayWnd", null);
+            if (_trackedWidget != null && _trackedWidget.TryGetTarget(out var target))
+            {
+                target.Dispatcher.BeginInvoke(() => FullscreenOrGeometryChanged?.Invoke(true));
+            }
+        }
+
+        private static IntPtr OnWidgetWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (_taskbarCreatedMsg != 0 && (uint)msg == _taskbarCreatedMsg)
+            {
+                _cachedTaskbarHwnd = FindWindow("Shell_TrayWnd", null);
+                FullscreenOrGeometryChanged?.Invoke(true);
+            }
+            return IntPtr.Zero;
+        }
+
         public static void InstallForegroundZOrderHook(Window widget)
         {
             _trackedWidget = new WeakReference<Window>(widget);
+            _cachedTaskbarHwnd = FindWindow("Shell_TrayWnd", null);
+
+            var handle = new WindowInteropHelper(widget).Handle;
+            if (handle != IntPtr.Zero && _widgetHwndSource == null)
+            {
+                if (_taskbarCreatedMsg == 0)
+                    _taskbarCreatedMsg = RegisterWindowMessage("TaskbarCreated");
+                _widgetHwndSource = HwndSource.FromHwnd(handle);
+                _widgetHwndSource?.AddHook(OnWidgetWindowProc);
+            }
+
+            if (!_displayEventsSubscribed)
+            {
+                SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+                _displayEventsSubscribed = true;
+            }
+
             if (_reanchorTimer == null)
             {
                 _reanchorTimer = new DispatcherTimer(DispatcherPriority.Normal, widget.Dispatcher)
@@ -1315,8 +1434,20 @@ namespace LibreBar11.Services
 
             _winEventProc = (_, eventType, hwnd, idObject, idChild, _, _) =>
             {
-                if (_trackedWidget == null || !_trackedWidget.TryGetTarget(out var target) || !target.IsVisible)
+                if (_trackedWidget == null || !_trackedWidget.TryGetTarget(out var target))
                     return;
+
+                if (eventType == EVENT_OBJECT_LOCATIONCHANGE)
+                {
+                    if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero)
+                        return;
+                    IntPtr fg = GetForegroundWindow();
+                    if (hwnd != fg && hwnd != _cachedTaskbarHwnd)
+                        return;
+
+                    FullscreenOrGeometryChanged?.Invoke(hwnd == _cachedTaskbarHwnd);
+                    return;
+                }
 
                 if (eventType == EVENT_OBJECT_FOCUS)
                 {
@@ -1329,9 +1460,15 @@ namespace LibreBar11.Services
                 {
                     if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero)
                         return;
-                    if (!_wasShellOverlayOpen && !IsShellOverlayWindow(hwnd))
+                    IntPtr fg = GetForegroundWindow();
+                    if (!_wasShellOverlayOpen && !IsShellOverlayWindow(hwnd) && hwnd != fg)
                         return;
                 }
+
+                FullscreenOrGeometryChanged?.Invoke(false);
+
+                if (!target.IsVisible)
+                    return;
 
                 bool shellOpen = IsShellOverlayOpen();
                 if (shellOpen)
@@ -1351,6 +1488,7 @@ namespace LibreBar11.Services
                 IntPtr fgHwnd = GetForegroundWindow();
                 IntPtr fgRoot = GetRootWindowSafe(fgHwnd);
                 IntPtr taskbarHwnd = FindWindow("Shell_TrayWnd", null);
+                _cachedTaskbarHwnd = taskbarHwnd;
                 bool taskbarFocused = taskbarHwnd != IntPtr.Zero &&
                     (fgHwnd == taskbarHwnd || fgRoot == taskbarHwnd || IsTaskbarOrChild(fgHwnd));
 
@@ -1365,8 +1503,10 @@ namespace LibreBar11.Services
             _hookMoveSize = SetWinEventHook(EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
             _hookDialogEnd = SetWinEventHook(EVENT_SYSTEM_DIALOGEND, EVENT_SYSTEM_DIALOGEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
             _hookSwitch = SetWinEventHook(EVENT_SYSTEM_SWITCHEND, EVENT_SYSTEM_SWITCHEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
+            _hookMinStart = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZESTART, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
             _hookMinEnd = SetWinEventHook(EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZEEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
             _hookFocus = SetWinEventHook(EVENT_OBJECT_FOCUS, EVENT_OBJECT_FOCUS, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
+            _hookLocation = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
             _hookCloak = SetWinEventHook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
         }
 
@@ -1376,6 +1516,17 @@ namespace LibreBar11.Services
             _reanchorTimer = null;
             _shellWatchTimer?.Stop();
             _shellWatchTimer = null;
+            if (_widgetHwndSource != null)
+            {
+                _widgetHwndSource.RemoveHook(OnWidgetWindowProc);
+                _widgetHwndSource = null;
+            }
+            if (_displayEventsSubscribed)
+            {
+                SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+                _displayEventsSubscribed = false;
+            }
+            FullscreenOrGeometryChanged = null;
             if (_hookFg != IntPtr.Zero) { UnhookWinEvent(_hookFg); _hookFg = IntPtr.Zero; }
             if (_hookMenuStart != IntPtr.Zero) { UnhookWinEvent(_hookMenuStart); _hookMenuStart = IntPtr.Zero; }
             if (_hookMenu != IntPtr.Zero) { UnhookWinEvent(_hookMenu); _hookMenu = IntPtr.Zero; }
@@ -1384,8 +1535,10 @@ namespace LibreBar11.Services
             if (_hookMoveSize != IntPtr.Zero) { UnhookWinEvent(_hookMoveSize); _hookMoveSize = IntPtr.Zero; }
             if (_hookDialogEnd != IntPtr.Zero) { UnhookWinEvent(_hookDialogEnd); _hookDialogEnd = IntPtr.Zero; }
             if (_hookSwitch != IntPtr.Zero) { UnhookWinEvent(_hookSwitch); _hookSwitch = IntPtr.Zero; }
+            if (_hookMinStart != IntPtr.Zero) { UnhookWinEvent(_hookMinStart); _hookMinStart = IntPtr.Zero; }
             if (_hookMinEnd != IntPtr.Zero) { UnhookWinEvent(_hookMinEnd); _hookMinEnd = IntPtr.Zero; }
             if (_hookFocus != IntPtr.Zero) { UnhookWinEvent(_hookFocus); _hookFocus = IntPtr.Zero; }
+            if (_hookLocation != IntPtr.Zero) { UnhookWinEvent(_hookLocation); _hookLocation = IntPtr.Zero; }
             if (_hookCloak != IntPtr.Zero) { UnhookWinEvent(_hookCloak); _hookCloak = IntPtr.Zero; }
             _winEventProc = null;
         }
@@ -1546,15 +1699,21 @@ namespace LibreBar11.Services
             return true;
         }
 
-        public static void AnchorToTaskbarLeft(Window window, int leftOffsetPx)
+        private static bool TryComputeTaskbarAnchorPosition(
+            Window window,
+            int leftOffsetPx,
+            double scaleX,
+            double scaleY,
+            out double targetLeft,
+            out double targetTop)
         {
-            IntPtr taskbarHwnd = FindWindow("Shell_TrayWnd", null);
-            if (taskbarHwnd == IntPtr.Zero || !GetWindowRect(taskbarHwnd, out RECT rect))
-                return;
+            targetLeft = 0;
+            targetTop = 0;
 
-            var source = PresentationSource.FromVisual(window);
-            double scaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-            double scaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
+            IntPtr taskbarHwnd = FindWindow("Shell_TrayWnd", null);
+            _cachedTaskbarHwnd = taskbarHwnd;
+            if (taskbarHwnd == IntPtr.Zero || !GetWindowRect(taskbarHwnd, out RECT rect))
+                return false;
 
             double taskbarLeftDip = rect.Left / scaleX;
             double taskbarTopDip = rect.Top / scaleY;
@@ -1566,8 +1725,48 @@ namespace LibreBar11.Services
                 ? window.Height
                 : (!double.IsNaN(window.ActualHeight) && window.ActualHeight > 0 ? window.ActualHeight : 40.0);
 
-            double targetLeft = Math.Round((taskbarLeftDip + leftOffsetPx) * scaleX) / scaleX;
-            double targetTop = Math.Round((innerTopDip + Math.Max(0, (innerHeightDip - widgetHeightDip) / 2.0)) * scaleY) / scaleY;
+            targetLeft = Math.Round((taskbarLeftDip + leftOffsetPx) * scaleX) / scaleX;
+            targetTop = Math.Round((innerTopDip + Math.Max(0, (innerHeightDip - widgetHeightDip) / 2.0)) * scaleY) / scaleY;
+            return true;
+        }
+
+        public static void PrePositionForTaskbarLeft(Window window, int leftOffsetPx)
+        {
+            IntPtr taskbarHwnd = FindWindow("Shell_TrayWnd", null);
+            _cachedTaskbarHwnd = taskbarHwnd;
+            if (taskbarHwnd == IntPtr.Zero) return;
+
+            var source = PresentationSource.FromVisual(window);
+            double scaleX;
+            double scaleY;
+            if (source?.CompositionTarget != null)
+            {
+                scaleX = source.CompositionTarget.TransformToDevice.M11;
+                scaleY = source.CompositionTarget.TransformToDevice.M22;
+            }
+            else
+            {
+                uint dpi = GetDpiForWindow(taskbarHwnd);
+                double dpiScale = dpi > 0 ? dpi / 96.0 : 1.0;
+                scaleX = dpiScale;
+                scaleY = dpiScale;
+            }
+
+            if (TryComputeTaskbarAnchorPosition(window, leftOffsetPx, scaleX, scaleY, out double targetLeft, out double targetTop))
+            {
+                window.Left = targetLeft;
+                window.Top = targetTop;
+            }
+        }
+
+        public static void AnchorToTaskbarLeft(Window window, int leftOffsetPx)
+        {
+            var source = PresentationSource.FromVisual(window);
+            double scaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+            double scaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
+
+            if (!TryComputeTaskbarAnchorPosition(window, leftOffsetPx, scaleX, scaleY, out double targetLeft, out double targetTop))
+                return;
 
             if (Math.Abs(window.Left - targetLeft) >= 0.25)
                 window.Left = targetLeft;
@@ -1614,6 +1813,10 @@ namespace LibreBar11.Services
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         SizeToContent="Width" MinWidth="68" Height="40"
+        WindowStartupLocation="Manual"
+        Left="-10000"
+        Top="-10000"
+        Opacity="0"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -1660,6 +1863,8 @@ namespace LibreBar11.Services
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using LibreBar11.Models;
 using LibreBar11.Services;
 
@@ -1706,6 +1911,34 @@ namespace LibreBar11.Views
                 RefreshTranslations();
             };
             Deactivated += (_, _) => Win32TaskbarHelper.EnsureWidgetAboveTaskbar(this);
+        }
+
+        public void HidePrepared()
+        {
+            BeginAnimation(OpacityProperty, null);
+            Opacity = 0;
+            Hide();
+        }
+
+        public void RevealAfterAnchor()
+        {
+            if (!IsVisible) return;
+            Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
+            {
+                if (!IsVisible) return;
+                if (Opacity >= 0.99) return;
+                var anim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(110))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                anim.Completed += (_, _) =>
+                {
+                    BeginAnimation(OpacityProperty, null);
+                    if (IsVisible)
+                        Opacity = 1.0;
+                };
+                BeginAnimation(OpacityProperty, anim);
+            });
         }
 
         public void RefreshTranslations()
@@ -2253,6 +2486,7 @@ namespace LibreBar11.Views
   const flyoutXaml = `<Window x:Class="LibreBar11.Views.FlyoutWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sys="clr-namespace:System;assembly=mscorlib"
         Title="LibreBar 11"
         Width="632" Height="648"
         WindowStyle="None"
@@ -2264,6 +2498,25 @@ namespace LibreBar11.Views
         PreviewKeyDown="OnWindowPreviewKeyDown"
         Foreground="{DynamicResource TextPrimaryBrush}">
     <Window.Resources>
+        <!-- Dynamic Typographic Scale (Minimalist / Larger / Largest) -->
+        <sys:Double x:Key="FsChartAxis">9.5</sys:Double>
+        <sys:Double x:Key="FsCaption">10.5</sys:Double>
+        <sys:Double x:Key="FsLabel">11</sys:Double>
+        <sys:Double x:Key="FsBody">11.5</sys:Double>
+        <sys:Double x:Key="FsControl">12</sys:Double>
+        <sys:Double x:Key="FsInput">12.5</sys:Double>
+        <sys:Double x:Key="FsSection">13.5</sys:Double>
+        <sys:Double x:Key="FsHeaderBrand">14</sys:Double>
+        <sys:Double x:Key="FsModalTitle">14.5</sys:Double>
+        <sys:Double x:Key="FsWizStepTitle">16</sys:Double>
+        <sys:Double x:Key="FsWizWelcomeTitle">17</sys:Double>
+        <sys:Double x:Key="FsAboutTitle">18</sys:Double>
+        <sys:Double x:Key="FsKpiAge">18</sys:Double>
+        <sys:Double x:Key="FsKpiTir">20</sys:Double>
+        <sys:Double x:Key="FsKpiValue">26</sys:Double>
+        <sys:Double x:Key="LhBody">17</sys:Double>
+        <sys:Double x:Key="LhControl">18</sys:Double>
+
         <!-- Themeable Fluent Brushes (updated dynamically in ApplyTheme) -->
         <SolidColorBrush x:Key="WindowBgBrush" Color="#181C24"/>
         <SolidColorBrush x:Key="WindowBorderBrush" Color="#30FFFFFF"/>
@@ -2284,6 +2537,18 @@ namespace LibreBar11.Views
         <SolidColorBrush x:Key="ComboItemHoverBrush" Color="#2D3544"/>
         <SolidColorBrush x:Key="ScrollThumbBrush" Color="#3B4454"/>
         <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#55627A"/>
+
+        <Style TargetType="CheckBox">
+            <Setter Property="FontSize" Value="{DynamicResource FsControl}"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <!-- Sleek Windows 11 Thin ScrollBar -->
         <Style TargetType="ScrollBar">
@@ -2328,7 +2593,7 @@ namespace LibreBar11.Views
             <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="12,7"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="{DynamicResource FsControl}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -2427,7 +2692,7 @@ namespace LibreBar11.Views
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Height" Value="34"/>
             <Setter Property="Padding" Value="9,0"/>
-            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontSize" Value="{DynamicResource FsInput}"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -2458,7 +2723,7 @@ namespace LibreBar11.Views
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Height" Value="34"/>
             <Setter Property="Padding" Value="9,0"/>
-            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontSize" Value="{DynamicResource FsInput}"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -2485,7 +2750,7 @@ namespace LibreBar11.Views
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Padding" Value="10,7"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontSize" Value="{DynamicResource FsControl}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBoxItem">
@@ -2512,7 +2777,7 @@ namespace LibreBar11.Views
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Height" Value="34"/>
-            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontSize" Value="{DynamicResource FsInput}"/>
             <Setter Property="ItemContainerStyle" Value="{StaticResource Win11ComboBoxItem}"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -2630,12 +2895,12 @@ namespace LibreBar11.Views
         </Border.Effect>
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="50"/>
+                <RowDefinition Height="Auto" MinHeight="50"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
             <!-- Windows 11 Fluent Header + Segmented Tabs (Data | Settings | About) / Wizard Badge -->
-            <Border Grid.Row="0" Background="{DynamicResource HeaderBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" CornerRadius="12,12,0,0" MouseLeftButtonDown="OnHeaderDrag">
+            <Border Grid.Row="0" Background="{DynamicResource HeaderBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" CornerRadius="12,12,0,0" Padding="0,8" MouseLeftButtonDown="OnHeaderDrag">
                 <Grid Margin="16,0,12,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -2645,8 +2910,8 @@ namespace LibreBar11.Views
 
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Image Source="pack://application:,,,/app.ico" Width="20" Height="20" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Text="LibreBar 11" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="HeaderSourceText" Text="" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="7,1,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                        <TextBlock Text="LibreBar 11" FontSize="{DynamicResource FsHeaderBrand}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="HeaderSourceText" Text="" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="7,1,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
                     </StackPanel>
 
                     <Border x:Name="HeaderTabsBorder" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource TabStripBgBrush}" CornerRadius="8" Padding="3" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
@@ -2657,7 +2922,7 @@ namespace LibreBar11.Views
                         </StackPanel>
                     </Border>
 
-                    <TextBlock x:Name="WizardHeaderBadge" Grid.Column="1" Text="Průvodce prvním spuštěním" Visibility="Collapsed" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="WizardHeaderBadge" Grid.Column="1" Text="Průvodce prvním spuštěním" Visibility="Collapsed" FontSize="{DynamicResource FsInput}" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
 
                     <Button Grid.Column="2" Content="✕" Click="OnHideClick" Style="{StaticResource Win11Button}" Padding="10,5" Background="Transparent" BorderThickness="0"/>
                 </Grid>
@@ -2679,8 +2944,8 @@ namespace LibreBar11.Views
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock x:Name="AlarmBannerTitle" FontSize="12.5" FontWeight="Bold"/>
-                            <TextBlock x:Name="AlarmBannerSub" FontSize="11" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="AlarmBannerTitle" FontSize="{DynamicResource FsInput}" FontWeight="Bold"/>
+                            <TextBlock x:Name="AlarmBannerSub" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                         <StackPanel x:Name="AlarmBannerActions" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
                             <Button x:Name="SnoozeMinBtn" Content="Odložit na 15 min" Click="OnSnoozeMinutesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="0,0,6,0"/>
@@ -2700,36 +2965,36 @@ namespace LibreBar11.Views
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                            <TextBlock x:Name="KpiCurrentTitleText" Text="Aktuální glykémie" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBlock x:Name="KpiCurrentTitleText" Text="Aktuální glykémie" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                             <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                <TextBlock x:Name="KpiValueText" Text="--.-" FontSize="26" FontWeight="Bold" Foreground="#10B981"/>
-                                <TextBlock x:Name="KpiUnitText" Text="mmol/l" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Bottom" Margin="4,0,0,5"/>
-                                <TextBlock x:Name="KpiTrendArrowText" Text="→" FontSize="20" FontWeight="Bold" Foreground="#10B981" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                <TextBlock x:Name="KpiValueText" Text="--.-" FontSize="{DynamicResource FsKpiValue}" FontWeight="Bold" Foreground="#10B981"/>
+                                <TextBlock x:Name="KpiUnitText" Text="mmol/l" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Bottom" Margin="4,0,0,5"/>
+                                <TextBlock x:Name="KpiTrendArrowText" Text="→" FontSize="{DynamicResource FsKpiTir}" FontWeight="Bold" Foreground="#10B981" VerticalAlignment="Center" Margin="6,0,0,0"/>
                             </StackPanel>
-                            <TextBlock x:Name="KpiStatusText" Text="Čekám na data" FontSize="11" FontWeight="SemiBold" Foreground="#10B981" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="KpiStatusText" Text="Čekám na data" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#10B981" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
 
                         <Border Grid.Column="1" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1,0,0,0" Padding="12,0,10,0">
                             <StackPanel>
-                                <TextBlock x:Name="KpiTrendDeltaTitleText" Text="Trend a změna" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                <TextBlock x:Name="KpiTrendLabelText" Text="Stabilní" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,0"/>
-                                <TextBlock x:Name="KpiDeltaText" Text="Delta: --" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0"/>
+                                <TextBlock x:Name="KpiTrendDeltaTitleText" Text="Trend a změna" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="KpiTrendLabelText" Text="Stabilní" FontSize="{DynamicResource FsHeaderBrand}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="KpiDeltaText" Text="Delta: --" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
 
                         <Border Grid.Column="2" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1,0,0,0" Padding="12,0,10,0">
                             <StackPanel>
-                                <TextBlock x:Name="KpiTirTitleText" Text="Čas v rozmezí (12 h)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                <TextBlock x:Name="KpiTirText" Text="-- %" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0"/>
-                                <TextBlock x:Name="KpiTirSubText" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0"><Run Text="↓ " Foreground="#10B981" FontWeight="Bold"/><Run x:Name="KpiTirLowPctRun" Text="-- %"/><Run Text=" · "/><Run Text="↑ " Foreground="#F59E0B" FontWeight="Bold"/><Run x:Name="KpiTirHighPctRun" Text="-- %"/></TextBlock>
+                                <TextBlock x:Name="KpiTirTitleText" Text="Čas v rozmezí (12 h)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="KpiTirText" Text="-- %" FontSize="{DynamicResource FsKpiTir}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="KpiTirSubText" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap"><Run Text="↓ " Foreground="#10B981" FontWeight="Bold"/><Run x:Name="KpiTirLowPctRun" Text="-- %"/><Run Text=" · "/><Run Text="↑ " Foreground="#F59E0B" FontWeight="Bold"/><Run x:Name="KpiTirHighPctRun" Text="-- %"/></TextBlock>
                             </StackPanel>
                         </Border>
 
                         <Border Grid.Column="3" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1,0,0,0" Padding="12,0,0,0">
                             <StackPanel>
-                                <TextBlock x:Name="KpiAgeTitleText" Text="Stáří hodnoty" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                <TextBlock x:Name="KpiAgeText" Text="--" FontSize="18" FontWeight="Bold" Foreground="#2D5F8B" Margin="0,5,0,0"/>
-                                <TextBlock x:Name="KpiStaleNoteText" Text="" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" Visibility="Collapsed"/>
+                                <TextBlock x:Name="KpiAgeTitleText" Text="Stáří hodnoty" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="KpiAgeText" Text="--" FontSize="{DynamicResource FsKpiAge}" FontWeight="Bold" Foreground="#2D5F8B" Margin="0,5,0,0"/>
+                                <TextBlock x:Name="KpiStaleNoteText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -2747,12 +3012,12 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v0.17.0" FontSize="11" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v0.18.0" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
-                                <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6"/>
+                                <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
                             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
-                                <TextBlock x:Name="WhatsNewBodyText" Text="" FontSize="11.5" Foreground="{DynamicResource TextCheckBrush}" TextWrapping="Wrap" LineHeight="17.5"/>
+                                <TextBlock x:Name="WhatsNewBodyText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextCheckBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
                             </ScrollViewer>
                             <Button x:Name="WhatsNewDismissBtn" Grid.Row="2" Content="Rozumím, zobrazit graf" Click="OnWhatsNewDismissClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,7" HorizontalAlignment="Left" Margin="0,8,0,0"/>
                         </Grid>
@@ -2764,8 +3029,8 @@ namespace LibreBar11.Views
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="DataStatusFooter" Grid.Column="0" Text="Připraveno" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="DataSensorFooter" Grid.Column="1" Text="" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0" Visibility="Collapsed"/>
+                    <TextBlock x:Name="DataStatusFooter" Grid.Column="0" Text="Připraveno" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="DataSensorFooter" Grid.Column="1" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0" Visibility="Collapsed"/>
                 </Grid>
             </Grid>
 
@@ -2781,8 +3046,8 @@ namespace LibreBar11.Views
                     <Expander x:Name="ConnectionExpander" Style="{StaticResource Win11Expander}" IsExpanded="False" Expanded="OnSettingsExpanderChanged" Collapsed="OnSettingsExpanderChanged" Margin="0,0,0,10">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock x:Name="SecConnectionTitleText" Text="Připojení LibreLinkUP (účet sledujícího)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock x:Name="ConnectionStatusBadge" Text="· Nepřipojeno" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,1,0,0"/>
+                                <TextBlock x:Name="SecConnectionTitleText" Text="Připojení LibreLinkUP (účet sledujícího)" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock x:Name="ConnectionStatusBadge" Text="· Nepřipojeno" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,1,0,0"/>
                             </StackPanel>
                         </Expander.Header>
 
@@ -2794,17 +3059,17 @@ namespace LibreBar11.Views
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="LblEmailText" Text="E-mail LibreLinkUP" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LblEmailText" Text="E-mail LibreLinkUP" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <TextBox x:Name="EmailBox" Style="{StaticResource Win11TextBox}"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock x:Name="LblPasswordText" Text="Heslo" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LblPasswordText" Text="Heslo" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <PasswordBox x:Name="PasswordBox" Style="{StaticResource Win11PasswordBox}"/>
                                 </StackPanel>
                             </Grid>
 
                             <StackPanel Margin="0,0,0,10">
-                                <TextBlock x:Name="LblRegionText" Text="Region" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="LblRegionText" Text="Region" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                 <ComboBox x:Name="RegionCombo" Style="{StaticResource Win11ComboBox}">
                                     <ComboBoxItem Content="auto"/>
                                     <ComboBoxItem Content="eu"/>
@@ -2816,7 +3081,7 @@ namespace LibreBar11.Views
 
                             <CheckBox x:Name="ShowNameHeaderCheck" Content="Zobrazovat jméno v horním panelu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,10"/>
 
-                            <TextBlock x:Name="ConnectionActionNotice" Text="" FontSize="11.5" Foreground="#10B981" Margin="0,0,0,6" TextWrapping="Wrap" Visibility="Collapsed"/>
+                            <TextBlock x:Name="ConnectionActionNotice" Text="" FontSize="{DynamicResource FsBody}" Foreground="#10B981" Margin="0,0,0,6" TextWrapping="Wrap" Visibility="Collapsed"/>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -2831,7 +3096,7 @@ namespace LibreBar11.Views
                     <!-- 2. Vlastnosti widgetu -->
                     <Expander x:Name="WidgetPropsExpander" Style="{StaticResource Win11Expander}" IsExpanded="True" Expanded="OnSettingsExpanderChanged" Collapsed="OnSettingsExpanderChanged" Margin="0,0,0,10">
                         <Expander.Header>
-                            <TextBlock x:Name="SecWidgetPropsText" Text="Vlastnosti widgetu" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock x:Name="SecWidgetPropsText" Text="Vlastnosti widgetu" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                         </Expander.Header>
                         <StackPanel>
                             <Grid Margin="0,0,0,10">
@@ -2845,7 +3110,7 @@ namespace LibreBar11.Views
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Row="0" Grid.Column="0">
-                                    <TextBlock x:Name="LblPlacementText" Text="Umístění" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LblPlacementText" Text="Umístění" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <ComboBox x:Name="PlacementCombo" Style="{StaticResource Win11ComboBox}">
                                         <ComboBoxItem Content="Vlevo na liště + Tray"/>
                                         <ComboBoxItem Content="Pouze vlevo na liště"/>
@@ -2853,7 +3118,7 @@ namespace LibreBar11.Views
                                     </ComboBox>
                                 </StackPanel>
                                 <StackPanel x:Name="LeftOffsetPanel" Grid.Row="0" Grid.Column="2">
-                                    <TextBlock x:Name="LblOffsetPxText" Text="Posun widgetu zleva (px)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LblOffsetPxText" Text="Posun widgetu zleva (px)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <Grid Height="34">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="32"/>
@@ -2868,14 +3133,14 @@ namespace LibreBar11.Views
                                     </Grid>
                                 </StackPanel>
                                 <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,8,0,0">
-                                    <TextBlock x:Name="LblWidgetSizeText" Text="Velikost widgetu" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LblWidgetSizeText" Text="Velikost widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <ComboBox x:Name="WidgetSizeCombo" Style="{StaticResource Win11ComboBox}">
                                         <ComboBoxItem Content="Standardní"/>
                                         <ComboBoxItem Content="Kompaktní"/>
                                     </ComboBox>
                                 </StackPanel>
                                 <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,8,0,0">
-                                    <TextBlock x:Name="LblBorderWidthText" Text="Okraje widgetu" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LblBorderWidthText" Text="Okraje widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <ComboBox x:Name="WidgetBorderWidthCombo" Style="{StaticResource Win11ComboBox}">
                                         <ComboBoxItem Content="Úzké"/>
                                         <ComboBoxItem Content="Standardní"/>
@@ -2894,14 +3159,14 @@ namespace LibreBar11.Views
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="LblAgeFormatText" Text="Formát stáří hodnoty" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LblAgeFormatText" Text="Formát stáří hodnoty" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <ComboBox x:Name="AgeFormatCombo" Style="{StaticResource Win11ComboBox}">
                                         <ComboBoxItem Content="Po minutách (např. 0 m)"/>
                                         <ComboBoxItem Content="Po vteřinách (např. 23 s)"/>
                                     </ComboBox>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock x:Name="LblStaleMinText" Text="Zešednutí starých dat po (min)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LblStaleMinText" Text="Zešednutí starých dat po (min)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <Grid Height="34">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="34"/>
@@ -2922,7 +3187,7 @@ namespace LibreBar11.Views
                     <!-- 3. Cílové rozmezí a graf -->
                     <Expander x:Name="TargetsChartExpander" Style="{StaticResource Win11Expander}" IsExpanded="True" Expanded="OnSettingsExpanderChanged" Collapsed="OnSettingsExpanderChanged" Margin="0,0,0,10">
                         <Expander.Header>
-                            <TextBlock x:Name="SecTargetsChartText" Text="Cílové rozmezí a graf" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock x:Name="SecTargetsChartText" Text="Cílové rozmezí a graf" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                         </Expander.Header>
                         <StackPanel>
                             <Grid Margin="0,0,0,10">
@@ -2932,14 +3197,14 @@ namespace LibreBar11.Views
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="LblUnitsText" Text="Jednotky" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LblUnitsText" Text="Jednotky" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <ComboBox x:Name="UnitCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnUnitSelectionChanged">
                                         <ComboBoxItem Content="mmol/l"/>
                                         <ComboBoxItem Content="mg/dl"/>
                                     </ComboBox>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock x:Name="LblPollMinText" Text="Interval obnovy (min)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LblPollMinText" Text="Interval obnovy (min)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <Grid Height="34">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="34"/>
@@ -2964,7 +3229,7 @@ namespace LibreBar11.Views
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="TargetLowLabel" Text="Cílové rozmezí od (mmol/l)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="TargetLowLabel" Text="Cílové rozmezí od (mmol/l)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <Grid Height="34">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="32"/>
@@ -2979,7 +3244,7 @@ namespace LibreBar11.Views
                                     </Grid>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock x:Name="TargetHighLabel" Text="Cílové rozmezí do (mmol/l)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="TargetHighLabel" Text="Cílové rozmezí do (mmol/l)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <Grid Height="34">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="32"/>
@@ -2994,7 +3259,7 @@ namespace LibreBar11.Views
                                     </Grid>
                                 </StackPanel>
                                 <StackPanel Grid.Column="4">
-                                    <TextBlock x:Name="LblChartHoursText" Text="Délka grafu (1–24 h)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LblChartHoursText" Text="Délka grafu (1–24 h)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <Grid Height="34">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="32"/>
@@ -3015,7 +3280,7 @@ namespace LibreBar11.Views
                     <!-- 4. Alarmy -->
                     <Expander x:Name="AlarmsExpander" Style="{StaticResource Win11Expander}" IsExpanded="True" Expanded="OnSettingsExpanderChanged" Collapsed="OnSettingsExpanderChanged" Margin="0,0,0,10">
                         <Expander.Header>
-                            <TextBlock x:Name="SecAlarmsText" Text="Alarmy" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock x:Name="SecAlarmsText" Text="Alarmy" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                         </Expander.Header>
                         <StackPanel>
                             <Grid Margin="0,0,0,8">
@@ -3027,7 +3292,7 @@ namespace LibreBar11.Views
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="LowAlarmLabel" Text="Alarm nízké glykémie (mmol/l)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LowAlarmLabel" Text="Alarm nízké glykémie (mmol/l)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <Grid Height="34">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="32"/>
@@ -3042,7 +3307,7 @@ namespace LibreBar11.Views
                                     </Grid>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock x:Name="HighAlarmLabel" Text="Alarm vysoké glykémie (mmol/l)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="HighAlarmLabel" Text="Alarm vysoké glykémie (mmol/l)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <Grid Height="34">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="32"/>
@@ -3057,7 +3322,7 @@ namespace LibreBar11.Views
                                     </Grid>
                                 </StackPanel>
                                 <StackPanel Grid.Column="4">
-                                    <TextBlock x:Name="LblSnoozeMinText" Text="Odložení alarmu (min)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LblSnoozeMinText" Text="Odložení alarmu (min)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <Grid Height="34">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="32"/>
@@ -3081,7 +3346,7 @@ namespace LibreBar11.Views
                     <!-- 5. Obecné, motiv a jazyk -->
                     <Expander x:Name="GeneralExpander" Style="{StaticResource Win11Expander}" IsExpanded="True" Expanded="OnSettingsExpanderChanged" Collapsed="OnSettingsExpanderChanged" Margin="0">
                         <Expander.Header>
-                            <TextBlock x:Name="SecGeneralText" Text="Obecné, motiv a jazyk" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock x:Name="SecGeneralText" Text="Obecné, motiv a jazyk" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                         </Expander.Header>
                         <StackPanel>
                             <Grid Margin="0,0,0,10">
@@ -3091,11 +3356,11 @@ namespace LibreBar11.Views
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="LblLanguageText" Text="Jazyk aplikace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LblLanguageText" Text="Jazyk aplikace" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <ComboBox x:Name="LanguageCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnSettingsLanguageSelectionChanged"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock x:Name="LblThemeText" Text="Motiv aplikace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="LblThemeText" Text="Motiv aplikace" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <ComboBox x:Name="ThemeCombo" Style="{StaticResource Win11ComboBox}">
                                         <ComboBoxItem Content="Automaticky"/>
                                         <ComboBoxItem Content="Tmavý"/>
@@ -3103,6 +3368,14 @@ namespace LibreBar11.Views
                                     </ComboBox>
                                 </StackPanel>
                             </Grid>
+                            <StackPanel Margin="0,0,0,10">
+                                <TextBlock x:Name="LblFontSizeText" Text="Velikost písma" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                <ComboBox x:Name="FontSizeCombo" Style="{StaticResource Win11ComboBox}">
+                                    <ComboBoxItem Content="Minimalistická"/>
+                                    <ComboBoxItem Content="Větší"/>
+                                    <ComboBoxItem Content="Největší"/>
+                                </ComboBox>
+                            </StackPanel>
                             <CheckBox x:Name="AutoStartCheck" Content="Spouštět automaticky po startu Windows 11" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
                             <CheckBox x:Name="IncludeBetaUpdatesCheck" Content="Zahrnout testovací (beta) verze při kontrole aktualizací" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
                             <CheckBox x:Name="ShowWhatsNewCheck" Content="Zobrazit přehled novinek po aktualizaci aplikace" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,2"/>
@@ -3144,19 +3417,19 @@ namespace LibreBar11.Views
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v0.17.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v0.18.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
-                                <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="18"/>
+                                <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
                             </Grid>
                             <Grid x:Name="AboutUpdateStatusRow" Margin="0,10,0,0" Visibility="Collapsed">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="AboutUpdateStatusText" Grid.Column="0" Text="" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="AboutUpdateStatusText" Grid.Column="0" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
                                 <Button x:Name="DownloadUpdateBtn" Grid.Column="1" Content="Stáhnout aktualizaci" Click="OnDownloadUpdateClick" Style="{StaticResource Win11PrimaryButton}" Padding="11,6" Margin="10,0,0,0" Visibility="Collapsed"/>
                             </Grid>
                         </StackPanel>
@@ -3164,46 +3437,49 @@ namespace LibreBar11.Views
 
                     <Expander x:Name="AboutHelpExpander" Style="{StaticResource Win11Expander}" IsExpanded="True" Expanded="OnAboutHelpExpanderChanged" Collapsed="OnAboutHelpExpanderChanged" Margin="0,0,0,12">
                         <Expander.Header>
-                            <TextBlock x:Name="AboutHelpTitleText" Text="Nápověda a tipy" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock x:Name="AboutHelpTitleText" Text="Nápověda a tipy" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                         </Expander.Header>
                         <StackPanel>
-                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap" LineHeight="17">
+                            <TextBlock FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}">
                                 <Run x:Name="HelpDeltaLeadRun" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Delta (změna glykémie): "/><Run x:Name="HelpDeltaBodyRun" Text=""/>
                             </TextBlock>
-                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="17">
+                            <TextBlock FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}">
                                 <Run x:Name="HelpStaleLeadRun" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Zešednutí starých dat: "/><Run x:Name="HelpStaleBodyRun" Text=""/>
                             </TextBlock>
-                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="17">
+                            <TextBlock FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}">
                                 <Run x:Name="HelpBetaLeadRun" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Testovací (beta) verze: "/><Run x:Name="HelpBetaBodyRun" Text=""/>
                             </TextBlock>
-                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="17">
+                            <TextBlock FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}">
                                 <Run x:Name="HelpUpdatesLeadRun" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Kontrola aktualizací: "/><Run x:Name="HelpUpdatesBodyRun" Text=""/>
                             </TextBlock>
-                            <TextBlock x:Name="HelpFeaturesTitleText" Text="Chytré funkce LibreBar 11:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="HelpFeaturesBodyText" Text="" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="17"/>
+                            <TextBlock x:Name="HelpFeaturesTitleText" Text="Chytré funkce LibreBar 11:" FontSize="{DynamicResource FsBody}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="HelpFeaturesBodyText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
                         </StackPanel>
                     </Expander>
 
                     <Expander x:Name="AboutContactExpander" Style="{StaticResource Win11Expander}" IsExpanded="True" Expanded="OnAboutContactExpanderChanged" Collapsed="OnAboutContactExpanderChanged" Margin="0,0,0,12">
                         <Expander.Header>
-                            <TextBlock x:Name="AboutContactTitleText" Text="Kontakt a zpětná vazba" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock x:Name="AboutContactTitleText" Text="Kontakt a zpětná vazba" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                         </Expander.Header>
                         <StackPanel>
-                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap" LineHeight="17">
+                            <TextBlock FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}">
                                 <Run x:Name="AboutContactBody1PreRun" Text=""/><Run x:Name="AboutContactEmailRun" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Text="librebar11@jirifrydrych.cz"/><Run x:Name="AboutContactBody1PostRun" Text=""/>
                             </TextBlock>
-                            <TextBlock x:Name="AboutContactBody2Text" Text="" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,7,0,0" TextWrapping="Wrap" LineHeight="17"/>
-                            <TextBlock x:Name="AboutContactBody3Text" Text="" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,7,0,0" TextWrapping="Wrap" LineHeight="17"/>
-                            <Button x:Name="AboutContactCopyBtn" Content="Kopírovat e-mail" Click="OnCopyContactEmailClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="0,10,0,0" HorizontalAlignment="Left"/>
+                            <TextBlock x:Name="AboutContactBody2Text" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,7,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
+                            <TextBlock x:Name="AboutContactBody3Text" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,7,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
+                            <WrapPanel Margin="0,10,0,0" Orientation="Horizontal">
+                                <Button x:Name="AboutContactCopyBtn" Content="Kopírovat e-mail" Click="OnCopyContactEmailClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="0,0,8,4"/>
+                                <Button x:Name="AboutContactMailBtn" Content="Otevřít e-mailový klient" Click="OnOpenContactMailClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="0,0,0,4"/>
+                            </WrapPanel>
                         </StackPanel>
                     </Expander>
 
                     <Expander x:Name="AboutLinksExpander" Style="{StaticResource Win11Expander}" IsExpanded="True" Expanded="OnAboutLinksExpanderChanged" Collapsed="OnAboutLinksExpanderChanged" Margin="0,0,0,12">
                         <Expander.Header>
-                            <TextBlock x:Name="AboutLinksTitleText" Text="Odkazy a podpora dalšího vývoje" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock x:Name="AboutLinksTitleText" Text="Odkazy a podpora dalšího vývoje" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                         </Expander.Header>
                         <StackPanel>
-                            <TextBlock x:Name="AboutLinksIntroText" Text="" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10" TextWrapping="Wrap" LineHeight="17"/>
+                            <TextBlock x:Name="AboutLinksIntroText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -3213,9 +3489,9 @@ namespace LibreBar11.Views
                                 <Button x:Name="AboutWebBtn" Grid.Column="0" Content="GitHub projektu" Click="OnOpenWebsiteClick" Style="{StaticResource Win11Button}" Padding="12,9"/>
                                 <Button x:Name="AboutSupportBtn" Grid.Column="2" Content="Vydání a soubory (.exe)" Click="OnOpenSupportClick" Style="{StaticResource Win11Button}" Padding="12,9"/>
                             </Grid>
-                            <TextBlock x:Name="AboutLinksSupportNote1Text" Text="" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="16"/>
-                            <TextBlock x:Name="AboutLinksSupportNote2Text" Text="" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="16"/>
-                            <TextBlock x:Name="AboutLinksThanksText" Text="" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="AboutLinksSupportNote1Text" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
+                            <TextBlock x:Name="AboutLinksSupportNote2Text" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
+                            <TextBlock x:Name="AboutLinksThanksText" Text="" FontSize="{DynamicResource FsBody}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
 
                             <WrapPanel Margin="0,10,0,0" Orientation="Horizontal">
                                 <Button x:Name="SupportRevealBtn" Content="Chci projekt podpořit" Click="OnRevealSupportClick" Style="{StaticResource Win11PrimaryButton}" Padding="12,7" Margin="0,0,6,4" HorizontalAlignment="Left"/>
@@ -3231,47 +3507,47 @@ namespace LibreBar11.Views
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap">
+                                        <TextBlock Grid.Column="0" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}">
                                             <Run x:Name="SupportRow1LabelRun" Text=""/><Run x:Name="SupportRow1ValueRun" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text=""/>
                                         </TextBlock>
-                                        <Button x:Name="SupportCopyRow1Btn" Grid.Column="1" Content="Kopírovat" Click="OnCopySupportRow1Click" Style="{StaticResource Win11Button}" Padding="9,4" Margin="8,0,0,0" FontSize="11" VerticalAlignment="Center"/>
+                                        <Button x:Name="SupportCopyRow1Btn" Grid.Column="1" Content="Kopírovat" Click="OnCopySupportRow1Click" Style="{StaticResource Win11Button}" Padding="9,4" Margin="8,0,0,0" FontSize="{DynamicResource FsLabel}" VerticalAlignment="Center"/>
                                     </Grid>
                                     <Grid x:Name="SupportRow2Grid" Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap">
+                                        <TextBlock Grid.Column="0" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}">
                                             <Run x:Name="SupportRow2LabelRun" Text=""/><Run x:Name="SupportRow2ValueRun" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text=""/>
                                         </TextBlock>
-                                        <Button x:Name="SupportCopyRow2Btn" Grid.Column="1" Content="Kopírovat" Click="OnCopySupportRow2Click" Style="{StaticResource Win11Button}" Padding="9,4" Margin="8,0,0,0" FontSize="11" VerticalAlignment="Center"/>
+                                        <Button x:Name="SupportCopyRow2Btn" Grid.Column="1" Content="Kopírovat" Click="OnCopySupportRow2Click" Style="{StaticResource Win11Button}" Padding="9,4" Margin="8,0,0,0" FontSize="{DynamicResource FsLabel}" VerticalAlignment="Center"/>
                                     </Grid>
                                     <Border x:Name="SupportQrBorder" Visibility="Collapsed" Background="#FFFFFF" CornerRadius="8" Padding="6" HorizontalAlignment="Left" Margin="0,2,0,0">
                                         <Image x:Name="SupportQrImage" MaxWidth="196" MaxHeight="224" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                                     </Border>
-                                    <TextBlock x:Name="SupportQrExtraNoteText" Visibility="Collapsed" Text="" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="16"/>
+                                    <TextBlock x:Name="SupportQrExtraNoteText" Visibility="Collapsed" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
                                 </StackPanel>
                             </Border>
 
                             <Border x:Name="SupportOperatorCard" Visibility="Collapsed" Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,8,0,0">
-                                <TextBlock x:Name="SupportOperatorInfoText" Text="" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="15.5"/>
+                                <TextBlock x:Name="SupportOperatorInfoText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
                             </Border>
                         </StackPanel>
                     </Expander>
 
                     <Border Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="16,14">
                         <StackPanel>
-                            <TextBlock x:Name="AboutNoticeTitleText" Text="Právní upozornění, ochrana soukromí a vyloučení odpovědnosti" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
-                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="17">
+                            <TextBlock x:Name="AboutNoticeTitleText" Text="Právní upozornění, ochrana soukromí a vyloučení odpovědnosti" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                            <TextBlock FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}">
                                 <Run x:Name="LegalMedicalLeadRun" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Zdravotní upozornění: "/><Run x:Name="LegalMedicalBodyRun" Text=""/>
                             </TextBlock>
-                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,7,0,0" TextWrapping="Wrap" LineHeight="17">
+                            <TextBlock FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,7,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}">
                                 <Run x:Name="LegalPrivacyLeadRun" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Ochrana soukromí a zabezpečení dat: "/><Run x:Name="LegalPrivacyBodyRun" Text=""/>
                             </TextBlock>
-                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,7,0,0" TextWrapping="Wrap" LineHeight="17">
+                            <TextBlock FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,7,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}">
                                 <Run x:Name="LegalTrademarksLeadRun" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Ochranné známky: "/><Run x:Name="LegalTrademarksBodyRun" Text=""/>
                             </TextBlock>
-                            <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,7,0,0" TextWrapping="Wrap" LineHeight="17">
+                            <TextBlock FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,7,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}">
                                 <Run x:Name="LegalAiLeadRun" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Transparentnost využití umělé inteligence (AI Act): "/><Run x:Name="LegalAiBodyRun" Text=""/>
                             </TextBlock>
                         </StackPanel>
@@ -3286,18 +3562,18 @@ namespace LibreBar11.Views
                     <StackPanel x:Name="WizStep1Panel" Visibility="Visible">
                         <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="18,16" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock x:Name="WizStep1TitleText" Text="Vítejte v LibreBar 11" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock x:Name="WizStep1SubText" Text="Nejprve vyberte jazyk, vzhled lišty, jednotky a zda se má aplikace spouštět s Windows." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,16" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="WizStep1TitleText" Text="Vítejte v LibreBar 11" FontSize="{DynamicResource FsWizWelcomeTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="WizStep1SubText" Text="Nejprve vyberte jazyk, vzhled lišty, jednotky a zda se má aplikace spouštět s Windows." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,16" TextWrapping="Wrap"/>
 
-                                <TextBlock x:Name="WizLblLanguageText" Text="Jazyk aplikace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6"/>
+                                <TextBlock x:Name="WizLblLanguageText" Text="Jazyk aplikace" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
                                 <WrapPanel x:Name="WizPrimaryLanguagesPanel" Margin="0,0,0,4"/>
                                 <Expander x:Name="WizMoreLanguagesExpander" Style="{StaticResource Win11Expander}" IsExpanded="False" Margin="0,0,0,8">
                                     <Expander.Header>
-                                        <TextBlock x:Name="WizMoreLanguagesText" Text="Další jazyky" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        <TextBlock x:Name="WizMoreLanguagesText" Text="Další jazyky" FontSize="{DynamicResource FsBody}" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"/>
                                     </Expander.Header>
                                     <WrapPanel x:Name="WizMoreLanguagesPanel" Margin="0,2,0,-6"/>
                                 </Expander>
-                                <TextBlock x:Name="WizAiLangDisclaimerText" Text="" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12" TextWrapping="Wrap" LineHeight="16"/>
+                                <TextBlock x:Name="WizAiLangDisclaimerText" Text="" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
 
                                 <Grid Margin="0,0,0,12">
                                     <Grid.ColumnDefinitions>
@@ -3306,7 +3582,7 @@ namespace LibreBar11.Views
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock x:Name="WizLblThemeText" Text="Motiv aplikace" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="WizLblThemeText" Text="Motiv aplikace" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                         <ComboBox x:Name="WizThemeCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizThemeSelectionChanged">
                                             <ComboBoxItem Content="Automaticky"/>
                                             <ComboBoxItem Content="Tmavý"/>
@@ -3314,7 +3590,7 @@ namespace LibreBar11.Views
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock x:Name="WizLblUnitsText" Text="Jednotky" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="WizLblUnitsText" Text="Jednotky" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                         <ComboBox x:Name="WizUnitCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizUnitSelectionChanged">
                                             <ComboBoxItem Content="mmol/l"/>
                                             <ComboBoxItem Content="mg/dl"/>
@@ -3332,16 +3608,16 @@ namespace LibreBar11.Views
                     <StackPanel x:Name="WizStep2Panel" Visibility="Collapsed">
                         <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="18,16" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock x:Name="WizStep2TitleText" Text="Připojení k LibreLinkUP" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock x:Name="WizStep2SubText" Text="Zadejte přihlašovací údaje účtu sledujícího (Follower) vytvořeného v aplikaci LibreLinkUP." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,14" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="WizStep2TitleText" Text="Připojení k LibreLinkUP" FontSize="{DynamicResource FsWizStepTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="WizStep2SubText" Text="Zadejte přihlašovací údaje účtu sledujícího (Follower) vytvořeného v aplikaci LibreLinkUP." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,14" TextWrapping="Wrap"/>
 
-                                <TextBlock x:Name="WizLblEmailText" Text="E-mail LibreLinkUP" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="WizLblEmailText" Text="E-mail LibreLinkUP" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                 <TextBox x:Name="WizEmailBox" Style="{StaticResource Win11TextBox}" Margin="0,0,0,10"/>
 
-                                <TextBlock x:Name="WizLblPasswordText" Text="Heslo" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="WizLblPasswordText" Text="Heslo" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                 <PasswordBox x:Name="WizPasswordBox" Style="{StaticResource Win11PasswordBox}" Margin="0,0,0,10"/>
 
-                                <TextBlock x:Name="WizLblRegionText" Text="Region" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="WizLblRegionText" Text="Region" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                 <ComboBox x:Name="WizRegionCombo" Style="{StaticResource Win11ComboBox}">
                                     <ComboBoxItem Content="auto"/>
                                     <ComboBoxItem Content="eu"/>
@@ -3350,7 +3626,7 @@ namespace LibreBar11.Views
                                     <ComboBoxItem Content="us"/>
                                 </ComboBox>
 
-                                <TextBlock x:Name="WizErrorText" Text="" FontSize="11.5" Foreground="#F43F5E" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                <TextBlock x:Name="WizErrorText" Text="" FontSize="{DynamicResource FsBody}" Foreground="#F43F5E" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
                             </StackPanel>
                         </Border>
                         <Grid>
@@ -3364,10 +3640,10 @@ namespace LibreBar11.Views
                         <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="20,18" Margin="0,0,0,14">
                             <StackPanel>
                                 <Border Background="#1A10B981" BorderBrush="#4D10B981" BorderThickness="1" CornerRadius="8" Padding="12,8" HorizontalAlignment="Left" Margin="0,0,0,12">
-                                    <TextBlock x:Name="WizStep3ReadingText" Text="✓ 6.4 mmol/l →" FontSize="13.5" FontWeight="Bold" Foreground="#10B981"/>
+                                    <TextBlock x:Name="WizStep3ReadingText" Text="✓ 6.4 mmol/l →" FontSize="{DynamicResource FsSection}" FontWeight="Bold" Foreground="#10B981"/>
                                 </Border>
-                                <TextBlock x:Name="WizStep3TitleText" Text="Skvělé! Glykémii už vidíte na liště" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
-                                <TextBlock x:Name="WizStep3SubText" Text="Aplikace již běží na hlavní liště Windows 11. Chcete si nyní v 3 krátkých krocích projít vlastnosti widgetu, alarmy a graf, nebo ji začít rovnou používat?" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,4" TextWrapping="Wrap" LineHeight="18"/>
+                                <TextBlock x:Name="WizStep3TitleText" Text="Skvělé! Glykémii už vidíte na liště" FontSize="{DynamicResource FsWizWelcomeTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="WizStep3SubText" Text="Aplikace již běží na hlavní liště Windows 11. Chcete si nyní v 3 krátkých krocích projít vlastnosti widgetu, alarmy a graf, nebo ji začít rovnou používat?" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,4" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
                             </StackPanel>
                         </Border>
                         <Grid>
@@ -3385,8 +3661,8 @@ namespace LibreBar11.Views
                     <StackPanel x:Name="WizStep4Panel" Visibility="Collapsed">
                         <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="18,16" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock x:Name="WizStep4TitleText" Text="Krok 1/3 · Vlastnosti widgetu" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock x:Name="WizStep4SubText" Text="Změny se okamžitě projeví na liště – vyzkoušejte velikost Kompaktní vs. Standardní." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,14" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="WizStep4TitleText" Text="Krok 1/3 · Vlastnosti widgetu" FontSize="{DynamicResource FsWizStepTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="WizStep4SubText" Text="Změny se okamžitě projeví na liště – vyzkoušejte velikost Kompaktní vs. Standardní." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,14" TextWrapping="Wrap"/>
 
                                 <Grid Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
@@ -3397,7 +3673,7 @@ namespace LibreBar11.Views
                                         <ColumnDefinition Width="0.95*"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock x:Name="WizLblPlacementText" Text="Umístění" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="WizLblPlacementText" Text="Umístění" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                         <ComboBox x:Name="WizPlacementCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizLiveWidgetChanged">
                                             <ComboBoxItem Content="Vlevo na liště + Tray"/>
                                             <ComboBoxItem Content="Pouze vlevo na liště"/>
@@ -3405,7 +3681,7 @@ namespace LibreBar11.Views
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel x:Name="WizLeftOffsetPanel" Grid.Column="2">
-                                        <TextBlock x:Name="WizLblOffsetPxText" Text="Posun widgetu zleva (px)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="WizLblOffsetPxText" Text="Posun widgetu zleva (px)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                         <Grid Height="34">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="32"/>
@@ -3420,7 +3696,7 @@ namespace LibreBar11.Views
                                         </Grid>
                                     </StackPanel>
                                     <StackPanel Grid.Column="4">
-                                        <TextBlock x:Name="WizLblWidgetSizeText" Text="Velikost widgetu" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="WizLblWidgetSizeText" Text="Velikost widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                         <ComboBox x:Name="WizWidgetSizeCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizLiveWidgetChanged">
                                             <ComboBoxItem Content="Standardní"/>
                                             <ComboBoxItem Content="Kompaktní"/>
@@ -3431,10 +3707,10 @@ namespace LibreBar11.Views
                                 <CheckBox x:Name="WizShowUnitCheck" Content="Zobrazovat jednotku (mmol/l)" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizLiveWidgetChanged" Unchecked="OnWizLiveWidgetChanged" Margin="0,2,0,5"/>
                                 <CheckBox x:Name="WizShowAgeCheck" Content="Zobrazovat stáří hodnoty" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizLiveWidgetChanged" Unchecked="OnWizLiveWidgetChanged" Margin="0,0,0,5"/>
                                 <CheckBox x:Name="WizEnableStaleGrayCheck" Content="Zešednout text při staré hodnotě" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizLiveWidgetChanged" Unchecked="OnWizLiveWidgetChanged"/>
-                                <TextBlock x:Name="WizStaleGrayNoteText" Text="" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="20,4,0,0" TextWrapping="Wrap" LineHeight="16"/>
+                                <TextBlock x:Name="WizStaleGrayNoteText" Text="" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="20,4,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
                                 <Border Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,10,0,0">
                                     <StackPanel>
-                                        <TextBlock x:Name="WizTaskbarAlignNoteText" Text="" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="15.5"/>
+                                        <TextBlock x:Name="WizTaskbarAlignNoteText" Text="" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
                                         <Button x:Name="WizOpenTaskbarSettingsBtn" Content="Otevřít nastavení hlavního panelu Windows" Click="OnWizOpenTaskbarSettingsClick" Style="{StaticResource Win11Button}" Padding="10,5" Margin="0,7,0,0" HorizontalAlignment="Left"/>
                                     </StackPanel>
                                 </Border>
@@ -3450,8 +3726,8 @@ namespace LibreBar11.Views
                     <StackPanel x:Name="WizStep5Panel" Visibility="Collapsed">
                         <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="18,16" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock x:Name="WizStep5TitleText" Text="Krok 2/3 · Cílové rozmezí a alarmy" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock x:Name="WizStep5SubText" Text="Cílové rozmezí slouží pro výpočet TIR (% času v cílovém rozmezí) a vizuální odlišení v grafu; alarmy spouštějí blikání widgetu na liště." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,14" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="WizStep5TitleText" Text="Krok 2/3 · Cílové rozmezí a alarmy" FontSize="{DynamicResource FsWizStepTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="WizStep5SubText" Text="Cílové rozmezí slouží pro výpočet TIR (% času v cílovém rozmezí) a vizuální odlišení v grafu; alarmy spouštějí blikání widgetu na liště." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,14" TextWrapping="Wrap"/>
 
                                 <Grid Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
@@ -3460,7 +3736,7 @@ namespace LibreBar11.Views
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock x:Name="WizTargetLowLabel" Text="Cílové rozmezí od (mmol/l)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="WizTargetLowLabel" Text="Cílové rozmezí od (mmol/l)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                         <Grid Height="34">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="34"/>
@@ -3475,7 +3751,7 @@ namespace LibreBar11.Views
                                         </Grid>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock x:Name="WizTargetHighLabel" Text="Cílové rozmezí do (mmol/l)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="WizTargetHighLabel" Text="Cílové rozmezí do (mmol/l)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                         <Grid Height="34">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="34"/>
@@ -3498,7 +3774,7 @@ namespace LibreBar11.Views
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock x:Name="WizLowAlarmLabel" Text="Alarm nízké glykémie (mmol/l)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="WizLowAlarmLabel" Text="Alarm nízké glykémie (mmol/l)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                         <Grid Height="34">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="34"/>
@@ -3513,7 +3789,7 @@ namespace LibreBar11.Views
                                         </Grid>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock x:Name="WizHighAlarmLabel" Text="Alarm vysoké glykémie (mmol/l)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="WizHighAlarmLabel" Text="Alarm vysoké glykémie (mmol/l)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                         <Grid Height="34">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="34"/>
@@ -3542,8 +3818,8 @@ namespace LibreBar11.Views
                     <StackPanel x:Name="WizStep6Panel" Visibility="Collapsed">
                         <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="18,16" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock x:Name="WizStep6TitleText" Text="Krok 3/3 · Graf a obnovování" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock x:Name="WizStep6SubText" Text="Dolaďte délku grafu, interval obnovy a zobrazování jména v horním panelu." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,14" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="WizStep6TitleText" Text="Krok 3/3 · Graf a obnovování" FontSize="{DynamicResource FsWizStepTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="WizStep6SubText" Text="Dolaďte délku grafu, interval obnovy a zobrazování jména v horním panelu." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,14" TextWrapping="Wrap"/>
 
                                 <Grid Margin="0,0,0,12">
                                     <Grid.ColumnDefinitions>
@@ -3552,7 +3828,7 @@ namespace LibreBar11.Views
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock x:Name="WizLblChartHoursText" Text="Délka grafu (1–24 h)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="WizLblChartHoursText" Text="Délka grafu (1–24 h)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                         <Grid Height="34">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="34"/>
@@ -3567,7 +3843,7 @@ namespace LibreBar11.Views
                                         </Grid>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock x:Name="WizLblPollMinText" Text="Interval obnovy (min)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="WizLblPollMinText" Text="Interval obnovy (min)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                         <Grid Height="34">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="34"/>
@@ -3602,8 +3878,8 @@ namespace LibreBar11.Views
                         BorderThickness="1" CornerRadius="10" Padding="18,16"
                         MouseLeftButtonDown="OnExitOverlayCardClick">
                     <StackPanel>
-                        <TextBlock x:Name="ExitConfirmTitleText" Text="Ukončit LibreBar 11?" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="ExitConfirmBodyText" Text="Aplikace přestane zobrazovat glykémii na hlavní liště i v oznamovací oblasti. Opravdu ji chcete ukončit?" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="17" Margin="0,8,0,14"/>
+                        <TextBlock x:Name="ExitConfirmTitleText" Text="Ukončit LibreBar 11?" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="ExitConfirmBodyText" Text="Aplikace přestane zobrazovat glykémii na hlavní liště i v oznamovací oblasti. Opravdu ji chcete ukončit?" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}" Margin="0,8,0,14"/>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -3641,7 +3917,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v0.17.0";
+        public const string AppVersionLabel = "v0.18.0";
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
@@ -3701,6 +3977,8 @@ namespace LibreBar11.Views
         private string? _pendingDownloadUrl;
         private int _activeTabIndex = 0; // 0=Data, 1=Settings, 2=About
         private int _wizardStep = 1;
+        private AppFontSize? _appliedFontSize;
+        private bool _resumeLastViewOnNextOpen;
         private GlucoseReading? _lastReading;
         private string _lastStatusNote = string.Empty;
         private bool _lastHasActiveAlarm;
@@ -3749,17 +4027,31 @@ namespace LibreBar11.Views
             HookSettingsDirtyTracking();
 
             LoadFromConfig();
+            ApplyFontScale(_config.FontSize);
             RefreshTranslations();
             _isInitializing = false;
             UpdateSaveButtonDirtyState();
             ApplyTheme(ResolveIsDarkTheme());
             ShowDataTab();
 
+            IsVisibleChanged += (_, e) =>
+            {
+                if (e.NewValue is bool visible && !visible)
+                    ResetSupportSectionState();
+            };
+
+            StateChanged += (_, _) =>
+            {
+                if (WindowState == WindowState.Minimized)
+                    ResetSupportSectionState();
+            };
+
             Deactivated += (_, _) =>
             {
                 if (_isWizardActive)
                     return; // Keep wizard visible during Alt+Tab to browser / password manager
                 ExitConfirmOverlay.Visibility = Visibility.Collapsed;
+                ResetSupportSectionState();
                 LastDeactivatedUtc = DateTime.UtcNow;
                 Hide();
                 ClosedOrHidden?.Invoke();
@@ -3887,6 +4179,7 @@ namespace LibreBar11.Views
             e.Cancel = true;
             _isWizardActive = false;
             ExitConfirmOverlay.Visibility = Visibility.Collapsed;
+            ResetSupportSectionState();
             Hide();
             ClosedOrHidden?.Invoke();
         }
@@ -4046,6 +4339,7 @@ namespace LibreBar11.Views
             };
             AgeFormatCombo.SelectionChanged += onVisualCombo;
             ThemeCombo.SelectionChanged += onVisualCombo;
+            FontSizeCombo.SelectionChanged += onVisualCombo;
 
             ShowNameHeaderCheck.Checked += onVisualCheck;
             ShowNameHeaderCheck.Unchecked += onVisualCheck;
@@ -4124,6 +4418,12 @@ namespace LibreBar11.Views
                 1 => TaskbarThemeMode.Dark,
                 _ => TaskbarThemeMode.Light
             };
+            _config.FontSize = FontSizeCombo.SelectedIndex switch
+            {
+                1 => AppFontSize.Larger,
+                2 => AppFontSize.Largest,
+                _ => AppFontSize.Minimalist
+            };
             _config.Language = L.GetSelectedLanguage(LanguageCombo);
 
             _config.BlinkOnAlarm = BlinkAlarmCheck.IsChecked == true;
@@ -4136,6 +4436,7 @@ namespace LibreBar11.Views
             SnoozeMinBtn.Content = L.F("BtnSnoozeMinutesShort", _config.SnoozeMinutes);
             UpdateHeaderPatientVisibility();
             ApplyTheme(ResolveIsDarkTheme());
+            ApplyFontScale(_config.FontSize);
         }
 
         private void OnSettingsInputEdited(bool affectsVisuals)
@@ -4207,6 +4508,13 @@ namespace LibreBar11.Views
                 _ => TaskbarThemeMode.Light
             };
             if (selTheme != _savedSnapshot.Theme) return true;
+            var selFontSize = FontSizeCombo.SelectedIndex switch
+            {
+                1 => AppFontSize.Larger,
+                2 => AppFontSize.Largest,
+                _ => AppFontSize.Minimalist
+            };
+            if (selFontSize != _savedSnapshot.FontSize) return true;
             if ((AutoStartCheck.IsChecked == true) != _savedSnapshot.StartWithWindows) return true;
             if ((IncludeBetaUpdatesCheck.IsChecked == true) != _savedSnapshot.IncludeBetaUpdates) return true;
             if ((ShowWhatsNewCheck.IsChecked == true) != _savedSnapshot.ShowWhatsNewAfterUpdate) return true;
@@ -4324,6 +4632,10 @@ namespace LibreBar11.Views
                 SetComboItemText(ThemeCombo, 0, L.T("ThemeAuto"));
                 SetComboItemText(ThemeCombo, 1, L.T("ThemeDark"));
                 SetComboItemText(ThemeCombo, 2, L.T("ThemeLight"));
+                LblFontSizeText.Text = L.T("LblFontSize");
+                SetComboItemText(FontSizeCombo, 0, L.T("FontSizeMinimalist"));
+                SetComboItemText(FontSizeCombo, 1, L.T("FontSizeLarger"));
+                SetComboItemText(FontSizeCombo, 2, L.T("FontSizeLargest"));
                 AutoStartCheck.Content = L.T("ChkAutoStart");
                 IncludeBetaUpdatesCheck.Content = L.T("ChkIncludeBeta");
                 ShowWhatsNewCheck.Content = L.T("ChkShowWhatsNew");
@@ -4348,6 +4660,7 @@ namespace LibreBar11.Views
                 AboutContactBody1PostRun.Text = L.T("AboutContactBody1Post");
                 AboutContactBody2Text.Text = L.T("AboutContactBody2");
                 AboutContactBody3Text.Text = L.T("AboutContactBody3");
+                AboutContactMailBtn.Content = L.T("AboutContactMailBtn");
                 AboutLinksTitleText.Text = L.T("AboutLinksTitle");
                 AboutLinksIntroText.Text = L.T("AboutLinksIntro");
                 AboutLinksSupportNote1Text.Text = L.T("AboutLinksSupportNote1");
@@ -4500,8 +4813,67 @@ namespace LibreBar11.Views
             WizHighAlarmLabel.Text = L.F("LblAlarmHigh", wizUnitStr);
         }
 
+        public void ApplyFontScale(AppFontSize mode)
+        {
+            if (_appliedFontSize == mode) return;
+            _appliedFontSize = mode;
+
+            double deltaAxis = mode == AppFontSize.Largest ? 2.0 : mode == AppFontSize.Larger ? 1.0 : 0.0;
+            double deltaBody = mode == AppFontSize.Largest ? 3.0 : mode == AppFontSize.Larger ? 1.5 : 0.0;
+            double deltaBig = mode == AppFontSize.Largest ? 4.0 : mode == AppFontSize.Larger ? 2.0 : 0.0;
+            double deltaLine = mode == AppFontSize.Largest ? 4.5 : mode == AppFontSize.Larger ? 2.5 : 0.0;
+
+            Resources["FsChartAxis"] = 9.5 + deltaAxis;
+            Resources["FsCaption"] = 10.5 + deltaBody;
+            Resources["FsLabel"] = 11.0 + deltaBody;
+            Resources["FsBody"] = 11.5 + deltaBody;
+            Resources["FsControl"] = 12.0 + deltaBody;
+            Resources["FsInput"] = 12.5 + deltaBody;
+            Resources["FsSection"] = 13.5 + deltaBody;
+            Resources["FsHeaderBrand"] = 14.0 + deltaBody;
+            Resources["FsModalTitle"] = 14.5 + deltaBody;
+            Resources["FsWizStepTitle"] = 16.0 + deltaBig;
+            Resources["FsWizWelcomeTitle"] = 17.0 + deltaBig;
+            Resources["FsAboutTitle"] = 18.0 + deltaBig;
+            Resources["FsKpiAge"] = 18.0 + deltaBig;
+            Resources["FsKpiTir"] = 20.0 + deltaBig;
+            Resources["FsKpiValue"] = 26.0 + deltaBig;
+            Resources["LhBody"] = 17.0 + deltaLine;
+            Resources["LhControl"] = 18.0 + deltaLine;
+
+            double wizBtnFs = 11.5 + deltaBody;
+            foreach (var btn in _wizLanguageButtons)
+                btn.FontSize = wizBtnFs;
+
+            _lastChartSignature = string.Empty;
+            if (!_isWhatsNewPending && _lastChartHistory != null)
+                DrawChart(_lastChartHistory, _lastChartWindowStart, _lastChartWindowEnd, _lastChartHours, _lastChartUseMmol);
+        }
+
+        public void ShowDefaultOrResumedTab()
+        {
+            if (_resumeLastViewOnNextOpen)
+            {
+                _resumeLastViewOnNextOpen = false;
+                switch (_activeTabIndex)
+                {
+                    case 1:
+                        ShowSettingsTab();
+                        return;
+                    case 2:
+                        ShowAboutTab();
+                        return;
+                    default:
+                        ShowDataTab();
+                        return;
+                }
+            }
+            ShowDataTab();
+        }
+
         public void ShowDataTab()
         {
+            _resumeLastViewOnNextOpen = false;
             _isWizardActive = false;
             _activeTabIndex = 0;
             HeaderTabsBorder.Visibility = Visibility.Visible;
@@ -4517,6 +4889,7 @@ namespace LibreBar11.Views
 
         public void ShowSettingsTab()
         {
+            _resumeLastViewOnNextOpen = false;
             _isWizardActive = false;
             _activeTabIndex = 1;
             HeaderTabsBorder.Visibility = Visibility.Visible;
@@ -4533,6 +4906,7 @@ namespace LibreBar11.Views
 
         public void ShowAboutTab()
         {
+            _resumeLastViewOnNextOpen = false;
             _isWizardActive = false;
             _activeTabIndex = 2;
             HeaderTabsBorder.Visibility = Visibility.Visible;
@@ -4642,6 +5016,12 @@ namespace LibreBar11.Views
                     TaskbarThemeMode.Dark => 1,
                     _ => 2
                 };
+                FontSizeCombo.SelectedIndex = _config.FontSize switch
+                {
+                    AppFontSize.Larger => 1,
+                    AppFontSize.Largest => 2,
+                    _ => 0
+                };
                 L.SelectLanguage(LanguageCombo, _config.Language);
                 OffsetBox.Text = Math.Clamp(_config.LeftOffsetPx, 0, 1200).ToString(CultureInfo.InvariantCulture);
                 BlinkAlarmCheck.IsChecked = _config.BlinkOnAlarm;
@@ -4656,6 +5036,7 @@ namespace LibreBar11.Views
                 UpdatePlacementDependentControls();
                 RefreshThresholdInputs(_config.Unit == GlucoseUnit.MmolL);
                 SetExpandersFromConfig();
+                ApplyFontScale(_config.FontSize);
             }
             finally
             {
@@ -4890,6 +5271,7 @@ namespace LibreBar11.Views
 
             Button CreateLangBtn(string code, string flagCode, string label)
             {
+                double wizLangFs = Resources["FsBody"] is double fsb ? fsb : 11.5;
                 var btn = new Button
                 {
                     Style = btnStyle,
@@ -4897,7 +5279,7 @@ namespace LibreBar11.Views
                     Content = L.CreateLanguageChipContent(flagCode, label),
                     Padding = new Thickness(10, 6, 10, 6),
                     Margin = new Thickness(0, 0, 6, 6),
-                    FontSize = 11.5
+                    FontSize = wizLangFs
                 };
                 btn.Click += OnWizLanguageButtonClick;
                 _wizLanguageButtons.Add(btn);
@@ -5346,7 +5728,8 @@ namespace LibreBar11.Views
                     ptsHash = ptsHash * 31 + history[i].MgDl;
                 }
             }
-            string chartSig = $"{(int)Math.Round(w)}x{(int)Math.Round(h)}|{_isDarkTheme}|{useMmol}|{chartHours}|{_config.TargetLowMgDl}|{_config.TargetHighMgDl}|{windowStart.ToUnixTimeSeconds() / 60}|{windowEnd.ToUnixTimeSeconds() / 60}|{history.Count}|{ptsHash}";
+            double axisFs = Resources["FsChartAxis"] is double ax ? ax : 9.5;
+            string chartSig = $"{(int)Math.Round(w)}x{(int)Math.Round(h)}|{_isDarkTheme}|{useMmol}|{chartHours}|{_config.TargetLowMgDl}|{_config.TargetHighMgDl}|{windowStart.ToUnixTimeSeconds() / 60}|{windowEnd.ToUnixTimeSeconds() / 60}|{history.Count}|{ptsHash}|{axisFs:0.0}";
             if (chartSig == _lastChartSignature && TrendCanvas.Children.Count > 0)
                 return;
             _lastChartSignature = chartSig;
@@ -5354,10 +5737,10 @@ namespace LibreBar11.Views
             TrendCanvas.Children.Clear();
             if (history.Count == 0) return;
 
-            const double padLeft = 36;
+            double padLeft = Math.Max(36, Math.Ceiling(axisFs * 3.8));
             const double padRight = 10;
             const double padTop = 8;
-            const double padBottom = 22;
+            double padBottom = Math.Max(22, Math.Ceiling(axisFs + 12.5));
             double plotW = Math.Max(40, w - padLeft - padRight);
             double plotH = Math.Max(40, h - padTop - padBottom);
 
@@ -5459,11 +5842,11 @@ namespace LibreBar11.Views
                 var lbl = new TextBlock
                 {
                     Text = tick.Label,
-                    FontSize = 9.5,
+                    FontSize = axisFs,
                     Foreground = axisTextBrush
                 };
                 Canvas.SetLeft(lbl, 2);
-                Canvas.SetTop(lbl, Math.Max(0, Math.Min(h - padBottom - 12, y - 7)));
+                Canvas.SetTop(lbl, Math.Max(0, Math.Min(h - padBottom - axisFs - 2, y - axisFs * 0.7)));
                 TrendCanvas.Children.Add(lbl);
             }
 
@@ -5489,11 +5872,11 @@ namespace LibreBar11.Views
                     var timeLbl = new TextBlock
                     {
                         Text = hourCursor.ToString("HH:mm"),
-                        FontSize = 9.5,
+                        FontSize = axisFs,
                         Foreground = axisTextBrush
                     };
-                    Canvas.SetLeft(timeLbl, Math.Max(padLeft, Math.Min(w - 34, hx - 13)));
-                    Canvas.SetTop(timeLbl, h - 18);
+                    Canvas.SetLeft(timeLbl, Math.Max(padLeft, Math.Min(w - Math.Ceiling(axisFs * 3.5), hx - axisFs * 1.4)));
+                    Canvas.SetTop(timeLbl, h - padBottom + 4);
                     TrendCanvas.Children.Add(timeLbl);
                 }
 
@@ -5639,6 +6022,12 @@ namespace LibreBar11.Views
                 1 => TaskbarThemeMode.Dark,
                 _ => TaskbarThemeMode.Light
             };
+            _config.FontSize = FontSizeCombo.SelectedIndex switch
+            {
+                1 => AppFontSize.Larger,
+                2 => AppFontSize.Largest,
+                _ => AppFontSize.Minimalist
+            };
             _config.Language = L.GetSelectedLanguage(LanguageCombo);
             L.SetLanguage(_config.Language);
 
@@ -5683,9 +6072,10 @@ namespace LibreBar11.Views
             ConfigSaved?.Invoke(credentialsChanged || !_isAccountConnected);
         }
 
-        private static void OpenUrlSafely(string url)
+        private void OpenUrlSafely(string url)
         {
             if (!UpdateCheckerService.IsAllowedGitHubUrl(url)) return;
+            _resumeLastViewOnNextOpen = true;
             try
             {
                 Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
@@ -5693,6 +6083,20 @@ namespace LibreBar11.Views
             catch
             {
                 // Ignore if system browser cannot be launched
+            }
+        }
+
+        private void OnOpenContactMailClick(object sender, RoutedEventArgs e)
+        {
+            _resumeLastViewOnNextOpen = true;
+            try
+            {
+                string mailtoUri = $"mailto:{ContactEmailAddress}?subject={Uri.EscapeDataString("Podnět k aplikaci LibreBar11")}";
+                Process.Start(new ProcessStartInfo(mailtoUri) { UseShellExecute = true });
+            }
+            catch
+            {
+                // Ignore if no default e-mail client is registered
             }
         }
 
@@ -5981,10 +6385,19 @@ namespace LibreBar11.Views
                 _copyFeedbackBtn.Content = L.T("SupportCopied");
         }
 
+        public void ResetSupportSectionState()
+        {
+            _supportRevealed = false;
+            _selectedSupportMethod = null;
+            ClearCopyFeedback();
+            RenderSupportSection();
+        }
+
         private void OnHideClick(object sender, RoutedEventArgs e)
         {
             _isWizardActive = false;
             ExitConfirmOverlay.Visibility = Visibility.Collapsed;
+            ResetSupportSectionState();
             Hide();
             ClosedOrHidden?.Invoke();
         }
@@ -6111,7 +6524,6 @@ namespace LibreBar11
         private AlarmMenuWindow _alarmMenu = null!;
         private Forms.NotifyIcon _trayIcon = null!;
         private DispatcherTimer _pollTimer = null!;
-        private DispatcherTimer _anchorTimer = null!;
         private DispatcherTimer _ageTimer = null!;
         private DispatcherTimer _blinkTimer = null!;
 
@@ -6196,7 +6608,7 @@ namespace LibreBar11
                     Dispatcher.BeginInvoke(() =>
                     {
                         if (_flyout == null) return;
-                        _flyout.ShowDataTab();
+                        _flyout.ShowDefaultOrResumedTab();
                         ShowFlyout();
                     });
                 },
@@ -6228,6 +6640,9 @@ namespace LibreBar11
             _widget = new TaskbarWidgetWindow();
             _flyout = new FlyoutWindow(_config);
             _alarmMenu = new AlarmMenuWindow();
+
+            Win32TaskbarHelper.FullscreenOrGeometryChanged += taskbarMoved =>
+                UpdateTaskbarPosition(forceAnchor: taskbarMoved);
 
             _widget.Clicked += HandlePrimaryOverlayClick;
             _widget.OpenSettingsRequested += () => { _flyout.ShowSettingsTab(); ShowFlyout(); };
@@ -6367,7 +6782,7 @@ namespace LibreBar11
             };
 
             var menu = new Forms.ContextMenuStrip();
-            _menuOpenItem = new Forms.ToolStripMenuItem(L.T("MenuOpenApp"), null, (_, _) => Dispatcher.Invoke(() => { _flyout.ShowDataTab(); ShowFlyout(); }));
+            _menuOpenItem = new Forms.ToolStripMenuItem(L.T("MenuOpenApp"), null, (_, _) => Dispatcher.Invoke(() => { _flyout.ShowDefaultOrResumedTab(); ShowFlyout(); }));
             _menuAckItem = new Forms.ToolStripMenuItem(L.T("MenuSnoozeAlarm"), null, (_, _) => Dispatcher.Invoke(AcknowledgeUntilNormal));
             _menuSettingsItem = new Forms.ToolStripMenuItem(L.T("MenuSettings"), null, (_, _) => Dispatcher.Invoke(() => { _flyout.ShowSettingsTab(); ShowFlyout(); }));
             _menuRefreshItem = new Forms.ToolStripMenuItem(L.T("MenuRefreshNow"), null, async (_, _) => await RefreshDataAsync());
@@ -6380,10 +6795,6 @@ namespace LibreBar11
             menu.Items.Add(_menuRefreshItem);
             menu.Items.Add(_menuExitItem);
             _trayIcon.ContextMenuStrip = menu;
-
-            _anchorTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
-            _anchorTimer.Tick += (_, _) => UpdateTaskbarPosition();
-            _anchorTimer.Start();
 
             _ageTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
             _ageTimer.Tick += (_, _) => OnOneSecondTick();
@@ -6513,7 +6924,7 @@ namespace LibreBar11
             reading.History.Sort((a, b) => a.TimeUtc.CompareTo(b.TimeUtc));
         }
 
-        private void UpdateTaskbarPosition()
+        private void UpdateTaskbarPosition(bool forceAnchor = true)
         {
             bool allowOverFullscreen = _config.ShowOverFullscreenOnAlarm && IsActivelyBlinking;
             bool showWidget = _config.Placement != PlacementMode.TrayOnly &&
@@ -6521,15 +6932,25 @@ namespace LibreBar11
             if (showWidget)
             {
                 if (!_widget.IsVisible)
+                {
+                    Win32TaskbarHelper.PrePositionForTaskbarLeft(_widget, _config.LeftOffsetPx);
                     _widget.Show();
-                Win32TaskbarHelper.AnchorToTaskbarLeft(_widget, _config.LeftOffsetPx);
+                    Win32TaskbarHelper.AnchorToTaskbarLeft(_widget, _config.LeftOffsetPx);
+                    _widget.RevealAfterAnchor();
+                }
+                else if (forceAnchor)
+                {
+                    Win32TaskbarHelper.AnchorToTaskbarLeft(_widget, _config.LeftOffsetPx);
+                }
             }
             else if (_widget.IsVisible)
             {
-                _widget.Hide();
+                _widget.HidePrepared();
             }
 
-            _trayIcon.Visible = _config.Placement != PlacementMode.TaskbarLeftOnly;
+            bool wantTray = _config.Placement != PlacementMode.TaskbarLeftOnly;
+            if (_trayIcon.Visible != wantTray)
+                _trayIcon.Visible = wantTray;
         }
 
         private AlarmKind EvaluateAlarm(int mgdl)
@@ -6812,7 +7233,7 @@ namespace LibreBar11
             }
             else
             {
-                _flyout.ShowDataTab();
+                _flyout.ShowDefaultOrResumedTab();
                 ShowFlyout();
             }
         }
@@ -6858,7 +7279,6 @@ namespace LibreBar11
         private void ShutdownApp()
         {
             _pollTimer?.Stop();
-            _anchorTimer?.Stop();
             _ageTimer?.Stop();
             _blinkTimer?.Stop();
             Win32TaskbarHelper.UninstallHooks();
@@ -6933,11 +7353,12 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v0.17.0)
-   - Spolehlivé udržení widgetu nad hlavní lištou Windows 11 i po zavření nabídky Start kliknutím přímo na hlavní panel (bez sledování cizích procesů).
-   - Nová sekce „Kontakt a zpětná vazba“ s kopírováním e-mailu a interaktivní volba dobrovolné podpory (CZK, EUR, Revolut) s vestavěnými QR kódy v záložce O aplikaci.
-   - Opravený odkaz na GitHub projektu, sjednocený vzhled tlačítek a volba přehledu novinek po aktualizaci přímo v Průvodci prvním spuštěním (novým uživatelům se při prvním spuštění nezobrazuje).
-   - Živý náhled úprav v Nastavení přímo na liště, tlačítko „Zahodit změny“, potvrzení před ukončením aplikace, 24h cache historie, volitelné okraje widgetu (1,0 / 1,5 px) a 6 jazyků ve světlém i tmavém režimu Windows 11.
+4. FUNKCE APLIKACE (v0.18.0)
+   - Jednotná velikost písma v záložce O aplikaci a nová volba „Velikost písma“ (Minimalistická / Větší / Největší) v Nastavení pro celé otevřené okno aplikace (bez ovlivnění widgetu na liště ani ikony u hodin).
+   - Automatické sbalení a resetování údajů dobrovolné podpory po zavření nebo minimalizaci okna aplikace a rychlé tlačítko „Otevřít e-mailový klient“ v sekci Kontakt a zpětná vazba.
+   - Návrat na naposledy prohlíženou záložku a pozici při návratu po kliknutí na externí odkaz nebo e-mail.
+   - Okamžité skrytí widgetu při přepnutí videa či aplikace na celou obrazovku bez prodlevy, odstranění pravidelného 1,5s dotazování pro nulovou zátěž CPU v klidu, čistý start widgetu přímo na liště bez probliknutí v levém horním rohu a zpřesněná kontrola stáří senzoru.
+   - Spolehlivé udržení widgetu nad hlavní lištou Windows 11, živý náhled úprav v Nastavení, tlačítko „Zahodit změny“, potvrzení před ukončením aplikace, 24h cache historie, volitelné okraje widgetu (1,0 / 1,5 px) a 6 jazyků ve světlém i tmavém režimu Windows 11.
 `;
 
   const iconBytes = getAppIconBytes();

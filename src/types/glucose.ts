@@ -18,6 +18,8 @@ export type WidgetSizeMode = 'standard' | 'compact';
 
 export type WidgetBorderWidthMode = 'thin' | 'standard';
 
+export type AppFontSizeMode = 'minimalist' | 'larger' | 'largest';
+
 export type AppLanguage = 'auto' | 'cs' | 'sk' | 'pl' | 'en' | 'de' | 'es';
 
 export interface GlucosePoint {
@@ -64,6 +66,7 @@ export interface WindowsAppConfig {
   region: string;
   taskbarTheme: 'auto' | 'dark' | 'light';
   language: AppLanguage;
+  fontSize: AppFontSizeMode;
   leftOffsetPx: number;
   showUnitInTaskbar: boolean;
   showAgeInTaskbar: boolean;

@@ -82,6 +82,7 @@ export default function App() {
     region: 'auto',
     taskbarTheme: 'dark',
     language: 'auto',
+    fontSize: 'minimalist',
     leftOffsetPx: 64,
     showUnitInTaskbar: true,
     showAgeInTaskbar: true,
