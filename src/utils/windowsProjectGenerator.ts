@@ -73,7 +73,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>0.18.0</Version>
+    <Version>1.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -85,7 +85,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="0.18.0.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.0.0.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -811,7 +811,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/0.18.0");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.0.0");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -3012,7 +3012,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v0.18.0" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.0.0" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -3419,7 +3419,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v0.18.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.0.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -3917,7 +3917,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v0.18.0";
+        public const string AppVersionLabel = "v1.0.0";
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
@@ -4037,13 +4037,13 @@ namespace LibreBar11.Views
             IsVisibleChanged += (_, e) =>
             {
                 if (e.NewValue is bool visible && !visible)
-                    ResetSupportSectionState();
+                    HandleWindowHideOrMinimizeCleanup();
             };
 
             StateChanged += (_, _) =>
             {
                 if (WindowState == WindowState.Minimized)
-                    ResetSupportSectionState();
+                    HandleWindowHideOrMinimizeCleanup();
             };
 
             Deactivated += (_, _) =>
@@ -4051,7 +4051,7 @@ namespace LibreBar11.Views
                 if (_isWizardActive)
                     return; // Keep wizard visible during Alt+Tab to browser / password manager
                 ExitConfirmOverlay.Visibility = Visibility.Collapsed;
-                ResetSupportSectionState();
+                HandleWindowHideOrMinimizeCleanup();
                 LastDeactivatedUtc = DateTime.UtcNow;
                 Hide();
                 ClosedOrHidden?.Invoke();
@@ -4177,9 +4177,9 @@ namespace LibreBar11.Views
         protected override void OnClosing(CancelEventArgs e)
         {
             e.Cancel = true;
-            _isWizardActive = false;
             ExitConfirmOverlay.Visibility = Visibility.Collapsed;
-            ResetSupportSectionState();
+            HandleWindowHideOrMinimizeCleanup();
+            _isWizardActive = false;
             Hide();
             ClosedOrHidden?.Invoke();
         }
@@ -5937,8 +5937,11 @@ namespace LibreBar11.Views
         private void OnSnoozeMinDecClick(object sender, RoutedEventArgs e) => StepIntTextBox(SnoozeMinutesBox, -1, 1, 240, _config.SnoozeMinutes);
         private void OnSnoozeMinIncClick(object sender, RoutedEventArgs e) => StepIntTextBox(SnoozeMinutesBox, 1, 1, 240, _config.SnoozeMinutes);
 
-        private void OnDiscardClick(object sender, RoutedEventArgs e)
+        private void DiscardUnsavedSettings(bool onlyIfDirty)
         {
+            if (onlyIfDirty && (_isInitializing || _isWizardActive || !ComputeSettingsDirty()))
+                return;
+
             _config.CopyFrom(_savedSnapshot);
             L.SetLanguage(_config.Language);
             _saveFeedbackTimer.Stop();
@@ -5949,6 +5952,17 @@ namespace LibreBar11.Views
             RefreshTranslations();
             UpdateSaveButtonDirtyState();
             SettingsLivePreviewRequested?.Invoke();
+        }
+
+        private void HandleWindowHideOrMinimizeCleanup()
+        {
+            ResetSupportSectionState();
+            DiscardUnsavedSettings(onlyIfDirty: true);
+        }
+
+        private void OnDiscardClick(object sender, RoutedEventArgs e)
+        {
+            DiscardUnsavedSettings(onlyIfDirty: false);
         }
 
         private void OnSaveClick(object sender, RoutedEventArgs e)
@@ -6395,9 +6409,9 @@ namespace LibreBar11.Views
 
         private void OnHideClick(object sender, RoutedEventArgs e)
         {
-            _isWizardActive = false;
             ExitConfirmOverlay.Visibility = Visibility.Collapsed;
-            ResetSupportSectionState();
+            HandleWindowHideOrMinimizeCleanup();
+            _isWizardActive = false;
             Hide();
             ClosedOrHidden?.Invoke();
         }
@@ -7353,8 +7367,9 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v0.18.0)
-   - Jednotná velikost písma v záložce O aplikaci a nová volba „Velikost písma“ (Minimalistická / Větší / Největší) v Nastavení pro celé otevřené okno aplikace (bez ovlivnění widgetu na liště ani ikony u hodin).
+4. FUNKCE APLIKACE (v1.0.0)
+   - Automatické zahození neuložených změn v Nastavení po zavření nebo minimalizaci okna aplikace (bez kliknutí na „Uložit“ se aplikace, widget na liště i ikona u hodin vrátí k poslednímu uloženému stavu).
+   - Jednotná velikost písma v záložce O aplikaci a volba „Velikost písma“ (Minimalistická / Větší / Největší) v Nastavení pro celé otevřené okno aplikace (bez ovlivnění widgetu na liště ani ikony u hodin).
    - Automatické sbalení a resetování údajů dobrovolné podpory po zavření nebo minimalizaci okna aplikace a rychlé tlačítko „Otevřít e-mailový klient“ v sekci Kontakt a zpětná vazba.
    - Návrat na naposledy prohlíženou záložku a pozici při návratu po kliknutí na externí odkaz nebo e-mail.
    - Okamžité skrytí widgetu při přepnutí videa či aplikace na celou obrazovku bez prodlevy, odstranění pravidelného 1,5s dotazování pro nulovou zátěž CPU v klidu, čistý start widgetu přímo na liště bez probliknutí v levém horním rohu a zpřesněná kontrola stáří senzoru.

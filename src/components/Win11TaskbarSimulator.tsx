@@ -122,6 +122,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [copiedKey, setCopiedKey] = useState<'email' | 'row1' | 'row2' | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const resumeTabOnNextOpenRef = useRef(false);
+  const prevFlyoutOpenRef = useRef(flyoutOpen);
   const [dpiScale, setDpiScale] = useState<'100' | '125' | '150'>('100');
   const [blinkPhase, setBlinkPhase] = useState(false);
 
@@ -447,12 +448,29 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   }, [exitConfirmOpen]);
 
   useEffect(() => {
+    const wasOpen = prevFlyoutOpenRef.current;
+    prevFlyoutOpenRef.current = flyoutOpen;
+
     if (!flyoutOpen) {
-      setSupportRevealed(false);
-      setSupportMethod(null);
-      setCopiedKey(null);
+      if (wasOpen) {
+        setSupportRevealed(false);
+        setSupportMethod(null);
+        setCopiedKey(null);
+        if (!wizardOpen && isSettingsDirty) {
+          try {
+            const prev = JSON.parse(savedSettingsSnapshot) as Partial<WindowsAppConfig>;
+            onConfigChange(prev);
+          } catch {
+            // Ignore malformed snapshot
+          }
+          setSavedFeedback(false);
+          setConnectionFeedback(null);
+        }
+      } else {
+        setSavedSettingsSnapshot(pickSettingsSnapshot(config));
+      }
     }
-  }, [flyoutOpen]);
+  }, [flyoutOpen, wizardOpen, isSettingsDirty, savedSettingsSnapshot, config, onConfigChange]);
 
   const rawPatientName = patientName?.trim() || 'Jan Novák';
   const truncatedPatientName = rawPatientName.length > 20 ? `${rawPatientName.slice(0, 20)}...` : rawPatientName;
@@ -533,7 +551,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v0.18.0')}
+              {s.whatsNewBadge('v1.0.0')}
             </button>
             <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 cursor-pointer">
               <input
@@ -1519,7 +1537,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => openFlyoutTab('data')}
+                          onClick={() => {
+                            setSavedSettingsSnapshot(pickSettingsSnapshot(config));
+                            openFlyoutTab('data');
+                          }}
                           className={`px-4 py-2 rounded-md ${fs.control} font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] cursor-pointer`}
                         >
                           {s.wizFinishBtn}
@@ -1658,7 +1679,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         {whatsNewOpen ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                              {s.whatsNewBadge('v0.18.0')}
+                              {s.whatsNewBadge('v1.0.0')}
                             </span>
                             <div className={`${fs.wizTitle} font-bold`}>{s.whatsNewTitle}</div>
                             <div
@@ -2471,7 +2492,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v0.18.0 <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.0.0 <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"

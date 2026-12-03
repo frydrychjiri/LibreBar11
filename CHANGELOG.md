@@ -1,8 +1,12 @@
 # CHANGELOG.md — Přehled změn LibreBar 11
 
-> Verzování probíhá výhradně podle schématu `v0.x.0` — každá ucelená sada požadavků (1 prompt) zvyšuje minor verzi přesně o jeden krok. Tento přehled popisuje výhradně změny samotné aplikace pro Windows 11.
+> Vývoj probíhal ve zkušební řadě `v0.1.0–v0.18.0` a s verzí `v1.0.0` přechází aplikace do první veřejné produkční řady. Tento přehled popisuje výhradně změny samotné aplikace pro Windows 11.
 
 ---
+
+## v1.0.0 — První veřejná produkční verze a automatické zahození neuložených úprav
+- **Automatické zahození neuložených změn při zavření okna:** Pokud uživatel v záložce *Nastavení* upraví libovolná pole (která se okamžitě promítají do živého náhledu) a poté zavře, skryje nebo minimalizuje okno aplikace bez stisknutí tlačítka **Uložit**, všechny neuložené změny se automaticky zahodí a okno, widget na liště i ikona u hodin se ihned vrátí do posledního uloženého stavu.
+- **První stabilní veřejné vydání (`v1.0.0`):** Zahrnuje kompletní sadu funkcí a optimalizací z testovacího cyklu (živý náhled Nastavení, sbalovací sekce, 24h cache grafu, okamžité skrytí ve fullscreenu, nulovou zátěž CPU v klidu, volitelnou velikost písma, zabezpečení DPAPI i 6 jazykových mutací).
 
 ## v0.18.0 — Volitelná velikost písma, okamžité skrytí ve fullscreenu, nulové bliknutí při startu a úspora CPU
 - **Sjednocené písmo v *O aplikaci* a nová volba „Velikost písma“:** V záložce *O aplikaci* jsou nyní všechny popisky nad spodním právním upozorněním (včetně úvodního popisu i údajů o provozovateli) sjednoceny do jednotné velikosti. Do sekce *Obecné, motiv a jazyk* přibyla nová volba **Velikost písma** (**Minimalistická** / **Větší** / **Největší**) s živým náhledem i možností zahození změn, která plynule zvětší celé otevřené okno aplikace (KPI karty, osy grafu, Nastavení, O aplikaci, Průvodce i potvrzení ukončení) bez jakéhokoliv ovlivnění widgetu na liště či ikony u hodin.
