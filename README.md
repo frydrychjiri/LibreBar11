@@ -13,6 +13,12 @@
 <p align="center">
   Widget glykémie pro hlavní panel Windows 11 napojený na službu LibreLinkUP.
 </p>
+<p align="center">
+  **Web projektu:** https://librebar11.fun/
+</p>
+<p align="center">
+  **Facebook stránka pro komunitu uživatelů:** https://www.facebook.com/groups/librebar11
+</p>
 
 ---
 
