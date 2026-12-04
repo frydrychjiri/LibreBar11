@@ -15,6 +15,7 @@
 </p>
 <p align="center">
   Web projektu: https://librebar11.fun/
+  
   Facebook stránka pro komunitu uživatelů: https://www.facebook.com/groups/librebar11
 </p>
 
