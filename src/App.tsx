@@ -66,6 +66,7 @@ export default function App() {
   const [config, setConfig] = useState<WindowsAppConfig>({
     unit: 'mmol',
     placementMode: 'both',
+    widgetTaskbarSide: 'left',
     trayStyle: 'solid_card',
     widgetSize: 'standard',
     widgetBorderWidth: 'thin',
@@ -84,6 +85,7 @@ export default function App() {
     language: 'auto',
     fontSize: 'minimalist',
     leftOffsetPx: 64,
+    rightOffsetPx: 8,
     showUnitInTaskbar: true,
     showAgeInTaskbar: true,
     showPatientNameInHeader: true,
@@ -133,7 +135,8 @@ export default function App() {
       next.chartHours = Math.max(1, Math.min(24, Math.round(next.chartHours)));
       next.staleMinutes = Math.max(1, Math.min(180, Math.round(next.staleMinutes)));
       next.snoozeMinutes = Math.max(1, Math.min(240, Math.round(next.snoozeMinutes)));
-      next.leftOffsetPx = Math.max(0, Math.min(1200, Math.round(next.leftOffsetPx)));
+      next.leftOffsetPx = Math.max(0, Math.min(7680, Math.round(next.leftOffsetPx)));
+      next.rightOffsetPx = Math.max(0, Math.min(7680, Math.round(next.rightOffsetPx)));
       return next;
     });
   }, []);

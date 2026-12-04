@@ -8,6 +8,7 @@ const outDir = path.resolve(process.argv[2] ?? 'win-build');
 const defaultConfig: WindowsAppConfig = {
   unit: 'mmol',
   placementMode: 'both',
+  widgetTaskbarSide: 'left',
   trayStyle: 'solid_card',
   widgetSize: 'standard',
   widgetBorderWidth: 'thin',
@@ -26,6 +27,7 @@ const defaultConfig: WindowsAppConfig = {
   language: 'auto',
   fontSize: 'minimalist',
   leftOffsetPx: 64,
+  rightOffsetPx: 8,
   showUnitInTaskbar: true,
   showAgeInTaskbar: true,
   showPatientNameInHeader: true,

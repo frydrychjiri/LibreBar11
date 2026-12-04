@@ -4,6 +4,12 @@
 
 ---
 
+## v1.1.0-beta.1 — Ukotvení widgetu vlevo i vpravo u oznamovací oblasti a podpora až 8K monitorů (`7680 px`)
+- **Nová volba „Zarovnání widgetu na liště“ (*Vlevo* / *Vpravo*) v Nastavení i Průvodci:** Widget lze nyní nativně usadit nejen k levému okraji hlavního panelu Windows 11, ale nově i vpravo těsně nalevo od šipky se skrytými ikonami a oznamovací oblasti (`TrayNotifyWnd`). Pozice se dynamicky přizpůsobuje šířce oznamovací oblasti i aktuální šířce samotného widgetu (např. při změně délky hodnoty nebo skrytí jednotky).
+- **Samostatná pole „Odsazení zleva (px)“ a „Odsazení zprava (px)“ s limitem `0–7680 px`:** Horní limit posunu byl navýšen z původních `1200 px` na `7680 px` pro pohodlné umístění i na širokoúhlých či 8K monitorech. Neaktivní směr i výběr zarovnání se v uživatelském rozhraní automaticky zašednou (při zarovnání *Vlevo* je aktivní odsazení zleva, při zarovnání *Vpravo* odsazení zprava s výchozí mezerou `8 px` před šipkou oznamovací oblasti, a v režimu *Pouze ikona u hodin* se oba posuny i zarovnání zamknou).
+- **Sjednocené názvosloví zobrazení widgetu:** Volba *Umístění* v *Nastavení* i v *Průvodci prvním spuštěním* byla zpřehledněna na **Zobrazení widgetu** s jasnými možnostmi **Na liště + ikona u hodin**, **Pouze na liště** a **Pouze ikona u hodin**.
+- **Zarovnání oken nad pravým okrajem lišty:** Při ukotvení widgetu vpravo se hlavní okno aplikace i nabídka odložení alarmu otevírají zarovnaně nad pravou částí hlavního panelu přímo nad widgetem.
+
 ## v1.0.0 — První veřejná produkční verze a automatické zahození neuložených úprav
 - **Automatické zahození neuložených změn při zavření okna:** Pokud uživatel v záložce *Nastavení* upraví libovolná pole (která se okamžitě promítají do živého náhledu) a poté zavře, skryje nebo minimalizuje okno aplikace bez stisknutí tlačítka **Uložit**, všechny neuložené změny se automaticky zahodí a okno, widget na liště i ikona u hodin se ihned vrátí do posledního uloženého stavu.
 - **První stabilní veřejné vydání (`v1.0.0`):** Zahrnuje kompletní sadu funkcí a optimalizací z testovacího cyklu (živý náhled Nastavení, sbalovací sekce, 24h cache grafu, okamžité skrytí ve fullscreenu, nulovou zátěž CPU v klidu, volitelnou velikost písma, zabezpečení DPAPI i 6 jazykových mutací).

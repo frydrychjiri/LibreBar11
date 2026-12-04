@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Copy, Check, Download, FileCode2, Terminal } from 'lucide-react';
-import type { AppLanguage, PlacementMode, WidgetBorderWidthMode, WidgetSizeMode, WindowsAppConfig } from '../types/glucose';
+import type { AppLanguage, PlacementMode, WidgetBorderWidthMode, WidgetSizeMode, WidgetTaskbarSide, WindowsAppConfig } from '../types/glucose';
 import {
   downloadWindowsProjectZip,
   generateWindowsProjectFiles,
@@ -307,15 +307,28 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Umístění widgetu</label>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Zobrazení widgetu</label>
             <select
               value={config.placementMode}
               onChange={(e) => onConfigChange({ placementMode: e.target.value as PlacementMode })}
               className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
             >
-              <option value="both">Vlevo na liště + Tray</option>
-              <option value="taskbar_left">Pouze vlevo na liště</option>
+              <option value="both">Na liště + ikona u hodin</option>
+              <option value="taskbar_left">Pouze na liště</option>
               <option value="tray_only">Pouze ikona u hodin</option>
+            </select>
+          </div>
+
+          <div className={config.placementMode === 'tray_only' ? 'opacity-50' : ''}>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Zarovnání widgetu na liště</label>
+            <select
+              value={config.widgetTaskbarSide}
+              disabled={config.placementMode === 'tray_only'}
+              onChange={(e) => onConfigChange({ widgetTaskbarSide: e.target.value as WidgetTaskbarSide })}
+              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900 disabled:cursor-not-allowed"
+            >
+              <option value="left">Vlevo</option>
+              <option value="right">Vpravo</option>
             </select>
           </div>
 
@@ -365,17 +378,31 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             </div>
           </div>
 
-          <div className={config.placementMode === 'tray_only' ? 'opacity-50' : ''}>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Posun widgetu zleva (px)</label>
+          <div className={config.placementMode === 'tray_only' || config.widgetTaskbarSide === 'right' ? 'opacity-50' : ''}>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Odsazení zleva (px)</label>
             <NumericStepperInput
               heightClass="h-10"
-              disabled={config.placementMode === 'tray_only'}
-              ariaLabel="Posun widgetu zleva (px)"
+              disabled={config.placementMode === 'tray_only' || config.widgetTaskbarSide === 'right'}
+              ariaLabel="Odsazení zleva (px)"
               value={config.leftOffsetPx}
               step={4}
               min={0}
-              max={1200}
+              max={7680}
               onCommit={(v) => onConfigChange({ leftOffsetPx: v })}
+            />
+          </div>
+
+          <div className={config.placementMode === 'tray_only' || config.widgetTaskbarSide !== 'right' ? 'opacity-50' : ''}>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Odsazení zprava (px)</label>
+            <NumericStepperInput
+              heightClass="h-10"
+              disabled={config.placementMode === 'tray_only' || config.widgetTaskbarSide !== 'right'}
+              ariaLabel="Odsazení zprava (px)"
+              value={config.rightOffsetPx}
+              step={2}
+              min={0}
+              max={7680}
+              onCommit={(v) => onConfigChange({ rightOffsetPx: v })}
             />
           </div>
 

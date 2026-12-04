@@ -20,6 +20,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
       : config.placementMode === 'taskbar_left'
         ? 'TaskbarLeftOnly'
         : 'TrayOnly';
+  const taskbarAlignmentEnum = config.widgetTaskbarSide === 'right' ? 'Right' : 'Left';
   const trayStyleEnum =
     config.trayStyle === 'solid_card'
       ? 'SolidCard'
@@ -73,7 +74,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.0.0</Version>
+    <Version>1.1.0-beta.1</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -85,7 +86,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.0.0.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.1.0.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -99,6 +100,7 @@ namespace LibreBar11.Models
 {
     public enum GlucoseUnit { MmolL, MgDl }
     public enum PlacementMode { Both, TaskbarLeftOnly, TrayOnly }
+    public enum TaskbarAlignment { Left, Right }
     public enum TrayIconStyle { SolidCard, TransparentNumber, RingBadge }
     public enum WidgetSizeMode { Standard, Compact }
     public enum WidgetBorderWidthMode { Thin, Standard }
@@ -114,6 +116,7 @@ namespace LibreBar11.Models
         public string Region { get; set; } = "${config.region}";
         public GlucoseUnit Unit { get; set; } = GlucoseUnit.${unitEnum};
         public PlacementMode Placement { get; set; } = PlacementMode.${placementEnum};
+        public TaskbarAlignment TaskbarAlignment { get; set; } = TaskbarAlignment.${taskbarAlignmentEnum};
         public TrayIconStyle TrayStyle { get; set; } = TrayIconStyle.${trayStyleEnum};
         public WidgetSizeMode WidgetSize { get; set; } = WidgetSizeMode.${widgetSizeEnum};
         public WidgetBorderWidthMode WidgetBorderWidth { get; set; } = WidgetBorderWidthMode.${borderWidthEnum};
@@ -131,6 +134,7 @@ namespace LibreBar11.Models
         public int ChartHours { get; set; } = ${config.chartHours};
         public AgeDisplayMode AgeFormat { get; set; } = AgeDisplayMode.${ageModeEnum};
         public int LeftOffsetPx { get; set; } = ${config.leftOffsetPx};
+        public int RightOffsetPx { get; set; } = ${config.rightOffsetPx};
         public bool ShowUnitInTaskbar { get; set; } = ${config.showUnitInTaskbar ? 'true' : 'false'};
         public bool ShowAgeInTaskbar { get; set; } = ${config.showAgeInTaskbar ? 'true' : 'false'};
         public bool ShowPatientNameInHeader { get; set; } = ${config.showPatientNameInHeader ? 'true' : 'false'};
@@ -180,6 +184,7 @@ namespace LibreBar11.Models
             Region = src.Region;
             Unit = src.Unit;
             Placement = src.Placement;
+            TaskbarAlignment = src.TaskbarAlignment;
             TrayStyle = src.TrayStyle;
             WidgetSize = src.WidgetSize;
             WidgetBorderWidth = src.WidgetBorderWidth;
@@ -197,6 +202,7 @@ namespace LibreBar11.Models
             ChartHours = src.ChartHours;
             AgeFormat = src.AgeFormat;
             LeftOffsetPx = src.LeftOffsetPx;
+            RightOffsetPx = src.RightOffsetPx;
             ShowUnitInTaskbar = src.ShowUnitInTaskbar;
             ShowAgeInTaskbar = src.ShowAgeInTaskbar;
             ShowPatientNameInHeader = src.ShowPatientNameInHeader;
@@ -265,10 +271,13 @@ namespace LibreBar11.Models
 
         public void ClampValues()
         {
+            if (!Enum.IsDefined(typeof(TaskbarAlignment), TaskbarAlignment))
+                TaskbarAlignment = TaskbarAlignment.Left;
             ChartHours = Math.Clamp(ChartHours, 1, 24);
             StaleMinutes = Math.Clamp(StaleMinutes, 1, 180);
             SnoozeMinutes = Math.Clamp(SnoozeMinutes, 1, 240);
-            LeftOffsetPx = Math.Clamp(LeftOffsetPx, 0, 1200);
+            LeftOffsetPx = Math.Clamp(LeftOffsetPx, 0, 7680);
+            RightOffsetPx = Math.Clamp(RightOffsetPx, 0, 7680);
             int pollMin = Math.Clamp((int)Math.Round(PollIntervalSeconds / 60.0), 1, 10);
             PollIntervalSeconds = pollMin * 60;
             TargetLowMgDl = Math.Clamp(TargetLowMgDl, 18, 261);
@@ -811,7 +820,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.0.0");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.1.0-beta.1");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -1085,6 +1094,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using LibreBar11.Models;
 
 namespace LibreBar11.Services
 {
@@ -1177,6 +1187,7 @@ namespace LibreBar11.Services
         private static bool _forceReassertOnNextPass;
         private static DateTime _lastReshowUtc = DateTime.MinValue;
         private static IntPtr _cachedTaskbarHwnd = IntPtr.Zero;
+        private static IntPtr _cachedTrayNotifyHwnd = IntPtr.Zero;
         private static bool _displayEventsSubscribed;
         private static HwndSource? _widgetHwndSource;
         private static uint _taskbarCreatedMsg;
@@ -1184,6 +1195,9 @@ namespace LibreBar11.Services
 
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         private static extern IntPtr FindWindow(string lpClassName, string? lpWindowName);
+
+        [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindWindowEx(IntPtr hwndParent, IntPtr hwndChildAfter, string? lpszClass, string? lpszWindow);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern uint RegisterWindowMessage(string lpString);
@@ -1332,9 +1346,19 @@ namespace LibreBar11.Services
             }
         }
 
+        private static IntPtr ResolveTrayNotifyHwnd(IntPtr taskbarHwnd)
+        {
+            IntPtr trayHwnd = taskbarHwnd != IntPtr.Zero
+                ? FindWindowEx(taskbarHwnd, IntPtr.Zero, "TrayNotifyWnd", null)
+                : IntPtr.Zero;
+            _cachedTrayNotifyHwnd = trayHwnd;
+            return trayHwnd;
+        }
+
         private static void OnDisplaySettingsChanged(object? sender, EventArgs e)
         {
             _cachedTaskbarHwnd = FindWindow("Shell_TrayWnd", null);
+            ResolveTrayNotifyHwnd(_cachedTaskbarHwnd);
             if (_trackedWidget != null && _trackedWidget.TryGetTarget(out var target))
             {
                 target.Dispatcher.BeginInvoke(() => FullscreenOrGeometryChanged?.Invoke(true));
@@ -1346,6 +1370,7 @@ namespace LibreBar11.Services
             if (_taskbarCreatedMsg != 0 && (uint)msg == _taskbarCreatedMsg)
             {
                 _cachedTaskbarHwnd = FindWindow("Shell_TrayWnd", null);
+                ResolveTrayNotifyHwnd(_cachedTaskbarHwnd);
                 FullscreenOrGeometryChanged?.Invoke(true);
             }
             return IntPtr.Zero;
@@ -1355,6 +1380,7 @@ namespace LibreBar11.Services
         {
             _trackedWidget = new WeakReference<Window>(widget);
             _cachedTaskbarHwnd = FindWindow("Shell_TrayWnd", null);
+            ResolveTrayNotifyHwnd(_cachedTaskbarHwnd);
 
             var handle = new WindowInteropHelper(widget).Handle;
             if (handle != IntPtr.Zero && _widgetHwndSource == null)
@@ -1442,10 +1468,12 @@ namespace LibreBar11.Services
                     if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero)
                         return;
                     IntPtr fg = GetForegroundWindow();
-                    if (hwnd != fg && hwnd != _cachedTaskbarHwnd)
+                    bool isTaskbarOrTray = hwnd == _cachedTaskbarHwnd ||
+                        (_cachedTrayNotifyHwnd != IntPtr.Zero && hwnd == _cachedTrayNotifyHwnd);
+                    if (hwnd != fg && !isTaskbarOrTray)
                         return;
 
-                    FullscreenOrGeometryChanged?.Invoke(hwnd == _cachedTaskbarHwnd);
+                    FullscreenOrGeometryChanged?.Invoke(isTaskbarOrTray);
                     return;
                 }
 
@@ -1701,7 +1729,9 @@ namespace LibreBar11.Services
 
         private static bool TryComputeTaskbarAnchorPosition(
             Window window,
+            TaskbarAlignment alignment,
             int leftOffsetPx,
+            int rightOffsetPx,
             double scaleX,
             double scaleY,
             out double targetLeft,
@@ -1716,6 +1746,7 @@ namespace LibreBar11.Services
                 return false;
 
             double taskbarLeftDip = rect.Left / scaleX;
+            double taskbarRightDip = rect.Right / scaleX;
             double taskbarTopDip = rect.Top / scaleY;
             double taskbarHeightDip = (rect.Bottom - rect.Top) / scaleY;
             double topBorderDip = 1.0 / scaleY;
@@ -1725,12 +1756,45 @@ namespace LibreBar11.Services
                 ? window.Height
                 : (!double.IsNaN(window.ActualHeight) && window.ActualHeight > 0 ? window.ActualHeight : 40.0);
 
-            targetLeft = Math.Round((taskbarLeftDip + leftOffsetPx) * scaleX) / scaleX;
+            if (alignment == TaskbarAlignment.Right)
+            {
+                double widgetWidthDip = !double.IsNaN(window.ActualWidth) && window.ActualWidth > 0
+                    ? window.ActualWidth
+                    : 0.0;
+                if (widgetWidthDip <= 0)
+                {
+                    window.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    widgetWidthDip = !double.IsNaN(window.DesiredSize.Width) && window.DesiredSize.Width > 0
+                        ? window.DesiredSize.Width
+                        : 140.0;
+                }
+
+                IntPtr trayHwnd = ResolveTrayNotifyHwnd(taskbarHwnd);
+                double trayLeftDip = taskbarRightDip - 220.0;
+                if (trayHwnd != IntPtr.Zero &&
+                    GetWindowRect(trayHwnd, out RECT trayRect) &&
+                    trayRect.Right > trayRect.Left &&
+                    trayRect.Left > rect.Left + (int)Math.Round(64 * scaleX) &&
+                    trayRect.Right <= rect.Right + 8)
+                {
+                    trayLeftDip = trayRect.Left / scaleX;
+                }
+
+                int clampedRight = Math.Clamp(rightOffsetPx, 0, 7680);
+                double rightLeftDip = trayLeftDip - clampedRight - widgetWidthDip;
+                targetLeft = Math.Round(Math.Max(taskbarLeftDip + 4.0, rightLeftDip) * scaleX) / scaleX;
+            }
+            else
+            {
+                int clampedLeft = Math.Clamp(leftOffsetPx, 0, 7680);
+                targetLeft = Math.Round((taskbarLeftDip + clampedLeft) * scaleX) / scaleX;
+            }
+
             targetTop = Math.Round((innerTopDip + Math.Max(0, (innerHeightDip - widgetHeightDip) / 2.0)) * scaleY) / scaleY;
             return true;
         }
 
-        public static void PrePositionForTaskbarLeft(Window window, int leftOffsetPx)
+        public static void PrePositionForTaskbar(Window window, TaskbarAlignment alignment, int leftOffsetPx, int rightOffsetPx)
         {
             IntPtr taskbarHwnd = FindWindow("Shell_TrayWnd", null);
             _cachedTaskbarHwnd = taskbarHwnd;
@@ -1752,20 +1816,20 @@ namespace LibreBar11.Services
                 scaleY = dpiScale;
             }
 
-            if (TryComputeTaskbarAnchorPosition(window, leftOffsetPx, scaleX, scaleY, out double targetLeft, out double targetTop))
+            if (TryComputeTaskbarAnchorPosition(window, alignment, leftOffsetPx, rightOffsetPx, scaleX, scaleY, out double targetLeft, out double targetTop))
             {
                 window.Left = targetLeft;
                 window.Top = targetTop;
             }
         }
 
-        public static void AnchorToTaskbarLeft(Window window, int leftOffsetPx)
+        public static void AnchorToTaskbar(Window window, TaskbarAlignment alignment, int leftOffsetPx, int rightOffsetPx)
         {
             var source = PresentationSource.FromVisual(window);
             double scaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
             double scaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
 
-            if (!TryComputeTaskbarAnchorPosition(window, leftOffsetPx, scaleX, scaleY, out double targetLeft, out double targetTop))
+            if (!TryComputeTaskbarAnchorPosition(window, alignment, leftOffsetPx, rightOffsetPx, scaleX, scaleY, out double targetLeft, out double targetTop))
                 return;
 
             if (Math.Abs(window.Left - targetLeft) >= 0.25)
@@ -1899,6 +1963,7 @@ namespace LibreBar11.Views
         public event Action? AcknowledgeAlarmRequested;
         public event Action? RefreshRequested;
         public event Action? ExitRequested;
+        public event Action? WidgetSizeChanged;
 
         public TaskbarWidgetWindow()
         {
@@ -1909,6 +1974,11 @@ namespace LibreBar11.Views
                 Win32TaskbarHelper.InstallForegroundZOrderHook(this);
                 Win32TaskbarHelper.ForceTopMostAboveTaskbar(this);
                 RefreshTranslations();
+            };
+            SizeChanged += (_, e) =>
+            {
+                if (IsVisible && e.WidthChanged)
+                    WidgetSizeChanged?.Invoke();
             };
             Deactivated += (_, _) => Win32TaskbarHelper.EnsureWidgetAboveTaskbar(this);
         }
@@ -3012,7 +3082,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.0.0" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.1.0-beta.1" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -3103,6 +3173,7 @@ namespace LibreBar11.Views
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -3110,15 +3181,22 @@ namespace LibreBar11.Views
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Row="0" Grid.Column="0">
-                                    <TextBlock x:Name="LblPlacementText" Text="Umístění" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="LblPlacementText" Text="Zobrazení widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <ComboBox x:Name="PlacementCombo" Style="{StaticResource Win11ComboBox}">
-                                        <ComboBoxItem Content="Vlevo na liště + Tray"/>
-                                        <ComboBoxItem Content="Pouze vlevo na liště"/>
+                                        <ComboBoxItem Content="Na liště + ikona u hodin"/>
+                                        <ComboBoxItem Content="Pouze na liště"/>
                                         <ComboBoxItem Content="Pouze ikona u hodin"/>
                                     </ComboBox>
                                 </StackPanel>
-                                <StackPanel x:Name="LeftOffsetPanel" Grid.Row="0" Grid.Column="2">
-                                    <TextBlock x:Name="LblOffsetPxText" Text="Posun widgetu zleva (px)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                <StackPanel x:Name="AlignmentPanel" Grid.Row="0" Grid.Column="2">
+                                    <TextBlock x:Name="LblAlignmentText" Text="Zarovnání widgetu na liště" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                    <ComboBox x:Name="TaskbarAlignmentCombo" Style="{StaticResource Win11ComboBox}">
+                                        <ComboBoxItem Content="Vlevo"/>
+                                        <ComboBoxItem Content="Vpravo"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel x:Name="LeftOffsetPanel" Grid.Row="1" Grid.Column="0" Margin="0,8,0,0">
+                                    <TextBlock x:Name="LblOffsetPxText" Text="Odsazení zleva (px)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <Grid Height="34">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="32"/>
@@ -3132,14 +3210,29 @@ namespace LibreBar11.Views
                                         <Button x:Name="OffsetIncBtn" Grid.Column="4" Content="+" Click="OnOffsetIncClick" Style="{StaticResource Win11Button}" Padding="0" Height="34"/>
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,8,0,0">
+                                <StackPanel x:Name="RightOffsetPanel" Grid.Row="1" Grid.Column="2" Margin="0,8,0,0">
+                                    <TextBlock x:Name="LblRightOffsetPxText" Text="Odsazení zprava (px)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                    <Grid Height="34">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="32"/>
+                                            <ColumnDefinition Width="4"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="4"/>
+                                            <ColumnDefinition Width="32"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="RightOffsetDecBtn" Grid.Column="0" Content="−" Click="OnRightOffsetDecClick" Style="{StaticResource Win11Button}" Padding="0" Height="34"/>
+                                        <TextBox x:Name="RightOffsetBox" Grid.Column="2" Style="{StaticResource Win11TextBox}" TextAlignment="Center" Padding="4,0"/>
+                                        <Button x:Name="RightOffsetIncBtn" Grid.Column="4" Content="+" Click="OnRightOffsetIncClick" Style="{StaticResource Win11Button}" Padding="0" Height="34"/>
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,8,0,0">
                                     <TextBlock x:Name="LblWidgetSizeText" Text="Velikost widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <ComboBox x:Name="WidgetSizeCombo" Style="{StaticResource Win11ComboBox}">
                                         <ComboBoxItem Content="Standardní"/>
                                         <ComboBoxItem Content="Kompaktní"/>
                                     </ComboBox>
                                 </StackPanel>
-                                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,8,0,0">
+                                <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,8,0,0">
                                     <TextBlock x:Name="LblBorderWidthText" Text="Okraje widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <ComboBox x:Name="WidgetBorderWidthCombo" Style="{StaticResource Win11ComboBox}">
                                         <ComboBoxItem Content="Úzké"/>
@@ -3419,7 +3512,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.0.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.1.0-beta.1" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -3664,24 +3757,46 @@ namespace LibreBar11.Views
                                 <TextBlock x:Name="WizStep4TitleText" Text="Krok 1/3 · Vlastnosti widgetu" FontSize="{DynamicResource FsWizStepTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
                                 <TextBlock x:Name="WizStep4SubText" Text="Změny se okamžitě projeví na liště – vyzkoušejte velikost Kompaktní vs. Standardní." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,14" TextWrapping="Wrap"/>
 
-                                <Grid Margin="0,0,0,10">
+                                <Grid Margin="0,0,0,8">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="1.25*"/>
+                                        <ColumnDefinition Width="1.2*"/>
                                         <ColumnDefinition Width="10"/>
-                                        <ColumnDefinition Width="1.1*"/>
+                                        <ColumnDefinition Width="1.05*"/>
                                         <ColumnDefinition Width="10"/>
                                         <ColumnDefinition Width="0.95*"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock x:Name="WizLblPlacementText" Text="Umístění" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="WizLblPlacementText" Text="Zobrazení widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                         <ComboBox x:Name="WizPlacementCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizLiveWidgetChanged">
-                                            <ComboBoxItem Content="Vlevo na liště + Tray"/>
-                                            <ComboBoxItem Content="Pouze vlevo na liště"/>
+                                            <ComboBoxItem Content="Na liště + ikona u hodin"/>
+                                            <ComboBoxItem Content="Pouze na liště"/>
                                             <ComboBoxItem Content="Pouze ikona u hodin"/>
                                         </ComboBox>
                                     </StackPanel>
-                                    <StackPanel x:Name="WizLeftOffsetPanel" Grid.Column="2">
-                                        <TextBlock x:Name="WizLblOffsetPxText" Text="Posun widgetu zleva (px)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                    <StackPanel x:Name="WizAlignmentPanel" Grid.Column="2">
+                                        <TextBlock x:Name="WizLblAlignmentText" Text="Zarovnání widgetu na liště" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                        <ComboBox x:Name="WizTaskbarAlignmentCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizLiveWidgetChanged">
+                                            <ComboBoxItem Content="Vlevo"/>
+                                            <ComboBoxItem Content="Vpravo"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4">
+                                        <TextBlock x:Name="WizLblWidgetSizeText" Text="Velikost widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                        <ComboBox x:Name="WizWidgetSizeCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizLiveWidgetChanged">
+                                            <ComboBoxItem Content="Standardní"/>
+                                            <ComboBoxItem Content="Kompaktní"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="10"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel x:Name="WizLeftOffsetPanel" Grid.Column="0">
+                                        <TextBlock x:Name="WizLblOffsetPxText" Text="Odsazení zleva (px)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                         <Grid Height="34">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="32"/>
@@ -3695,12 +3810,20 @@ namespace LibreBar11.Views
                                             <Button x:Name="WizOffsetIncBtn" Grid.Column="4" Content="+" Click="OnWizOffsetIncClick" Style="{StaticResource Win11Button}" Padding="0" Height="34"/>
                                         </Grid>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="4">
-                                        <TextBlock x:Name="WizLblWidgetSizeText" Text="Velikost widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                        <ComboBox x:Name="WizWidgetSizeCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizLiveWidgetChanged">
-                                            <ComboBoxItem Content="Standardní"/>
-                                            <ComboBoxItem Content="Kompaktní"/>
-                                        </ComboBox>
+                                    <StackPanel x:Name="WizRightOffsetPanel" Grid.Column="2">
+                                        <TextBlock x:Name="WizLblRightOffsetPxText" Text="Odsazení zprava (px)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                        <Grid Height="34">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="32"/>
+                                                <ColumnDefinition Width="4"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="4"/>
+                                                <ColumnDefinition Width="32"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Button x:Name="WizRightOffsetDecBtn" Grid.Column="0" Content="−" Click="OnWizRightOffsetDecClick" Style="{StaticResource Win11Button}" Padding="0" Height="34"/>
+                                            <TextBox x:Name="WizRightOffsetBox" Grid.Column="2" Style="{StaticResource Win11TextBox}" TextAlignment="Center" Padding="4,0" TextChanged="OnWizLiveOffsetTextChanged"/>
+                                            <Button x:Name="WizRightOffsetIncBtn" Grid.Column="4" Content="+" Click="OnWizRightOffsetIncClick" Style="{StaticResource Win11Button}" Padding="0" Height="34"/>
+                                        </Grid>
                                     </StackPanel>
                                 </Grid>
 
@@ -3917,7 +4040,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.0.0";
+        public const string AppVersionLabel = "v1.1.0-beta.1";
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
@@ -4321,6 +4444,7 @@ namespace LibreBar11.Views
             PollMinBox.TextChanged += onNonVisualText;
 
             OffsetBox.TextChanged += onVisualText;
+            RightOffsetBox.TextChanged += onVisualText;
             StaleMinutesBox.TextChanged += onVisualText;
             TargetLowBox.TextChanged += onVisualText;
             TargetHighBox.TextChanged += onVisualText;
@@ -4333,6 +4457,11 @@ namespace LibreBar11.Views
             WidgetSizeCombo.SelectionChanged += onVisualCombo;
             WidgetBorderWidthCombo.SelectionChanged += onVisualCombo;
             PlacementCombo.SelectionChanged += (_, _) =>
+            {
+                UpdatePlacementDependentControls();
+                OnSettingsInputEdited(affectsVisuals: true);
+            };
+            TaskbarAlignmentCombo.SelectionChanged += (_, _) =>
             {
                 UpdatePlacementDependentControls();
                 OnSettingsInputEdited(affectsVisuals: true);
@@ -4399,7 +4528,9 @@ namespace LibreBar11.Views
             if (TryParseFlexibleInt(ChartHoursBox.Text, out int chartHrs))
                 _config.ChartHours = Math.Clamp(chartHrs, 1, 24);
             if (TryParseFlexibleInt(OffsetBox.Text, out int offset))
-                _config.LeftOffsetPx = Math.Clamp(offset, 0, 1200);
+                _config.LeftOffsetPx = Math.Clamp(offset, 0, 7680);
+            if (TryParseFlexibleInt(RightOffsetBox.Text, out int rightOffset))
+                _config.RightOffsetPx = Math.Clamp(rightOffset, 0, 7680);
 
             _config.EnableStaleGrayout = EnableStaleGrayCheck.IsChecked == true;
             _config.AgeFormat = AgeFormatCombo.SelectedIndex == 1 ? AgeDisplayMode.Seconds : AgeDisplayMode.Minutes;
@@ -4412,6 +4543,9 @@ namespace LibreBar11.Views
                 1 => PlacementMode.TaskbarLeftOnly,
                 _ => PlacementMode.TrayOnly
             };
+            _config.TaskbarAlignment = TaskbarAlignmentCombo.SelectedIndex == 1
+                ? TaskbarAlignment.Right
+                : TaskbarAlignment.Left;
             _config.Theme = ThemeCombo.SelectedIndex switch
             {
                 0 => TaskbarThemeMode.Auto,
@@ -4478,7 +4612,10 @@ namespace LibreBar11.Views
                 _ => PlacementMode.TrayOnly
             };
             if (selPlacement != _savedSnapshot.Placement) return true;
-            if (!TryParseFlexibleInt(OffsetBox.Text, out int off) || Math.Clamp(off, 0, 1200) != _savedSnapshot.LeftOffsetPx) return true;
+            var selAlignment = TaskbarAlignmentCombo.SelectedIndex == 1 ? TaskbarAlignment.Right : TaskbarAlignment.Left;
+            if (selAlignment != _savedSnapshot.TaskbarAlignment) return true;
+            if (!TryParseFlexibleInt(OffsetBox.Text, out int off) || Math.Clamp(off, 0, 7680) != _savedSnapshot.LeftOffsetPx) return true;
+            if (!TryParseFlexibleInt(RightOffsetBox.Text, out int roff) || Math.Clamp(roff, 0, 7680) != _savedSnapshot.RightOffsetPx) return true;
             if ((ShowUnitCheck.IsChecked == true) != _savedSnapshot.ShowUnitInTaskbar) return true;
             if ((ShowAgeCheck.IsChecked == true) != _savedSnapshot.ShowAgeInTaskbar) return true;
             if ((EnableStaleGrayCheck.IsChecked == true) != _savedSnapshot.EnableStaleGrayout) return true;
@@ -4607,7 +4744,11 @@ namespace LibreBar11.Views
                 SetComboItemText(PlacementCombo, 0, L.T("PlaceBoth"));
                 SetComboItemText(PlacementCombo, 1, L.T("PlaceLeft"));
                 SetComboItemText(PlacementCombo, 2, L.T("PlaceTray"));
+                LblAlignmentText.Text = L.T("LblTaskbarAlignment");
+                SetComboItemText(TaskbarAlignmentCombo, 0, L.T("AlignLeft"));
+                SetComboItemText(TaskbarAlignmentCombo, 1, L.T("AlignRight"));
                 LblOffsetPxText.Text = L.T("LblOffsetPx");
+                LblRightOffsetPxText.Text = L.T("LblRightOffsetPx");
                 ShowAgeCheck.Content = L.T("ChkShowAge");
                 EnableStaleGrayCheck.Content = L.T("ChkEnableStaleGray");
                 LblAgeFormatText.Text = L.T("LblAgeFormat");
@@ -4736,7 +4877,11 @@ namespace LibreBar11.Views
                 SetComboItemText(WizPlacementCombo, 0, L.T("PlaceBoth"));
                 SetComboItemText(WizPlacementCombo, 1, L.T("PlaceLeft"));
                 SetComboItemText(WizPlacementCombo, 2, L.T("PlaceTray"));
+                WizLblAlignmentText.Text = L.T("LblTaskbarAlignment");
+                SetComboItemText(WizTaskbarAlignmentCombo, 0, L.T("AlignLeft"));
+                SetComboItemText(WizTaskbarAlignmentCombo, 1, L.T("AlignRight"));
                 WizLblOffsetPxText.Text = L.T("LblOffsetPx");
+                WizLblRightOffsetPxText.Text = L.T("LblRightOffsetPx");
                 WizShowAgeCheck.Content = L.T("ChkShowAge");
                 WizEnableStaleGrayCheck.Content = L.T("ChkEnableStaleGray");
                 WizStaleGrayNoteText.Text = L.T("WizStaleGrayNote");
@@ -5010,6 +5155,7 @@ namespace LibreBar11.Views
                     PlacementMode.TaskbarLeftOnly => 1,
                     _ => 2
                 };
+                TaskbarAlignmentCombo.SelectedIndex = _config.TaskbarAlignment == TaskbarAlignment.Right ? 1 : 0;
                 ThemeCombo.SelectedIndex = _config.Theme switch
                 {
                     TaskbarThemeMode.Auto => 0,
@@ -5023,7 +5169,8 @@ namespace LibreBar11.Views
                     _ => 0
                 };
                 L.SelectLanguage(LanguageCombo, _config.Language);
-                OffsetBox.Text = Math.Clamp(_config.LeftOffsetPx, 0, 1200).ToString(CultureInfo.InvariantCulture);
+                OffsetBox.Text = Math.Clamp(_config.LeftOffsetPx, 0, 7680).ToString(CultureInfo.InvariantCulture);
+                RightOffsetBox.Text = Math.Clamp(_config.RightOffsetPx, 0, 7680).ToString(CultureInfo.InvariantCulture);
                 BlinkAlarmCheck.IsChecked = _config.BlinkOnAlarm;
                 ShowOverFullscreenOnAlarmCheck.IsChecked = _config.ShowOverFullscreenOnAlarm;
                 KeepBorderOnTimedSnoozeCheck.IsChecked = _config.KeepBorderOnTimedSnooze;
@@ -5081,7 +5228,9 @@ namespace LibreBar11.Views
                     PlacementMode.TaskbarLeftOnly => 1,
                     _ => 2
                 };
-                WizOffsetBox.Text = Math.Clamp(_config.LeftOffsetPx, 0, 1200).ToString(CultureInfo.InvariantCulture);
+                WizTaskbarAlignmentCombo.SelectedIndex = _config.TaskbarAlignment == TaskbarAlignment.Right ? 1 : 0;
+                WizOffsetBox.Text = Math.Clamp(_config.LeftOffsetPx, 0, 7680).ToString(CultureInfo.InvariantCulture);
+                WizRightOffsetBox.Text = Math.Clamp(_config.RightOffsetPx, 0, 7680).ToString(CultureInfo.InvariantCulture);
                 WizShowUnitCheck.IsChecked = _config.ShowUnitInTaskbar;
                 WizShowAgeCheck.IsChecked = _config.ShowAgeInTaskbar;
                 WizEnableStaleGrayCheck.IsChecked = _config.EnableStaleGrayout;
@@ -5217,12 +5366,22 @@ namespace LibreBar11.Views
         private void UpdatePlacementDependentControls()
         {
             bool hasWidget = PlacementCombo.SelectedIndex != 2;
-            LeftOffsetPanel.IsEnabled = hasWidget;
-            LeftOffsetPanel.Opacity = hasWidget ? 1.0 : 0.45;
+            bool isRight = TaskbarAlignmentCombo.SelectedIndex == 1;
+            AlignmentPanel.IsEnabled = hasWidget;
+            AlignmentPanel.Opacity = hasWidget ? 1.0 : 0.45;
+            LeftOffsetPanel.IsEnabled = hasWidget && !isRight;
+            LeftOffsetPanel.Opacity = (hasWidget && !isRight) ? 1.0 : 0.45;
+            RightOffsetPanel.IsEnabled = hasWidget && isRight;
+            RightOffsetPanel.Opacity = (hasWidget && isRight) ? 1.0 : 0.45;
 
             bool wizHasWidget = WizPlacementCombo.SelectedIndex != 2;
-            WizLeftOffsetPanel.IsEnabled = wizHasWidget;
-            WizLeftOffsetPanel.Opacity = wizHasWidget ? 1.0 : 0.45;
+            bool wizIsRight = WizTaskbarAlignmentCombo.SelectedIndex == 1;
+            WizAlignmentPanel.IsEnabled = wizHasWidget;
+            WizAlignmentPanel.Opacity = wizHasWidget ? 1.0 : 0.45;
+            WizLeftOffsetPanel.IsEnabled = wizHasWidget && !wizIsRight;
+            WizLeftOffsetPanel.Opacity = (wizHasWidget && !wizIsRight) ? 1.0 : 0.45;
+            WizRightOffsetPanel.IsEnabled = wizHasWidget && wizIsRight;
+            WizRightOffsetPanel.Opacity = (wizHasWidget && wizIsRight) ? 1.0 : 0.45;
         }
 
         private void OnSettingsLanguageSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -5432,8 +5591,13 @@ namespace LibreBar11.Views
                 1 => PlacementMode.TaskbarLeftOnly,
                 _ => PlacementMode.TrayOnly
             };
+            _config.TaskbarAlignment = WizTaskbarAlignmentCombo.SelectedIndex == 1
+                ? TaskbarAlignment.Right
+                : TaskbarAlignment.Left;
             if (TryParseFlexibleInt(WizOffsetBox.Text, out int offset))
-                _config.LeftOffsetPx = Math.Clamp(offset, 0, 1200);
+                _config.LeftOffsetPx = Math.Clamp(offset, 0, 7680);
+            if (TryParseFlexibleInt(WizRightOffsetBox.Text, out int rightOffset))
+                _config.RightOffsetPx = Math.Clamp(rightOffset, 0, 7680);
             _config.ShowUnitInTaskbar = WizShowUnitCheck.IsChecked == true;
             _config.ShowAgeInTaskbar = WizShowAgeCheck.IsChecked == true;
             _config.EnableStaleGrayout = WizEnableStaleGrayCheck.IsChecked == true;
@@ -5461,8 +5625,10 @@ namespace LibreBar11.Views
             WizardLivePreviewRequested?.Invoke();
         }
 
-        private void OnWizOffsetDecClick(object sender, RoutedEventArgs e) => StepIntTextBox(WizOffsetBox, -4, 0, 1200, _config.LeftOffsetPx);
-        private void OnWizOffsetIncClick(object sender, RoutedEventArgs e) => StepIntTextBox(WizOffsetBox, 4, 0, 1200, _config.LeftOffsetPx);
+        private void OnWizOffsetDecClick(object sender, RoutedEventArgs e) => StepIntTextBox(WizOffsetBox, -4, 0, 7680, _config.LeftOffsetPx);
+        private void OnWizOffsetIncClick(object sender, RoutedEventArgs e) => StepIntTextBox(WizOffsetBox, 4, 0, 7680, _config.LeftOffsetPx);
+        private void OnWizRightOffsetDecClick(object sender, RoutedEventArgs e) => StepIntTextBox(WizRightOffsetBox, -2, 0, 7680, _config.RightOffsetPx);
+        private void OnWizRightOffsetIncClick(object sender, RoutedEventArgs e) => StepIntTextBox(WizRightOffsetBox, 2, 0, 7680, _config.RightOffsetPx);
 
         private void OnWizOpenTaskbarSettingsClick(object sender, RoutedEventArgs e) => Win32TaskbarHelper.OpenWindowsTaskbarSettings();
 
@@ -5918,8 +6084,10 @@ namespace LibreBar11.Views
             }
         }
 
-        private void OnOffsetDecClick(object sender, RoutedEventArgs e) => StepIntTextBox(OffsetBox, -4, 0, 1200, _config.LeftOffsetPx);
-        private void OnOffsetIncClick(object sender, RoutedEventArgs e) => StepIntTextBox(OffsetBox, 4, 0, 1200, _config.LeftOffsetPx);
+        private void OnOffsetDecClick(object sender, RoutedEventArgs e) => StepIntTextBox(OffsetBox, -4, 0, 7680, _config.LeftOffsetPx);
+        private void OnOffsetIncClick(object sender, RoutedEventArgs e) => StepIntTextBox(OffsetBox, 4, 0, 7680, _config.LeftOffsetPx);
+        private void OnRightOffsetDecClick(object sender, RoutedEventArgs e) => StepIntTextBox(RightOffsetBox, -2, 0, 7680, _config.RightOffsetPx);
+        private void OnRightOffsetIncClick(object sender, RoutedEventArgs e) => StepIntTextBox(RightOffsetBox, 2, 0, 7680, _config.RightOffsetPx);
         private void OnStaleMinDecClick(object sender, RoutedEventArgs e) => StepIntTextBox(StaleMinutesBox, -1, 1, 180, _config.StaleMinutes);
         private void OnStaleMinIncClick(object sender, RoutedEventArgs e) => StepIntTextBox(StaleMinutesBox, 1, 1, 180, _config.StaleMinutes);
         private void OnPollMinDecClick(object sender, RoutedEventArgs e) => StepIntTextBox(PollMinBox, -1, 1, 10, Math.Clamp((int)Math.Round(_config.PollIntervalSeconds / 60.0), 1, 10));
@@ -6017,7 +6185,9 @@ namespace LibreBar11.Views
             if (TryParseFlexibleInt(ChartHoursBox.Text, out int chartHrs))
                 _config.ChartHours = Math.Clamp(chartHrs, 1, 24);
             if (TryParseFlexibleInt(OffsetBox.Text, out int offset))
-                _config.LeftOffsetPx = Math.Clamp(offset, 0, 1200);
+                _config.LeftOffsetPx = Math.Clamp(offset, 0, 7680);
+            if (TryParseFlexibleInt(RightOffsetBox.Text, out int rightOffset))
+                _config.RightOffsetPx = Math.Clamp(rightOffset, 0, 7680);
 
             _config.EnableStaleGrayout = EnableStaleGrayCheck.IsChecked == true;
             _config.AgeFormat = AgeFormatCombo.SelectedIndex == 1 ? AgeDisplayMode.Seconds : AgeDisplayMode.Minutes;
@@ -6030,6 +6200,9 @@ namespace LibreBar11.Views
                 1 => PlacementMode.TaskbarLeftOnly,
                 _ => PlacementMode.TrayOnly
             };
+            _config.TaskbarAlignment = TaskbarAlignmentCombo.SelectedIndex == 1
+                ? TaskbarAlignment.Right
+                : TaskbarAlignment.Left;
             _config.Theme = ThemeCombo.SelectedIndex switch
             {
                 0 => TaskbarThemeMode.Auto,
@@ -6663,6 +6836,7 @@ namespace LibreBar11
             _widget.AcknowledgeAlarmRequested += AcknowledgeUntilNormal;
             _widget.RefreshRequested += async () => await RefreshDataAsync();
             _widget.ExitRequested += ShutdownApp;
+            _widget.WidgetSizeChanged += () => UpdateTaskbarPosition(forceAnchor: true);
 
             _flyout.ConfigSaved += async (shouldReconnect) =>
             {
@@ -6947,14 +7121,14 @@ namespace LibreBar11
             {
                 if (!_widget.IsVisible)
                 {
-                    Win32TaskbarHelper.PrePositionForTaskbarLeft(_widget, _config.LeftOffsetPx);
+                    Win32TaskbarHelper.PrePositionForTaskbar(_widget, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx);
                     _widget.Show();
-                    Win32TaskbarHelper.AnchorToTaskbarLeft(_widget, _config.LeftOffsetPx);
+                    Win32TaskbarHelper.AnchorToTaskbar(_widget, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx);
                     _widget.RevealAfterAnchor();
                 }
                 else if (forceAnchor)
                 {
-                    Win32TaskbarHelper.AnchorToTaskbarLeft(_widget, _config.LeftOffsetPx);
+                    Win32TaskbarHelper.AnchorToTaskbar(_widget, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx);
                 }
             }
             else if (_widget.IsVisible)
@@ -7129,6 +7303,12 @@ namespace LibreBar11
             }
             UpdateAgeTimerInterval();
             RenderTaskbarAndTrayOnly();
+            if (_widget.IsVisible &&
+                _config.Placement != PlacementMode.TrayOnly &&
+                _config.TaskbarAlignment == TaskbarAlignment.Right)
+            {
+                Win32TaskbarHelper.AnchorToTaskbar(_widget, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx);
+            }
         }
 
         private void RenderVisualState()
@@ -7196,7 +7376,10 @@ namespace LibreBar11
                         hasUnackAlarm,
                         showAlarmBorder);
                     if (_widget.IsVisible)
-                        Win32TaskbarHelper.AnchorToTaskbarLeft(_widget, _config.LeftOffsetPx);
+                    {
+                        _widget.UpdateLayout();
+                        Win32TaskbarHelper.AnchorToTaskbar(_widget, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx);
+                    }
                 }
             }
 
@@ -7266,7 +7449,9 @@ namespace LibreBar11
             var area = SystemParameters.WorkArea;
             double desiredLeft = _config.Placement == PlacementMode.TrayOnly
                 ? area.Right - _alarmMenu.Width - 6
-                : Math.Max(6, Math.Min(_widget.Left - 8, area.Right - _alarmMenu.Width - 6));
+                : _config.TaskbarAlignment == TaskbarAlignment.Right
+                    ? Math.Max(6, Math.Min(_widget.Left + _widget.ActualWidth - _alarmMenu.Width + 6, area.Right - _alarmMenu.Width - 6))
+                    : Math.Max(6, Math.Min(_widget.Left - 8, area.Right - _alarmMenu.Width - 6));
             _alarmMenu.Left = desiredLeft;
             _alarmMenu.Show();
             _alarmMenu.UpdateLayout();
@@ -7282,7 +7467,9 @@ namespace LibreBar11
             var area = SystemParameters.WorkArea;
             double desiredLeft = _config.Placement == PlacementMode.TrayOnly
                 ? area.Right - _flyout.Width - 6
-                : Math.Max(4, Math.Min(_widget.Left - 12, area.Right - _flyout.Width - 6));
+                : _config.TaskbarAlignment == TaskbarAlignment.Right
+                    ? Math.Max(4, Math.Min(_widget.Left + _widget.ActualWidth - _flyout.Width + 8, area.Right - _flyout.Width - 6))
+                    : Math.Max(4, Math.Min(_widget.Left - 12, area.Right - _flyout.Width - 6));
             _flyout.Left = desiredLeft;
             _flyout.Top = Math.Max(6, area.Bottom - _flyout.Height - 4);
             _flyout.Show();
@@ -7367,7 +7554,9 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.0.0)
+4. FUNKCE APLIKACE (v1.1.0-beta.1)
+   - Nativní zarovnání widgetu na hlavní liště Windows 11 vlevo nebo vpravo (těsně nalevo od oznamovací oblasti s dynamickým sledováním šířky tray ikon) a posun až 0–7680 px pro širokoúhlé a 8K monitory.
+   - Zpřehledněné volby Zobrazení widgetu a vzájemné aktivování/zašednutí polí Odsazení zleva (px) a Odsazení zprava (px) v Nastavení i Průvodci.
    - Automatické zahození neuložených změn v Nastavení po zavření nebo minimalizaci okna aplikace (bez kliknutí na „Uložit“ se aplikace, widget na liště i ikona u hodin vrátí k poslednímu uloženému stavu).
    - Jednotná velikost písma v záložce O aplikaci a volba „Velikost písma“ (Minimalistická / Větší / Největší) v Nastavení pro celé otevřené okno aplikace (bez ovlivnění widgetu na liště ani ikony u hodin).
    - Automatické sbalení a resetování údajů dobrovolné podpory po zavření nebo minimalizaci okna aplikace a rychlé tlačítko „Otevřít e-mailový klient“ v sekci Kontakt a zpětná vazba.

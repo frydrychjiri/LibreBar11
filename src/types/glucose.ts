@@ -10,6 +10,8 @@ export type SimulationPreset = 'stable' | 'rising' | 'dropping' | 'high';
 
 export type PlacementMode = 'both' | 'taskbar_left' | 'tray_only';
 
+export type WidgetTaskbarSide = 'left' | 'right';
+
 export type TrayStyle = 'solid_card' | 'transparent_number' | 'ring_badge';
 
 export type AgeDisplayMode = 'minutes' | 'seconds';
@@ -50,6 +52,7 @@ export interface SensorMeta {
 export interface WindowsAppConfig {
   unit: GlucoseUnit;
   placementMode: PlacementMode;
+  widgetTaskbarSide: WidgetTaskbarSide;
   trayStyle: TrayStyle;
   widgetSize: WidgetSizeMode;
   widgetBorderWidth: WidgetBorderWidthMode;
@@ -68,6 +71,7 @@ export interface WindowsAppConfig {
   language: AppLanguage;
   fontSize: AppFontSizeMode;
   leftOffsetPx: number;
+  rightOffsetPx: number;
   showUnitInTaskbar: boolean;
   showAgeInTaskbar: boolean;
   showPatientNameInHeader: boolean;

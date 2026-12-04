@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, ChevronDown, ChevronUp, ExternalLink, Monitor, Search, Volume2, Wifi } from 'lucide-react';
-import type { AlarmDirection, AppFontSizeMode, AppLanguage, GlucosePoint, TrendCode, WidgetBorderWidthMode, WidgetSizeMode, WindowsAppConfig } from '../types/glucose';
+import type { AlarmDirection, AppFontSizeMode, AppLanguage, GlucosePoint, TrendCode, WidgetBorderWidthMode, WidgetSizeMode, WidgetTaskbarSide, WindowsAppConfig } from '../types/glucose';
 import {
   clampPollMinutes,
   clampThresholdHighMgDl,
@@ -51,6 +51,7 @@ function pickSettingsSnapshot(cfg: WindowsAppConfig): string {
   return JSON.stringify({
     unit: cfg.unit,
     placementMode: cfg.placementMode,
+    widgetTaskbarSide: cfg.widgetTaskbarSide,
     trayStyle: cfg.trayStyle,
     widgetSize: cfg.widgetSize,
     widgetBorderWidth: cfg.widgetBorderWidth,
@@ -69,6 +70,7 @@ function pickSettingsSnapshot(cfg: WindowsAppConfig): string {
     language: cfg.language,
     fontSize: cfg.fontSize,
     leftOffsetPx: cfg.leftOffsetPx,
+    rightOffsetPx: cfg.rightOffsetPx,
     showUnitInTaskbar: cfg.showUnitInTaskbar,
     showAgeInTaskbar: cfg.showAgeInTaskbar,
     showPatientNameInHeader: cfg.showPatientNameInHeader,
@@ -523,6 +525,86 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
       ? new Date(snoozeUntilMs).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })
       : '';
 
+  const renderTaskbarWidget = (side: WidgetTaskbarSide) => (
+    <button
+      type="button"
+      onClick={handlePrimaryOverlayClick}
+      style={{
+        marginLeft:
+          side === 'left' ? `${Math.min(180, Math.max(0, Math.round((config.leftOffsetPx - 56) / 6)))}px` : undefined,
+        marginRight:
+          side === 'right' ? `${Math.min(96, Math.max(0, Math.round(config.rightOffsetPx / 2)))}px` : undefined,
+        transform: dpiScale === '150' ? 'scale(1.06)' : dpiScale === '125' ? 'scale(1.03)' : 'none',
+        borderWidth: config.widgetBorderWidth === 'standard' ? '1.5px' : '1px',
+        backgroundColor: flashInvert ? glycemia.accentHex : undefined,
+        borderColor: flashInvert
+          ? '#FFFFFF'
+          : showAlarmBorder && !isStale
+            ? glycemia.accentHex
+            : undefined,
+      }}
+      className={`flex items-center justify-center rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+        config.widgetSize === 'compact' ? 'h-8 gap-1 px-2 py-0' : 'h-[38px] gap-1.5 px-2.5 py-0'
+      } ${
+        flashInvert
+          ? 'text-slate-950'
+          : isStale
+            ? isDarkTaskbar
+              ? 'bg-[#262B35] border-[#454D5E] hover:bg-[#2F3542] text-slate-400'
+              : 'bg-[#FFFFFF] border-[#CBD5E1] hover:bg-slate-50 text-slate-500 shadow-xs'
+            : isDarkTaskbar
+              ? 'bg-[#262B35] border-[#454D5E] hover:bg-[#2F3542] text-white'
+              : 'bg-[#FFFFFF] border-[#CBD5E1] hover:bg-slate-50 text-slate-900 shadow-xs'
+      }`}
+      title={
+        side === 'right'
+          ? 'Plovoucí widget LibreBar 11 zarovnaný vpravo nalevo od oznamovací oblasti (TrayNotifyWnd)'
+          : 'Plovoucí widget LibreBar 11 zarovnaný vlevo (SizeToContent=Width, bez mezery)'
+      }
+    >
+      <span
+        className={`${config.widgetSize === 'compact' ? 'text-[9px]' : 'text-[10.5px]'} font-bold leading-none`}
+        style={{ color: flashInvert ? '#0F172A' : effectiveAccentHex }}
+        aria-hidden="true"
+      >
+        ●
+      </span>
+      <span
+        className={`font-mono tabular-nums font-bold leading-none ${
+          config.widgetSize === 'compact' ? 'text-[13px]' : 'text-[15px]'
+        }`}
+      >
+        {valStr}
+      </span>
+      {config.showUnitInTaskbar && (
+        <span
+          className={`${config.widgetSize === 'compact' ? 'text-[9px]' : 'text-[10px]'} font-mono leading-none ${
+            flashInvert ? 'text-slate-900' : isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'
+          }`}
+        >
+          {unitStr}
+        </span>
+      )}
+      <span
+        className={`font-bold leading-none ${
+          config.widgetSize === 'compact' ? 'text-[13px]' : 'text-[15px]'
+        }`}
+        style={{ color: flashInvert ? '#0F172A' : effectiveAccentHex }}
+      >
+        {trend.arrow}
+      </span>
+      {config.showAgeInTaskbar && (
+        <span
+          className={`${config.widgetSize === 'compact' ? 'text-[9.5px]' : 'text-[10px]'} font-mono tabular-nums leading-none ${
+            flashInvert ? 'text-slate-900' : isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'
+          }`}
+        >
+          {age.compact}
+        </span>
+      )}
+    </button>
+  );
+
   return (
     <div className="space-y-6">
       {/* Control bar */}
@@ -551,7 +633,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.0.0')}
+              {s.whatsNewBadge('v1.1.0-beta.1')}
             </button>
             <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 cursor-pointer">
               <input
@@ -586,18 +668,61 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 pt-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4">
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1.5">Režim zobrazení</label>
+            <label className="block text-xs font-medium text-slate-600 mb-1.5">Zobrazení widgetu</label>
             <select
               value={config.placementMode}
               onChange={(e) => onConfigChange({ placementMode: e.target.value as WindowsAppConfig['placementMode'] })}
               className="w-full h-9.5 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2D5F8B]"
             >
-              <option value="both">Obojí: Vlevo na liště + Tray</option>
-              <option value="taskbar_left">Pouze plovoucí widget vlevo</option>
+              <option value="both">Na liště + ikona u hodin</option>
+              <option value="taskbar_left">Pouze na liště</option>
               <option value="tray_only">Pouze ikona u hodin</option>
             </select>
+          </div>
+
+          <div className={config.placementMode === 'tray_only' ? 'opacity-45' : ''}>
+            <label className="block text-xs font-medium text-slate-600 mb-1.5">Zarovnání widgetu na liště</label>
+            <select
+              disabled={config.placementMode === 'tray_only'}
+              value={config.widgetTaskbarSide}
+              onChange={(e) => onConfigChange({ widgetTaskbarSide: e.target.value as WidgetTaskbarSide })}
+              className="w-full h-9.5 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2D5F8B] disabled:cursor-not-allowed"
+            >
+              <option value="left">Vlevo</option>
+              <option value="right">Vpravo</option>
+            </select>
+          </div>
+
+          <div className={config.placementMode === 'tray_only' || config.widgetTaskbarSide === 'right' ? 'opacity-45' : ''}>
+            <label className="block text-xs font-medium text-slate-600 mb-1.5">Odsazení zleva (px)</label>
+            <NumericStepperInput
+              heightClass="h-9.5"
+              fontSizeClass="text-sm"
+              ariaLabel="Odsazení zleva (px)"
+              disabled={config.placementMode === 'tray_only' || config.widgetTaskbarSide === 'right'}
+              value={config.leftOffsetPx}
+              step={4}
+              min={0}
+              max={7680}
+              onCommit={(v) => onConfigChange({ leftOffsetPx: v })}
+            />
+          </div>
+
+          <div className={config.placementMode === 'tray_only' || config.widgetTaskbarSide !== 'right' ? 'opacity-45' : ''}>
+            <label className="block text-xs font-medium text-slate-600 mb-1.5">Odsazení zprava (px)</label>
+            <NumericStepperInput
+              heightClass="h-9.5"
+              fontSizeClass="text-sm"
+              ariaLabel="Odsazení zprava (px)"
+              disabled={config.placementMode === 'tray_only' || config.widgetTaskbarSide !== 'right'}
+              value={config.rightOffsetPx}
+              step={2}
+              min={0}
+              max={7680}
+              onCommit={(v) => onConfigChange({ rightOffsetPx: v })}
+            />
           </div>
 
           <div>
@@ -635,22 +760,6 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
               <option value="transparent_number">Průhledná (jen číslo)</option>
               <option value="ring_badge">Kruhový prstenec</option>
             </select>
-          </div>
-
-          <div className={config.placementMode === 'tray_only' ? 'opacity-50' : ''}>
-            <label className="block text-xs font-medium text-slate-600 mb-1.5">
-              Posun widgetu zleva ({config.leftOffsetPx} px)
-            </label>
-            <input
-              type="range"
-              min={12}
-              max={240}
-              step={4}
-              disabled={config.placementMode === 'tray_only'}
-              value={config.leftOffsetPx}
-              onChange={(e) => onConfigChange({ leftOffsetPx: Number(e.target.value) })}
-              className="w-full accent-[#2D5F8B] mt-2 disabled:cursor-not-allowed"
-            />
           </div>
 
           <div className="flex flex-col justify-between">
@@ -793,7 +902,14 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
             <div
               onClick={(e) => e.stopPropagation()}
               style={{
-                marginLeft: config.placementMode === 'tray_only' ? 'auto' : `${Math.min(config.leftOffsetPx, 120)}px`,
+                marginLeft:
+                  config.placementMode === 'tray_only' || config.widgetTaskbarSide === 'right'
+                    ? 'auto'
+                    : `${Math.min(config.leftOffsetPx, 120)}px`,
+                marginRight:
+                  config.placementMode !== 'tray_only' && config.widgetTaskbarSide === 'right'
+                    ? `${Math.min(64, Math.round(config.rightOffsetPx / 4))}px`
+                    : undefined,
               }}
               className={`w-[360px] max-w-full rounded-xl border p-3 mb-1.5 shadow-xl space-y-1.5 ${
                 isDarkTaskbar
@@ -866,7 +982,14 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-300/90 bg-[#F8FAFC]/95 text-slate-900'
               }`}
               style={{
-                marginLeft: config.placementMode === 'tray_only' ? 'auto' : `${Math.min(config.leftOffsetPx, 120)}px`,
+                marginLeft:
+                  config.placementMode === 'tray_only' || config.widgetTaskbarSide === 'right'
+                    ? 'auto'
+                    : `${Math.min(config.leftOffsetPx, 120)}px`,
+                marginRight:
+                  config.placementMode !== 'tray_only' && config.widgetTaskbarSide === 'right'
+                    ? `${Math.min(64, Math.round(config.rightOffsetPx / 4))}px`
+                    : undefined,
               }}
             >
               {/* Fluent Header */}
@@ -1234,18 +1357,24 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                             </select>
                           </div>
                           <div className={config.placementMode === 'tray_only' ? 'opacity-45' : ''}>
-                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.leftOffsetPx}</div>
-                            <NumericStepperInput
-                              dark={isDarkTaskbar}
+                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                              {s.taskbarAlignmentLabel}
+                            </div>
+                            <select
                               disabled={config.placementMode === 'tray_only'}
-                              fontSizeClass={fs.control}
-                              ariaLabel={s.leftOffsetPx}
-                              value={config.leftOffsetPx}
-                              step={4}
-                              min={0}
-                              max={1200}
-                              onCommit={(v) => onConfigChange({ leftOffsetPx: v })}
-                            />
+                              value={config.widgetTaskbarSide}
+                              onChange={(e) =>
+                                onConfigChange({ widgetTaskbarSide: e.target.value as WidgetTaskbarSide })
+                              }
+                              className={`w-full h-8.5 px-2 rounded-md border disabled:cursor-not-allowed ${fs.control} ${
+                                isDarkTaskbar
+                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                  : 'bg-white border-slate-200 text-slate-900'
+                              }`}
+                            >
+                              <option value="left">{s.alignLeft}</option>
+                              <option value="right">{s.alignRight}</option>
+                            </select>
                           </div>
                           <div>
                             <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.widgetSize}</div>
@@ -1261,6 +1390,48 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               <option value="standard">{s.sizeStandard}</option>
                               <option value="compact">{s.sizeCompact}</option>
                             </select>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div
+                            className={
+                              config.placementMode === 'tray_only' || config.widgetTaskbarSide === 'right'
+                                ? 'opacity-45'
+                                : ''
+                            }
+                          >
+                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.leftOffsetPx}</div>
+                            <NumericStepperInput
+                              dark={isDarkTaskbar}
+                              disabled={config.placementMode === 'tray_only' || config.widgetTaskbarSide === 'right'}
+                              fontSizeClass={fs.control}
+                              ariaLabel={s.leftOffsetPx}
+                              value={config.leftOffsetPx}
+                              step={4}
+                              min={0}
+                              max={7680}
+                              onCommit={(v) => onConfigChange({ leftOffsetPx: v })}
+                            />
+                          </div>
+                          <div
+                            className={
+                              config.placementMode === 'tray_only' || config.widgetTaskbarSide !== 'right'
+                                ? 'opacity-45'
+                                : ''
+                            }
+                          >
+                            <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.rightOffsetPx}</div>
+                            <NumericStepperInput
+                              dark={isDarkTaskbar}
+                              disabled={config.placementMode === 'tray_only' || config.widgetTaskbarSide !== 'right'}
+                              fontSizeClass={fs.control}
+                              ariaLabel={s.rightOffsetPx}
+                              value={config.rightOffsetPx}
+                              step={2}
+                              min={0}
+                              max={7680}
+                              onCommit={(v) => onConfigChange({ rightOffsetPx: v })}
+                            />
                           </div>
                         </div>
                         <label className="flex items-center gap-2 cursor-pointer">
@@ -1679,7 +1850,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         {whatsNewOpen ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                              {s.whatsNewBadge('v1.0.0')}
+                              {s.whatsNewBadge('v1.1.0-beta.1')}
                             </span>
                             <div className={`${fs.wizTitle} font-bold`}>{s.whatsNewTitle}</div>
                             <div
@@ -1961,17 +2132,63 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 </select>
                               </div>
                               <div className={config.placementMode === 'tray_only' ? 'opacity-45' : ''}>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                                  {s.taskbarAlignmentLabel}
+                                </div>
+                                <select
+                                  disabled={config.placementMode === 'tray_only'}
+                                  value={config.widgetTaskbarSide}
+                                  onChange={(e) =>
+                                    onConfigChange({ widgetTaskbarSide: e.target.value as WidgetTaskbarSide })
+                                  }
+                                  className={`w-full h-8.5 px-2 rounded-md border disabled:cursor-not-allowed ${fs.control} ${
+                                    isDarkTaskbar
+                                      ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                      : 'bg-white border-slate-200 text-slate-900'
+                                  }`}
+                                >
+                                  <option value="left">{s.alignLeft}</option>
+                                  <option value="right">{s.alignRight}</option>
+                                </select>
+                              </div>
+                              <div
+                                className={
+                                  config.placementMode === 'tray_only' || config.widgetTaskbarSide === 'right'
+                                    ? 'opacity-45'
+                                    : ''
+                                }
+                              >
                                 <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.leftOffsetPx}</div>
                                 <NumericStepperInput
                                   dark={isDarkTaskbar}
-                                  disabled={config.placementMode === 'tray_only'}
+                                  disabled={config.placementMode === 'tray_only' || config.widgetTaskbarSide === 'right'}
                                   fontSizeClass={fs.control}
                                   ariaLabel={s.leftOffsetPx}
                                   value={config.leftOffsetPx}
                                   step={4}
                                   min={0}
-                                  max={1200}
+                                  max={7680}
                                   onCommit={(v) => onConfigChange({ leftOffsetPx: v })}
+                                />
+                              </div>
+                              <div
+                                className={
+                                  config.placementMode === 'tray_only' || config.widgetTaskbarSide !== 'right'
+                                    ? 'opacity-45'
+                                    : ''
+                                }
+                              >
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.rightOffsetPx}</div>
+                                <NumericStepperInput
+                                  dark={isDarkTaskbar}
+                                  disabled={config.placementMode === 'tray_only' || config.widgetTaskbarSide !== 'right'}
+                                  fontSizeClass={fs.control}
+                                  ariaLabel={s.rightOffsetPx}
+                                  value={config.rightOffsetPx}
+                                  step={2}
+                                  min={0}
+                                  max={7680}
+                                  onCommit={(v) => onConfigChange({ rightOffsetPx: v })}
                                 />
                               </div>
                               <div>
@@ -2492,7 +2709,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.0.0 <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.1.0-beta.1 <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -2982,7 +3199,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
               : 'bg-[#F3F5F8] border-slate-300 text-slate-900'
           }`}
         >
-          {/* Left Zone: Native Widgets + Custom Floating Overlay */}
+          {/* Left Zone: Native Widgets + Left-Aligned Floating Overlay */}
           <div className="flex items-center gap-2 min-w-0">
             <div
               className={`flex items-center gap-2 px-2.5 py-1 rounded-md text-xs ${
@@ -2994,78 +3211,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
               <span className="hidden sm:inline text-[11px] opacity-80">Oblačno</span>
             </div>
 
-            {config.placementMode !== 'tray_only' && (
-              <button
-                type="button"
-                onClick={handlePrimaryOverlayClick}
-                style={{
-                  marginLeft: `${Math.max(0, Math.round((config.leftOffsetPx - 56) / 6))}px`,
-                  transform: dpiScale === '150' ? 'scale(1.06)' : dpiScale === '125' ? 'scale(1.03)' : 'none',
-                  borderWidth: config.widgetBorderWidth === 'standard' ? '1.5px' : '1px',
-                  backgroundColor: flashInvert ? glycemia.accentHex : undefined,
-                  borderColor: flashInvert
-                    ? '#FFFFFF'
-                    : showAlarmBorder && !isStale
-                      ? glycemia.accentHex
-                      : undefined,
-                }}
-                className={`flex items-center justify-center rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  config.widgetSize === 'compact' ? 'h-8 gap-1 px-2 py-0' : 'h-[38px] gap-1.5 px-2.5 py-0'
-                } ${
-                  flashInvert
-                    ? 'text-slate-950'
-                    : isStale
-                      ? isDarkTaskbar
-                        ? 'bg-[#262B35] border-[#454D5E] hover:bg-[#2F3542] text-slate-400'
-                        : 'bg-[#FFFFFF] border-[#CBD5E1] hover:bg-slate-50 text-slate-500 shadow-xs'
-                      : isDarkTaskbar
-                        ? 'bg-[#262B35] border-[#454D5E] hover:bg-[#2F3542] text-white'
-                        : 'bg-[#FFFFFF] border-[#CBD5E1] hover:bg-slate-50 text-slate-900 shadow-xs'
-                }`}
-                title="Plovoucí widget LibreBar 11 (SizeToContent=Width, bez mezery)"
-              >
-                <span
-                  className={`${config.widgetSize === 'compact' ? 'text-[9px]' : 'text-[10.5px]'} font-bold leading-none`}
-                  style={{ color: flashInvert ? '#0F172A' : effectiveAccentHex }}
-                  aria-hidden="true"
-                >
-                  ●
-                </span>
-                <span
-                  className={`font-mono tabular-nums font-bold leading-none ${
-                    config.widgetSize === 'compact' ? 'text-[13px]' : 'text-[15px]'
-                  }`}
-                >
-                  {valStr}
-                </span>
-                {config.showUnitInTaskbar && (
-                  <span
-                    className={`${config.widgetSize === 'compact' ? 'text-[9px]' : 'text-[10px]'} font-mono leading-none ${
-                      flashInvert ? 'text-slate-900' : isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'
-                    }`}
-                  >
-                    {unitStr}
-                  </span>
-                )}
-                <span
-                  className={`font-bold leading-none ${
-                    config.widgetSize === 'compact' ? 'text-[13px]' : 'text-[15px]'
-                  }`}
-                  style={{ color: flashInvert ? '#0F172A' : effectiveAccentHex }}
-                >
-                  {trend.arrow}
-                </span>
-                {config.showAgeInTaskbar && (
-                  <span
-                    className={`${config.widgetSize === 'compact' ? 'text-[9.5px]' : 'text-[10px]'} font-mono tabular-nums leading-none ${
-                      flashInvert ? 'text-slate-900' : isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'
-                    }`}
-                  >
-                    {age.compact}
-                  </span>
-                )}
-              </button>
-            )}
+            {config.placementMode !== 'tray_only' &&
+              config.widgetTaskbarSide === 'left' &&
+              renderTaskbarWidget('left')}
           </div>
 
           {/* Center Zone: Start, Search */}
@@ -3090,8 +3238,14 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
             </div>
           </div>
 
-          {/* Right Zone: System Tray & Clock */}
+          {/* Right Zone: Right-Aligned Floating Overlay + System Tray & Clock */}
           <div className="flex items-center gap-2.5">
+            {config.placementMode !== 'tray_only' &&
+              config.widgetTaskbarSide === 'right' &&
+              renderTaskbarWidget('right')}
+            <span title="Zobrazit skryté ikony (TrayNotifyWnd)" className="inline-flex items-center">
+              <ChevronUp className="w-3.5 h-3.5 opacity-65 shrink-0" aria-hidden="true" />
+            </span>
             {config.placementMode !== 'taskbar_left' && (
               <button
                 type="button"
