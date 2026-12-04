@@ -320,6 +320,21 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
           </div>
 
           <div className={config.placementMode === 'tray_only' ? 'opacity-50' : ''}>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Obrazovka</label>
+            <select
+              value={config.taskbarMonitorTarget}
+              disabled={config.placementMode === 'tray_only'}
+              onChange={(e) => onConfigChange({ taskbarMonitorTarget: e.target.value })}
+              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900 disabled:cursor-not-allowed"
+            >
+              <option value="primary">Hlavní obrazovka</option>
+              <option value="all">Všechny obrazovky</option>
+              <option value="display:1">Obrazovka 1</option>
+              <option value="display:2">Obrazovka 2</option>
+            </select>
+          </div>
+
+          <div className={config.placementMode === 'tray_only' ? 'opacity-50' : ''}>
             <label className="block text-xs font-medium text-slate-600 mb-1">Zarovnání widgetu na liště</label>
             <select
               value={config.widgetTaskbarSide}
@@ -330,6 +345,34 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
               <option value="left">Vlevo</option>
               <option value="right">Vpravo</option>
             </select>
+          </div>
+
+          <div className={config.placementMode === 'tray_only' || config.widgetTaskbarSide === 'right' ? 'opacity-50' : ''}>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Odsazení zleva (px)</label>
+            <NumericStepperInput
+              heightClass="h-10"
+              disabled={config.placementMode === 'tray_only' || config.widgetTaskbarSide === 'right'}
+              ariaLabel="Odsazení zleva (px)"
+              value={config.leftOffsetPx}
+              step={4}
+              min={0}
+              max={7680}
+              onCommit={(v) => onConfigChange({ leftOffsetPx: v })}
+            />
+          </div>
+
+          <div className={config.placementMode === 'tray_only' || config.widgetTaskbarSide !== 'right' ? 'opacity-50' : ''}>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Odsazení zprava (px)</label>
+            <NumericStepperInput
+              heightClass="h-10"
+              disabled={config.placementMode === 'tray_only' || config.widgetTaskbarSide !== 'right'}
+              ariaLabel="Odsazení zprava (px)"
+              value={config.rightOffsetPx}
+              step={2}
+              min={0}
+              max={7680}
+              onCommit={(v) => onConfigChange({ rightOffsetPx: v })}
+            />
           </div>
 
           <div>
@@ -376,34 +419,6 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
                 ))}
               </select>
             </div>
-          </div>
-
-          <div className={config.placementMode === 'tray_only' || config.widgetTaskbarSide === 'right' ? 'opacity-50' : ''}>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Odsazení zleva (px)</label>
-            <NumericStepperInput
-              heightClass="h-10"
-              disabled={config.placementMode === 'tray_only' || config.widgetTaskbarSide === 'right'}
-              ariaLabel="Odsazení zleva (px)"
-              value={config.leftOffsetPx}
-              step={4}
-              min={0}
-              max={7680}
-              onCommit={(v) => onConfigChange({ leftOffsetPx: v })}
-            />
-          </div>
-
-          <div className={config.placementMode === 'tray_only' || config.widgetTaskbarSide !== 'right' ? 'opacity-50' : ''}>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Odsazení zprava (px)</label>
-            <NumericStepperInput
-              heightClass="h-10"
-              disabled={config.placementMode === 'tray_only' || config.widgetTaskbarSide !== 'right'}
-              ariaLabel="Odsazení zprava (px)"
-              value={config.rightOffsetPx}
-              step={2}
-              min={0}
-              max={7680}
-              onCommit={(v) => onConfigChange({ rightOffsetPx: v })}
-            />
           </div>
 
           <div className="sm:col-span-2 lg:col-span-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-slate-100">

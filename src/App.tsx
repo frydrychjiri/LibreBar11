@@ -67,6 +67,7 @@ export default function App() {
     unit: 'mmol',
     placementMode: 'both',
     widgetTaskbarSide: 'left',
+    taskbarMonitorTarget: 'primary',
     trayStyle: 'solid_card',
     widgetSize: 'standard',
     widgetBorderWidth: 'thin',
@@ -137,6 +138,12 @@ export default function App() {
       next.snoozeMinutes = Math.max(1, Math.min(240, Math.round(next.snoozeMinutes)));
       next.leftOffsetPx = Math.max(0, Math.min(7680, Math.round(next.leftOffsetPx)));
       next.rightOffsetPx = Math.max(0, Math.min(7680, Math.round(next.rightOffsetPx)));
+      const rawTarget = (next.taskbarMonitorTarget ?? 'primary').trim().toLowerCase();
+      if (rawTarget === 'all' || rawTarget === 'primary' || /^display:[1-9]\d*$/.test(rawTarget)) {
+        next.taskbarMonitorTarget = rawTarget;
+      } else {
+        next.taskbarMonitorTarget = 'primary';
+      }
       return next;
     });
   }, []);

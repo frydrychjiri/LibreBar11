@@ -53,6 +53,7 @@ export interface WindowsAppConfig {
   unit: GlucoseUnit;
   placementMode: PlacementMode;
   widgetTaskbarSide: WidgetTaskbarSide;
+  taskbarMonitorTarget: string;
   trayStyle: TrayStyle;
   widgetSize: WidgetSizeMode;
   widgetBorderWidth: WidgetBorderWidthMode;
