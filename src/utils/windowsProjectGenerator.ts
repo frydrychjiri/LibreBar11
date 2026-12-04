@@ -7299,7 +7299,7 @@ namespace LibreBar11
             }
         }
 
-        private TaskbarWidgetWindow CreateWidgetWindow(Win32TaskbarHelper.MonitorDisplayInfo display)
+        private TaskbarWidgetWindow CreateWidgetWindow(MonitorDisplayInfo display)
         {
             var w = new TaskbarWidgetWindow
             {
@@ -7320,7 +7320,7 @@ namespace LibreBar11
         private void SyncWidgetInstances()
         {
             var targets = _config.Placement == PlacementMode.TrayOnly
-                ? new List<Win32TaskbarHelper.MonitorDisplayInfo>()
+                ? new List<MonitorDisplayInfo>()
                 : Win32TaskbarHelper.GetTargetDisplays(_config.TaskbarMonitorTarget);
 
             var remainingExisting = new List<TaskbarWidgetWindow>(_widgets);
