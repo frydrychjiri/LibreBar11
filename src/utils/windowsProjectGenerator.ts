@@ -77,7 +77,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.2.2-beta.1</Version>
+    <Version>1.2.3-beta.1</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -89,7 +89,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.2.2.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.2.3.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -838,7 +838,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.2.2-beta.1");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.2.3-beta.1");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -1229,6 +1229,7 @@ namespace LibreBar11.Services
         private static HwndSource? _widgetHwndSource;
         private static IntPtr _taskbarHookedHwnd = IntPtr.Zero;
         private static uint _taskbarCreatedMsg;
+        private static bool _isEnsuringAboveTaskbar;
         [ThreadStatic]
         private static StringBuilder? _tlsClsBuf;
 
@@ -1286,7 +1287,7 @@ namespace LibreBar11.Services
         [DllImport("user32.dll")]
         private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
 
-        [DllImport("user32.dll")]
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
 
         [DllImport("user32.dll")]
@@ -1582,7 +1583,7 @@ namespace LibreBar11.Services
 
         private static IntPtr ResolveTaskbarForWindow(Window window, IntPtr explicitTaskbarHwnd)
         {
-            if (explicitTaskbarHwnd != IntPtr.Zero)
+            if (explicitTaskbarHwnd != IntPtr.Zero && GetWindowRect(explicitTaskbarHwnd, out _))
                 return explicitTaskbarHwnd;
 
             var handle = new WindowInteropHelper(window).Handle;
@@ -1593,7 +1594,7 @@ namespace LibreBar11.Services
                 {
                     foreach (IntPtr tb in _cachedTaskbarHwnds)
                     {
-                        if (MonitorFromWindow(tb, MONITOR_DEFAULTTONEAREST) == wMon)
+                        if (GetWindowRect(tb, out _) && MonitorFromWindow(tb, MONITOR_DEFAULTTONEAREST) == wMon)
                             return tb;
                     }
                 }
@@ -1616,49 +1617,64 @@ namespace LibreBar11.Services
 
         private static void TriggerReanchorSequence(bool forceFirstPass)
         {
-            if (forceFirstPass)
-                _forceReassertOnNextPass = true;
+            try
+            {
+                if (forceFirstPass)
+                    _forceReassertOnNextPass = true;
 
-            foreach (var w in GetAliveTrackedWidgets())
-            {
-                if (w.IsVisible)
-                    EnsureWidgetAboveTaskbar(w, allowReshowFallback: true);
+                foreach (var w in GetAliveTrackedWidgets())
+                {
+                    if (w.IsVisible)
+                        EnsureWidgetAboveTaskbar(w, allowReshowFallback: true);
+                }
+                if (_reanchorTimer != null)
+                {
+                    _reanchorTimer.Stop();
+                    _reanchorPass = 0;
+                    _reanchorTimer.Interval = TimeSpan.FromMilliseconds(80);
+                    _reanchorTimer.Start();
+                }
             }
-            if (_reanchorTimer != null)
+            catch
             {
-                _reanchorTimer.Stop();
-                _reanchorPass = 0;
-                _reanchorTimer.Interval = TimeSpan.FromMilliseconds(80);
-                _reanchorTimer.Start();
+                // Ignore transient Win32 errors during shell transitions
             }
         }
 
         private static void OnDisplaySettingsChanged(object? sender, EventArgs e)
         {
-            GetConnectedDisplays();
             var dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher != null)
+            if (dispatcher == null) return;
+
+            dispatcher.BeginInvoke(() =>
             {
-                dispatcher.BeginInvoke(() =>
+                try
                 {
+                    GetConnectedDisplays();
                     DisplayTopologyChanged?.Invoke();
                     FullscreenOrGeometryChanged?.Invoke(true);
-                });
-            }
-            else
-            {
-                DisplayTopologyChanged?.Invoke();
-                FullscreenOrGeometryChanged?.Invoke(true);
-            }
+                }
+                catch
+                {
+                    // Ignore transient errors while display topology settles
+                }
+            });
         }
 
         private static IntPtr OnWidgetWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            if (_taskbarCreatedMsg != 0 && (uint)msg == _taskbarCreatedMsg)
+            try
             {
-                GetConnectedDisplays();
-                DisplayTopologyChanged?.Invoke();
-                FullscreenOrGeometryChanged?.Invoke(true);
+                if (_taskbarCreatedMsg != 0 && (uint)msg == _taskbarCreatedMsg)
+                {
+                    GetConnectedDisplays();
+                    DisplayTopologyChanged?.Invoke();
+                    FullscreenOrGeometryChanged?.Invoke(true);
+                }
+            }
+            catch
+            {
+                // Ignore transient errors when Explorer taskbar restarts
             }
             return IntPtr.Zero;
         }
@@ -1730,10 +1746,17 @@ namespace LibreBar11.Services
                 };
                 _reanchorTimer.Tick += (_, _) =>
                 {
-                    foreach (var target in GetAliveTrackedWidgets())
+                    try
                     {
-                        if (target.IsVisible)
-                            EnsureWidgetAboveTaskbar(target, allowReshowFallback: true);
+                        foreach (var target in GetAliveTrackedWidgets())
+                        {
+                            if (target.IsVisible)
+                                EnsureWidgetAboveTaskbar(target, allowReshowFallback: true);
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore transient Z-order errors
                     }
 
                     if (_reanchorPass == 0 && _reanchorTimer != null)
@@ -1766,18 +1789,26 @@ namespace LibreBar11.Services
                 };
                 _shellWatchTimer.Tick += (_, _) =>
                 {
-                    _shellWatchTicks++;
-                    bool shellOpen = IsShellOverlayOpen();
-                    if (!shellOpen || _shellWatchTicks > 160)
+                    try
+                    {
+                        _shellWatchTicks++;
+                        bool shellOpen = IsShellOverlayOpen();
+                        if (!shellOpen || _shellWatchTicks > 160)
+                        {
+                            _shellWatchTimer?.Stop();
+                            _shellWatchTicks = 0;
+                            bool justClosed = _wasShellOverlayOpen && !shellOpen;
+                            _wasShellOverlayOpen = shellOpen;
+                            if (justClosed)
+                            {
+                                TriggerReanchorSequence(forceFirstPass: true);
+                            }
+                        }
+                    }
+                    catch
                     {
                         _shellWatchTimer?.Stop();
                         _shellWatchTicks = 0;
-                        bool justClosed = _wasShellOverlayOpen && !shellOpen;
-                        _wasShellOverlayOpen = shellOpen;
-                        if (justClosed)
-                        {
-                            TriggerReanchorSequence(forceFirstPass: true);
-                        }
                     }
                 };
             }
@@ -1786,71 +1817,78 @@ namespace LibreBar11.Services
 
             _winEventProc = (_, eventType, hwnd, idObject, idChild, _, _) =>
             {
-                if (eventType == EVENT_OBJECT_LOCATIONCHANGE)
+                try
                 {
-                    if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero)
-                        return;
-                    IntPtr fg = GetForegroundWindow();
-                    bool isTaskbarOrTray = _cachedTaskbarHwnds.Contains(hwnd) || _cachedRightAnchorHwnds.Contains(hwnd);
-                    if (hwnd != fg && !isTaskbarOrTray)
-                        return;
-
-                    FullscreenOrGeometryChanged?.Invoke(isTaskbarOrTray);
-                    return;
-                }
-
-                if (eventType == EVENT_OBJECT_FOCUS)
-                {
-                    if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero)
-                        return;
-                    if (!_wasShellOverlayOpen && !IsTaskbarOrChild(hwnd))
-                        return;
-                }
-                else if (eventType == EVENT_OBJECT_CLOAKED || eventType == EVENT_OBJECT_UNCLOAKED)
-                {
-                    if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero)
-                        return;
-                    IntPtr fg = GetForegroundWindow();
-                    if (!_wasShellOverlayOpen && !IsShellOverlayWindow(hwnd) && hwnd != fg)
-                        return;
-                }
-
-                FullscreenOrGeometryChanged?.Invoke(false);
-
-                bool anyVisible = false;
-                foreach (var w in GetAliveTrackedWidgets())
-                {
-                    if (w.IsVisible)
+                    if (eventType == EVENT_OBJECT_LOCATIONCHANGE)
                     {
-                        anyVisible = true;
-                        break;
+                        if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero)
+                            return;
+                        IntPtr fg = GetForegroundWindow();
+                        bool isTaskbarOrTray = _cachedTaskbarHwnds.Contains(hwnd) || _cachedRightAnchorHwnds.Contains(hwnd);
+                        if (hwnd != fg && !isTaskbarOrTray)
+                            return;
+
+                        FullscreenOrGeometryChanged?.Invoke(isTaskbarOrTray);
+                        return;
                     }
-                }
-                if (!anyVisible)
-                    return;
 
-                bool shellOpen = IsShellOverlayOpen();
-                if (shellOpen)
-                {
-                    _wasShellOverlayOpen = true;
+                    if (eventType == EVENT_OBJECT_FOCUS)
+                    {
+                        if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero)
+                            return;
+                        if (!_wasShellOverlayOpen && !IsTaskbarOrChild(hwnd))
+                            return;
+                    }
+                    else if (eventType == EVENT_OBJECT_CLOAKED || eventType == EVENT_OBJECT_UNCLOAKED)
+                    {
+                        if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero)
+                            return;
+                        IntPtr fg = GetForegroundWindow();
+                        if (!_wasShellOverlayOpen && !IsShellOverlayWindow(hwnd) && hwnd != fg)
+                            return;
+                    }
+
+                    FullscreenOrGeometryChanged?.Invoke(false);
+
+                    bool anyVisible = false;
+                    foreach (var w in GetAliveTrackedWidgets())
+                    {
+                        if (w.IsVisible)
+                        {
+                            anyVisible = true;
+                            break;
+                        }
+                    }
+                    if (!anyVisible)
+                        return;
+
+                    bool shellOpen = IsShellOverlayOpen();
+                    if (shellOpen)
+                    {
+                        _wasShellOverlayOpen = true;
+                        _shellWatchTicks = 0;
+                        if (_shellWatchTimer != null && !_shellWatchTimer.IsEnabled)
+                            _shellWatchTimer.Start();
+                        return;
+                    }
+
+                    bool justClosedShell = _wasShellOverlayOpen;
+                    _wasShellOverlayOpen = false;
+                    _shellWatchTimer?.Stop();
                     _shellWatchTicks = 0;
-                    if (_shellWatchTimer != null && !_shellWatchTimer.IsEnabled)
-                        _shellWatchTimer.Start();
-                    return;
+
+                    IntPtr fgHwnd = GetForegroundWindow();
+                    IntPtr fgRoot = GetRootWindowSafe(fgHwnd);
+                    bool taskbarFocused = _cachedTaskbarHwnds.Contains(fgHwnd) ||
+                        _cachedTaskbarHwnds.Contains(fgRoot) ||
+                        IsTaskbarOrChild(fgHwnd);
+
+                    TriggerReanchorSequence(forceFirstPass: justClosedShell || taskbarFocused);
                 }
-
-                bool justClosedShell = _wasShellOverlayOpen;
-                _wasShellOverlayOpen = false;
-                _shellWatchTimer?.Stop();
-                _shellWatchTicks = 0;
-
-                IntPtr fgHwnd = GetForegroundWindow();
-                IntPtr fgRoot = GetRootWindowSafe(fgHwnd);
-                bool taskbarFocused = _cachedTaskbarHwnds.Contains(fgHwnd) ||
-                    _cachedTaskbarHwnds.Contains(fgRoot) ||
-                    IsTaskbarOrChild(fgHwnd);
-
-                TriggerReanchorSequence(forceFirstPass: justClosedShell || taskbarFocused);
+                catch
+                {
+                    // Never allow WinEvent callback exceptions to terminate the WPF message loop
+                }
             };
 
             _hookFg = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
@@ -1918,74 +1956,92 @@ namespace LibreBar11.Services
 
         public static void EnsureWidgetAboveTaskbar(Window window, IntPtr explicitTaskbarHwnd = default, bool allowReshowFallback = true)
         {
-            var handle = new WindowInteropHelper(window).Handle;
-            if (handle == IntPtr.Zero) return;
-
-            if (IsShellOverlayOpen())
+            if (_isEnsuringAboveTaskbar) return;
+            _isEnsuringAboveTaskbar = true;
+            try
             {
-                _wasShellOverlayOpen = true;
+                var handle = new WindowInteropHelper(window).Handle;
+                if (handle == IntPtr.Zero) return;
+
+                if (IsShellOverlayOpen())
+                {
+                    _wasShellOverlayOpen = true;
+                    _shellWatchTicks = 0;
+                    if (_shellWatchTimer != null && !_shellWatchTimer.IsEnabled)
+                        _shellWatchTimer.Start();
+                    return;
+                }
+
+                bool justClosedShell = _wasShellOverlayOpen;
+                _wasShellOverlayOpen = false;
+                _shellWatchTimer?.Stop();
                 _shellWatchTicks = 0;
-                if (_shellWatchTimer != null && !_shellWatchTimer.IsEnabled)
-                    _shellWatchTimer.Start();
-                return;
-            }
 
-            bool justClosedShell = _wasShellOverlayOpen;
-            _wasShellOverlayOpen = false;
-            _shellWatchTimer?.Stop();
-            _shellWatchTicks = 0;
+                bool forceReassert = _forceReassertOnNextPass || justClosedShell;
+                _forceReassertOnNextPass = false;
 
-            bool forceReassert = _forceReassertOnNextPass || justClosedShell;
-            _forceReassertOnNextPass = false;
+                if (!IsWindowVisible(handle) && window.IsVisible)
+                    ShowWindow(handle, SW_SHOWNOACTIVATE);
 
-            if (!IsWindowVisible(handle) && window.IsVisible)
-                ShowWindow(handle, SW_SHOWNOACTIVATE);
-
-            IntPtr taskbarHwnd = ResolveTaskbarForWindow(window, explicitTaskbarHwnd);
-            bool lostTopMost = (GetWindowLong(handle, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0;
-            bool taskbarAbove = taskbarHwnd != IntPtr.Zero && IsTaskbarAboveWidget(handle, taskbarHwnd);
-            if (taskbarHwnd == IntPtr.Zero || lostTopMost || taskbarAbove || forceReassert)
-            {
-                const uint flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
-                SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, flags | SWP_SHOWWINDOW);
-                if (taskbarHwnd != IntPtr.Zero && (forceReassert || IsTaskbarAboveWidget(handle, taskbarHwnd)))
+                IntPtr taskbarHwnd = ResolveTaskbarForWindow(window, explicitTaskbarHwnd);
+                bool lostTopMost = (GetWindowLong(handle, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0;
+                bool taskbarAbove = taskbarHwnd != IntPtr.Zero && IsTaskbarAboveWidget(handle, taskbarHwnd);
+                if (taskbarHwnd == IntPtr.Zero || lostTopMost || taskbarAbove || forceReassert)
                 {
-                    SetWindowPos(taskbarHwnd, handle, 0, 0, 0, 0, flags);
+                    const uint flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
                     SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, flags | SWP_SHOWWINDOW);
-                }
-
-                lostTopMost = (GetWindowLong(handle, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0;
-                if (lostTopMost || (taskbarHwnd != IntPtr.Zero && IsTaskbarAboveWidget(handle, taskbarHwnd)))
-                {
-                    window.Topmost = false;
-                    window.Topmost = true;
-                    ConfigureTaskbarOverlayStyles(window);
-                    SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, flags | SWP_SHOWWINDOW);
-                    if (taskbarHwnd != IntPtr.Zero)
-                        SetWindowPos(taskbarHwnd, handle, 0, 0, 0, 0, flags);
-                }
-
-                IntPtr fgRoot = GetRootWindowSafe(GetForegroundWindow());
-                _lastReshowByHwnd.TryGetValue(handle, out DateTime lastReshow);
-                if (allowReshowFallback &&
-                    taskbarHwnd != IntPtr.Zero &&
-                    IsTaskbarAboveWidget(handle, taskbarHwnd) &&
-                    (forceReassert || fgRoot != taskbarHwnd) &&
-                    (DateTime.UtcNow - lastReshow).TotalMilliseconds >= 2500)
-                {
-                    _lastReshowByHwnd[handle] = DateTime.UtcNow;
-                    window.Hide();
-                    window.Show();
-                    ConfigureTaskbarOverlayStyles(window);
-                    var refreshedHandle = new WindowInteropHelper(window).Handle;
-                    if (refreshedHandle != IntPtr.Zero)
+                    if (taskbarHwnd != IntPtr.Zero && (forceReassert || IsTaskbarAboveWidget(handle, taskbarHwnd)))
                     {
-                        SetWindowPos(refreshedHandle, HWND_TOPMOST, 0, 0, 0, 0, flags | SWP_SHOWWINDOW);
-                        SetWindowPos(taskbarHwnd, refreshedHandle, 0, 0, 0, 0, flags);
+                        SetWindowPos(taskbarHwnd, handle, 0, 0, 0, 0, flags);
+                        SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, flags | SWP_SHOWWINDOW);
+                    }
+
+                    lostTopMost = (GetWindowLong(handle, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0;
+                    if (lostTopMost || (taskbarHwnd != IntPtr.Zero && IsTaskbarAboveTaskbarCheck(handle, taskbarHwnd)))
+                    {
+                        window.Topmost = false;
+                        window.Topmost = true;
+                        ConfigureTaskbarOverlayStyles(window);
+                        SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, flags | SWP_SHOWWINDOW);
+                        if (taskbarHwnd != IntPtr.Zero)
+                            SetWindowPos(taskbarHwnd, handle, 0, 0, 0, 0, flags);
+                    }
+
+                    IntPtr fgRoot = GetRootWindowSafe(GetForegroundWindow());
+                    _lastReshowByHwnd.TryGetValue(handle, out DateTime lastReshow);
+                    if (allowReshowFallback &&
+                        taskbarHwnd != IntPtr.Zero &&
+                        IsTaskbarAboveWidget(handle, taskbarHwnd) &&
+                        (forceReassert || fgRoot != taskbarHwnd) &&
+                        (DateTime.UtcNow - lastReshow).TotalMilliseconds >= 2500)
+                    {
+                        _lastReshowByHwnd[handle] = DateTime.UtcNow;
+                        window.Hide();
+                        window.Show();
+                        if (window.IsVisible && window.Opacity < 0.99)
+                            window.Opacity = 1.0;
+                        ConfigureTaskbarOverlayStyles(window);
+                        var refreshedHandle = new WindowInteropHelper(window).Handle;
+                        if (refreshedHandle != IntPtr.Zero)
+                        {
+                            SetWindowPos(refreshedHandle, HWND_TOPMOST, 0, 0, 0, 0, flags | SWP_SHOWWINDOW);
+                            SetWindowPos(taskbarHwnd, refreshedHandle, 0, 0, 0, 0, flags);
+                        }
                     }
                 }
             }
+            catch
+            {
+                // Ignore transient Z-order failures if a window is closing
+            }
+            finally
+            {
+                _isEnsuringAboveTaskbar = false;
+            }
         }
+
+        private static bool IsTaskbarAboveTaskbarCheck(IntPtr widgetHwnd, IntPtr taskbarHwnd) =>
+            IsTaskbarAboveWidget(widgetHwnd, taskbarHwnd);
 
         public static void ForceTopMostAboveTaskbar(Window window)
         {
@@ -2145,7 +2201,7 @@ namespace LibreBar11.Services
             }
         }
 
-        public static void AnchorToTaskbar(Window window, IntPtr taskbarHwnd, TaskbarAlignment alignment, int leftOffsetPx, int rightOffsetPx)
+        public static void AnchorToTaskbar(Window window, IntPtr taskbarHwnd, TaskbarAlignment alignment, int leftOffsetPx, int rightOffsetPx, bool allowReshowFallback = true)
         {
             if (taskbarHwnd == IntPtr.Zero)
                 taskbarHwnd = ResolveTaskbarForWindow(window, IntPtr.Zero);
@@ -2165,7 +2221,7 @@ namespace LibreBar11.Services
                 }
             }
 
-            EnsureWidgetAboveTaskbar(window, taskbarHwnd);
+            EnsureWidgetAboveTaskbar(window, taskbarHwnd, allowReshowFallback);
         }
 
         public static void PositionPopupAboveSource(
@@ -2224,8 +2280,10 @@ namespace LibreBar11.Services
             }
 
             var popSource = PresentationSource.FromVisual(popup);
-            double scaleX = popSource?.CompositionTarget?.TransformToDevice.M11 ?? tbScale;
-            double scaleY = popSource?.CompositionTarget?.TransformToDevice.M22 ?? tbScale;
+            double rawScaleX = popSource?.CompositionTarget?.TransformToDevice.M11 ?? tbScale;
+            double rawScaleY = popSource?.CompositionTarget?.TransformToDevice.M22 ?? tbScale;
+            double scaleX = double.IsFinite(rawScaleX) && rawScaleX > 0.1 ? rawScaleX : tbScale;
+            double scaleY = double.IsFinite(rawScaleY) && rawScaleY > 0.1 ? rawScaleY : tbScale;
 
             int popW = 0;
             int popH = 0;
@@ -2418,7 +2476,11 @@ namespace LibreBar11.Views
                 if (IsVisible && e.WidthChanged)
                     WidgetSizeChanged?.Invoke(this);
             };
-            Deactivated += (_, _) => Win32TaskbarHelper.EnsureWidgetAboveTaskbar(this, TargetTaskbarHwnd);
+            Deactivated += (_, _) =>
+            {
+                if (IsVisible)
+                    Win32TaskbarHelper.EnsureWidgetAboveTaskbar(this, TargetTaskbarHwnd, allowReshowFallback: false);
+            };
         }
 
         public void HidePrepared()
@@ -2435,17 +2497,25 @@ namespace LibreBar11.Views
             {
                 if (!IsVisible) return;
                 if (Opacity >= 0.99) return;
-                var anim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(110))
+                try
                 {
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-                };
-                anim.Completed += (_, _) =>
+                    var anim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(110))
+                    {
+                        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                    };
+                    anim.Completed += (_, _) =>
+                    {
+                        BeginAnimation(OpacityProperty, null);
+                        if (IsVisible)
+                            Opacity = 1.0;
+                    };
+                    BeginAnimation(OpacityProperty, anim);
+                }
+                catch
                 {
                     BeginAnimation(OpacityProperty, null);
-                    if (IsVisible)
-                        Opacity = 1.0;
-                };
-                BeginAnimation(OpacityProperty, anim);
+                    Opacity = 1.0;
+                }
             });
         }
 
@@ -3520,7 +3590,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.2.2-beta.1" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.2.3-beta.1" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -3955,7 +4025,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.2.2-beta.1" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.2.3-beta.1" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -4482,7 +4552,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.2.2-beta.1";
+        public const string AppVersionLabel = "v1.2.3-beta.1";
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
@@ -7219,6 +7289,8 @@ namespace LibreBar11.Views
   const appCs = `using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -7245,12 +7317,18 @@ namespace LibreBar11
         private AppConfig _config = null!;
         private LibreLinkUpClient _client = null!;
         private readonly List<TaskbarWidgetWindow> _widgets = new();
+        private readonly HashSet<TaskbarWidgetWindow> _anchoringWidgets = new();
         private FlyoutWindow _flyout = null!;
         private AlarmMenuWindow _alarmMenu = null!;
         private Forms.NotifyIcon _trayIcon = null!;
         private DispatcherTimer _pollTimer = null!;
         private DispatcherTimer _ageTimer = null!;
         private DispatcherTimer _blinkTimer = null!;
+
+        private bool _isShuttingDown;
+        private bool _isSyncingWidgets;
+        private bool _isUpdatingTaskbarPosition;
+        private bool _pendingPositionForceAnchor;
 
         private readonly Dictionary<long, (DateTimeOffset TimeUtc, int MgDl)> _historyCache24h = new();
         private GlucoseReading? _latestReading;
@@ -7272,6 +7350,32 @@ namespace LibreBar11
         private string _lastWidgetSignature = string.Empty;
         private string _lastTraySignature = string.Empty;
         private string _lastTooltip = string.Empty;
+
+        private static void LogLocalError(string source, Exception? ex)
+        {
+            if (ex == null) return;
+            try
+            {
+                string dir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "LibreBar11");
+                Directory.CreateDirectory(dir);
+                string logPath = Path.Combine(dir, "last-error.log");
+                string entry = $"[{DateTimeOffset.UtcNow:O}] {source}{Environment.NewLine}{ex}{Environment.NewLine}---{Environment.NewLine}";
+                if (File.Exists(logPath) && new FileInfo(logPath).Length > 32 * 1024)
+                {
+                    File.WriteAllText(logPath, entry, Encoding.UTF8);
+                }
+                else
+                {
+                    File.AppendAllText(logPath, entry, Encoding.UTF8);
+                }
+            }
+            catch
+            {
+                // Ignore local diagnostic log write failures
+            }
+        }
 
         private bool IsActivelyBlinking =>
             _activeAlarmKind != AlarmKind.None &&
@@ -7320,87 +7424,115 @@ namespace LibreBar11
 
         private void SyncWidgetInstances()
         {
-            var targets = _config.Placement == PlacementMode.TrayOnly
-                ? new List<MonitorDisplayInfo>()
-                : Win32TaskbarHelper.GetTargetDisplays(_config.TaskbarMonitorTarget);
-
-            var remainingExisting = new List<TaskbarWidgetWindow>(_widgets);
-            var nextWidgets = new List<TaskbarWidgetWindow>();
-            bool changed = false;
-
-            foreach (var display in targets)
+            if (_isShuttingDown || _isSyncingWidgets) return;
+            _isSyncingWidgets = true;
+            try
             {
-                TaskbarWidgetWindow? match = null;
-                for (int i = 0; i < remainingExisting.Count; i++)
+                var targets = _config.Placement == PlacementMode.TrayOnly
+                    ? new List<MonitorDisplayInfo>()
+                    : Win32TaskbarHelper.GetTargetDisplays(_config.TaskbarMonitorTarget);
+
+                var remainingExisting = new List<TaskbarWidgetWindow>(_widgets);
+                var nextWidgets = new List<TaskbarWidgetWindow>();
+                bool changed = false;
+
+                foreach (var display in targets)
                 {
-                    var candidate = remainingExisting[i];
-                    if ((display.TaskbarHwnd != IntPtr.Zero && candidate.TargetTaskbarHwnd == display.TaskbarHwnd) ||
-                        (display.MonitorHandle != IntPtr.Zero && candidate.TargetMonitorHandle == display.MonitorHandle) ||
-                        candidate.TargetDisplayNumber == display.DisplayNumber)
+                    TaskbarWidgetWindow? match = null;
+                    for (int i = 0; i < remainingExisting.Count; i++)
                     {
-                        match = candidate;
-                        remainingExisting.RemoveAt(i);
+                        var candidate = remainingExisting[i];
+                        if ((display.TaskbarHwnd != IntPtr.Zero && candidate.TargetTaskbarHwnd == display.TaskbarHwnd) ||
+                            (display.MonitorHandle != IntPtr.Zero && candidate.TargetMonitorHandle == display.MonitorHandle) ||
+                            candidate.TargetDisplayNumber == display.DisplayNumber)
+                        {
+                            match = candidate;
+                            remainingExisting.RemoveAt(i);
+                            break;
+                        }
+                    }
+
+                    if (match != null)
+                    {
+                        if (match.TargetTaskbarHwnd != display.TaskbarHwnd ||
+                            match.TargetMonitorHandle != display.MonitorHandle ||
+                            match.TargetDisplayNumber != display.DisplayNumber ||
+                            match.IsSecondaryTaskbar != !display.IsPrimary)
+                        {
+                            changed = true;
+                        }
+                        match.TargetTaskbarHwnd = display.TaskbarHwnd;
+                        match.TargetMonitorHandle = display.MonitorHandle;
+                        match.TargetDisplayNumber = display.DisplayNumber;
+                        match.IsSecondaryTaskbar = !display.IsPrimary;
+                        match.RefreshTranslations();
+                        nextWidgets.Add(match);
+                    }
+                    else
+                    {
+                        var created = CreateWidgetWindow(display);
+                        nextWidgets.Add(created);
+                        changed = true;
+                    }
+                }
+
+                foreach (var obsolete in remainingExisting)
+                {
+                    changed = true;
+                    try
+                    {
+                        Win32TaskbarHelper.DetachTaskbarCreatedHook(obsolete);
+                        obsolete.HidePrepared();
+                        obsolete.Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        LogLocalError("SyncWidgetInstances.CloseObsolete", ex);
+                    }
+                }
+
+                _widgets.Clear();
+                _widgets.AddRange(nextWidgets);
+
+                if (changed)
+                {
+                    _lastWidgetSignature = string.Empty;
+                    foreach (var w in _widgets.ToArray())
+                        ApplyCurrentStateToWidget(w);
+                }
+
+                Win32TaskbarHelper.InstallForegroundZOrderHooks(_widgets);
+                foreach (var w in _widgets)
+                {
+                    if (w.IsVisible)
+                    {
+                        Win32TaskbarHelper.EnsureTaskbarCreatedHook(w);
                         break;
                     }
                 }
-
-                if (match != null)
-                {
-                    if (match.TargetTaskbarHwnd != display.TaskbarHwnd ||
-                        match.TargetMonitorHandle != display.MonitorHandle ||
-                        match.TargetDisplayNumber != display.DisplayNumber ||
-                        match.IsSecondaryTaskbar != !display.IsPrimary)
-                    {
-                        changed = true;
-                    }
-                    match.TargetTaskbarHwnd = display.TaskbarHwnd;
-                    match.TargetMonitorHandle = display.MonitorHandle;
-                    match.TargetDisplayNumber = display.DisplayNumber;
-                    match.IsSecondaryTaskbar = !display.IsPrimary;
-                    match.RefreshTranslations();
-                    nextWidgets.Add(match);
-                }
-                else
-                {
-                    var created = CreateWidgetWindow(display);
-                    nextWidgets.Add(created);
-                    changed = true;
-                }
             }
-
-            foreach (var obsolete in remainingExisting)
+            catch (Exception ex)
             {
-                changed = true;
-                Win32TaskbarHelper.DetachTaskbarCreatedHook(obsolete);
-                obsolete.HidePrepared();
-                obsolete.Close();
+                LogLocalError("SyncWidgetInstances", ex);
             }
-
-            _widgets.Clear();
-            _widgets.AddRange(nextWidgets);
-
-            if (changed)
+            finally
             {
-                _lastWidgetSignature = string.Empty;
-                foreach (var w in _widgets)
-                    ApplyCurrentStateToWidget(w);
+                _isSyncingWidgets = false;
             }
-
-            Win32TaskbarHelper.InstallForegroundZOrderHooks(_widgets);
         }
 
         private void RefreshAllWidgetTranslations()
         {
-            foreach (var w in _widgets)
+            foreach (var w in _widgets.ToArray())
                 w.RefreshTranslations();
         }
 
         private void EnsureAllWidgetsAboveTaskbar()
         {
-            foreach (var w in _widgets)
+            foreach (var w in _widgets.ToArray())
             {
                 if (w.IsVisible)
-                    Win32TaskbarHelper.EnsureWidgetAboveTaskbar(w, w.TargetTaskbarHwnd);
+                    Win32TaskbarHelper.EnsureWidgetAboveTaskbar(w, w.TargetTaskbarHwnd, allowReshowFallback: false);
             }
         }
 
@@ -7476,6 +7608,20 @@ namespace LibreBar11
         {
             base.OnStartup(e);
 
+            DispatcherUnhandledException += (_, args) =>
+            {
+                LogLocalError("DispatcherUnhandledException", args.Exception);
+                if (!_isShuttingDown && args.Exception is not OutOfMemoryException)
+                    args.Handled = true;
+            };
+            AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+                LogLocalError("DomainUnhandledException", args.ExceptionObject as Exception);
+            TaskScheduler.UnobservedTaskException += (_, args) =>
+            {
+                LogLocalError("UnobservedTaskException", args.Exception);
+                args.SetObserved();
+            };
+
             _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out bool createdNew);
             if (!createdNew)
             {
@@ -7536,13 +7682,6 @@ namespace LibreBar11
 
             _flyout = new FlyoutWindow(_config);
             _alarmMenu = new AlarmMenuWindow();
-
-            Win32TaskbarHelper.FullscreenOrGeometryChanged += taskbarMoved =>
-                UpdateTaskbarPosition(forceAnchor: taskbarMoved);
-            Win32TaskbarHelper.DisplayTopologyChanged += OnDisplayTopologyChanged;
-            Win32TaskbarHelper.EnsureDisplayEventsSubscribed();
-
-            SyncWidgetInstances();
 
             _flyout.ConfigSaved += async (shouldReconnect) =>
             {
@@ -7709,6 +7848,12 @@ namespace LibreBar11
             _pollTimer.Tick += async (_, _) => await RefreshDataAsync();
             _pollTimer.Start();
 
+            Win32TaskbarHelper.FullscreenOrGeometryChanged += taskbarMoved =>
+                UpdateTaskbarPosition(forceAnchor: taskbarMoved);
+            Win32TaskbarHelper.DisplayTopologyChanged += OnDisplayTopologyChanged;
+            Win32TaskbarHelper.EnsureDisplayEventsSubscribed();
+
+            SyncWidgetInstances();
             UpdateTaskbarPosition(forceAnchor: true);
 
             bool hasSavedCreds = !string.IsNullOrWhiteSpace(_config.Email) && !string.IsNullOrWhiteSpace(_config.GetPassword());
@@ -7756,7 +7901,7 @@ namespace LibreBar11
             UpdateAgeTimerInterval();
 
             bool darkTheme = ResolveIsDarkTheme();
-            foreach (var w in _widgets)
+            foreach (var w in _widgets.ToArray())
                 ApplyCurrentStateToWidget(w);
 
             var oldIcon = _trayIcon.Icon;
@@ -7807,46 +7952,93 @@ namespace LibreBar11
 
         private void UpdateSingleWidgetPosition(TaskbarWidgetWindow w, bool forceAnchor)
         {
-            bool allowOverFullscreen = _config.ShowOverFullscreenOnAlarm && IsActivelyBlinking;
-            bool showWidget = _config.Placement != PlacementMode.TrayOnly &&
-                              (allowOverFullscreen || !Win32TaskbarHelper.IsFullscreenAppActive(w.TargetMonitorHandle));
-            if (showWidget)
+            if (_isShuttingDown) return;
+            if (_anchoringWidgets.Contains(w)) return;
+            _anchoringWidgets.Add(w);
+            try
             {
-                if (!w.IsVisible)
+                bool allowOverFullscreen = _config.ShowOverFullscreenOnAlarm && IsActivelyBlinking;
+                bool showWidget = _config.Placement != PlacementMode.TrayOnly &&
+                                  (allowOverFullscreen || !Win32TaskbarHelper.IsFullscreenAppActive(w.TargetMonitorHandle));
+                if (showWidget)
                 {
-                    ApplyCurrentStateToWidget(w);
-                    Win32TaskbarHelper.PrePositionForTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx);
-                    w.Show();
-                    Win32TaskbarHelper.EnsureTaskbarCreatedHook(w);
-                    Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx);
-                    w.RevealAfterAnchor();
+                    if (!w.IsVisible)
+                    {
+                        ApplyCurrentStateToWidget(w);
+                        Win32TaskbarHelper.PrePositionForTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx);
+                        w.Show();
+                        Win32TaskbarHelper.EnsureTaskbarCreatedHook(w);
+                        Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false);
+                        w.RevealAfterAnchor();
+                    }
+                    else
+                    {
+                        if (forceAnchor)
+                            Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false);
+                        if (w.Opacity < 0.99)
+                            w.RevealAfterAnchor();
+                    }
                 }
-                else if (forceAnchor)
+                else if (w.IsVisible)
                 {
-                    Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx);
+                    w.HidePrepared();
                 }
             }
-            else if (w.IsVisible)
+            catch (Exception ex)
             {
-                w.HidePrepared();
+                LogLocalError("UpdateSingleWidgetPosition", ex);
+            }
+            finally
+            {
+                _anchoringWidgets.Remove(w);
             }
         }
 
         private void UpdateTaskbarPosition(bool forceAnchor = true)
         {
-            if (forceAnchor || (_widgets.Count == 0 && _config.Placement != PlacementMode.TrayOnly))
+            if (_isShuttingDown) return;
+            if (_isUpdatingTaskbarPosition)
             {
-                SyncWidgetInstances();
+                if (forceAnchor)
+                    _pendingPositionForceAnchor = true;
+                return;
             }
 
-            foreach (var w in _widgets)
+            _isUpdatingTaskbarPosition = true;
+            try
             {
-                UpdateSingleWidgetPosition(w, forceAnchor);
-            }
+                bool nextForce = forceAnchor;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    _pendingPositionForceAnchor = false;
+                    if (_widgets.Count == 0 && _config.Placement != PlacementMode.TrayOnly)
+                    {
+                        SyncWidgetInstances();
+                    }
 
-            bool wantTray = _config.Placement != PlacementMode.TaskbarLeftOnly;
-            if (_trayIcon != null && _trayIcon.Visible != wantTray)
-                _trayIcon.Visible = wantTray;
+                    foreach (var w in _widgets.ToArray())
+                    {
+                        UpdateSingleWidgetPosition(w, nextForce);
+                    }
+
+                    bool wantTray = _config.Placement != PlacementMode.TaskbarLeftOnly;
+                    if (_trayIcon != null && _trayIcon.Visible != wantTray)
+                        _trayIcon.Visible = wantTray;
+
+                    if (!_pendingPositionForceAnchor)
+                        break;
+                    nextForce = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                LogLocalError("UpdateTaskbarPosition", ex);
+            }
+            finally
+            {
+                _pendingPositionForceAnchor = false;
+                _isUpdatingTaskbarPosition = false;
+            }
         }
 
         private AlarmKind EvaluateAlarm(int mgdl)
@@ -8014,10 +8206,10 @@ namespace LibreBar11
             if (_config.Placement != PlacementMode.TrayOnly &&
                 _config.TaskbarAlignment == TaskbarAlignment.Right)
             {
-                foreach (var w in _widgets)
+                foreach (var w in _widgets.ToArray())
                 {
                     if (w.IsVisible)
-                        Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx);
+                        Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false);
                 }
             }
         }
@@ -8071,7 +8263,7 @@ namespace LibreBar11
                             ? Media.Color.FromRgb(245, 158, 11)
                             : Media.Color.FromRgb(16, 185, 129);
 
-                    foreach (var w in _widgets)
+                    foreach (var w in _widgets.ToArray())
                     {
                         w.UpdateDisplay(
                             valueStr,
@@ -8091,7 +8283,7 @@ namespace LibreBar11
                         if (w.IsVisible)
                         {
                             w.UpdateLayout();
-                            Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx);
+                            Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false);
                         }
                     }
                 }
@@ -8193,14 +8385,19 @@ namespace LibreBar11
 
         private void ShutdownApp()
         {
+            _isShuttingDown = true;
             _pollTimer?.Stop();
             _ageTimer?.Stop();
             _blinkTimer?.Stop();
             Win32TaskbarHelper.UninstallHooks();
-            foreach (var w in _widgets)
+            foreach (var w in _widgets.ToArray())
             {
-                Win32TaskbarHelper.DetachTaskbarCreatedHook(w);
-                w.Close();
+                try
+                {
+                    Win32TaskbarHelper.DetachTaskbarCreatedHook(w);
+                    w.Close();
+                }
+                catch { }
             }
             _widgets.Clear();
             _showInstanceWaitHandle?.Unregister(null);
@@ -8274,7 +8471,7 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.2.2-beta.1)
+4. FUNKCE APLIKACE (v1.2.3-beta.1)
    - Podpora více monitorů ve Windows 11 (výběr Obrazovka 1, Obrazovka 2… přesně podle číslování v Nastavení Windows, nebo režim Všechny obrazovky najednou) se spolehlivým udržením nad primární i sekundární hlavní lištou a automatickou obnovou po připojení/odpojení displeje.
    - Zámek na konkrétní monitor při celoobrazovkových aplikacích a videích (skryje se vždy jen widget na monitoru s celoobrazovkovou aplikací) a otevírání přehledu i menu alarmu přímo nad kliknutým widgetem v rámci příslušné obrazovky a DPI.
    - Nativní zarovnání widgetu na hlavní liště Windows 11 vlevo nebo vpravo (těsně nalevo od oznamovací oblasti s dynamickým sledováním šířky tray ikon) a posun až 0–7680 px pro širokoúhlé a 8K monitory.

@@ -4,6 +4,10 @@
 
 ---
 
+## [1.2.3-beta.1] - 2026-12-04
+- **Oprava pádu aplikace při spuštění na Windows 11:** Opravena chyba v souběhu systémových událostí při startu aplikace a zobrazení ikony v oznamovací oblasti, kvůli které se widget na hlavní liště vůbec nezobrazil a proces `LibreBar11.exe` se po chvíli pozastavil a ukončil.
+- **Bezpečná synchronizace widgetů a monitorů bez zacyklení:** Úprava pořadí inicializace při startu, ochrana proti souběžnému překreslování pozice i Z-pořadí nad hlavním panelem a bezpečný přenos událostí změny displejů na hlavní vlákno aplikace (se záznamem případné neočekávané chyby pouze lokálně do `%AppData%\LibreBar11\last-error.log`).
+
 ## [1.2.2-beta.1] - 2026-12-04
 - **Výběr obrazovky pro widget (`Obrazovka`) v Nastavení i Průvodci:** Widget na hlavní liště Windows 11 lze nově umístit buď na **Hlavní obrazovku** (výchozí), na konkrétní připojený monitor (**`Obrazovka 1`**, **`Obrazovka 2`**… přesně podle číslování v Nastavení displejů Windows 11), nebo současně na **Všechny obrazovky**. Při připojení či odpojení monitoru se widget automaticky aktualizuje; pokud je uložený sekundární monitor dočasně odpojený, jeho volba se v konfiguraci zachová a widget se po dobu odpojení bezpečně zobrazí na hlavní obrazovce. V Průvodci prvním spuštěním se pole *Obrazovka* zobrazuje automaticky jen při více připojených monitorech a v režimu *Pouze ikona u hodin* se v obou místech zamkne a zešedne.
 - **Plná podpora sekundárních hlavních panelů Windows 11 a smíšeného DPI:** Aplikace nově rozpoznává jak primární lištu (`Shell_TrayWnd`), tak sekundární lišty na dalších monitorech (`Shell_SecondaryTrayWnd`) včetně pravého zarovnání těsně nalevo od hodin sekundární lišty i přepočtu souřadnic pro monitory s různým DPI měřítkem.
