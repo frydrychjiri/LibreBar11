@@ -31,6 +31,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -96,6 +98,98 @@ jobs:
           path: ./dist-exe/LibreBar11.exe
           if-no-files-found: error
 
+      - name: Prepare release notes
+        id: notes
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release)
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.ver.outputs.tag_name }}"
+          $ver = "${{ steps.ver.outputs.semver }}"
+          $repo = "${{ github.repository }}"
+
+          $prevTag = ""
+          $null = git rev-parse --verify "refs/tags/$tag" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $described = (git describe --tags --abbrev=0 "$tag^" 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($described) -and $described -ne $tag) {
+              $prevTag = $described
+            }
+          }
+          if ([string]::IsNullOrWhiteSpace($prevTag)) {
+            $allTags = @(git tag --sort=-creatordate 2>$null | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -ne $tag })
+            if ($allTags.Count -gt 0) {
+              $prevTag = $allTags[0]
+            }
+          }
+          $global:LASTEXITCODE = 0
+
+          $outLines = [System.Collections.Generic.List[string]]::new()
+          if (-not [string]::IsNullOrWhiteSpace($prevTag)) {
+            $outLines.Add("**Full Changelog**: https://github.com/$repo/compare/$prevTag...$tag")
+          } else {
+            $outLines.Add("**Full Changelog**: https://github.com/$repo/commits/$tag")
+          }
+
+          $workDir = (Get-Location).Path
+          $changelogPath = Join-Path $workDir "CHANGELOG.md"
+          $notesPath = Join-Path $workDir "release-notes.md"
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+
+          if (Test-Path -LiteralPath $changelogPath) {
+            $allLines = [System.IO.File]::ReadAllLines($changelogPath, $utf8NoBom)
+            $escapedVer = [regex]::Escape($ver)
+            $headingPattern = "^##\s+(?:\[v?$escapedVer\]|v?$escapedVer(?:\s+|$|$([char]0x2014)))"
+
+            $inSection = $false
+            $rawSection = [System.Collections.Generic.List[string]]::new()
+            foreach ($line in $allLines) {
+              if (-not $inSection) {
+                if ($line -match $headingPattern) {
+                  $inSection = $true
+                }
+                continue
+              }
+              if ($line -match '^##\s+') {
+                break
+              }
+              $rawSection.Add($line)
+            }
+
+            while ($rawSection.Count -gt 0 -and [string]::IsNullOrWhiteSpace($rawSection[0])) {
+              $rawSection.RemoveAt(0)
+            }
+            while ($rawSection.Count -gt 0 -and ([string]::IsNullOrWhiteSpace($rawSection[$rawSection.Count - 1]) -or $rawSection[$rawSection.Count - 1].Trim() -eq '---')) {
+              $rawSection.RemoveAt($rawSection.Count - 1)
+            }
+
+            $bodyLines = [System.Collections.Generic.List[string]]::new()
+            foreach ($line in $rawSection) {
+              if ($line -match '^###\s+(.+)$') {
+                $bodyLines.Add("**$($Matches[1].Trim())**")
+              } elseif ($line -match '^(\s*[-*]\s+)\*\*(.+?)\*\*\s*$') {
+                $inner = $Matches[2]
+                if ($inner -notmatch '\*\*') {
+                  $bodyLines.Add("$($Matches[1])$inner")
+                } else {
+                  $bodyLines.Add($line)
+                }
+              } else {
+                $bodyLines.Add($line)
+              }
+            }
+
+            if ($bodyLines.Count -gt 0) {
+              $outLines.Add("")
+              $outLines.Add("**Co se změnilo**")
+              foreach ($bLine in $bodyLines) {
+                $outLines.Add($bLine)
+              }
+            }
+          }
+
+          $content = ($outLines -join "`n") + "`n"
+          [System.IO.File]::WriteAllText($notesPath, $content, $utf8NoBom)
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release)
         uses: softprops/action-gh-release@v3
@@ -104,4 +198,4 @@ jobs:
           name: LibreBar 11 ${{ steps.ver.outputs.tag_name }}
           files: ./dist-exe/LibreBar11.exe
           prerelease: ${{ steps.ver.outputs.is_prerelease }}
-          generate_release_notes: true
+          body_path: ./release-notes.md
