@@ -76,7 +76,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.2.4-beta.1</Version>
+    <Version>1.2.5-beta.1</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -88,7 +88,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.2.4.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.2.5.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -862,7 +862,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.2.4-beta.1");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.2.5-beta.1");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -1683,7 +1683,7 @@ namespace LibreBar11.Services
                 foreach (var w in GetAliveTrackedWidgets())
                 {
                     if (w.IsVisible)
-                        EnsureWidgetAboveTaskbar(w, allowReshowFallback: true);
+                        EnsureWidgetAboveTaskbar(w, w is TaskbarWidgetWindow tw ? tw.TargetTaskbarHwnd : default, allowReshowFallback: true);
                 }
                 if (_reanchorTimer != null)
                 {
@@ -1853,7 +1853,7 @@ namespace LibreBar11.Services
                         foreach (var target in GetAliveTrackedWidgets())
                         {
                             if (target.IsVisible)
-                                EnsureWidgetAboveTaskbar(target, allowReshowFallback: true);
+                                EnsureWidgetAboveTaskbar(target, target is TaskbarWidgetWindow tw ? tw.TargetTaskbarHwnd : default, allowReshowFallback: true);
                         }
                     }
                     catch
@@ -1929,6 +1929,12 @@ namespace LibreBar11.Services
                         bool isTaskbarOrTray = _cachedTaskbarHwnds.Contains(hwnd) || _cachedRightAnchorHwnds.Contains(hwnd);
                         if (hwnd != fg && !isTaskbarOrTray)
                             return;
+                        if (!isTaskbarOrTray)
+                        {
+                            GetWindowThreadProcessId(hwnd, out uint locPid);
+                            if (locPid == (uint)Environment.ProcessId)
+                                return;
+                        }
 
                         FullscreenOrGeometryChanged?.Invoke(isTaskbarOrTray);
                         return;
@@ -2611,6 +2617,11 @@ namespace LibreBar11.Views
         public double AnchoredMonitorScale { get; set; } = 1.0;
         public bool HasAnchoredBounds { get; set; }
         private readonly System.Collections.Generic.List<Action> _pendingRevealActions = new();
+        private bool _revealScheduled;
+        private bool _isRevealing;
+        private bool _dpiReanchorPending;
+
+        public bool IsRevealInProgress => _revealScheduled || _isRevealing;
 
         public event Action<TaskbarWidgetWindow>? Clicked;
         public event Action<TaskbarWidgetWindow>? OpenSettingsRequested;
@@ -2623,6 +2634,10 @@ namespace LibreBar11.Views
         public TaskbarWidgetWindow()
         {
             InitializeComponent();
+            SourceInitialized += (_, _) =>
+            {
+                Win32TaskbarHelper.ConfigureTaskbarOverlayStyles(this);
+            };
             Loaded += (_, _) =>
             {
                 Win32TaskbarHelper.ConfigureTaskbarOverlayStyles(this);
@@ -2639,6 +2654,13 @@ namespace LibreBar11.Views
                 if (IsVisible)
                     Win32TaskbarHelper.EnsureWidgetAboveTaskbar(this, TargetTaskbarHwnd, allowReshowFallback: false);
             };
+            Closed += (_, _) =>
+            {
+                _revealScheduled = false;
+                _isRevealing = false;
+                _dpiReanchorPending = false;
+                _pendingRevealActions.Clear();
+            };
         }
 
         protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
@@ -2646,8 +2668,16 @@ namespace LibreBar11.Views
             base.OnDpiChanged(oldDpi, newDpi);
             uint nextDpi = (uint)Math.Max(96, Math.Round(newDpi.PixelsPerInchX));
             TargetMonitorDpi = nextDpi;
-            if (IsVisible)
-                ReanchorRequested?.Invoke(this);
+            if (IsVisible && !_dpiReanchorPending)
+            {
+                _dpiReanchorPending = true;
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+                {
+                    _dpiReanchorPending = false;
+                    if (IsVisible)
+                        ReanchorRequested?.Invoke(this);
+                });
+            }
         }
 
         private void DrainPendingRevealActions()
@@ -2664,7 +2694,7 @@ namespace LibreBar11.Views
         public void RunWhenRevealed(Action action)
         {
             if (action == null) return;
-            if (IsVisible && Opacity >= 0.99)
+            if (IsVisible && Opacity >= 0.99 && !_revealScheduled && !_isRevealing)
             {
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, action);
                 return;
@@ -2674,6 +2704,9 @@ namespace LibreBar11.Views
 
         public void HidePrepared()
         {
+            _revealScheduled = false;
+            _isRevealing = false;
+            _dpiReanchorPending = false;
             BeginAnimation(OpacityProperty, null);
             Opacity = 0;
             Hide();
@@ -2684,22 +2717,54 @@ namespace LibreBar11.Views
         {
             if (!IsVisible)
             {
+                _revealScheduled = false;
+                _isRevealing = false;
                 DrainPendingRevealActions();
                 return;
             }
+            if (Opacity >= 0.99 && !_revealScheduled && !_isRevealing)
+            {
+                DrainPendingRevealActions();
+                return;
+            }
+            if (_revealScheduled || _isRevealing)
+                return;
+
+            _revealScheduled = true;
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
             {
+                _revealScheduled = false;
                 if (!IsVisible)
                 {
+                    _isRevealing = false;
                     DrainPendingRevealActions();
                     return;
                 }
-                ReanchorRequested?.Invoke(this);
+
+                _isRevealing = true;
+                try
+                {
+                    ReanchorRequested?.Invoke(this);
+                }
+                catch
+                {
+                    // Ignore transient re-anchor failures during reveal
+                }
+
+                if (!IsVisible)
+                {
+                    _isRevealing = false;
+                    DrainPendingRevealActions();
+                    return;
+                }
+
                 if (Opacity >= 0.99)
                 {
+                    _isRevealing = false;
                     DrainPendingRevealActions();
                     return;
                 }
+
                 try
                 {
                     var anim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(110))
@@ -2708,6 +2773,7 @@ namespace LibreBar11.Views
                     };
                     anim.Completed += (_, _) =>
                     {
+                        _isRevealing = false;
                         BeginAnimation(OpacityProperty, null);
                         if (IsVisible)
                             Opacity = 1.0;
@@ -2717,8 +2783,10 @@ namespace LibreBar11.Views
                 }
                 catch
                 {
+                    _isRevealing = false;
                     BeginAnimation(OpacityProperty, null);
-                    Opacity = 1.0;
+                    if (IsVisible)
+                        Opacity = 1.0;
                     DrainPendingRevealActions();
                 }
             });
@@ -3795,7 +3863,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.2.4-beta.1" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.2.5-beta.1" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -4230,7 +4298,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.2.4-beta.1" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.2.5-beta.1" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -4757,7 +4825,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.2.4-beta.1";
+        public const string AppVersionLabel = "v1.2.5-beta.1";
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
@@ -8188,7 +8256,7 @@ namespace LibreBar11
                     {
                         if (forceAnchor)
                             Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false);
-                        if (w.Opacity < 0.99)
+                        if (w.Opacity < 0.99 && !w.IsRevealInProgress)
                             w.RevealAfterAnchor();
                     }
                 }
@@ -8685,7 +8753,7 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.2.4-beta.1)
+4. FUNKCE APLIKACE (v1.2.5-beta.1)
    - Výběr konkrétní obrazovky ve Windows 11 (Obrazovka 1, Obrazovka 2… přesně podle číslování v Nastavení Windows), se zachováním uložené volby odpojeného monitoru (s dočasným vykreslením na hlavní obrazovce a automatickým návratem po znovupřipojení) a přesným vertikálním vystředěním i na monitorech s různým měřítkem (DPI).
    - Nezávislé skrývání widgetu při celoobrazovkových aplikacích a videích na aktivním monitoru a spolehlivé otevírání přehledu, grafu, přehledu novinek i menu alarmu přímo nad aktivním widgetem v rámci příslušné obrazovky a DPI.
    - Nativní zarovnání widgetu na hlavní liště Windows 11 vlevo nebo vpravo (těsně nalevo od oznamovací oblasti s dynamickým sledováním šířky tray ikon) a posun až 0–7680 px pro širokoúhlé a 8K monitory.

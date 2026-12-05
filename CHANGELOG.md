@@ -4,10 +4,10 @@
 
 ---
 
-## [1.2.4-beta.1] - 2026-12-04
-- **Jednoznačný výběr obrazovky (`Obrazovka 1`, `Obrazovka 2`, …):** V sekci *Vlastnosti widgetu* (v *Nastavení* i v *Průvodci prvním spuštěním* při více připojených monitorech) lze nyní přímo zvolit konkrétní displej přesně podle jeho čísla v Nastavení displejů Windows 11 — bez matoucích duplicitních položek *Hlavní obrazovka* nebo *Všechny obrazovky*. Při prvním spuštění se automaticky předvybere aktuální primární monitor systému.
+## [1.2.5-beta.1] - 2026-12-05
+- **Jednoznačný výběr obrazovky (`Obrazovka 1`, `Obrazovka 2`, …):** V sekci *Vlastnosti widgetu* (v *Nastavení* i v *Průvodci prvním spuštěním* při více připojených monitorech) lze nyní přímo zvolit konkrétní displej přesně podle jeho čísla v Nastavení displejů Windows 11 — bez duplicitních položek *Hlavní obrazovka* nebo *Všechny obrazovky*. Při prvním spuštění se automaticky předvybere aktuální primární monitor systému.
+- **Plynulé přepínání mezi obrazovkami bez zamrznutí či zmizení widgetu:** Opravena chyba při přepnutí mezi notebookem a externím (případně hlavním) monitorem s jiným měřítkem (DPI), kdy widget zmizel a okno aplikace přestalo reagovat na kliknutí. Přepínání monitorů nyní probíhá okamžitě a s přesným vertikálním vystředěním widgetu na zvolené liště.
 - **Zachování volby při odpojení monitoru a automatický návrat:** Pokud zvolený monitor dočasně odpojíte, aplikace uložené nastavení displeje zachová (`Obrazovka N (odpojeno)` s možností výběr kdykoliv změnit), widget po dobu odpojení bezpečně vykreslí na hlavní obrazovce a po opětovném připojení monitoru jej automaticky vrátí zpět na zvolenou lištu.
-- **Přesné vertikální centrování na monitorech s různým DPI:** Opraveno svislé zarovnání widgetu na hlavní liště při přepínání mezi obrazovkami s odlišným měřítkem (např. 100 % vs. 150 %) i při dynamickém přepojování displejů.
 - **Otevírání přehledu i nabídek vždy přímo nad aktivním widgetem:** Hlavní okno (včetně zobrazení přehledu novinek nebo Průvodce hned po spuštění), graf i nabídka odložení alarmu se nyní otevírají spolehlivě přímo nad aktivním widgetem uvnitř pracovní plochy dané obrazovky — ať je widget vlevo nebo vpravo. Nad oznamovací oblastí u hodin se otevírají výhradně při kliknutí na tray ikonu nebo v režimu *Pouze ikona u hodin*.
 - **Podpora sekundárních hlavních panelů, per-monitor celoobrazovkové skrytí a přeskupená nastavení:** Plná podpora primární i sekundární lišty Windows 11 (`Shell_TrayWnd` i `Shell_SecondaryTrayWnd`) včetně pravého zarovnání těsně nalevo od hodin, skrytí widgetu pouze na monitoru s celoobrazovkovou aplikací či videem, přehledněji uspořádaná sekce *Vlastnosti widgetu* a spolehlivý start aplikace bez pozastavení procesu.
 
