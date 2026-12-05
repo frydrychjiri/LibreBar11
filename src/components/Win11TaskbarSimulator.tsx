@@ -635,7 +635,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.2.3-beta.1')}
+              {s.whatsNewBadge('v1.2.4-beta.1')}
             </button>
             <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 cursor-pointer">
               <input
@@ -713,11 +713,11 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
               onChange={(e) => onConfigChange({ taskbarMonitorTarget: e.target.value })}
               className="w-full h-9.5 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2D5F8B] disabled:cursor-not-allowed"
             >
-              <option value="primary">{s.monitorPrimary}</option>
-              <option value="all">{s.monitorAll}</option>
               <option value="display:1">{s.monitorDisplayFmt(1)}</option>
               {(simMonitorCount === 2 || config.taskbarMonitorTarget === 'display:2') && (
-                <option value="display:2">{s.monitorDisplayFmt(2)}</option>
+                <option value="display:2">
+                  {simMonitorCount === 2 ? s.monitorDisplayFmt(2) : s.monitorDisplayDisconnectedFmt(2)}
+                </option>
               )}
             </select>
           </div>
@@ -1411,8 +1411,6 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                     : 'bg-white border-slate-200 text-slate-900'
                                 }`}
                               >
-                                <option value="primary">{s.monitorPrimary}</option>
-                                <option value="all">{s.monitorAll}</option>
                                 <option value="display:1">{s.monitorDisplayFmt(1)}</option>
                                 <option value="display:2">{s.monitorDisplayFmt(2)}</option>
                               </select>
@@ -1912,7 +1910,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         {whatsNewOpen ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                              {s.whatsNewBadge('v1.2.3-beta.1')}
+                              {s.whatsNewBadge('v1.2.4-beta.1')}
                             </span>
                             <div className={`${fs.wizTitle} font-bold`}>{s.whatsNewTitle}</div>
                             <div
@@ -2207,11 +2205,13 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                       : 'bg-white border-slate-200 text-slate-900'
                                   }`}
                                 >
-                                  <option value="primary">{s.monitorPrimary}</option>
-                                  <option value="all">{s.monitorAll}</option>
                                   <option value="display:1">{s.monitorDisplayFmt(1)}</option>
                                   {(simMonitorCount === 2 || config.taskbarMonitorTarget === 'display:2') && (
-                                    <option value="display:2">{s.monitorDisplayFmt(2)}</option>
+                                    <option value="display:2">
+                                      {simMonitorCount === 2
+                                        ? s.monitorDisplayFmt(2)
+                                        : s.monitorDisplayDisconnectedFmt(2)}
+                                    </option>
                                   )}
                                 </select>
                               </div>
@@ -2793,7 +2793,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.2.3-beta.1 <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.2.4-beta.1 <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -3297,9 +3297,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
 
             {config.placementMode !== 'tray_only' &&
               config.widgetTaskbarSide === 'left' &&
-              (config.taskbarMonitorTarget === 'primary' ||
-                config.taskbarMonitorTarget === 'all' ||
-                config.taskbarMonitorTarget === 'display:1' ||
+              (config.taskbarMonitorTarget === 'display:1' ||
                 (simMonitorCount === 1 && config.taskbarMonitorTarget === 'display:2')) &&
               renderTaskbarWidget('left')}
           </div>
@@ -3333,9 +3331,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
           <div className="flex items-center gap-2.5">
             {config.placementMode !== 'tray_only' &&
               config.widgetTaskbarSide === 'right' &&
-              (config.taskbarMonitorTarget === 'primary' ||
-                config.taskbarMonitorTarget === 'all' ||
-                config.taskbarMonitorTarget === 'display:1' ||
+              (config.taskbarMonitorTarget === 'display:1' ||
                 (simMonitorCount === 1 && config.taskbarMonitorTarget === 'display:2')) &&
               renderTaskbarWidget('right')}
             <span title="Zobrazit skryté ikony (TrayNotifyWnd)" className="inline-flex items-center">
@@ -3390,7 +3386,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
               </span>
               {config.placementMode !== 'tray_only' &&
                 config.widgetTaskbarSide === 'left' &&
-                (config.taskbarMonitorTarget === 'all' || config.taskbarMonitorTarget === 'display:2') &&
+                config.taskbarMonitorTarget === 'display:2' &&
                 renderTaskbarWidget('left')}
             </div>
 
@@ -3418,7 +3414,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
             <div className="flex items-center gap-2.5">
               {config.placementMode !== 'tray_only' &&
                 config.widgetTaskbarSide === 'right' &&
-                (config.taskbarMonitorTarget === 'all' || config.taskbarMonitorTarget === 'display:2') &&
+                config.taskbarMonitorTarget === 'display:2' &&
                 renderTaskbarWidget('right')}
               <div
                 className="text-right leading-tight font-mono tabular-nums text-[11px] pl-1"

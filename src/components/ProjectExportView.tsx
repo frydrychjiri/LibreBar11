@@ -327,8 +327,6 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
               onChange={(e) => onConfigChange({ taskbarMonitorTarget: e.target.value })}
               className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900 disabled:cursor-not-allowed"
             >
-              <option value="primary">Hlavní obrazovka</option>
-              <option value="all">Všechny obrazovky</option>
               <option value="display:1">Obrazovka 1</option>
               <option value="display:2">Obrazovka 2</option>
             </select>

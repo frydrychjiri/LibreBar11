@@ -9,7 +9,7 @@ const defaultConfig: WindowsAppConfig = {
   unit: 'mmol',
   placementMode: 'both',
   widgetTaskbarSide: 'left',
-  taskbarMonitorTarget: 'primary',
+  taskbarMonitorTarget: '',
   trayStyle: 'solid_card',
   widgetSize: 'standard',
   widgetBorderWidth: 'thin',
