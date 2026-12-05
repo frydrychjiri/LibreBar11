@@ -76,7 +76,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.2.8-beta.1</Version>
+    <Version>1.2.9-beta.1</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -88,7 +88,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.2.8.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.2.9.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -871,7 +871,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.2.8-beta.1");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.2.9-beta.1");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -4189,7 +4189,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.2.8-beta.1" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.2.9-beta.1" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -4652,7 +4652,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.2.8-beta.1" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.2.9-beta.1" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -5175,7 +5175,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.2.8-beta.1";
+        public const string AppVersionLabel = "v1.2.9-beta.1";
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
@@ -7434,6 +7434,7 @@ namespace LibreBar11.Views
         private void HandleWindowHideOrMinimizeCleanup()
         {
             ResetSupportSectionState();
+            ResetAboutUpdateStatusState();
             DiscardUnsavedSettings(onlyIfDirty: true);
         }
 
@@ -7960,6 +7961,14 @@ namespace LibreBar11.Views
             _selectedSupportMethod = null;
             ClearCopyFeedback();
             RenderSupportSection();
+        }
+
+        public void ResetAboutUpdateStatusState()
+        {
+            if (_lastManualCheckResult == null && AboutUpdateStatusRow.Visibility == Visibility.Collapsed)
+                return;
+            _lastManualCheckResult = null;
+            RenderUpdateStatus();
         }
 
         private void OnHideClick(object sender, RoutedEventArgs e)
@@ -9009,7 +9018,7 @@ namespace LibreBar11
                     if (notDismissed)
                     {
                         _pendingUpdateResult = result;
-                        _flyout.ApplyUpdateNotification(result, showDataPanel: true, showStatusLine: true);
+                        _flyout.ApplyUpdateNotification(result, showDataPanel: true, showStatusLine: false);
                     }
                 }
             }
@@ -9030,10 +9039,11 @@ namespace LibreBar11
                     FlyoutWindow.AppVersionLabel,
                     _flyout.CurrentIncludeBetaPreference);
 
+                bool canShowStatus = _flyout.IsVisible;
                 if (result.Status == UpdateCheckStatus.UpdateAvailable)
                 {
                     _pendingUpdateResult = result;
-                    _flyout.ApplyUpdateNotification(result, showDataPanel: false, showStatusLine: true);
+                    _flyout.ApplyUpdateNotification(result, showDataPanel: false, showStatusLine: canShowStatus);
                 }
                 else
                 {
@@ -9041,7 +9051,7 @@ namespace LibreBar11
                     {
                         _pendingUpdateResult = null;
                     }
-                    _flyout.ApplyUpdateNotification(result, showDataPanel: false, showStatusLine: true);
+                    _flyout.ApplyUpdateNotification(result, showDataPanel: false, showStatusLine: canShowStatus);
                 }
             }
             finally
@@ -9073,7 +9083,7 @@ namespace LibreBar11
                 if (UpdateCheckerService.IsVersionNewerThan(result.LatestTag, _config.DismissedUpdateVersion))
                 {
                     _pendingUpdateResult = result;
-                    _flyout.ApplyUpdateNotification(result, showDataPanel: true, showStatusLine: true);
+                    _flyout.ApplyUpdateNotification(result, showDataPanel: true, showStatusLine: false);
                 }
                 else
                 {
@@ -9421,7 +9431,7 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.2.8-beta.1)
+4. FUNKCE APLIKACE (v1.2.9-beta.1)
    - Výběr konkrétní obrazovky ve Windows 11 (Obrazovka 1, Obrazovka 2… přesně podle číslování v Nastavení Windows), se zachováním uložené volby odpojeného monitoru (s dočasným vykreslením na hlavní obrazovce a automatickým návratem po znovupřipojení) a přesným vertikálním vystředěním i na monitorech s různým měřítkem (DPI).
    - Nezávislé skrývání widgetu při celoobrazovkových aplikacích a videích na aktivním monitoru a spolehlivé otevírání přehledu, grafu, přehledu novinek i menu alarmu přímo nad aktivním widgetem v rámci příslušné obrazovky a DPI.
    - Nativní zarovnání widgetu na hlavní liště Windows 11 vlevo nebo vpravo (těsně nalevo od oznamovací oblasti s dynamickým sledováním šířky tray ikon) a posun až 0–7680 px pro širokoúhlé a 8K monitory.

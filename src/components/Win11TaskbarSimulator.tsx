@@ -461,6 +461,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
         setSupportRevealed(false);
         setSupportMethod(null);
         setCopiedKey(null);
+        setAboutUpdateChecked(false);
         if (!wizardOpen && isSettingsDirty) {
           try {
             const prev = JSON.parse(savedSettingsSnapshot) as Partial<WindowsAppConfig>;
@@ -637,7 +638,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.2.8-beta.1')}
+              {s.whatsNewBadge('v1.2.9-beta.1')}
             </button>
             <button
               type="button"
@@ -1972,7 +1973,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         ) : whatsNewOpen ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                              {s.whatsNewBadge('v1.2.8-beta.1')}
+                              {s.whatsNewBadge('v1.2.9-beta.1')}
                             </span>
                             <div className={`${fs.wizTitle} font-bold`}>{s.whatsNewTitle}</div>
                             <div
@@ -2855,7 +2856,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.2.8-beta.1 <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.2.9-beta.1 <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"

@@ -4,6 +4,11 @@
 
 ---
 
+## [1.2.9-beta.1] - 2026-12-05
+- **Vymazání hlášky po kontrole aktualizací při zavření okna aplikace**
+  - Text se stavem kontroly aktualizací v záložce *O aplikaci* (např. *Používáte nejnovější verzi*) se při zavření, skrytí nebo minimalizaci okna automaticky vymaže, aby při příštím otevření nevyvolával dojem, že právě proběhla nová kontrola.
+  - Stavová hláška se nově zobrazuje výhradně po ručním kliknutí na *Zkontrolovat aktualizace* při otevřeném okně; automatické denní kontroly na pozadí ani přepnutí beta kanálu ji samovolně nevyplňují (při dostupném vydání nadále zobrazí tlačítko *Stáhnout novou verzi* a panel na kartě *Data*).
+
 ## [1.2.8-beta.1] - 2026-12-05
 - **Spolehlivá automatická kontrola aktualizací ve 14:00 (včetně beta verzí i probuzení ze spánku)**
   - Denní kontrola aktualizací ve `14:00` lokálního času používá samostatný časovač nezávislý na ručních kontrolách a nově hlídá i probuzení počítače ze spánku (`SystemEvents.PowerModeChanged`), takže se nepropásne ani při spuštěné aplikaci přes noc nebo po uspání notebooku.
