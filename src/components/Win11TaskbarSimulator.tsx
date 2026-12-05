@@ -635,7 +635,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.2.5-beta.1')}
+              {s.whatsNewBadge('v1.2.6-beta.1')}
             </button>
             <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 cursor-pointer">
               <input
@@ -650,7 +650,14 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
             <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
               <button
                 type="button"
-                onClick={() => setSimMonitorCount(1)}
+                onClick={() => {
+                  if (simMonitorCount !== 1) {
+                    setFlyoutOpen(false);
+                    setAlarmMenuOpen(false);
+                    setExitConfirmOpen(false);
+                  }
+                  setSimMonitorCount(1);
+                }}
                 className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   simMonitorCount === 1 ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -659,7 +666,14 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setSimMonitorCount(2)}
+                onClick={() => {
+                  if (simMonitorCount !== 2) {
+                    setFlyoutOpen(false);
+                    setAlarmMenuOpen(false);
+                    setExitConfirmOpen(false);
+                  }
+                  setSimMonitorCount(2);
+                }}
                 className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   simMonitorCount === 2 ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -1910,7 +1924,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         {whatsNewOpen ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                              {s.whatsNewBadge('v1.2.5-beta.1')}
+                              {s.whatsNewBadge('v1.2.6-beta.1')}
                             </span>
                             <div className={`${fs.wizTitle} font-bold`}>{s.whatsNewTitle}</div>
                             <div
@@ -2793,7 +2807,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.2.5-beta.1 <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.2.6-beta.1 <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
