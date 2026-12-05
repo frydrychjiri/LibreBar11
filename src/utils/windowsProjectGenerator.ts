@@ -76,7 +76,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.2.6-beta.1</Version>
+    <Version>1.2.7-beta.1</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -88,7 +88,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.2.6.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.2.7.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -862,7 +862,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.2.6-beta.1");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.2.7-beta.1");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -1186,6 +1186,8 @@ namespace LibreBar11.Services
         private const uint EVENT_OBJECT_CLOAKED = 0x8017;
         private const uint EVENT_OBJECT_UNCLOAKED = 0x8018;
         private const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+        private const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+        private const uint WINEVENT_HOOK_FLAGS = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
 
         public static event Action<bool>? FullscreenOrGeometryChanged;
         public static event Action? DisplayTopologyChanged;
@@ -1239,8 +1241,13 @@ namespace LibreBar11.Services
         private static IntPtr _hookMinStart = IntPtr.Zero;
         private static IntPtr _hookMinEnd = IntPtr.Zero;
         private static IntPtr _hookFocus = IntPtr.Zero;
-        private static IntPtr _hookLocation = IntPtr.Zero;
+        private static IntPtr _hookFgLocation = IntPtr.Zero;
         private static IntPtr _hookCloak = IntPtr.Zero;
+        private static readonly List<IntPtr> _hookTaskbarLocations = new();
+        private static readonly HashSet<(uint Pid, uint Tid)> _hookedTaskbarThreads = new();
+        private static IntPtr _hookedFgHwnd = IntPtr.Zero;
+        private static uint _hookedFgPid;
+        private static uint _hookedFgTid;
 
         private static readonly List<WeakReference<Window>> _trackedWidgets = new();
         private static DispatcherTimer? _reanchorTimer;
@@ -1517,6 +1524,100 @@ namespace LibreBar11.Services
                 if (anchor != IntPtr.Zero)
                     _cachedRightAnchorHwnds.Add(anchor);
             }
+            if (_winEventProc != null)
+                RefreshTaskbarLocationHooks();
+        }
+
+        private static void RefreshTaskbarLocationHooks()
+        {
+            if (_winEventProc == null) return;
+
+            var desiredThreads = new HashSet<(uint Pid, uint Tid)>();
+            foreach (IntPtr tbHwnd in _cachedTaskbarHwnds)
+            {
+                if (tbHwnd == IntPtr.Zero) continue;
+                uint tid = GetWindowThreadProcessId(tbHwnd, out uint pid);
+                if (tid != 0 && pid != 0 && pid != (uint)Environment.ProcessId)
+                    desiredThreads.Add((pid, tid));
+            }
+
+            if (_hookedTaskbarThreads.SetEquals(desiredThreads))
+                return;
+
+            foreach (IntPtr h in _hookTaskbarLocations)
+            {
+                if (h != IntPtr.Zero) UnhookWinEvent(h);
+            }
+            _hookTaskbarLocations.Clear();
+            _hookedTaskbarThreads.Clear();
+
+            foreach (var (pid, tid) in desiredThreads)
+            {
+                IntPtr hook = SetWinEventHook(
+                    EVENT_OBJECT_LOCATIONCHANGE,
+                    EVENT_OBJECT_LOCATIONCHANGE,
+                    IntPtr.Zero,
+                    _winEventProc,
+                    pid,
+                    tid,
+                    WINEVENT_HOOK_FLAGS);
+                if (hook != IntPtr.Zero)
+                {
+                    _hookTaskbarLocations.Add(hook);
+                    _hookedTaskbarThreads.Add((pid, tid));
+                }
+            }
+        }
+
+        public static void RefreshForegroundLocationHook()
+        {
+            if (_winEventProc == null) return;
+
+            IntPtr fg = GetForegroundWindow();
+            uint nextPid = 0;
+            uint nextTid = 0;
+            if (fg != IntPtr.Zero)
+                nextTid = GetWindowThreadProcessId(fg, out nextPid);
+
+            bool shouldHook = fg != IntPtr.Zero &&
+                              nextPid != 0 &&
+                              nextTid != 0 &&
+                              nextPid != (uint)Environment.ProcessId &&
+                              !_hookedTaskbarThreads.Contains((nextPid, nextTid));
+
+            if (!shouldHook)
+            {
+                if (_hookFgLocation != IntPtr.Zero)
+                {
+                    UnhookWinEvent(_hookFgLocation);
+                    _hookFgLocation = IntPtr.Zero;
+                }
+                _hookedFgHwnd = IntPtr.Zero;
+                _hookedFgPid = 0;
+                _hookedFgTid = 0;
+                return;
+            }
+
+            _hookedFgHwnd = fg;
+            if (_hookFgLocation != IntPtr.Zero && _hookedFgPid == nextPid && _hookedFgTid == nextTid)
+                return;
+
+            if (_hookFgLocation != IntPtr.Zero)
+            {
+                UnhookWinEvent(_hookFgLocation);
+                _hookFgLocation = IntPtr.Zero;
+            }
+
+            _hookedFgPid = nextPid;
+            _hookedFgTid = nextTid;
+            _hookFgLocation = SetWinEventHook(
+                EVENT_OBJECT_LOCATIONCHANGE,
+                EVENT_OBJECT_LOCATIONCHANGE,
+                IntPtr.Zero,
+                _winEventProc,
+                nextPid,
+                nextTid,
+                WINEVENT_HOOK_FLAGS);
         }
 
         public static List<MonitorDisplayInfo> GetConnectedDisplays()
@@ -1932,12 +2033,12 @@ namespace LibreBar11.Services
                     {
                         if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero)
                             return;
-                        IntPtr fg = GetForegroundWindow();
                         bool isTaskbarOrTray = _cachedTaskbarHwnds.Contains(hwnd) || _cachedRightAnchorHwnds.Contains(hwnd);
-                        if (hwnd != fg && !isTaskbarOrTray)
-                            return;
                         if (!isTaskbarOrTray)
                         {
+                            IntPtr fg = GetForegroundWindow();
+                            if (hwnd != fg)
+                                return;
                             GetWindowThreadProcessId(hwnd, out uint locPid);
                             if (locPid == (uint)Environment.ProcessId)
                                 return;
@@ -1947,7 +2048,11 @@ namespace LibreBar11.Services
                         return;
                     }
 
-                    if (eventType == EVENT_OBJECT_FOCUS)
+                    if (eventType == EVENT_SYSTEM_FOREGROUND)
+                    {
+                        RefreshForegroundLocationHook();
+                    }
+                    else if (eventType == EVENT_OBJECT_FOCUS)
                     {
                         if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero)
                             return;
@@ -2006,19 +2111,20 @@ namespace LibreBar11.Services
                 }
             };
 
-            _hookFg = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
-            _hookMenuStart = SetWinEventHook(EVENT_SYSTEM_MENUSTART, EVENT_SYSTEM_MENUSTART, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
-            _hookMenu = SetWinEventHook(EVENT_SYSTEM_MENUEND, EVENT_SYSTEM_MENUEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
-            _hookCaptureStart = SetWinEventHook(EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTURESTART, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
-            _hookCapture = SetWinEventHook(EVENT_SYSTEM_CAPTUREEND, EVENT_SYSTEM_CAPTUREEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
-            _hookMoveSize = SetWinEventHook(EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
-            _hookDialogEnd = SetWinEventHook(EVENT_SYSTEM_DIALOGEND, EVENT_SYSTEM_DIALOGEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
-            _hookSwitch = SetWinEventHook(EVENT_SYSTEM_SWITCHEND, EVENT_SYSTEM_SWITCHEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
-            _hookMinStart = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZESTART, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
-            _hookMinEnd = SetWinEventHook(EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZEEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
-            _hookFocus = SetWinEventHook(EVENT_OBJECT_FOCUS, EVENT_OBJECT_FOCUS, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
-            _hookLocation = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
-            _hookCloak = SetWinEventHook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
+            _hookFg = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_HOOK_FLAGS);
+            _hookMenuStart = SetWinEventHook(EVENT_SYSTEM_MENUSTART, EVENT_SYSTEM_MENUSTART, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_HOOK_FLAGS);
+            _hookMenu = SetWinEventHook(EVENT_SYSTEM_MENUEND, EVENT_SYSTEM_MENUEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_HOOK_FLAGS);
+            _hookCaptureStart = SetWinEventHook(EVENT_SYSTEM_CAPTURESTART, EVENT_SYSTEM_CAPTURESTART, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_HOOK_FLAGS);
+            _hookCapture = SetWinEventHook(EVENT_SYSTEM_CAPTUREEND, EVENT_SYSTEM_CAPTUREEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_HOOK_FLAGS);
+            _hookMoveSize = SetWinEventHook(EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_HOOK_FLAGS);
+            _hookDialogEnd = SetWinEventHook(EVENT_SYSTEM_DIALOGEND, EVENT_SYSTEM_DIALOGEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_HOOK_FLAGS);
+            _hookSwitch = SetWinEventHook(EVENT_SYSTEM_SWITCHEND, EVENT_SYSTEM_SWITCHEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_HOOK_FLAGS);
+            _hookMinStart = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZESTART, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_HOOK_FLAGS);
+            _hookMinEnd = SetWinEventHook(EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZEEND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_HOOK_FLAGS);
+            _hookFocus = SetWinEventHook(EVENT_OBJECT_FOCUS, EVENT_OBJECT_FOCUS, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_HOOK_FLAGS);
+            _hookCloak = SetWinEventHook(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_HOOK_FLAGS);
+            RefreshTaskbarLocationHooks();
+            RefreshForegroundLocationHook();
         }
 
         public static void UninstallHooks()
@@ -2054,8 +2160,17 @@ namespace LibreBar11.Services
             if (_hookMinStart != IntPtr.Zero) { UnhookWinEvent(_hookMinStart); _hookMinStart = IntPtr.Zero; }
             if (_hookMinEnd != IntPtr.Zero) { UnhookWinEvent(_hookMinEnd); _hookMinEnd = IntPtr.Zero; }
             if (_hookFocus != IntPtr.Zero) { UnhookWinEvent(_hookFocus); _hookFocus = IntPtr.Zero; }
-            if (_hookLocation != IntPtr.Zero) { UnhookWinEvent(_hookLocation); _hookLocation = IntPtr.Zero; }
+            if (_hookFgLocation != IntPtr.Zero) { UnhookWinEvent(_hookFgLocation); _hookFgLocation = IntPtr.Zero; }
             if (_hookCloak != IntPtr.Zero) { UnhookWinEvent(_hookCloak); _hookCloak = IntPtr.Zero; }
+            foreach (IntPtr h in _hookTaskbarLocations)
+            {
+                if (h != IntPtr.Zero) UnhookWinEvent(h);
+            }
+            _hookTaskbarLocations.Clear();
+            _hookedTaskbarThreads.Clear();
+            _hookedFgHwnd = IntPtr.Zero;
+            _hookedFgPid = 0;
+            _hookedFgTid = 0;
             _winEventProc = null;
         }
 
@@ -3036,37 +3151,40 @@ namespace LibreBar11.Views
         </Style>
     </Window.Resources>
 
-    <Border Background="{DynamicResource MenuWindowBgBrush}"
-            BorderBrush="{DynamicResource MenuWindowBorderBrush}"
-            BorderThickness="1"
-            CornerRadius="10"
-            Margin="14"
-            Padding="12">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.24" Color="Black"/>
-        </Border.Effect>
-        <StackPanel>
-            <TextBlock x:Name="HeaderText" Text="Alarm glykémie" FontSize="12.5" FontWeight="SemiBold" Foreground="#F59E0B" Margin="2,0,2,8" TextWrapping="Wrap"/>
+    <Grid>
+        <Border IsHitTestVisible="False" Margin="10,11,10,9" CornerRadius="14" Background="#06000000"/>
+        <Border IsHitTestVisible="False" Margin="11,12,11,10" CornerRadius="13" Background="#09000000"/>
+        <Border IsHitTestVisible="False" Margin="12,13,12,11" CornerRadius="12" Background="#0D000000"/>
+        <Border IsHitTestVisible="False" Margin="13,14,13,12" CornerRadius="11" Background="#14000000"/>
+        <Border Background="{DynamicResource MenuWindowBgBrush}"
+                BorderBrush="{DynamicResource MenuWindowBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Margin="14"
+                Padding="12">
+            <StackPanel>
+                <TextBlock x:Name="HeaderText" Text="Alarm glykémie" FontSize="12.5" FontWeight="SemiBold" Foreground="#F59E0B" Margin="2,0,2,8" TextWrapping="Wrap"/>
 
-            <Button Click="OnAckUntilNormalClick" Style="{StaticResource MenuBtn}" Margin="0,0,0,6">
-                <StackPanel>
-                    <TextBlock x:Name="AckTitleText" Text="Odložit alarm" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="AckSubText" Text="Do návratu do cílového rozmezí" FontSize="10.5" Foreground="{DynamicResource MenuSecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                </StackPanel>
-            </Button>
+                <Button Click="OnAckUntilNormalClick" Style="{StaticResource MenuBtn}" Margin="0,0,0,6">
+                    <StackPanel>
+                        <TextBlock x:Name="AckTitleText" Text="Odložit alarm" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="AckSubText" Text="Do návratu do cílového rozmezí" FontSize="10.5" Foreground="{DynamicResource MenuSecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Button>
 
-            <Button Click="OnSnoozeMinutesClick" Style="{StaticResource MenuBtn}" Margin="0,0,0,6">
-                <StackPanel>
-                    <TextBlock x:Name="SnoozeMinutesTitle" Text="Odložit alarm na 15 min" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="SnoozeMinutesSub" Text="Znovu upozorní, pokud hodnota zůstane mimo rozmezí" FontSize="10.5" Foreground="{DynamicResource MenuSecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                </StackPanel>
-            </Button>
+                <Button Click="OnSnoozeMinutesClick" Style="{StaticResource MenuBtn}" Margin="0,0,0,6">
+                    <StackPanel>
+                        <TextBlock x:Name="SnoozeMinutesTitle" Text="Odložit alarm na 15 min" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="SnoozeMinutesSub" Text="Znovu upozorní, pokud hodnota zůstane mimo rozmezí" FontSize="10.5" Foreground="{DynamicResource MenuSecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Button>
 
-            <Button Click="OnOpenDashboardClick" Style="{StaticResource MenuBtn}">
-                <TextBlock x:Name="OpenAppTitleText" Text="Otevřít LibreBar 11" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
-            </Button>
-        </StackPanel>
-    </Border>
+                <Button Click="OnOpenDashboardClick" Style="{StaticResource MenuBtn}">
+                    <TextBlock x:Name="OpenAppTitleText" Text="Otevřít LibreBar 11" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
+                </Button>
+            </StackPanel>
+        </Border>
+    </Grid>
 </Window>
 `;
 
@@ -3223,58 +3341,61 @@ namespace LibreBar11.Views
         </Style>
     </Window.Resources>
 
-    <Border Background="{DynamicResource WindowBgBrush}"
-            BorderBrush="{DynamicResource WindowBorderBrush}"
-            BorderThickness="1"
-            CornerRadius="12"
-            Margin="16">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.32" Color="#000000"/>
-        </Border.Effect>
+    <Grid>
+        <Border IsHitTestVisible="False" Margin="11,12,11,10" CornerRadius="17" Background="#06000000"/>
+        <Border IsHitTestVisible="False" Margin="12,13,12,11" CornerRadius="16" Background="#0A000000"/>
+        <Border IsHitTestVisible="False" Margin="13,14,13,12" CornerRadius="15" Background="#0E000000"/>
+        <Border IsHitTestVisible="False" Margin="14,15,14,13" CornerRadius="14" Background="#14000000"/>
+        <Border IsHitTestVisible="False" Margin="15,16,15,14" CornerRadius="13" Background="#1A000000"/>
+        <Border Background="{DynamicResource WindowBgBrush}"
+                BorderBrush="{DynamicResource WindowBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="12"
+                Margin="16">
+            <StackPanel Margin="22,20,22,20">
+                <Grid Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Image Grid.Column="0"
+                           Source="pack://application:,,,/app.ico"
+                           Width="28" Height="28"
+                           RenderOptions.BitmapScalingMode="HighQuality"
+                           VerticalAlignment="Center"
+                           Margin="0,0,12,0"/>
+                    <TextBlock x:Name="TitleText"
+                               Grid.Column="1"
+                               Text="Důležité upozornění před prvním použitím"
+                               FontSize="15"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center"/>
+                </Grid>
 
-        <StackPanel Margin="22,20,22,20">
-            <Grid Margin="0,0,0,14">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Image Grid.Column="0"
-                       Source="pack://application:,,,/app.ico"
-                       Width="28" Height="28"
-                       RenderOptions.BitmapScalingMode="HighQuality"
-                       VerticalAlignment="Center"
-                       Margin="0,0,12,0"/>
-                <TextBlock x:Name="TitleText"
-                           Grid.Column="1"
-                           Text="Důležité upozornění před prvním použitím"
-                           FontSize="15"
-                           FontWeight="Bold"
-                           Foreground="{DynamicResource TextPrimaryBrush}"
-                           TextWrapping="Wrap"
-                           VerticalAlignment="Center"/>
-            </Grid>
+                <Border Background="{DynamicResource CardBgBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="16,14"
+                        Margin="0,0,0,16">
+                    <TextBlock x:Name="BodyText"
+                               Text=""
+                               FontSize="12.5"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextWrapping="Wrap"
+                               LineHeight="20"/>
+                </Border>
 
-            <Border Background="{DynamicResource CardBgBrush}"
-                    BorderBrush="{DynamicResource BorderSubtleBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="16,14"
-                    Margin="0,0,0,16">
-                <TextBlock x:Name="BodyText"
-                           Text=""
-                           FontSize="12.5"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           TextWrapping="Wrap"
-                           LineHeight="20"/>
-            </Border>
-
-            <Button x:Name="AcceptButton"
-                    Content="Rozumím a souhlasím"
-                    Click="OnAcceptClick"
-                    Style="{StaticResource DisclaimerPrimaryButton}"
-                    HorizontalAlignment="Stretch"/>
-        </StackPanel>
-    </Border>
+                <Button x:Name="AcceptButton"
+                        Content="Rozumím a souhlasím"
+                        Click="OnAcceptClick"
+                        Style="{StaticResource DisclaimerPrimaryButton}"
+                        HorizontalAlignment="Stretch"/>
+            </StackPanel>
+        </Border>
+    </Grid>
 </Window>
 `;
 
@@ -3730,7 +3851,7 @@ namespace LibreBar11.Views
                                    IsOpen="{TemplateBinding IsDropDownOpen}"
                                    AllowsTransparency="True"
                                    Focusable="False"
-                                   PopupAnimation="Slide">
+                                   PopupAnimation="None">
                                 <Border MinWidth="{TemplateBinding ActualWidth}"
                                         MaxHeight="220"
                                         Margin="0,3,0,0"
@@ -3796,12 +3917,15 @@ namespace LibreBar11.Views
         </Style>
     </Window.Resources>
 
-    <!-- Margin 16 ensures BlurRadius 14 + ShadowDepth 2 is never clipped -->
-    <Border Background="{DynamicResource WindowBgBrush}" BorderBrush="{DynamicResource WindowBorderBrush}" BorderThickness="1" CornerRadius="12" Margin="16">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.26" Color="Black"/>
-        </Border.Effect>
-        <Grid>
+    <!-- Margin 16 with soft concentric shadow layers (zero blur-shader overhead) -->
+    <Grid>
+        <Border IsHitTestVisible="False" Margin="11,12,11,10" CornerRadius="17" Background="#06000000"/>
+        <Border IsHitTestVisible="False" Margin="12,13,12,11" CornerRadius="16" Background="#09000000"/>
+        <Border IsHitTestVisible="False" Margin="13,14,13,12" CornerRadius="15" Background="#0D000000"/>
+        <Border IsHitTestVisible="False" Margin="14,15,14,13" CornerRadius="14" Background="#12000000"/>
+        <Border IsHitTestVisible="False" Margin="15,16,15,14" CornerRadius="13" Background="#18000000"/>
+        <Border Background="{DynamicResource WindowBgBrush}" BorderBrush="{DynamicResource WindowBorderBrush}" BorderThickness="1" CornerRadius="12" Margin="16">
+            <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" MinHeight="50"/>
                 <RowDefinition Height="*"/>
@@ -3920,7 +4044,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.2.6-beta.1" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.2.7-beta.1" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -4355,7 +4479,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.2.6-beta.1" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.2.7-beta.1" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -4858,7 +4982,8 @@ namespace LibreBar11.Views
                 </Border>
             </Grid>
         </Grid>
-    </Border>
+        </Border>
+    </Grid>
 </Window>
 `;
 
@@ -4882,7 +5007,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.2.6-beta.1";
+        public const string AppVersionLabel = "v1.2.7-beta.1";
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
@@ -4958,6 +5083,8 @@ namespace LibreBar11.Views
 
         public DateTime LastDeactivatedUtc { get; private set; } = DateTime.MinValue;
 
+        public bool IsDataTabVisible => _activeTabIndex == 0 && !_isWizardActive;
+
         public event Action<bool>? ConfigSaved;
         public event Action? SettingsLivePreviewRequested;
         public event Action? RefreshFromSettingsRequested;
@@ -4966,6 +5093,7 @@ namespace LibreBar11.Views
         public event Action? SnoozeAlarmMinutesRequested;
         public event Action? ExitRequested;
         public event Action? ClosedOrHidden;
+        public event Action? TabChanged;
         public event Action? CheckUpdatesRequested;
         public event Action<string, string, string>? WizardConnectRequested;
         public event Action? WizardLivePreviewRequested;
@@ -5011,6 +5139,8 @@ namespace LibreBar11.Views
                     HandleWindowHideOrMinimizeCleanup();
             };
 
+            Activated += (_, _) => Win32TaskbarHelper.RefreshForegroundLocationHook();
+
             Deactivated += (_, _) =>
             {
                 if (_isWizardActive)
@@ -5019,6 +5149,7 @@ namespace LibreBar11.Views
                 HandleWindowHideOrMinimizeCleanup();
                 LastDeactivatedUtc = DateTime.UtcNow;
                 Hide();
+                Win32TaskbarHelper.RefreshForegroundLocationHook();
                 ClosedOrHidden?.Invoke();
             };
         }
@@ -5956,6 +6087,9 @@ namespace LibreBar11.Views
             ConnectionActionNotice.Visibility = Visibility.Collapsed;
             UpdateTabButtons();
             UpdateHeaderPatientVisibility();
+            if (_lastReading != null)
+                UpdateAgeOnly(_lastReading);
+            TabChanged?.Invoke();
         }
 
         public void ShowSettingsTab()
@@ -5973,6 +6107,7 @@ namespace LibreBar11.Views
             SetExpandersFromConfig();
             UpdateHeaderPatientVisibility();
             UpdateSaveButtonDirtyState();
+            TabChanged?.Invoke();
         }
 
         public void ShowAboutTab()
@@ -5990,6 +6125,7 @@ namespace LibreBar11.Views
             UpdateTabButtons();
             SetExpandersFromConfig();
             UpdateHeaderPatientVisibility();
+            TabChanged?.Invoke();
         }
 
         public void StartWizard(int startStep = 1)
@@ -6008,6 +6144,7 @@ namespace LibreBar11.Views
             SyncWizardInputsFromConfig();
             UpdateHeaderPatientVisibility();
             SetWizardStep(startStep);
+            TabChanged?.Invoke();
         }
 
         private void SetWizardStep(int step)
@@ -6792,19 +6929,28 @@ namespace LibreBar11.Views
 
         public void UpdateAgeOnly(GlucoseReading? reading)
         {
-            if (reading == null) return;
+            if (reading == null || !IsDataTabVisible) return;
             var age = reading.FormatAge(_config.AgeFormat);
             bool isStale = _config.EnableStaleGrayout && reading.AgeMinutes >= _config.StaleMinutes;
-            KpiAgeText.Text = age.NoPrefix;
-            KpiAgeText.Foreground = isStale
+            string ageText = age.NoPrefix;
+            if (!string.Equals(KpiAgeText.Text, ageText, StringComparison.Ordinal))
+                KpiAgeText.Text = ageText;
+
+            Brush targetAgeBrush = isStale
                 ? (_isDarkTheme ? StaleDarkBrush : StaleLightBrush)
                 : ActiveAgeBrush;
+            if (!ReferenceEquals(KpiAgeText.Foreground, targetAgeBrush))
+                KpiAgeText.Foreground = targetAgeBrush;
+
             if (isStale)
             {
-                KpiStaleNoteText.Text = L.F("OlderThanMin", _config.StaleMinutes);
-                KpiStaleNoteText.Visibility = Visibility.Visible;
+                string staleNote = L.F("OlderThanMin", _config.StaleMinutes);
+                if (!string.Equals(KpiStaleNoteText.Text, staleNote, StringComparison.Ordinal))
+                    KpiStaleNoteText.Text = staleNote;
+                if (KpiStaleNoteText.Visibility != Visibility.Visible)
+                    KpiStaleNoteText.Visibility = Visibility.Visible;
             }
-            else
+            else if (KpiStaleNoteText.Visibility != Visibility.Collapsed)
             {
                 KpiStaleNoteText.Visibility = Visibility.Collapsed;
             }
@@ -7523,6 +7669,7 @@ namespace LibreBar11.Views
             HandleWindowHideOrMinimizeCleanup();
             _isWizardActive = false;
             Hide();
+            Win32TaskbarHelper.RefreshForegroundLocationHook();
             ClosedOrHidden?.Invoke();
         }
 
@@ -7534,6 +7681,7 @@ namespace LibreBar11.Views
             _isWizardActive = false;
             LastDeactivatedUtc = DateTime.UtcNow;
             Hide();
+            Win32TaskbarHelper.RefreshForegroundLocationHook();
             ClosedOrHidden?.Invoke();
         }
 
@@ -7734,7 +7882,7 @@ namespace LibreBar11
         {
             if (_ageTimer == null) return;
             bool needFastTick =
-                (_flyout != null && _flyout.IsVisible) ||
+                (_flyout != null && _flyout.IsVisible && _flyout.IsDataTabVisible) ||
                 IsActivelyBlinking ||
                 (_config.ShowAgeInTaskbar && _config.AgeFormat == AgeDisplayMode.Seconds);
             TimeSpan desired = needFastTick ? TimeSpan.FromSeconds(1) : TimeSpan.FromSeconds(15);
@@ -8142,6 +8290,7 @@ namespace LibreBar11
             _flyout.AcknowledgeAlarmRequested += AcknowledgeUntilNormal;
             _flyout.SnoozeAlarmMinutesRequested += SnoozeForConfiguredMinutes;
             _flyout.ExitRequested += ShutdownApp;
+            _flyout.TabChanged += UpdateAgeTimerInterval;
             _flyout.ClosedOrHidden += () =>
             {
                 UpdateAgeTimerInterval();
@@ -8571,15 +8720,6 @@ namespace LibreBar11
             }
             UpdateAgeTimerInterval();
             RenderTaskbarAndTrayOnly();
-            if (_config.Placement != PlacementMode.TrayOnly &&
-                _config.TaskbarAlignment == TaskbarAlignment.Right)
-            {
-                foreach (var w in _widgets.ToArray())
-                {
-                    if (w.IsVisible)
-                        Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false);
-                }
-            }
         }
 
         private void RenderVisualState()
@@ -8853,7 +8993,7 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.2.6-beta.1)
+4. FUNKCE APLIKACE (v1.2.7-beta.1)
    - Výběr konkrétní obrazovky ve Windows 11 (Obrazovka 1, Obrazovka 2… přesně podle číslování v Nastavení Windows), se zachováním uložené volby odpojeného monitoru (s dočasným vykreslením na hlavní obrazovce a automatickým návratem po znovupřipojení) a přesným vertikálním vystředěním i na monitorech s různým měřítkem (DPI).
    - Nezávislé skrývání widgetu při celoobrazovkových aplikacích a videích na aktivním monitoru a spolehlivé otevírání přehledu, grafu, přehledu novinek i menu alarmu přímo nad aktivním widgetem v rámci příslušné obrazovky a DPI.
    - Nativní zarovnání widgetu na hlavní liště Windows 11 vlevo nebo vpravo (těsně nalevo od oznamovací oblasti s dynamickým sledováním šířky tray ikon) a posun až 0–7680 px pro širokoúhlé a 8K monitory.

@@ -4,7 +4,8 @@
 
 ---
 
-## [1.2.6-beta.1] - 2026-12-05
+## [1.2.7-beta.1] - 2026-12-05
+- **Plynulý pohyb kurzoru myši i po prodlevě nad oknem aplikace:** Odstraněno krátké skokové zadrhnutí kurzoru myši po několika sekundách nečinnosti při najetí nad kartu *Nastavení*, otevřený rozbalovací seznam nebo kartu *Data* — první pohyb myší po pauze je nyní okamžitě plynulý v celém rozhraní aplikace.
 - **Jednoznačný výběr obrazovky (`Obrazovka 1`, `Obrazovka 2`, …):** V sekci *Vlastnosti widgetu* (v *Nastavení* i v *Průvodci prvním spuštěním* při více připojených monitorech) lze nyní přímo zvolit konkrétní displej přesně podle jeho čísla v Nastavení displejů Windows 11 — bez duplicitních položek *Hlavní obrazovka* nebo *Všechny obrazovky*. Při prvním spuštění se automaticky předvybere aktuální primární monitor systému.
 - **Plynulé přepínání mezi obrazovkami a přesné vertikální vystředění na všech displejích:** Opravena chyba při přepnutí mezi notebookem a externím (případně hlavním) monitorem s jiným měřítkem (DPI), kdy widget zmizel nebo okno aplikace přestalo reagovat. Současně bylo zpřesněno vertikální vystředění widgetu při dočasném pádu na záložní obrazovku po odpojení monitoru i při opakovaném přepínání mezi displeji.
 - **Zachování volby při odpojení monitoru, automatický návrat a bezpečné zavření otevřeného okna:** Pokud zvolený monitor dočasně odpojíte, aplikace uložené nastavení displeje zachová (`Obrazovka N (odpojeno)` s možností výběr kdykoliv změnit), widget po dobu odpojení bezpečně vykreslí na hlavní obrazovce a po opětovném připojení monitoru jej automaticky vrátí zpět na zvolenou lištu. Při připojení nebo odpojení monitoru se případné otevřené okno aplikace (včetně nabídky alarmu, s automatickým zahozením neuložených změn) ihned bezpečně zavře, aby nezůstalo posunuté na nesprávném displeji.
