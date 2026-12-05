@@ -119,6 +119,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [aboutUpdateChecked, setAboutUpdateChecked] = useState(false);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [simUpdateAvailable, setSimUpdateAvailable] = useState(false);
   const [wizTaskbarToastOpen, setWizTaskbarToastOpen] = useState(false);
   const [supportRevealed, setSupportRevealed] = useState(false);
   const [supportMethod, setSupportMethod] = useState<'czk' | 'eur' | 'revolut' | null>(null);
@@ -627,6 +628,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 setWizardOpen(false);
                 setFlyoutTab('data');
                 setFlyoutOpen(true);
+                setSimUpdateAvailable(false);
                 setWhatsNewOpen((v) => !v);
               }}
               className={`px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
@@ -635,7 +637,24 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.2.7-beta.1')}
+              {s.whatsNewBadge('v1.2.8-beta.1')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setWizardOpen(false);
+                setFlyoutTab('data');
+                setFlyoutOpen(true);
+                setWhatsNewOpen(false);
+                setSimUpdateAvailable((v) => !v);
+              }}
+              className={`px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+                simUpdateAvailable
+                  ? 'border-[#4782B5] bg-[#2D5F8B] text-white'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {s.btnDownloadNewVersion}
             </button>
             <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 cursor-pointer">
               <input
@@ -1921,10 +1940,39 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           isDarkTaskbar ? 'bg-[#141820] border-white/10' : 'bg-white border-slate-200'
                         }`}
                       >
-                        {whatsNewOpen ? (
+                        {simUpdateAvailable ? (
+                          <div className={`p-2 space-y-2 ${fs.control}`}>
+                            <div className={`${fs.wizTitle} font-bold`}>
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.2.9-beta.1' : '1.2.9')}
+                            </div>
+                            <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                              {s.updatePanelChangesIntro}
+                            </div>
+                            <ul
+                              className={`${fs.body} leading-relaxed space-y-1 max-h-[84px] overflow-y-auto pr-1 ${
+                                isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'
+                              }`}
+                            >
+                              <li className="flex gap-1.5">
+                                <span className="text-[#4782B5] font-bold">•</span>
+                                <span>{s.updatePanelFallbackNote}</span>
+                              </li>
+                            </ul>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSimUpdateAvailable(false);
+                                setAboutUpdateChecked(false);
+                              }}
+                              className={`px-3 py-1.5 rounded-md ${fs.control} font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 cursor-pointer`}
+                            >
+                              {s.btnDownloadNewVersion}
+                            </button>
+                          </div>
+                        ) : whatsNewOpen ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                              {s.whatsNewBadge('v1.2.7-beta.1')}
+                              {s.whatsNewBadge('v1.2.8-beta.1')}
                             </span>
                             <div className={`${fs.wizTitle} font-bold`}>{s.whatsNewTitle}</div>
                             <div
@@ -2807,18 +2855,27 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.2.7-beta.1 <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.2.8-beta.1 <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
-                              onClick={() => setAboutUpdateChecked(true)}
+                              onClick={() => {
+                                if (simUpdateAvailable) {
+                                  setSimUpdateAvailable(false);
+                                  setAboutUpdateChecked(false);
+                                  return;
+                                }
+                                setAboutUpdateChecked(true);
+                              }}
                               className={`px-2.5 py-1 rounded-md border ${fs.body} font-semibold transition-colors cursor-pointer ${
-                                isDarkTaskbar
-                                  ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
-                                  : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
+                                simUpdateAvailable
+                                  ? 'bg-[#2D5F8B] hover:bg-[#244E73] border-[#4782B5]/60 text-white'
+                                  : isDarkTaskbar
+                                    ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                    : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
                               }`}
                             >
-                              {s.checkUpdatesBtn}
+                              {simUpdateAvailable ? s.btnDownloadNewVersion : s.checkUpdatesBtn}
                             </button>
                           </div>
                         </div>

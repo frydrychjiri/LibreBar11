@@ -4,13 +4,38 @@
 
 ---
 
+## [1.2.8-beta.1] - 2026-12-05
+- **Spolehlivá automatická kontrola aktualizací ve 14:00 (včetně beta verzí i probuzení ze spánku)**
+  - Denní kontrola aktualizací ve `14:00` lokálního času používá samostatný časovač nezávislý na ručních kontrolách a nově hlídá i probuzení počítače ze spánku (`SystemEvents.PowerModeChanged`), takže se nepropásne ani při spuštěné aplikaci přes noc nebo po uspání notebooku.
+  - Ruční kontrola tlačítkem *Zkontrolovat aktualizace* v záložce *O aplikaci* již neblokuje denní kontrolu ve `14:00` (`LastAutoUpdateCheckDate` se zapisuje pouze při úspěšné denní kontrole nebo dostupném vydání).
+  - Porovnání verzí nově podporuje plné sémantické porovnání pre-release štítků (např. `1.2.8-beta.1` → `1.2.9-beta.1` → `1.2.9`), takže uživatelé se zapnutými beta verzemi spolehlivě dostávají novější testovací vydání.
+- **Tiché oznámení nové verze s přehledem změn přímo na kartě Data**
+  - Pokud denní kontrola ve `14:00` nebo změna kanálu najde novou verzi, aplikace tiše připraví oznámení v kartě *Data* namísto grafu bez samovolného otevírání hlavního okna či rušivých bublin — zobrazí se až ve chvíli, kdy okno sami otevřete.
+  - Oznámení přehledně vypíše dostupnou verzi, seznam hlavních změn z GitHub Release a modré tlačítko **Stáhnout novou verzi**.
+  - Pokud by zároveň čekal přehled novinek po předchozí aktualizaci (`WhatsNewPanel`), automaticky se odsouhlasí a přednost dostane nabídka novější aktualizace.
+- **Okamžité vyhodnocení beta kanálu na pozadí a jednotné stažení nejnovější verze**
+  - Zaškrtnutí nebo odškrtnutí volby *Zahrnout testovací (beta) verze při kontrole aktualizací* v *Nastavení* okamžitě na pozadí přehodnotí dostupnost vydání bez nutnosti restartu nebo ručního klikání v kartě *O aplikaci*.
+  - Tlačítko v záložce *O aplikaci* se při dostupné aktualizaci rovnou přepne na **Stáhnout novou verzi** a po kliknutí vždy během krátké živé kontroly (max. ~3 s) ověří a otevře skutečně nejnovější dostupné vydání, uloží jeho verzi (`DismissedUpdateVersion`) a okamžitě vrátí graf i tlačítko do výchozího stavu.
+
 ## [1.2.7-beta.1] - 2026-12-05
-- **Plynulý pohyb kurzoru myši i po prodlevě nad oknem aplikace:** Odstraněno krátké skokové zadrhnutí kurzoru myši po několika sekundách nečinnosti při najetí nad kartu *Nastavení*, otevřený rozbalovací seznam nebo kartu *Data* — první pohyb myší po pauze je nyní okamžitě plynulý v celém rozhraní aplikace.
-- **Jednoznačný výběr obrazovky (`Obrazovka 1`, `Obrazovka 2`, …):** V sekci *Vlastnosti widgetu* (v *Nastavení* i v *Průvodci prvním spuštěním* při více připojených monitorech) lze nyní přímo zvolit konkrétní displej přesně podle jeho čísla v Nastavení displejů Windows 11 — bez duplicitních položek *Hlavní obrazovka* nebo *Všechny obrazovky*. Při prvním spuštění se automaticky předvybere aktuální primární monitor systému.
-- **Plynulé přepínání mezi obrazovkami a přesné vertikální vystředění na všech displejích:** Opravena chyba při přepnutí mezi notebookem a externím (případně hlavním) monitorem s jiným měřítkem (DPI), kdy widget zmizel nebo okno aplikace přestalo reagovat. Současně bylo zpřesněno vertikální vystředění widgetu při dočasném pádu na záložní obrazovku po odpojení monitoru i při opakovaném přepínání mezi displeji.
-- **Zachování volby při odpojení monitoru, automatický návrat a bezpečné zavření otevřeného okna:** Pokud zvolený monitor dočasně odpojíte, aplikace uložené nastavení displeje zachová (`Obrazovka N (odpojeno)` s možností výběr kdykoliv změnit), widget po dobu odpojení bezpečně vykreslí na hlavní obrazovce a po opětovném připojení monitoru jej automaticky vrátí zpět na zvolenou lištu. Při připojení nebo odpojení monitoru se případné otevřené okno aplikace (včetně nabídky alarmu, s automatickým zahozením neuložených změn) ihned bezpečně zavře, aby nezůstalo posunuté na nesprávném displeji.
-- **Otevírání přehledu i nabídek vždy přímo nad aktivním widgetem:** Hlavní okno (včetně zobrazení přehledu novinek nebo Průvodce hned po spuštění), graf i nabídka odložení alarmu se nyní otevírají spolehlivě přímo nad aktivním widgetem uvnitř pracovní plochy dané obrazovky — ať je widget vlevo nebo vpravo. Nad oznamovací oblastí u hodin se otevírají výhradně při kliknutí na tray ikonu nebo v režimu *Pouze ikona u hodin*.
-- **Podpora sekundárních hlavních panelů, per-monitor celoobrazovkové skrytí a přeskupená nastavení:** Plná podpora primární i sekundární lišty Windows 11 (`Shell_TrayWnd` i `Shell_SecondaryTrayWnd`) včetně pravého zarovnání těsně nalevo od hodin, skrytí widgetu pouze na monitoru s celoobrazovkovou aplikací či videem, přehledněji uspořádaná sekce *Vlastnosti widgetu* a spolehlivý start aplikace bez pozastavení procesu.
+- **Plynulý pohyb kurzoru myši bez zadrhávání i po delší prodlevě nad oknem aplikace**
+  - Odstraněno krátké skokové zadrhnutí kurzoru myši po 5–10 sekundách nečinnosti při najetí nad kartu *Nastavení*, otevřený rozbalovací seznam nebo kartu *Data* — první pohyb myší po pauze je okamžitě plynulý.
+  - Sledování polohy oken bylo omezeno výhradně na hlavní lištu a aktuální cizí okno v popředí (s vynecháním vlastního procesu aplikace), okna používají lehčí vrstvené stíny bez rozostřovacích shaderů a rozbalovací seznamy se otevírají bez zpožďovací animace.
+- **Jednoznačný výběr obrazovky (`Obrazovka 1`, `Obrazovka 2`, …) v Nastavení i Průvodci**
+  - V sekci *Vlastnosti widgetu* (v *Nastavení* i v *Průvodci prvním spuštěním* při více připojených monitorech) lze zvolit konkrétní displej přesně podle jeho systémového čísla ve Windows 11 — bez duplicitních položek *Hlavní obrazovka* nebo *Všechny obrazovky*.
+  - Při prvním spuštění aplikace se automaticky předvybere aktuální primární monitor systému.
+- **Plynulé přepínání mezi obrazovkami s různým měřítkem (DPI) a přesné vertikální vystředění**
+  - Opraveno zamrznutí okna a zmizení widgetu při přepnutí mezi notebookem a externím (případně hlavním) monitorem s rozdílným měřítkem (DPI).
+  - Zpřesněno vertikální vystředění widgetu na hlavní i záložní obrazovce při opakovaném přepínání mezi displeji i při dočasném pádu po odpojení monitoru.
+- **Zachování volby odpojeného monitoru, automatický návrat a bezpečné zavření otevřeného okna**
+  - Při dočasném odpojení zvoleného monitoru aplikace uloženou volbu zachová (`Obrazovka N (odpojeno)` s možností výběr kdykoliv změnit), widget dočasně vykreslí na hlavní obrazovce a po opětovném připojení jej automaticky vrátí zpět.
+  - Při připojení nebo odpojení monitoru se případné otevřené hlavní okno či nabídka alarmu ihned bezpečně zavře (s automatickým zahozením neuložených změn), aby nezůstalo posunuté na nesprávném displeji.
+- **Otevírání přehledu novinek, grafu i nabídek vždy přímo nad aktivním widgetem**
+  - Hlavní okno (včetně zobrazení přehledu novinek nebo Průvodce ihned po spuštění), graf i nabídka odložení alarmu se otevírají přímo nad aktivním widgetem uvnitř pracovní plochy dané obrazovky — ať je widget vlevo nebo vpravo.
+  - Nad oznamovací oblastí u hodin se okna otevírají výhradně při kliknutí na tray ikonu nebo v režimu *Pouze ikona u hodin*.
+- **Podpora sekundárních hlavních panelů, skrývání při celé obrazovce na jednotlivých monitorech a spolehlivý start**
+  - Plná podpora primární i sekundární lišty Windows 11 (`Shell_TrayWnd` i `Shell_SecondaryTrayWnd`) včetně pravého zarovnání těsně nalevo od hodin a přehledněji uspořádané sekce *Vlastnosti widgetu*.
+  - Celoobrazovkové skrývání při hrách a videích funguje nezávisle pouze na monitoru s celoobrazovkovou aplikací a spuštění aplikace je chráněno proti pozastavení procesu během inicializace widgetů.
 
 ## [1.1.0-beta.1] - 2026-12-04
 - **Nová volba „Zarovnání widgetu na liště“ (*Vlevo* / *Vpravo*) v Nastavení i Průvodci:** Widget lze nyní nativně usadit nejen k levému okraji hlavního panelu Windows 11, ale nově i vpravo těsně nalevo od šipky se skrytými ikonami a oznamovací oblasti (`TrayNotifyWnd`). Pozice se dynamicky přizpůsobuje šířce oznamovací oblasti i aktuální šířce samotného widgetu (např. při změně délky hodnoty nebo skrytí jednotky).

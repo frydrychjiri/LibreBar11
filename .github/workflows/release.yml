@@ -164,17 +164,12 @@ jobs:
 
             $bodyLines = [System.Collections.Generic.List[string]]::new()
             foreach ($line in $rawSection) {
-              if ($line -match '^###\s+(.+)$') {
-                $bodyLines.Add("**$($Matches[1].Trim())**")
-              } elseif ($line -match '^(\s*[-*]\s+)\*\*(.+?)\*\*\s*$') {
-                $inner = $Matches[2]
-                if ($inner -notmatch '\*\*') {
-                  $bodyLines.Add("$($Matches[1])$inner")
-                } else {
-                  $bodyLines.Add($line)
+              if ($line -match '^([-*]\s+)(.+)$') {
+                $prefix = $Matches[1]
+                $text = [regex]::Replace($Matches[2].Trim(), '\*\*(.+?)\*\*', '$1')
+                if (-not [string]::IsNullOrWhiteSpace($text)) {
+                  $bodyLines.Add("$prefix$text")
                 }
-              } else {
-                $bodyLines.Add($line)
               }
             }
 
