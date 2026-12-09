@@ -21,7 +21,6 @@
   - Mezi sekci *Cílové rozmezí a graf* a *Alarmy* v záložce *Nastavení* přibyla nová rozbalovací sekce *Průběh glykémie* (se zapamatováním stavu rozbalení `ExpandGlycemicCourseSection`) a volba *Zobrazování trendových šipek* (`Oficiální` 5stupňová škála vs. `Rozšířené` 7stupňové zobrazení).
   - V rozšířeném režimu aplikace přidává šipky `↑↑` (*Rychle stoupá*) při rychlosti změny nad `+2,5 mmol/l` (`+45 mg/dl`) za 15 minut a `↓↓` (*Rychle klesá*) pod `−2,5 mmol/l` (`−45 mg/dl`) za 15 minut, přičemž původní stupně `↑` / `↓` označuje jako *Stoupá* / *Klesá*.
   - Proti falešnému přepínání při senzorovém šumu je aktivní ochrana: `↑↑` / `↓↓` se zobrazí pouze tehdy, když oficiální API trend hlásí nejvyšší stupeň (`5` nebo `1`), hodnota není zastaralá a historický bod z okna `5–20` minut zpět (nejblíže `15` minutám) rychlost změny potvrzuje.
-  - Malá oznamovací ikona u hodin (*tray tooltip*) nadále zachovává kompaktní jednoznakové šipky (`↑` / `↓`), zatímco hlavní widget na liště i přehled v kartě *Data* vykreslují plnou 7stupňovou škálu včetně `↑↑` / `↓↓`.
 - **Zúžení intervalu obnovy dat na `1–5 min`**
   - Rozsah volby *Interval obnovy (min)* byl sjednocen na `1–5 min` (výchozí hodnota zůstává `1 min`).
   - Dříve uložené konfigurace s intervalem nad `5 min` se při načtení bezpečně upraví na maximálních `5 min`.
