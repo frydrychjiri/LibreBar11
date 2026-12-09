@@ -2,6 +2,10 @@ export type GlucoseUnit = 'mmol' | 'mgdl';
 
 export type TrendCode = 1 | 2 | 3 | 4 | 5;
 
+export type EffectiveTrendCode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export type TrendArrowMode = 'official' | 'extended';
+
 export type GlycemicStatus = 'critical_low' | 'low' | 'in_range' | 'high' | 'critical_high';
 
 export type AlarmDirection = 'none' | 'low' | 'critical_low' | 'high';
@@ -82,9 +86,11 @@ export interface WindowsAppConfig {
   startWithWindows: boolean;
   includeBetaUpdates: boolean;
   showWhatsNewAfterUpdate: boolean;
+  trendArrowMode: TrendArrowMode;
   expandConnectionSection: boolean;
   expandWidgetSection: boolean;
   expandTargetChartSection: boolean;
+  expandGlycemicCourseSection: boolean;
   expandAlarmsSection: boolean;
   expandGeneralSection: boolean;
   expandAboutHelpSection: boolean;

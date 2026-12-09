@@ -1,10 +1,12 @@
 import type {
   AgeDisplayMode,
   AlarmDirection,
+  EffectiveTrendCode,
   GlucosePoint,
   GlucoseUnit,
   GlycemicStatus,
   SimulationPreset,
+  TrendArrowMode,
   TrendCode,
 } from '../types/glucose';
 
@@ -30,7 +32,7 @@ export function clampThresholdHighMgDl(mgdl: number, lowMgDl: number = MIN_THRES
 
 export function clampPollMinutes(minutes: number): number {
   if (!Number.isFinite(minutes)) return 1;
-  return Math.max(1, Math.min(10, Math.round(minutes)));
+  return Math.max(1, Math.min(5, Math.round(minutes)));
 }
 
 export function parseFlexibleDecimal(raw: string): number | null {
@@ -61,24 +63,83 @@ export function unitLabel(unit: GlucoseUnit): string {
   return unit === 'mmol' ? 'mmol/l' : 'mg/dl';
 }
 
-export function getTrendInfo(trend?: number): {
-  code: TrendCode;
+export function getTrendInfo(
+  trend?: number,
+  extendedMode = false,
+): {
+  code: EffectiveTrendCode;
   arrow: string;
+  trayArrow: string;
   label: string;
 } {
   switch (trend) {
+    case 0:
+      return { code: 0, arrow: '↓↓', trayArrow: '↓', label: 'Rychle klesá' };
     case 1:
-      return { code: 1, arrow: '↓', label: 'Rychle klesá' };
+      return {
+        code: 1,
+        arrow: '↓',
+        trayArrow: '↓',
+        label: extendedMode ? 'Klesá' : 'Rychle klesá',
+      };
     case 2:
-      return { code: 2, arrow: '↘', label: 'Mírně klesá' };
+      return { code: 2, arrow: '↘', trayArrow: '↘', label: 'Mírně klesá' };
     case 4:
-      return { code: 4, arrow: '↗', label: 'Mírně stoupá' };
+      return { code: 4, arrow: '↗', trayArrow: '↗', label: 'Mírně stoupá' };
     case 5:
-      return { code: 5, arrow: '↑', label: 'Rychle stoupá' };
+      return {
+        code: 5,
+        arrow: '↑',
+        trayArrow: '↑',
+        label: extendedMode ? 'Stoupá' : 'Rychle stoupá',
+      };
+    case 6:
+      return { code: 6, arrow: '↑↑', trayArrow: '↑', label: 'Rychle stoupá' };
     case 3:
     default:
-      return { code: 3, arrow: '→', label: 'Stabilní' };
+      return { code: 3, arrow: '→', trayArrow: '→', label: 'Stabilní' };
   }
+}
+
+export function computeEffectiveTrendCode(params: {
+  officialTrend?: number;
+  currentMgDl: number;
+  currentTimestampMs: number;
+  history: GlucosePoint[];
+  staleMinutes: number;
+  ageMinutes: number;
+  mode: TrendArrowMode;
+}): EffectiveTrendCode {
+  const raw = params.officialTrend;
+  const official: TrendCode =
+    raw === 1 || raw === 2 || raw === 3 || raw === 4 || raw === 5 ? raw : 3;
+
+  if (params.mode !== 'extended') return official;
+  if (official !== 1 && official !== 5) return official;
+  if (params.ageMinutes >= Math.max(1, params.staleMinutes)) return official;
+
+  let bestElapsedMin: number | null = null;
+  let bestMgDl: number | null = null;
+  let bestDistFromTarget = Number.POSITIVE_INFINITY;
+
+  for (const pt of params.history) {
+    if (!Number.isFinite(pt.mgdl) || pt.mgdl <= 0) continue;
+    const elapsedMin = (params.currentTimestampMs - pt.timestamp) / 60_000;
+    if (elapsedMin < 5.0 || elapsedMin > 20.0) continue;
+    const dist = Math.abs(elapsedMin - 15.0);
+    if (dist < bestDistFromTarget) {
+      bestDistFromTarget = dist;
+      bestElapsedMin = elapsedMin;
+      bestMgDl = pt.mgdl;
+    }
+  }
+
+  if (bestElapsedMin === null || bestMgDl === null) return official;
+
+  const rateMmolPerMin = (params.currentMgDl - bestMgDl) / 18.0182 / bestElapsedMin;
+  if (official === 5 && rateMmolPerMin > 0.17) return 6;
+  if (official === 1 && rateMmolPerMin < -0.17) return 0;
+  return official;
 }
 
 export function getAlarmDirection(
@@ -211,11 +272,13 @@ export function generateSimulatedSeries(
     if (preset === 'stable') {
       mgdl = 108 + Math.sin(progress * Math.PI * 3.5) * 14 + Math.cos(progress * 9) * 5;
     } else if (preset === 'rising') {
-      const mealBump = Math.max(0, progress - 0.65) * 260;
-      mgdl = 102 + Math.sin(progress * Math.PI * 2) * 10 + mealBump;
+      const mealBump = Math.max(0, progress - 0.65) * 210;
+      const surge = i === 1 ? 22 : i === 0 ? 72 : 0;
+      mgdl = 100 + Math.sin(progress * Math.PI * 2) * 10 + mealBump + surge;
     } else if (preset === 'dropping') {
-      const drop = Math.max(0, progress - 0.58) * 175;
-      mgdl = 136 + Math.sin(progress * Math.PI * 2.5) * 8 - drop;
+      const drop = Math.max(0, progress - 0.58) * 110;
+      const steepDrop = i === 1 ? 18 : i === 0 ? 68 : 0;
+      mgdl = 152 + Math.sin(progress * Math.PI * 2.5) * 8 - drop - steepDrop;
     } else if (preset === 'high') {
       mgdl = 165 + Math.sin(progress * Math.PI * 2.2) * 35 + progress * 48;
     }

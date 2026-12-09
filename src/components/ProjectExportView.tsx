@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Copy, Check, Download, FileCode2, Terminal } from 'lucide-react';
-import type { AppLanguage, PlacementMode, WidgetBorderWidthMode, WidgetSizeMode, WidgetTaskbarSide, WindowsAppConfig } from '../types/glucose';
+import type { AppLanguage, PlacementMode, TrendArrowMode, WidgetBorderWidthMode, WidgetSizeMode, WidgetTaskbarSide, WindowsAppConfig } from '../types/glucose';
 import {
   downloadWindowsProjectZip,
   generateWindowsProjectFiles,
@@ -230,14 +230,14 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Interval obnovy (1–10 min)</label>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Interval obnovy (1–5 min)</label>
             <NumericStepperInput
               heightClass="h-10"
               ariaLabel="Interval obnovy (min)"
               value={clampPollMinutes(config.pollIntervalSec / 60)}
               step={1}
               min={1}
-              max={10}
+              max={5}
               onCommit={(m) => onConfigChange({ pollIntervalSec: clampPollMinutes(m) * 60 })}
             />
           </div>
@@ -290,6 +290,18 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             >
               <option value="minutes">Po minutách (např. 0 m)</option>
               <option value="seconds">Po vteřinách (např. 23 s)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Zobrazování trendových šipek</label>
+            <select
+              value={config.trendArrowMode}
+              onChange={(e) => onConfigChange({ trendArrowMode: e.target.value as TrendArrowMode })}
+              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
+            >
+              <option value="official">Oficiální</option>
+              <option value="extended">Rozšířené</option>
             </select>
           </div>
 

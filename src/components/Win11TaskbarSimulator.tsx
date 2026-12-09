@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, ChevronDown, ChevronUp, ExternalLink, Monitor, Search, Volume2, Wifi } from 'lucide-react';
-import type { AlarmDirection, AppFontSizeMode, AppLanguage, GlucosePoint, TrendCode, WidgetBorderWidthMode, WidgetSizeMode, WidgetTaskbarSide, WindowsAppConfig } from '../types/glucose';
+import type { AlarmDirection, AppFontSizeMode, AppLanguage, GlucosePoint, TrendArrowMode, TrendCode, WidgetBorderWidthMode, WidgetSizeMode, WidgetTaskbarSide, WindowsAppConfig } from '../types/glucose';
 import {
   clampPollMinutes,
   clampThresholdHighMgDl,
   clampThresholdLowMgDl,
   classifyGlycemia,
+  computeEffectiveTrendCode,
   computeTimeInRange,
   filterPointsByHours,
   formatDeltaValue,
@@ -65,6 +66,7 @@ function pickSettingsSnapshot(cfg: WindowsAppConfig): string {
     enableStaleGrayout: cfg.enableStaleGrayout,
     staleMinutes: cfg.staleMinutes,
     chartHours: cfg.chartHours,
+    trendArrowMode: cfg.trendArrowMode,
     ageDisplayMode: cfg.ageDisplayMode,
     region: cfg.region,
     taskbarTheme: cfg.taskbarTheme,
@@ -130,6 +132,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [dpiScale, setDpiScale] = useState<'100' | '125' | '150'>('100');
   const [simMonitorCount, setSimMonitorCount] = useState<1 | 2>(2);
   const [blinkPhase, setBlinkPhase] = useState(false);
+  const [settingsHelpTopic, setSettingsHelpTopic] = useState<'none' | 'trendArrowMode' | 'pollInterval'>('none');
 
   const canvas16Ref = useRef<HTMLCanvasElement | null>(null);
   const canvas24Ref = useRef<HTMLCanvasElement | null>(null);
@@ -187,20 +190,38 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
 
   const valStr = formatGlucoseValue(currentMgDl, config.unit);
   const unitStr = unitLabel(config.unit);
-  const trend = getTrendInfo(trendCode);
-  const localizedTrendLabel =
-    trendCode === 1
-      ? s.trend1
-      : trendCode === 2
-        ? s.trend2
-        : trendCode === 4
-          ? s.trend4
-          : trendCode === 5
-            ? s.trend5
-            : s.trend3;
   const glycemia = classifyGlycemia(currentMgDl, config.targetLowMgDl, config.targetHighMgDl);
   const age = formatReadingAge(effectiveTimestamp, nowMs, config.ageDisplayMode);
   const isStale = config.enableStaleGrayout && age.minutes >= config.staleMinutes;
+  const effectiveTrendCode = computeEffectiveTrendCode({
+    officialTrend: trendCode,
+    currentMgDl,
+    currentTimestampMs: lastUpdatedAt,
+    history: points,
+    staleMinutes: config.staleMinutes,
+    ageMinutes: age.minutes,
+    mode: config.trendArrowMode,
+  });
+  const isExtendedTrend = config.trendArrowMode === 'extended';
+  const trend = getTrendInfo(effectiveTrendCode, isExtendedTrend);
+  const localizedTrendLabel =
+    effectiveTrendCode === 0
+      ? s.trendExtDownFast
+      : effectiveTrendCode === 1
+        ? isExtendedTrend
+          ? s.trendExtDown
+          : s.trend1
+        : effectiveTrendCode === 2
+          ? s.trend2
+          : effectiveTrendCode === 4
+            ? s.trend4
+            : effectiveTrendCode === 5
+              ? isExtendedTrend
+                ? s.trendExtUp
+                : s.trend5
+              : effectiveTrendCode === 6
+                ? s.trendExtUpFast
+                : s.trend3;
 
   const isDarkTaskbar = config.taskbarTheme !== 'light';
   const staleColorHex = isDarkTaskbar ? '#94A3B8' : '#64748B';
@@ -462,6 +483,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
         setSupportMethod(null);
         setCopiedKey(null);
         setAboutUpdateChecked(false);
+        setSettingsHelpTopic('none');
         if (!wizardOpen && isSettingsDirty) {
           try {
             const prev = JSON.parse(savedSettingsSnapshot) as Partial<WindowsAppConfig>;
@@ -505,6 +527,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const openFlyoutTab = (tab: 'data' | 'settings' | 'about') => {
     resumeTabOnNextOpenRef.current = false;
     setWizardOpen(false);
+    setSettingsHelpTopic('none');
     setFlyoutTab(tab);
     setSavedFeedback(false);
     if (tab === 'settings' && !simAccountConnected) {
@@ -517,6 +540,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const openWizard = (step: 1 | 2 | 3 | 4 | 5 | 6 = 1) => {
     setWizardStep(step);
     setWizMoreLangOpen(MORE_WIZARD_LANGUAGE_CODES.includes(config.language));
+    setSettingsHelpTopic('none');
     setWizardOpen(true);
     setAlarmMenuOpen(false);
     setFlyoutOpen(true);
@@ -638,7 +662,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.2.9-beta.1')}
+              {s.whatsNewBadge('v1.3.0-beta.1')}
             </button>
             <button
               type="button"
@@ -1764,7 +1788,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               value={clampPollMinutes(config.pollIntervalSec / 60)}
                               step={1}
                               min={1}
-                              max={10}
+                              max={5}
                               onCommit={(m) => onConfigChange({ pollIntervalSec: clampPollMinutes(m) * 60 })}
                             />
                           </div>
@@ -1944,7 +1968,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         {simUpdateAvailable ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.2.9-beta.1' : '1.2.9')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.0-beta.1' : '1.3.0')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -1973,7 +1997,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         ) : whatsNewOpen ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                              {s.whatsNewBadge('v1.2.9-beta.1')}
+                              {s.whatsNewBadge('v1.3.0-beta.1')}
                             </span>
                             <div className={`${fs.wizTitle} font-bold`}>{s.whatsNewTitle}</div>
                             <div
@@ -2083,7 +2107,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   )}
 
                   {flyoutTab === 'settings' && (
-                    <div className={`h-[340px] flex flex-col ${fs.control}`}>
+                    <div className={`relative h-[340px] flex flex-col ${fs.control}`}>
                       <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
                       {/* 1. Připojení LibreLinkUP */}
                       <div
@@ -2478,7 +2502,22 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 </select>
                               </div>
                               <div>
-                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.pollInterval}</div>
+                                <div className="flex items-center justify-between gap-1.5 mb-1">
+                                  <div className={`${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.pollInterval}</div>
+                                  <button
+                                    type="button"
+                                    title={s.helpTopicTooltip}
+                                    aria-label={`${s.pollInterval} — ${s.helpTopicTooltip}`}
+                                    onClick={() => setSettingsHelpTopic('pollInterval')}
+                                    className={`w-[18px] h-[18px] rounded-full border text-[11px] font-bold leading-none flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                      isDarkTaskbar
+                                        ? 'bg-[#2A313D] border-[#3C4556] text-slate-300 hover:bg-[#363F4E] hover:text-white'
+                                        : 'bg-slate-100 border-slate-300 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                                    }`}
+                                  >
+                                    ?
+                                  </button>
+                                </div>
                                 <NumericStepperInput
                                   dark={isDarkTaskbar}
                                   fontSizeClass={fs.control}
@@ -2486,7 +2525,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   value={clampPollMinutes(config.pollIntervalSec / 60)}
                                   step={1}
                                   min={1}
-                                  max={10}
+                                  max={5}
                                   onCommit={(m) => onConfigChange({ pollIntervalSec: clampPollMinutes(m) * 60 })}
                                 />
                               </div>
@@ -2539,6 +2578,66 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   onCommit={(v) => onConfigChange({ chartHours: v })}
                                 />
                               </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 3b. Průběh glykémie */}
+                      <div
+                        className={`rounded-lg border ${
+                          isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onConfigChange({ expandGlycemicCourseSection: !config.expandGlycemicCourseSection })
+                          }
+                          className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                        >
+                          <span className="font-semibold">{s.secGlycemicCourse}</span>
+                          {config.expandGlycemicCourseSection ? (
+                            <ChevronUp className="w-4 h-4 opacity-70 shrink-0" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
+                          )}
+                        </button>
+                        {config.expandGlycemicCourseSection && (
+                          <div className="px-3 pb-3 space-y-2">
+                            <div>
+                              <div className="flex items-center justify-between gap-1.5 mb-1">
+                                <div className={`${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                                  {s.trendArrowModeLabel}
+                                </div>
+                                <button
+                                  type="button"
+                                  title={s.helpTopicTooltip}
+                                  aria-label={`${s.trendArrowModeLabel} — ${s.helpTopicTooltip}`}
+                                  onClick={() => setSettingsHelpTopic('trendArrowMode')}
+                                  className={`w-[18px] h-[18px] rounded-full border text-[11px] font-bold leading-none flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                    isDarkTaskbar
+                                      ? 'bg-[#2A313D] border-[#3C4556] text-slate-300 hover:bg-[#363F4E] hover:text-white'
+                                      : 'bg-slate-100 border-slate-300 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                                  }`}
+                                >
+                                  ?
+                                </button>
+                              </div>
+                              <select
+                                value={config.trendArrowMode}
+                                onChange={(e) =>
+                                  onConfigChange({ trendArrowMode: e.target.value as TrendArrowMode })
+                                }
+                                className={`w-full h-8.5 px-2.5 rounded-md border ${fs.control} ${
+                                  isDarkTaskbar
+                                    ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                    : 'bg-white border-slate-200 text-slate-900'
+                                }`}
+                              >
+                                <option value="official">{s.trendModeOfficial}</option>
+                                <option value="extended">{s.trendModeExtended}</option>
+                              </select>
                             </div>
                           </div>
                         )}
@@ -2822,6 +2921,158 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           {s.exitBtn}
                         </button>
                       </div>
+
+                      {/* Reusable In-Settings Contextual Help Overlay */}
+                      {settingsHelpTopic !== 'none' && (
+                        <div
+                          className={`absolute inset-0 z-20 flex flex-col ${
+                            isDarkTaskbar ? 'bg-[#181C24] text-slate-100' : 'bg-[#F8FAFC] text-slate-900'
+                          }`}
+                        >
+                          <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+                            <div className={`${fs.section} font-bold`}>
+                              {settingsHelpTopic === 'trendArrowMode' ? s.helpTrendTitle : s.helpPollTitle}
+                            </div>
+
+                            {settingsHelpTopic === 'trendArrowMode' ? (
+                              <>
+                                <div
+                                  className={`rounded-lg border p-3 space-y-1 ${
+                                    isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                  }`}
+                                >
+                                  <div className={`${fs.control} font-semibold`}>{s.helpTrendOfficialLead}</div>
+                                  <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                    {s.helpTrendOfficialBody}
+                                  </div>
+                                </div>
+
+                                <div
+                                  className={`rounded-lg border p-3 space-y-1 ${
+                                    isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                  }`}
+                                >
+                                  <div className={`${fs.control} font-semibold`}>{s.helpTrendExtendedLead}</div>
+                                  <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                    {s.helpTrendExtendedBody}
+                                  </div>
+                                </div>
+
+                                <div
+                                  className={`rounded-lg border p-3 space-y-2 ${
+                                    isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                  }`}
+                                >
+                                  <div className={`${fs.control} font-semibold`}>{s.helpTrendTableTitle}</div>
+                                  <div className={`grid grid-cols-[34px_1.1fr_1.25fr_1.15fr] gap-x-2 pb-1.5 border-b ${fs.caption} font-semibold ${
+                                    isDarkTaskbar ? 'border-white/10 text-slate-400' : 'border-slate-200 text-slate-500'
+                                  }`}>
+                                    <div className="text-center">{s.helpTrendColArrow}</div>
+                                    <div>{s.helpTrendColMeaning}</div>
+                                    <div>{s.helpTrendCol15Min}</div>
+                                    <div>{s.helpTrendColPerMin}</div>
+                                  </div>
+                                  {(config.unit === 'mmol'
+                                    ? [
+                                        { arrow: '↑↑', label: s.trendExtUpFast, c15: '> +2,5 mmol/l', cMin: '> +0,17 mmol/l', fast: true },
+                                        { arrow: '↑', label: s.trendExtUp, c15: `${s.helpTrendRangeFmt('+1,7', '+2,5')} mmol/l`, cMin: `${s.helpTrendRangeFmt('+0,11', '+0,17')} mmol/l`, fast: false },
+                                        { arrow: '↗', label: s.trend4, c15: `${s.helpTrendRangeFmt('+0,8', '+1,7')} mmol/l`, cMin: `${s.helpTrendRangeFmt('+0,06', '+0,11')} mmol/l`, fast: false },
+                                        { arrow: '→', label: s.trend3, c15: '±0,8 mmol/l', cMin: '±0,06 mmol/l', fast: false },
+                                        { arrow: '↘', label: s.trend2, c15: `${s.helpTrendRangeFmt('−0,8', '−1,7')} mmol/l`, cMin: `${s.helpTrendRangeFmt('−0,06', '−0,11')} mmol/l`, fast: false },
+                                        { arrow: '↓', label: s.trendExtDown, c15: `${s.helpTrendRangeFmt('−1,7', '−2,5')} mmol/l`, cMin: `${s.helpTrendRangeFmt('−0,11', '−0,17')} mmol/l`, fast: false },
+                                        { arrow: '↓↓', label: s.trendExtDownFast, c15: '< −2,5 mmol/l', cMin: '< −0,17 mmol/l', fast: true },
+                                      ]
+                                    : [
+                                        { arrow: '↑↑', label: s.trendExtUpFast, c15: '> +45 mg/dl', cMin: '> +3,1 mg/dl', fast: true },
+                                        { arrow: '↑', label: s.trendExtUp, c15: `${s.helpTrendRangeFmt('+30', '+45')} mg/dl`, cMin: `${s.helpTrendRangeFmt('+2,0', '+3,1')} mg/dl`, fast: false },
+                                        { arrow: '↗', label: s.trend4, c15: `${s.helpTrendRangeFmt('+15', '+30')} mg/dl`, cMin: `${s.helpTrendRangeFmt('+1,0', '+2,0')} mg/dl`, fast: false },
+                                        { arrow: '→', label: s.trend3, c15: '±15 mg/dl', cMin: '±1,0 mg/dl', fast: false },
+                                        { arrow: '↘', label: s.trend2, c15: `${s.helpTrendRangeFmt('−15', '−30')} mg/dl`, cMin: `${s.helpTrendRangeFmt('−1,0', '−2,0')} mg/dl`, fast: false },
+                                        { arrow: '↓', label: s.trendExtDown, c15: `${s.helpTrendRangeFmt('−30', '−45')} mg/dl`, cMin: `${s.helpTrendRangeFmt('−2,0', '−3,1')} mg/dl`, fast: false },
+                                        { arrow: '↓↓', label: s.trendExtDownFast, c15: '< −45 mg/dl', cMin: '< −3,1 mg/dl', fast: true },
+                                      ]
+                                  ).map((row, idx, arr) => (
+                                    <div
+                                      key={row.arrow}
+                                      className={`grid grid-cols-[34px_1.1fr_1.25fr_1.15fr] gap-x-2 py-1 items-center ${fs.body} ${
+                                        idx < arr.length - 1
+                                          ? isDarkTaskbar
+                                            ? 'border-b border-white/10'
+                                            : 'border-b border-slate-200'
+                                          : ''
+                                      }`}
+                                    >
+                                      <div className={`text-center font-bold ${row.fast ? 'text-amber-500' : ''}`}>
+                                        {row.arrow}
+                                      </div>
+                                      <div className={`${row.fast ? 'font-bold' : ''} ${isDarkTaskbar ? 'text-slate-200' : 'text-slate-800'}`}>
+                                        {row.label}
+                                      </div>
+                                      <div className={`font-mono ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>{row.c15}</div>
+                                      <div className={`font-mono ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>{row.cMin}</div>
+                                    </div>
+                                  ))}
+                                </div>
+
+                                <div className={`${fs.caption} leading-relaxed px-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                                  {s.helpTrendNote}
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div
+                                  className={`rounded-lg border p-3 space-y-1 ${
+                                    isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                  }`}
+                                >
+                                  <div className={`${fs.control} font-semibold`}>{s.helpPollRecLead}</div>
+                                  <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                    {s.helpPollRecBody}
+                                  </div>
+                                </div>
+                                <div
+                                  className={`rounded-lg border p-3 space-y-1 ${
+                                    isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                  }`}
+                                >
+                                  <div className={`${fs.control} font-semibold`}>{s.helpPollWhenLead}</div>
+                                  <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                    {s.helpPollWhenBody}
+                                  </div>
+                                </div>
+                                <div
+                                  className={`rounded-lg border p-3 space-y-1 ${
+                                    isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                  }`}
+                                >
+                                  <div className={`${fs.control} font-semibold`}>{s.helpPollMaxLead}</div>
+                                  <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                    {s.helpPollMaxBody}
+                                  </div>
+                                </div>
+                              </>
+                            )}
+                          </div>
+
+                          <div
+                            className={`px-4 py-2.5 border-t flex items-center shrink-0 ${
+                              isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setSettingsHelpTopic('none')}
+                              className={`px-3.5 py-2 rounded-md ${fs.control} font-semibold border transition-colors cursor-pointer ${
+                                isDarkTaskbar
+                                  ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                  : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                              }`}
+                            >
+                              {s.btnBackToSettings}
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -2856,7 +3107,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.2.9-beta.1 <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.3.0-beta.1 <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"

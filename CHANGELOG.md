@@ -4,6 +4,19 @@
 
 ---
 
+## [1.3.0-beta.1] - 2026-12-04
+- **Nová sekce Nastavení „Průběh glykémie“ a rozšířené 7stupňové trendové šipky (`↑↑` / `↓↓`)**
+  - Mezi sekci *Cílové rozmezí a graf* a *Alarmy* v záložce *Nastavení* přibyla nová rozbalovací sekce *Průběh glykémie* (se zapamatováním stavu rozbalení `ExpandGlycemicCourseSection`) a volba *Zobrazování trendových šipek* (`Oficiální` 5stupňová škála vs. `Rozšířené` 7stupňové zobrazení).
+  - V rozšířeném režimu aplikace přidává šipky `↑↑` (*Rychle stoupá*) při rychlosti změny nad `+2,5 mmol/l` (`+45 mg/dl`) za 15 minut a `↓↓` (*Rychle klesá*) pod `−2,5 mmol/l` (`−45 mg/dl`) za 15 minut, přičemž původní stupně `↑` / `↓` označuje jako *Stoupá* / *Klesá*.
+  - Proti falešnému přepínání při senzorovém šumu je aktivní ochrana: `↑↑` / `↓↓` se zobrazí pouze tehdy, když oficiální API trend hlásí nejvyšší stupeň (`5` nebo `1`), hodnota není zastaralá a historický bod z okna `5–20` minut zpět (nejblíže `15` minutám) rychlost změny potvrzuje.
+  - Malá oznamovací ikona u hodin (*tray tooltip*) nadále zachovává kompaktní jednoznakové šipky (`↑` / `↓`), zatímco hlavní widget na liště i přehled v kartě *Data* vykreslují plnou 7stupňovou škálu včetně `↑↑` / `↓↓`.
+- **Zúžení intervalu obnovy dat na `1–5 min`**
+  - Rozsah volby *Interval obnovy (min)* byl sjednocen na `1–5 min` (výchozí hodnota zůstává `1 min`).
+  - Dříve uložené konfigurace s intervalem nad `5 min` se při načtení bezpečně upraví na maximálních `5 min`.
+- **Integrovaná kontextová nápověda (`?`) přímo uvnitř Nastavení**
+  - Vedle vybraných položek v Nastavení (*Zobrazování trendových šipek* a *Interval obnovy (min)*) přibylo nenápadné tlačítko `?`, které otevírá vestavěný posuvný panel nápovědy přímo v ploše Nastavení bez vyskakovacích oken či otevírání prohlížeče.
+  - Nápověda pro trendové šipky obsahuje dynamicky přepočítávanou 7řádkovou přehledovou tabulku rychlostí změny podle aktuálně zvolených jednotek (`mmol/l` nebo `mg/dl`) a z panelu se lze kdykoliv vrátit tlačítkem *← Zpět do nastavení*; při přepnutí karty, spuštění průvodce nebo skrytí/minimalizaci okna se panel automaticky zavře.
+
 ## [1.2.9-beta.1] - 2026-12-05
 - **Vymazání hlášky po kontrole aktualizací při zavření okna aplikace**
   - Text se stavem kontroly aktualizací v záložce *O aplikaci* (např. *Používáte nejnovější verzi*) se při zavření, skrytí nebo minimalizaci okna automaticky vymaže, aby při příštím otevření nevyvolával dojem, že právě proběhla nová kontrola.

@@ -14,6 +14,7 @@ import {
   clampThresholdHighMgDl,
   clampThresholdLowMgDl,
   classifyGlycemia,
+  computeEffectiveTrendCode,
   computeTimeInRange,
   filterPointsByHours,
   formatDeltaValue,
@@ -96,9 +97,11 @@ export default function App() {
     startWithWindows: true,
     includeBetaUpdates: false,
     showWhatsNewAfterUpdate: true,
+    trendArrowMode: 'official',
     expandConnectionSection: false,
     expandWidgetSection: true,
     expandTargetChartSection: true,
+    expandGlycemicCourseSection: true,
     expandAlarmsSection: true,
     expandGeneralSection: true,
     expandAboutHelpSection: true,
@@ -343,7 +346,7 @@ export default function App() {
     if (!liveSession) return;
     const timer = window.setInterval(() => {
       void handleRefreshLlu();
-    }, Math.max(60, Math.min(600, config.pollIntervalSec)) * 1000);
+    }, Math.max(60, Math.min(300, config.pollIntervalSec)) * 1000);
     return () => window.clearInterval(timer);
   }, [liveSession, handleRefreshLlu, config.pollIntervalSec]);
 
@@ -390,10 +393,19 @@ export default function App() {
     }
   }, [activeAlarm, config.snoozeMinutes]);
 
-  const trend = getTrendInfo(trendCode);
   const glycemia = classifyGlycemia(currentMgDl, config.targetLowMgDl, config.targetHighMgDl);
   const age = formatReadingAge(sensorMeta.lastUpdatedAt, nowMs, config.ageDisplayMode);
   const isStale = config.enableStaleGrayout && age.minutes >= config.staleMinutes;
+  const effectiveTrendCode = computeEffectiveTrendCode({
+    officialTrend: trendCode,
+    currentMgDl,
+    currentTimestampMs: currentPoint ? currentPoint.timestamp : sensorMeta.lastUpdatedAt,
+    history: points,
+    staleMinutes: config.staleMinutes,
+    ageMinutes: age.minutes,
+    mode: config.trendArrowMode,
+  });
+  const trend = getTrendInfo(effectiveTrendCode, config.trendArrowMode === 'extended');
 
   const visiblePoints = useMemo(
     () => filterPointsByHours(points, config.chartHours, nowMs),
