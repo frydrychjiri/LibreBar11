@@ -4,6 +4,18 @@
 
 ---
 
+## [1.3.1-beta] - 2026-12-09
+- **Zpřehledněný výsledek ruční kontroly aktualizací v záložce O aplikaci (včetně upozornění na dostupnou beta verzi)**
+  - Při ručním kliknutí na *Zkontrolovat aktualizace* v záložce *O aplikaci* nyní aplikace vyhodnocuje jak nejnovější stabilní vydání, tak nejnovější dostupnou verzi včetně testovacích (`pre-release`).
+  - Pokud máte vypnuté testovací verze, používáte nejnovější hlavní verzi a na GitHubu existuje novější beta vydání, zobrazí se zelené potvrzení *Používáte nejnovější hlavní verzi ({0}).* a pod ním klidný informační řádek s ikonou `ℹ` bez odkazů či tlačítek, že je k dispozici testovací verze a lze ji zapnout v Nastavení.
+  - Pokud používáte nejnovější verzi se zapnutým beta kanálem, běžíte přímo na nejnovější beta verzi nebo žádná novější beta verze neexistuje, zobrazí se nadále pouze jeden zelený řádek *Používáte nejnovější verzi ({0}).*.
+  - Automatická denní kontrola aktualizací ve `14:00` zůstává tichá a uživatele stabilního kanálu oznámením o beta verzi nijak neruší.
+- **Přejmenování výchozího režimu trendových šipek z „Oficiální“ na „Standardní“**
+  - V sekci Nastavení *Průběh glykémie* i v připojené kontextové nápovědě (`?`) se výchozí 5stupňový režim FreeStyle Libre nově nazývá **Standardní** (ve všech 6 jazycích).
+  - Uložené nastavení v `config.json` nadále používá původní interní klíč `"official"`, takže stávající konfigurace z předchozích verzí zůstávají plně kompatibilní.
+- **Čistý formát názvů testovacích verzí `-beta`**
+  - Testovací vydání nově používají přehlednější označení bez koncového `.1` (např. `v1.3.1-beta`), přičemž porovnávání sémantických verzí při kontrole aktualizací plně podporuje jak nový tvar `-beta`, tak dřívější vydání `-beta.1` (`1.3.0 < 1.3.1-beta < 1.3.1`).
+
 ## [1.3.0-beta.1] - 2026-12-04
 - **Nová sekce Nastavení „Průběh glykémie“ a rozšířené 7stupňové trendové šipky (`↑↑` / `↓↓`)**
   - Mezi sekci *Cílové rozmezí a graf* a *Alarmy* v záložce *Nastavení* přibyla nová rozbalovací sekce *Průběh glykémie* (se zapamatováním stavu rozbalení `ExpandGlycemicCourseSection`) a volba *Zobrazování trendových šipek* (`Oficiální` 5stupňová škála vs. `Rozšířené` 7stupňové zobrazení).

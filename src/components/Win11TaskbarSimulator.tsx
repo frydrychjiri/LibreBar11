@@ -662,7 +662,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.3.0-beta.1')}
+              {s.whatsNewBadge('v1.3.1-beta')}
             </button>
             <button
               type="button"
@@ -1968,7 +1968,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         {simUpdateAvailable ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.0-beta.1' : '1.3.0')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.1-beta' : '1.3.1')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -1997,7 +1997,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         ) : whatsNewOpen ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                              {s.whatsNewBadge('v1.3.0-beta.1')}
+                              {s.whatsNewBadge('v1.3.1-beta')}
                             </span>
                             <div className={`${fs.wizTitle} font-bold`}>{s.whatsNewTitle}</div>
                             <div
@@ -3107,7 +3107,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.3.0-beta.1 <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.3.1-beta <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -3135,8 +3135,21 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           {s.aboutDesc}
                         </div>
                         {aboutUpdateChecked && (
-                          <div className={`${fs.body} text-emerald-500 font-medium`}>
-                            {config.includeBetaUpdates ? s.updateSimResultBeta : s.updateSimResultStable}
+                          <div className={`${fs.body} space-y-1`}>
+                            {config.includeBetaUpdates ? (
+                              <div className="text-emerald-500 font-medium">
+                                {s.updateUpToDate('v1.3.1-beta')}
+                              </div>
+                            ) : (
+                              <>
+                                <div className="text-emerald-500 font-medium">
+                                  {s.updateUpToDateMainOnly('v1.3.0')}
+                                </div>
+                                <div className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}>
+                                  {s.updateBetaAvailableHint('v1.3.1-beta')}
+                                </div>
+                              </>
+                            )}
                           </div>
                         )}
                       </div>

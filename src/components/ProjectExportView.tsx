@@ -300,7 +300,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
               onChange={(e) => onConfigChange({ trendArrowMode: e.target.value as TrendArrowMode })}
               className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
             >
-              <option value="official">Oficiální</option>
+              <option value="official">Standardní</option>
               <option value="extended">Rozšířené</option>
             </select>
           </div>

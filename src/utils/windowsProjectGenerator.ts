@@ -77,7 +77,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.0-beta.1</Version>
+    <Version>1.3.1-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -89,7 +89,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.0.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.1.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -916,6 +916,8 @@ namespace LibreBar11.Services
         public string? LatestTag { get; init; }
         public string? LatestVersionDisplay { get; init; }
         public bool IsPrerelease { get; init; }
+        public string? NewerPrereleaseTag { get; init; }
+        public string? NewerPrereleaseVersionDisplay { get; init; }
         public string? ReleaseUrl { get; init; }
         public string? DownloadUrl { get; init; }
         public List<string> ChangeNotes { get; init; } = new();
@@ -926,7 +928,7 @@ namespace LibreBar11.Services
     {
         public const string RepoOwner = "frydrychjiri";
         public const string RepoName = "LibreBar11";
-        private const string ReleasesApiUrl = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases?per_page=25";
+        private const string ReleasesApiUrl = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases?per_page=50";
 
         private readonly record struct ParsedSemVer(int Major, int Minor, int Patch, string[] PrereleaseParts);
 
@@ -935,7 +937,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.0-beta.1");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.1-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -1150,20 +1152,29 @@ namespace LibreBar11.Services
                 string? bestExeUrl = null;
                 string? bestBody = null;
 
+                ParsedSemVer? bestAnyVer = null;
+                bool bestAnyIsPre = false;
+                string? bestAnyTag = null;
+
                 foreach (var rel in doc.RootElement.EnumerateArray())
                 {
                     if (rel.TryGetProperty("draft", out var draftEl) && draftEl.ValueKind == JsonValueKind.True)
                         continue;
 
                     bool isPrerelease = rel.TryGetProperty("prerelease", out var preEl) && preEl.ValueKind == JsonValueKind.True;
-                    if (isPrerelease && !includeBeta)
-                        continue;
-
                     string? tag = rel.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() : null;
                     if (!TryParseSemVer(tag, out var parsedVer, out bool tagHasSuffix))
                         continue;
 
                     bool effectivePre = isPrerelease || tagHasSuffix;
+
+                    if (bestAnyVer == null || CompareSemVer(parsedVer, effectivePre, bestAnyVer.Value, bestAnyIsPre) > 0)
+                    {
+                        bestAnyVer = parsedVer;
+                        bestAnyIsPre = effectivePre;
+                        bestAnyTag = tag;
+                    }
+
                     if (effectivePre && !includeBeta)
                         continue;
 
@@ -1195,8 +1206,29 @@ namespace LibreBar11.Services
                     }
                 }
 
+                string? newerPrereleaseTag = (!includeBeta &&
+                                              !currentIsPre &&
+                                              bestAnyVer != null &&
+                                              bestAnyIsPre &&
+                                              !string.IsNullOrWhiteSpace(bestAnyTag) &&
+                                              CompareSemVer(bestAnyVer.Value, bestAnyIsPre, currentVer, currentIsPre) > 0)
+                    ? bestAnyTag
+                    : null;
+
                 if (bestVer == null || string.IsNullOrWhiteSpace(bestTag))
                 {
+                    if (!string.IsNullOrWhiteSpace(newerPrereleaseTag))
+                    {
+                        return new UpdateCheckResult
+                        {
+                            Status = UpdateCheckStatus.UpToDate,
+                            LatestTag = currentVersionStr,
+                            LatestVersionDisplay = CleanVersionDisplay(currentVersionStr),
+                            IsPrerelease = currentIsPre,
+                            NewerPrereleaseTag = newerPrereleaseTag,
+                            NewerPrereleaseVersionDisplay = CleanVersionDisplay(newerPrereleaseTag)
+                        };
+                    }
                     return new UpdateCheckResult { Status = UpdateCheckStatus.RepoPrivateOrNoReleases };
                 }
 
@@ -1221,7 +1253,9 @@ namespace LibreBar11.Services
                     Status = UpdateCheckStatus.UpToDate,
                     LatestTag = bestTag,
                     LatestVersionDisplay = CleanVersionDisplay(bestTag),
-                    IsPrerelease = bestIsPre
+                    IsPrerelease = bestIsPre,
+                    NewerPrereleaseTag = newerPrereleaseTag,
+                    NewerPrereleaseVersionDisplay = CleanVersionDisplay(newerPrereleaseTag)
                 };
             }
             catch (Exception ex)
@@ -4294,7 +4328,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.0-beta.1" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.1-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -4629,7 +4663,7 @@ namespace LibreBar11.Views
                                 <Button x:Name="HelpTrendArrowModeBtn" Content="?" Click="OnHelpTrendArrowModeClick" Style="{StaticResource Win11HelpCircleButton}" Margin="6,0,0,0"/>
                             </StackPanel>
                             <ComboBox x:Name="TrendArrowModeCombo" Style="{StaticResource Win11ComboBox}">
-                                <ComboBoxItem Content="Oficiální"/>
+                                <ComboBoxItem Content="Standardní"/>
                                 <ComboBoxItem Content="Rozšířené"/>
                             </ComboBox>
                         </StackPanel>
@@ -4798,14 +4832,15 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.0-beta.1" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.1-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
                             </Grid>
-                            <Grid x:Name="AboutUpdateStatusRow" Margin="0,10,0,0" Visibility="Collapsed">
+                            <StackPanel x:Name="AboutUpdateStatusRow" Margin="0,10,0,0" Visibility="Collapsed">
                                 <TextBlock x:Name="AboutUpdateStatusText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
-                            </Grid>
+                                <TextBlock x:Name="AboutUpdateBetaHintText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}" Visibility="Collapsed"/>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 
@@ -5321,7 +5356,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.0-beta.1";
+        public const string AppVersionLabel = "v1.3.1-beta";
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
@@ -8074,6 +8109,9 @@ namespace LibreBar11.Views
                 CheckUpdatesBtn.Style = btnStyle;
             }
 
+            AboutUpdateBetaHintText.Text = string.Empty;
+            AboutUpdateBetaHintText.Visibility = Visibility.Collapsed;
+
             if (_lastManualCheckResult == null)
             {
                 AboutUpdateStatusRow.Visibility = Visibility.Collapsed;
@@ -8094,8 +8132,18 @@ namespace LibreBar11.Views
                     break;
                 }
                 case UpdateCheckStatus.UpToDate:
-                    AboutUpdateStatusText.Text = L.F("UpdateUpToDate", AppVersionLabel);
-                    AboutUpdateStatusText.Foreground = GreenAccent;
+                    if (!string.IsNullOrWhiteSpace(_lastManualCheckResult.NewerPrereleaseTag))
+                    {
+                        AboutUpdateStatusText.Text = L.F("UpdateUpToDateMainOnly", AppVersionLabel);
+                        AboutUpdateStatusText.Foreground = GreenAccent;
+                        AboutUpdateBetaHintText.Text = L.F("UpdateBetaAvailableHint", _lastManualCheckResult.NewerPrereleaseTag);
+                        AboutUpdateBetaHintText.Visibility = Visibility.Visible;
+                    }
+                    else
+                    {
+                        AboutUpdateStatusText.Text = L.F("UpdateUpToDate", AppVersionLabel);
+                        AboutUpdateStatusText.Foreground = GreenAccent;
+                    }
                     break;
                 case UpdateCheckStatus.RepoPrivateOrNoReleases:
                     AboutUpdateStatusText.Text = L.T("UpdateRepoPrivate");
@@ -9825,8 +9873,8 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.0-beta.1)
-   - Nová sbalovací sekce Nastavení „Průběh glykémie“ s volbou zobrazování trendových šipek (Oficiální 5stupňové vs. Rozšířené 7stupňové se šipkami ↑↑ / ↓↓ při rychlé změně > 2,5 mmol/l za 15 min) a integrovanou kontextovou nápovědou (?) přímo v Nastavení.
+4. FUNKCE APLIKACE (v1.3.1-beta)
+   - Nová sbalovací sekce Nastavení „Průběh glykémie“ s volbou zobrazování trendových šipek (Standardní 5stupňové vs. Rozšířené 7stupňové se šipkami ↑↑ / ↓↓ při rychlé změně > 2,5 mmol/l za 15 min), integrovanou kontextovou nápovědou (?) přímo v Nastavení a zpřehledněným výsledkem ruční kontroly aktualizací v záložce O aplikaci.
    - Zúžený interval obnovy dat na 1–5 minut pro spolehlivější reakci na rychlé výkyvy glykémie a včasné alarmy.
    - Výběr konkrétní obrazovky ve Windows 11 (Obrazovka 1, Obrazovka 2… přesně podle číslování v Nastavení Windows), se zachováním uložené volby odpojeného monitoru (s dočasným vykreslením na hlavní obrazovce a automatickým návratem po znovupřipojení) a přesným vertikálním vystředěním i na monitorech s různým měřítkem (DPI).
    - Nezávislé skrývání widgetu při celoobrazovkových aplikacích a videích na aktivním monitoru a spolehlivé otevírání přehledu, grafu, přehledu novinek i menu alarmu přímo nad aktivním widgetem v rámci příslušné obrazovky a DPI.
