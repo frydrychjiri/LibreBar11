@@ -77,7 +77,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.3-beta</Version>
+    <Version>1.3.4-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -89,7 +89,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.3.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.4.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -1028,7 +1028,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.3-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.4-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -2870,6 +2870,38 @@ namespace LibreBar11.Services
             TaskbarAlignment alignment,
             bool trayOnly)
         {
+            if (!popup.IsVisible)
+            {
+                popup.Opacity = 0;
+                popup.Left = -10000;
+                popup.Top = -10000;
+                popup.Show();
+                popup.UpdateLayout();
+                popup.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+                {
+                    if (!popup.IsVisible) return;
+                    popup.UpdateLayout();
+                    ApplyPopupPositionAboveSource(popup, sourceWidget, targetMonitorHandle, targetTaskbarHwnd, alignment, trayOnly);
+                    popup.Opacity = 1;
+                    popup.Activate();
+                });
+                return;
+            }
+
+            popup.UpdateLayout();
+            ApplyPopupPositionAboveSource(popup, sourceWidget, targetMonitorHandle, targetTaskbarHwnd, alignment, trayOnly);
+            popup.Opacity = 1;
+            popup.Activate();
+        }
+
+        public static void ApplyPopupPositionAboveSource(
+            Window popup,
+            Window? sourceWidget,
+            IntPtr targetMonitorHandle,
+            IntPtr targetTaskbarHwnd,
+            TaskbarAlignment alignment,
+            bool trayOnly)
+        {
             IntPtr mon = targetMonitorHandle;
             if (mon == IntPtr.Zero && sourceWidget != null)
             {
@@ -2888,106 +2920,143 @@ namespace LibreBar11.Services
             if (mon == IntPtr.Zero || !GetMonitorInfo(mon, ref mi))
             {
                 var area = SystemParameters.WorkArea;
-                double w = !double.IsNaN(popup.Width) && popup.Width > 0 ? popup.Width : 492;
+                double w = popup.ActualWidth > 0 ? popup.ActualWidth : (!double.IsNaN(popup.Width) && popup.Width > 0 ? popup.Width : 492);
+                double h = popup.ActualHeight > 0 ? popup.ActualHeight : (!double.IsNaN(popup.Height) && popup.Height > 0 ? popup.Height : 420);
                 popup.Left = Math.Max(6, area.Right - w - 6);
-                popup.Top = Math.Max(6, area.Top + 20);
-                popup.Show();
-                popup.UpdateLayout();
-                double h = popup.ActualHeight > 0 ? popup.ActualHeight : popup.Height;
                 popup.Top = Math.Max(6, area.Bottom - h - 4);
-                popup.Activate();
                 return;
             }
-
-            uint tbDpi = GetMonitorEffectiveDpi(mon, tbHwnd);
-            double tbScale = tbDpi > 0 ? tbDpi / 96.0 : 1.0;
-
-            if (!popup.IsVisible)
-            {
-                uint sysDpi = GetDpiForSystem();
-                double sysScale = sysDpi > 0 ? sysDpi / 96.0 : 1.0;
-                popup.Left = (mi.rcWork.Left + 16) / sysScale;
-                popup.Top = (mi.rcWork.Top + 16) / sysScale;
-                popup.Show();
-            }
-            popup.UpdateLayout();
 
             var popHandle = new WindowInteropHelper(popup).Handle;
             if (popHandle == IntPtr.Zero)
-            {
-                popup.Activate();
                 return;
-            }
 
-            var popSource = PresentationSource.FromVisual(popup);
-            double rawScaleX = popSource?.CompositionTarget?.TransformToDevice.M11 ?? tbScale;
-            double rawScaleY = popSource?.CompositionTarget?.TransformToDevice.M22 ?? tbScale;
-            double scaleX = double.IsFinite(rawScaleX) && rawScaleX > 0.1 ? rawScaleX : tbScale;
-            double scaleY = double.IsFinite(rawScaleY) && rawScaleY > 0.1 ? rawScaleY : tbScale;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                uint tbDpi = GetMonitorEffectiveDpi(mon, tbHwnd);
+                double tbScale = tbDpi > 0 ? tbDpi / 96.0 : 1.0;
 
-            int popW = 0;
-            int popH = 0;
-            if (GetWindowRect(popHandle, out RECT popRect) && popRect.Right > popRect.Left && popRect.Bottom > popRect.Top)
-            {
-                popW = popRect.Right - popRect.Left;
-                popH = popRect.Bottom - popRect.Top;
-            }
-            if (popW <= 0)
-            {
-                double dipW = popup.ActualWidth > 0 ? popup.ActualWidth : (!double.IsNaN(popup.Width) ? popup.Width : 480);
-                popW = (int)Math.Round(dipW * scaleX);
-            }
-            if (popH <= 0)
-            {
-                double dipH = popup.ActualHeight > 0 ? popup.ActualHeight : (!double.IsNaN(popup.Height) ? popup.Height : 420);
-                popH = (int)Math.Round(dipH * scaleY);
-            }
+                var popSource = PresentationSource.FromVisual(popup);
+                double rawScaleX = popSource?.CompositionTarget?.TransformToDevice.M11 ?? tbScale;
+                double rawScaleY = popSource?.CompositionTarget?.TransformToDevice.M22 ?? tbScale;
+                double scaleX = double.IsFinite(rawScaleX) && rawScaleX > 0.1 ? rawScaleX : tbScale;
+                double scaleY = double.IsFinite(rawScaleY) && rawScaleY > 0.1 ? rawScaleY : tbScale;
 
-            int marginX = (int)Math.Round(6 * scaleX);
-            int marginY = (int)Math.Round(4 * scaleY);
-
-            int desiredPhysLeft;
-            if (trayOnly || sourceWidget == null)
-            {
-                desiredPhysLeft = mi.rcWork.Right - popW - marginX;
-            }
-            else if (sourceWidget is TaskbarWidgetWindow tw && tw.HasAnchoredBounds)
-            {
-                double anchorScale = tw.AnchoredMonitorScale > 0.1 ? tw.AnchoredMonitorScale : scaleX;
-                int srcLeft = (int)Math.Round(tw.AnchoredLeftDip * anchorScale);
-                int srcRight = (int)Math.Round((tw.AnchoredLeftDip + tw.AnchoredWidthDip) * anchorScale);
-                desiredPhysLeft = alignment == TaskbarAlignment.Right
-                    ? srcRight - popW + (int)Math.Round(8 * scaleX)
-                    : srcLeft - (int)Math.Round(12 * scaleX);
-            }
-            else
-            {
-                IntPtr srcHwnd = new WindowInteropHelper(sourceWidget).Handle;
-                if (sourceWidget.IsVisible &&
-                    srcHwnd != IntPtr.Zero &&
-                    GetWindowRect(srcHwnd, out RECT srcRect) &&
-                    srcRect.Right > srcRect.Left &&
-                    srcRect.Left > -5000)
+                int popW = 0;
+                int popH = 0;
+                if (GetWindowRect(popHandle, out RECT popRect) && popRect.Right > popRect.Left && popRect.Bottom > popRect.Top)
                 {
-                    desiredPhysLeft = alignment == TaskbarAlignment.Right
-                        ? srcRect.Right - popW + (int)Math.Round(8 * scaleX)
-                        : srcRect.Left - (int)Math.Round(12 * scaleX);
+                    popW = popRect.Right - popRect.Left;
+                    popH = popRect.Bottom - popRect.Top;
                 }
-                else
+                if (popW <= 0)
+                {
+                    double dipW = popup.ActualWidth > 0 ? popup.ActualWidth : (!double.IsNaN(popup.Width) ? popup.Width : 480);
+                    popW = (int)Math.Round(dipW * scaleX);
+                }
+                if (popH <= 0)
+                {
+                    double dipH = popup.ActualHeight > 0 ? popup.ActualHeight : (!double.IsNaN(popup.Height) ? popup.Height : 420);
+                    popH = (int)Math.Round(dipH * scaleY);
+                }
+
+                int marginX = (int)Math.Round(6 * scaleX);
+                int marginY = (int)Math.Round(4 * scaleY);
+
+                int desiredPhysLeft;
+                if (trayOnly || sourceWidget == null)
                 {
                     desiredPhysLeft = mi.rcWork.Right - popW - marginX;
                 }
+                else if (sourceWidget is TaskbarWidgetWindow tw && tw.HasAnchoredBounds)
+                {
+                    double anchorScale = tw.AnchoredMonitorScale > 0.1 ? tw.AnchoredMonitorScale : scaleX;
+                    int srcLeft = (int)Math.Round(tw.AnchoredLeftDip * anchorScale);
+                    int srcRight = (int)Math.Round((tw.AnchoredLeftDip + tw.AnchoredWidthDip) * anchorScale);
+                    desiredPhysLeft = alignment == TaskbarAlignment.Right
+                        ? srcRight - popW + (int)Math.Round(8 * scaleX)
+                        : srcLeft - (int)Math.Round(12 * scaleX);
+                }
+                else
+                {
+                    IntPtr srcHwnd = new WindowInteropHelper(sourceWidget).Handle;
+                    if (sourceWidget.IsVisible &&
+                        srcHwnd != IntPtr.Zero &&
+                        GetWindowRect(srcHwnd, out RECT srcRect) &&
+                        srcRect.Right > srcRect.Left &&
+                        srcRect.Left > -5000)
+                    {
+                        desiredPhysLeft = alignment == TaskbarAlignment.Right
+                            ? srcRect.Right - popW + (int)Math.Round(8 * scaleX)
+                            : srcRect.Left - (int)Math.Round(12 * scaleX);
+                    }
+                    else
+                    {
+                        desiredPhysLeft = mi.rcWork.Right - popW - marginX;
+                    }
+                }
+
+                int minLeft = mi.rcWork.Left + (int)Math.Round(4 * scaleX);
+                int maxLeft = Math.Max(minLeft, mi.rcWork.Right - popW - marginX);
+                int finalLeft = Math.Clamp(desiredPhysLeft, minLeft, maxLeft);
+
+                int minTop = mi.rcWork.Top + marginY;
+                int finalTop = Math.Max(minTop, mi.rcWork.Bottom - popH - marginY);
+
+                SetWindowPos(popHandle, IntPtr.Zero, finalLeft, finalTop, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+
+                if (pass == 0)
+                {
+                    popup.UpdateLayout();
+                    var nextSource = PresentationSource.FromVisual(popup);
+                    double nextScaleX = nextSource?.CompositionTarget?.TransformToDevice.M11 ?? scaleX;
+                    double nextScaleY = nextSource?.CompositionTarget?.TransformToDevice.M22 ?? scaleY;
+                    if (Math.Abs(nextScaleX - scaleX) < 0.01 && Math.Abs(nextScaleY - scaleY) < 0.01)
+                        break;
+                }
             }
+        }
+
+        public static void RepositionPopupTopAboveTaskbar(Window popup, IntPtr targetMonitorHandle, IntPtr targetTaskbarHwnd)
+        {
+            var popHandle = new WindowInteropHelper(popup).Handle;
+            if (popHandle == IntPtr.Zero) return;
+
+            IntPtr mon = targetMonitorHandle;
+            if (mon == IntPtr.Zero)
+                mon = MonitorFromWindow(popHandle, MONITOR_DEFAULTTONEAREST);
+
+            IntPtr tbHwnd = targetTaskbarHwnd != IntPtr.Zero ? targetTaskbarHwnd : FindWindow("Shell_TrayWnd", null);
+            var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (mon == IntPtr.Zero || !GetMonitorInfo(mon, ref mi))
+                return;
+
+            if (!GetWindowRect(popHandle, out RECT popRect) || popRect.Right <= popRect.Left || popRect.Bottom <= popRect.Top)
+                return;
+
+            uint tbDpi = GetMonitorEffectiveDpi(mon, tbHwnd);
+            double tbScale = tbDpi > 0 ? tbDpi / 96.0 : 1.0;
+            var popSource = PresentationSource.FromVisual(popup);
+            double scaleX = popSource?.CompositionTarget?.TransformToDevice.M11 ?? tbScale;
+            double scaleY = popSource?.CompositionTarget?.TransformToDevice.M22 ?? tbScale;
+            if (!double.IsFinite(scaleX) || scaleX <= 0.1) scaleX = tbScale;
+            if (!double.IsFinite(scaleY) || scaleY <= 0.1) scaleY = tbScale;
+
+            int popW = popRect.Right - popRect.Left;
+            int popH = popRect.Bottom - popRect.Top;
+            int marginX = (int)Math.Round(6 * scaleX);
+            int marginY = (int)Math.Round(4 * scaleY);
 
             int minLeft = mi.rcWork.Left + (int)Math.Round(4 * scaleX);
             int maxLeft = Math.Max(minLeft, mi.rcWork.Right - popW - marginX);
-            int finalLeft = Math.Clamp(desiredPhysLeft, minLeft, maxLeft);
-
+            int finalLeft = Math.Clamp(popRect.Left, minLeft, maxLeft);
             int minTop = mi.rcWork.Top + marginY;
             int finalTop = Math.Max(minTop, mi.rcWork.Bottom - popH - marginY);
 
-            SetWindowPos(popHandle, IntPtr.Zero, finalLeft, finalTop, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-            popup.Activate();
+            if (finalLeft != popRect.Left || finalTop != popRect.Top)
+            {
+                SetWindowPos(popHandle, IntPtr.Zero, finalLeft, finalTop, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            }
         }
 
         public static void SetAutoStart(bool enable)
@@ -3443,6 +3512,10 @@ namespace LibreBar11.Views
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Width="368" SizeToContent="Height"
+        WindowStartupLocation="Manual"
+        Left="-10000"
+        Top="-10000"
+        Opacity="0"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -3858,6 +3931,10 @@ namespace LibreBar11.Views
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
         Title="LibreBar 11"
         Width="632" Height="648"
+        WindowStartupLocation="Manual"
+        Left="-10000"
+        Top="-10000"
+        Opacity="0"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -4396,7 +4473,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.3-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.4-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -4930,7 +5007,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.3-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.4-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -5482,7 +5559,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.3-beta";
+        public const string AppVersionLabel = "v1.3.4-beta";
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
@@ -5559,6 +5636,13 @@ namespace LibreBar11.Views
         private string _lastChartSignature = string.Empty;
         private bool _lastRenderedExpired;
         private bool _lastRenderedStale;
+        private int _showSequence;
+        private Window? _anchorWidget;
+        private IntPtr _anchorMonitorHandle;
+        private IntPtr _anchorTaskbarHwnd;
+        private TaskbarAlignment _anchorAlignment;
+        private bool _anchorTrayOnly;
+        private bool _hasAnchorTarget;
 
         private enum SettingsHelpTopic { None, TrendArrowMode, PollInterval, StaleMinutes }
         private SettingsHelpTopic _activeHelpTopic = SettingsHelpTopic.None;
@@ -5630,6 +5714,8 @@ namespace LibreBar11.Views
 
             Activated += (_, _) => Win32TaskbarHelper.RefreshForegroundLocationHook();
 
+            SizeChanged += OnWindowSizeChanged;
+
             Deactivated += (_, _) =>
             {
                 if (_isWizardActive)
@@ -5637,10 +5723,38 @@ namespace LibreBar11.Views
                 ExitConfirmOverlay.Visibility = Visibility.Collapsed;
                 HandleWindowHideOrMinimizeCleanup();
                 LastDeactivatedUtc = DateTime.UtcNow;
+                PrepareOffscreenHide();
                 Hide();
                 Win32TaskbarHelper.RefreshForegroundLocationHook();
                 ClosedOrHidden?.Invoke();
             };
+        }
+
+        private void PrepareOffscreenHide()
+        {
+            _showSequence++;
+            Opacity = 0;
+            Left = -10000;
+            Top = -10000;
+        }
+
+        public void HideSafely()
+        {
+            if (!IsVisible) return;
+            ExitConfirmOverlay.Visibility = Visibility.Collapsed;
+            HandleWindowHideOrMinimizeCleanup();
+            PrepareOffscreenHide();
+            Hide();
+            Win32TaskbarHelper.RefreshForegroundLocationHook();
+            ClosedOrHidden?.Invoke();
+        }
+
+        private void OnWindowSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (!e.HeightChanged && !e.WidthChanged) return;
+            if (!IsVisible || Opacity < 0.5 || Left <= -5000 || Top <= -5000 || !_hasAnchorTarget)
+                return;
+            Win32TaskbarHelper.RepositionPopupTopAboveTaskbar(this, _anchorMonitorHandle, _anchorTaskbarHwnd);
         }
 
         private void TryLoadWindowIcon()
@@ -5796,6 +5910,7 @@ namespace LibreBar11.Views
             ExitConfirmOverlay.Visibility = Visibility.Collapsed;
             HandleWindowHideOrMinimizeCleanup();
             SetWizardActive(false);
+            PrepareOffscreenHide();
             Hide();
             ClosedOrHidden?.Invoke();
         }
@@ -6661,6 +6776,84 @@ namespace LibreBar11.Views
             _lastChartSignature = string.Empty;
             if (!_isWhatsNewPending && _lastChartHistory != null)
                 DrawChart(_lastChartHistory, _lastChartWindowStart, _lastChartWindowEnd, _lastChartHours, _lastChartUseMmol);
+        }
+
+        public void ShowPositioned(
+            bool anchorToTray,
+            string? targetTab = null,
+            Window? sourceWidget = null,
+            IntPtr targetMonitorHandle = default,
+            IntPtr targetTaskbarHwnd = default,
+            TaskbarAlignment alignment = TaskbarAlignment.Left)
+        {
+            _anchorWidget = sourceWidget;
+            _anchorMonitorHandle = targetMonitorHandle;
+            _anchorTaskbarHwnd = targetTaskbarHwnd;
+            _anchorAlignment = alignment;
+            _anchorTrayOnly = anchorToTray;
+            _hasAnchorTarget = true;
+
+            if (!string.IsNullOrEmpty(targetTab) && !_isWizardActive)
+            {
+                switch (targetTab)
+                {
+                    case "data":
+                        ShowDataTab();
+                        break;
+                    case "settings":
+                        ShowSettingsTab();
+                        break;
+                    case "about":
+                        ShowAboutTab();
+                        break;
+                    default:
+                        ShowDefaultOrResumedTab();
+                        break;
+                }
+            }
+
+            if (IsVisible && Opacity >= 0.99 && Left > -5000 && Top > -5000)
+            {
+                UpdateLayout();
+                Win32TaskbarHelper.ApplyPopupPositionAboveSource(
+                    this,
+                    _anchorWidget,
+                    _anchorMonitorHandle,
+                    _anchorTaskbarHwnd,
+                    _anchorAlignment,
+                    _anchorTrayOnly);
+                Activate();
+                return;
+            }
+
+            int seq = ++_showSequence;
+            Opacity = 0;
+            Left = -10000;
+            Top = -10000;
+            if (!IsVisible)
+                Show();
+            UpdateLayout();
+
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (seq != _showSequence || !IsVisible)
+                    return;
+
+                UpdateLayout();
+                Win32TaskbarHelper.ApplyPopupPositionAboveSource(
+                    this,
+                    _anchorWidget,
+                    _anchorMonitorHandle,
+                    _anchorTaskbarHwnd,
+                    _anchorAlignment,
+                    _anchorTrayOnly);
+
+                if (seq != _showSequence || !IsVisible)
+                    return;
+
+                Opacity = 1;
+                Activate();
+            });
         }
 
         public void ShowDefaultOrResumedTab()
@@ -8636,6 +8829,7 @@ namespace LibreBar11.Views
             ExitConfirmOverlay.Visibility = Visibility.Collapsed;
             HandleWindowHideOrMinimizeCleanup();
             SetWizardActive(false);
+            PrepareOffscreenHide();
             Hide();
             Win32TaskbarHelper.RefreshForegroundLocationHook();
             ClosedOrHidden?.Invoke();
@@ -8648,6 +8842,7 @@ namespace LibreBar11.Views
             HandleWindowHideOrMinimizeCleanup();
             SetWizardActive(false);
             LastDeactivatedUtc = DateTime.UtcNow;
+            PrepareOffscreenHide();
             Hide();
             Win32TaskbarHelper.RefreshForegroundLocationHook();
             ClosedOrHidden?.Invoke();
@@ -8900,11 +9095,11 @@ namespace LibreBar11
                 {
                     if (!_flyout.IsVisible)
                         ShowFlyout(src);
-                    _flyout.Activate();
+                    else
+                        _flyout.Activate();
                     return;
                 }
-                _flyout.ShowSettingsTab();
-                ShowFlyout(src);
+                ShowFlyout(src, targetTab: "settings");
             };
             w.AcknowledgeAlarmRequested += AcknowledgeUntilNormal;
             w.RefreshRequested += async () => await RefreshDataAsync();
@@ -9179,9 +9374,8 @@ namespace LibreBar11
                     if (timedOut) return;
                     Dispatcher.BeginInvoke(() =>
                     {
-                        if (_flyout == null) return;
-                        _flyout.ShowDefaultOrResumedTab();
-                        ShowFlyout(sourceWidget: null);
+                        if (_flyout == null || _isShuttingDown) return;
+                        ShowFlyout(sourceWidget: null, targetTab: "default");
                     });
                 },
                 null,
@@ -9337,7 +9531,7 @@ namespace LibreBar11
 
             _alarmMenu.AckUntilNormalRequested += AcknowledgeUntilNormal;
             _alarmMenu.SnoozeMinutesRequested += SnoozeForConfiguredMinutes;
-            _alarmMenu.OpenDashboardRequested += () => { _flyout.ShowDataTab(); ShowFlyout(sourceWidget: null); };
+            _alarmMenu.OpenDashboardRequested += () => ShowFlyout(sourceWidget: null, targetTab: "data");
             _alarmMenu.ClosedOrHidden += EnsureAllWidgetsAboveTaskbar;
 
             _trayIcon = new Forms.NotifyIcon
@@ -9353,28 +9547,28 @@ namespace LibreBar11
             };
 
             var menu = new Forms.ContextMenuStrip();
-            _menuOpenItem = new Forms.ToolStripMenuItem(L.T("MenuOpenApp"), null, (_, _) => Dispatcher.Invoke(() =>
+            _menuOpenItem = new Forms.ToolStripMenuItem(L.T("MenuOpenApp"), null, (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
             {
+                if (_isShuttingDown) return;
                 if (_flyout.IsWizardActive)
                 {
                     if (!_flyout.IsVisible) ShowFlyout(sourceWidget: null, preferTrayIfNull: true);
-                    _flyout.Activate();
+                    else _flyout.Activate();
                     return;
                 }
-                _flyout.ShowDefaultOrResumedTab();
-                ShowFlyout(sourceWidget: null, preferTrayIfNull: true);
+                ShowFlyout(sourceWidget: null, preferTrayIfNull: true, targetTab: "default");
             }));
             _menuAckItem = new Forms.ToolStripMenuItem(L.T("MenuSnoozeAlarm"), null, (_, _) => Dispatcher.Invoke(AcknowledgeUntilNormal));
-            _menuSettingsItem = new Forms.ToolStripMenuItem(L.T("MenuSettings"), null, (_, _) => Dispatcher.Invoke(() =>
+            _menuSettingsItem = new Forms.ToolStripMenuItem(L.T("MenuSettings"), null, (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
             {
+                if (_isShuttingDown) return;
                 if (_flyout.IsWizardActive)
                 {
                     if (!_flyout.IsVisible) ShowFlyout(sourceWidget: null, preferTrayIfNull: true);
-                    _flyout.Activate();
+                    else _flyout.Activate();
                     return;
                 }
-                _flyout.ShowSettingsTab();
-                ShowFlyout(sourceWidget: null, preferTrayIfNull: true);
+                ShowFlyout(sourceWidget: null, preferTrayIfNull: true, targetTab: "settings");
             }));
             _menuRefreshItem = new Forms.ToolStripMenuItem(L.T("MenuRefreshNow"), null, async (_, _) => await RefreshDataAsync());
             _menuExitItem = new Forms.ToolStripMenuItem(L.T("MenuExit"), null, (_, _) => Dispatcher.Invoke(ShutdownApp));
@@ -10081,7 +10275,8 @@ namespace LibreBar11
             {
                 if (!_flyout.IsVisible)
                     ShowFlyout(sourceWidget, preferTrayIfNull: sourceWidget == null);
-                _flyout.Activate();
+                else
+                    _flyout.Activate();
                 return;
             }
 
@@ -10099,13 +10294,12 @@ namespace LibreBar11
 
             if (_flyout.IsVisible)
             {
-                _flyout.Hide();
+                _flyout.HideSafely();
                 EnsureAllWidgetsAboveTaskbar();
             }
             else
             {
-                _flyout.ShowDefaultOrResumedTab();
-                ShowFlyout(sourceWidget, preferTrayIfNull: fromTray);
+                ShowFlyout(sourceWidget, preferTrayIfNull: fromTray, targetTab: "default");
             }
         }
 
@@ -10129,7 +10323,7 @@ namespace LibreBar11
             if (_isShuttingDown) return;
             if (_alarmMenu != null && _alarmMenu.IsVisible)
             {
-                try { _alarmMenu.Hide(); } catch { }
+                try { _alarmMenu.Opacity = 0; _alarmMenu.Hide(); } catch { }
             }
             if (_flyout != null && _flyout.IsVisible)
             {
@@ -10137,13 +10331,19 @@ namespace LibreBar11
             }
         }
 
-        private void ShowFlyout(TaskbarWidgetWindow? sourceWidget = null, bool preferTrayIfNull = false)
+        private void ShowFlyout(TaskbarWidgetWindow? sourceWidget = null, bool preferTrayIfNull = false, string? targetTab = null)
         {
             _flyout.ApplyTheme(ResolveIsDarkTheme());
             if (_latestReading != null)
                 _flyout.UpdateAgeOnly(_latestReading);
             var (srcWidget, mon, tb, trayOnly) = ResolvePopupTarget(sourceWidget, preferTrayIfNull);
-            Win32TaskbarHelper.PositionPopupAboveSource(_flyout, srcWidget, mon, tb, _config.TaskbarAlignment, trayOnly);
+            _flyout.ShowPositioned(
+                anchorToTray: trayOnly,
+                targetTab: targetTab,
+                sourceWidget: srcWidget,
+                targetMonitorHandle: mon,
+                targetTaskbarHwnd: tb,
+                alignment: _config.TaskbarAlignment);
             UpdateAgeTimerInterval();
         }
 
@@ -10237,7 +10437,8 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.3-beta)
+4. FUNKCE APLIKACE (v1.3.4-beta)
+   - Čisté otevírání hlavního okna i nabídky alarmu přímo nad hlavním panelem bez krátkého probliknutí v levém horním rohu obrazovky při kliknutí na widget, během aktivního alarmu nebo při přepínání z kontextové nabídky ikony u hodin.
    - Přesnější výpočet rozšířených trendových šipek (↑↑ / ↓↓) podle metodiky xDrip+ sjednocený mezi grafem, widgetem na liště a tooltipem ikony u hodin, modré zvýraznění řádků ↑↑ / ↓↓ v tabulce nápovědy trendových šipek, přísné porovnávání verzí při kontrole aktualizací a samostatné tlačítko „Stáhnout novou verzi“ vedle výsledku kontroly v záložce O aplikaci s kompletním vymazáním stavu po zavření okna.
    - Volba životnosti senzoru (15 dní pro Libre 2+/3+ nebo 14 dní pro Libre 2/3) v Nastavení i Průvodci, přesný odpočet posledního dne v hodinách a minutách, stav „Senzor: skončil“ se zešednutím a potlačením alarmů, potlačení alarmů u zastaralých dat (např. po probuzení PC), zobrazení data u starší aktualizace, provázání minima zešednutí s intervalem obnovy (Interval obnovy + 1 min), ochrana Průvodce před nechtěným zavřením, lokalizované síťové chyby LibreLinkUP a vylepšení tlačítka Uložit i tooltipu ikony u hodin (včetně ↑↑ / ↓↓).
    - Sbalovací sekce Nastavení „Průběh glykémie“ s volbou zobrazování trendových šipek (Standardní 5stupňové vs. Rozšířené 7stupňové se šipkami ↑↑ / ↓↓), integrovanou kontextovou nápovědou (?) přímo v Nastavení a zpřehledněným výsledkem ruční kontroly aktualizací v záložce O aplikaci.

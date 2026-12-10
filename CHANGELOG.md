@@ -4,6 +4,13 @@
 
 ---
 
+## [1.3.4-beta] - 2026-12-10
+- **Odstraněno krátké probliknutí hlavního okna a nabídky alarmu v levém horním rohu obrazovky při jejich otevření**
+  - Okna `FlyoutWindow` a `AlarmMenuWindow` mají v XAML explicitně nastaveno `WindowStartupLocation="Manual"`, `Left="-10000"`, `Top="-10000"` a `Opacity="0"`, takže se při zobrazení nikdy na zlomek sekundy nevykreslí na výchozí pozici `(0, 0)` ani na provizorních souřadnicích pracovního prostoru.
+  - Nová metoda `FlyoutWindow.ShowPositioned` (a obdobně `Win32TaskbarHelper.PositionPopupAboveSource`) nejprve přepne cílovou záložku (*Data*, *Nastavení*, *O aplikaci*), provede skryté `Show()` + `UpdateLayout()` mimo viditelnou plochu, teprve v `Dispatcher.BeginInvoke(DispatcherPriority.Loaded, ...)` spočítá dvoufázové souřadnice nad widgetem či oznamovací oblastí včetně korekce různých DPI (`ApplyPopupPositionAboveSource`) a až po přesunu nastaví `Opacity = 1` a aktivuje okno (s ochranou `_showSequence` proti souběžnému skrytí a metodami `PrepareOffscreenHide` / `HideSafely`).
+  - Obsluha `FlyoutWindow.OnWindowSizeChanged` průběžně hlídá případnou změnu výšky okna za běhu (např. při zobrazení či skrytí banneru alarmu) a přes `Win32TaskbarHelper.RepositionPopupTopAboveTaskbar` ukotví spodní hranu okna těsně nad hlavní panel bez skoku k levému hornímu rohu.
+  - Položky kontextové nabídky ikony u hodin (*Otevřít aplikaci* a *Nastavení* v `App.xaml.cs`) otevírají `FlyoutWindow` asynchronně přes `Dispatcher.BeginInvoke(DispatcherPriority.Background, ...)`, aby zavírající se `ContextMenuStrip` nesebral hlavnímu oknu fokus ani nespustil předčasné `Deactivated`.
+
 ## [1.3.3-beta] - 2026-12-09
 - **Přesnější výpočet a jednotné zobrazení rozšířených trendových šipek (↑↑ / ↓↓) v celé aplikaci**
   - Výpočet rozšířených trendových šipek v režimu *Rozšířené* se řídí metodikou xDrip+: z historických bodů v okně `5–20` minut před aktuálním měřením vybere bod nejblíže `10` minutám, vypočte průměrnou rychlost změny (`ratePerMin`) a současně ověří rychlost posledního bezprostředního kroku (`lastStepRatePerMin >= 0,111 mmol/l/min`, resp. `<= -0,111 mmol/l/min`), aby se dvojité šipky (`↑↑` / `↓↓`) nezobrazovaly při zpomalování nebo obratu trendu a nebyly omezeny pouze na oficiální kódy `5` a `1`.
