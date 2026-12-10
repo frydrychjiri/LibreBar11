@@ -5772,7 +5772,7 @@ namespace LibreBar11.Views
         {
             var list = new List<string>();
             if (string.IsNullOrWhiteSpace(raw)) return list;
-            foreach (string line in raw.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (string line in raw.Split(new[] { "\\r\\n", "\\n" }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string trimmed = line.Trim();
                 if (trimmed.StartsWith("•", StringComparison.Ordinal))
