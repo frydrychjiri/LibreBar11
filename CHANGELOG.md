@@ -5,36 +5,36 @@
 ---
 
 ## [1.3.3-beta] - 2026-12-09
-- Přesnější výpočet a jednotné zobrazení rozšířených trendových šipek (↑↑ / ↓↓) v celé aplikaci
+- **Přesnější výpočet a jednotné zobrazení rozšířených trendových šipek (↑↑ / ↓↓) v celé aplikaci**
   - Výpočet rozšířených trendových šipek v režimu *Rozšířené* se řídí metodikou xDrip+: z historických bodů v okně `5–20` minut před aktuálním měřením vybere bod nejblíže `10` minutám, vypočte průměrnou rychlost změny (`ratePerMin`) a současně ověří rychlost posledního bezprostředního kroku (`lastStepRatePerMin >= 0,111 mmol/l/min`, resp. `<= -0,111 mmol/l/min`), aby se dvojité šipky (`↑↑` / `↓↓`) nezobrazovaly při zpomalování nebo obratu trendu a nebyly omezeny pouze na oficiální kódy `5` a `1`.
   - Vypočtený trendový kód `EffectiveTrendCode` se ukládá přímo na modelu `GlucoseReading` (`LibreLinkUpClient.FetchLatestAsync` nejprve chronologicky seřadí `History` a `App.MergeHistory24h` / `RenderVisualState` / `OnOneSecondTick` aktualizují `EffectiveTrendCode`), takže přehled v kartě *Data*, widget na hlavní liště i bublinová nápověda ikony u hodin vždy čtou jednotnou hodnotu.
-- Modré zvýraznění řádků rychlého trendu ↑↑ a ↓↓ v tabulce nápovědy
+- **Modré zvýraznění řádků rychlého trendu ↑↑ a ↓↓ v tabulce nápovědy**
   - Oba řádky rychlých změn (`↑↑` a `↓↓`) v kontextové nápovědě trendových šipek (`?`) jsou nově ve všech čtyřech sloupcích zvýrazněny hlavní modrou barvou aplikace (`#60A5FA` v tmavém a `#2D5F8B` ve světlém motivu) místo dřívější oranžové barvy pouze u samotné šipky.
-- Spolehlivější porovnávání verzí při kontrole aktualizací
+- **Spolehlivější porovnávání verzí při kontrole aktualizací**
   - Parser verzí v `UpdateCheckerService` nově sjednocuje čtyřčlenná čísla sestavení se zkrácenými tagy (`1.3.1.0` == `v1.3.1`), porovnává přípony pre-release bez ohledu na velikost písmen a při nečitelném zápisu vrací `false`, takže se již nainstalovaná verze nikdy znovu nenabízí jako aktualizace.
-- Vylepšené ovládání aktualizací a reset stavu v záložce O aplikaci
+- **Vylepšené ovládání aktualizací a reset stavu v záložce O aplikaci**
   - Tlačítko **Zkontrolovat aktualizace** si v záložce *O aplikaci* trvale zachovává svůj název i vzhled a při nálezu novější verze zobrazuje zelené oznámení `★ Nová verze ke stažení: <verze>` spolu se samostatným modrým tlačítkem **Stáhnout novou verzi** hned vedle textu.
   - Při zavření, skrytí nebo minimalizaci okna aplikace se výsledek ruční kontroly i modré tlačítko v záložce *O aplikaci* kompletně vymažou (zatímco tiché oznámení automatické kontroly ve 14:00 v kartě *Data* zůstává zachováno až do stažení).
 
 ## [1.3.2-beta] - 2026-12-10
-- Volitelná životnost senzoru (15 nebo 14 dní), přesný odpočet posledního dne a stav skončení senzoru
+- **Volitelná životnost senzoru (15 nebo 14 dní), přesný odpočet posledního dne a stav skončení senzoru**
   - Do sekce *Obecné, motiv a jazyk* v Nastavení i do Kroku 1 Průvodce prvním spuštěním přibyla volba `Životnost senzoru` (`SensorDurationDays`: výchozí `15` dní pro Libre 2+ / Libre 3+, nebo `14` dní pro Libre 2 / Libre 3).
   - Patička karty *Data* i sekce *O aplikaci* / widget logika používají `GlucoseHelper.FormatSensorStatus`: nad 24 hodin zbývající doby ukazují `den X/15` (resp. `X/14`), v posledních 24 hodinách přecházejí na přesný zbývající počet hodin (`2–24`), v poslední hodině na minuty (`1–60`, s plným skloňováním v 6 jazycích via `SelectPluralKey`) a po vypršení (`Remaining <= 0`) zobrazí bez sériového čísla `Senzor: skončil`.
-- Potlačení alarmů, blikání i dvojitých trendových šipek při starých datech nebo po skončení senzoru
+- **Potlačení alarmů, blikání i dvojitých trendových šipek při starých datech nebo po skončení senzoru**
   - Jakmile je hodnota zastaralá (`enableStaleGrayout && AgeMinutes >= StaleMinutes`, např. po probuzení počítače ze spánku) nebo je senzor po konci životnosti (`IsSensorExpired`), `App.IsAlarmSuppressed` i `ComputeEffectiveTrendCode` automaticky potlačí aktivní alarmy, blikání widgetu, hlášky v banneru i rozšířené šipky `↑↑` / `↓↓` a přepnou zobrazení hodnot do šedého stavu.
-- Zobrazení celého data u starší poslední aktualizace v kartě Data
+- **Zobrazení celého data u starší poslední aktualizace v kartě Data**
   - Funkce `FlyoutWindow.FormatReadingTimeForFooter` zobrazuje u čtení ze stejného místního kalendářního dne čistý čas `HH:mm`, ale pokud poslední známé měření pochází z předchozího dne (např. po spánku PC), vypíše `dd.MM.yyyy HH:mm`.
-- Vazba minimálního času zešednutí na interval obnovy a nová kontextová nápověda
+- **Vazba minimálního času zešednutí na interval obnovy a nová kontextová nápověda**
   - Dolní mez pole *Zešednutí starých hodnot (min)* je pevně svázána s `PollIntervalSeconds / 60 + 1` (`AppConfig.ClampStaleMinutes` / `Normalize`): při zvýšení intervalu obnovy se případná nižší prahová hodnota zešednutí automaticky navýší.
   - K poli přibylo tlačítko `?` otevírající v ploše Nastavení nové téma nápovědy `HelpTopic.StaleMinutes` vysvětlující účel zešednutí i důvod spodní hranice.
-- Ochrana Průvodce prvním spuštěním před nechtěným zavřením nebo přepnutím okna
+- **Ochrana Průvodce prvním spuštěním před nechtěným zavřením nebo přepnutím okna**
   - Pokud je aktivní Průvodce prvním spuštěním (`IsWizardActive`), kliknutí na widget na liště, ikonu u hodin ani položky kontextové nabídky u hodin průvodce nezavřou ani nepřepnou do jiné karty; místo toho zobrazí ochranný tooltip `WizActiveTooltip` s pokynem dokončit průvodce a případně průvodce opět přenesou do popředí.
-- Srozumitelné lokalizované chybové hlášky při výpadku připojení ke službě LibreLinkUP
+- **Srozumitelné lokalizované chybové hlášky při výpadku připojení ke službě LibreLinkUP**
   - Metoda `LibreLinkUpClient.SendForJsonAsync` zachytává síťové a časové chyby (`HttpRequestException`, `TaskCanceledException`, `OperationCanceledException`, `JsonException` či prázdnou odpověď) a předává uživatelsky čitelný lokalizovaný text `ErrNetworkConnection` místo anglických výjimek .NET runtime.
-- Vylepšené chování tlačítka Uložit a přehlednější odrážkové seznamy v nápovědě i oznámeních
+- **Vylepšené chování tlačítka Uložit a přehlednější odrážkové seznamy v nápovědě i oznámeních**
   - Tlačítko **Uložit** v Nastavení používá jednotný primární styl (`#2D5F8B`), je aktivní pouze při neuložených změnách (`dirty || _showingSavedFeedback`) a po uložení drží potvrzení `✓ Uloženo` po dobu `1,5 s`.
   - Seznamy v panelech *Novinky ve verzi*, *Dostupná aktualizace* a *Nápověda a tipy* využívají odsazené odrážky se zarovnáním druhého řádku (`ItemsControl` s odsazenou mřížkou) namísto prostého zalomeného textu.
-- Plné šipky ↑↑ a ↓↓ v bublinové nápovědě ikony u hodin
+- **Plné šipky ↑↑ a ↓↓ v bublinové nápovědě ikony u hodin**
   - `GlucoseHelper.GetTrayTrendSymbol` vrací pro rozšířené trendové kódy `6` a `0` plné znaky `↑↑` a `↓↓` přímo v tooltipu oznamovací ikony u hodin (dřívější poznámka o jednoznakové šipce `HelpTrendNote` byla odstraněna).
 
 ## [1.3.1-beta] - 2026-12-09
