@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build-windows-exe:
@@ -97,6 +98,7 @@ jobs:
           name: LibreBar11-win-x64-${{ steps.ver.outputs.semver }}
           path: ./dist-exe/LibreBar11.exe
           if-no-files-found: error
+          retention-days: 1
 
       - name: Prepare release notes
         id: notes
@@ -194,3 +196,55 @@ jobs:
           files: ./dist-exe/LibreBar11.exe
           prerelease: ${{ steps.ver.outputs.is_prerelease }}
           body_path: ./release-notes.md
+
+      - name: Clean up build artifacts and old workflow runs
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $repo = "${{ github.repository }}"
+          $runId = "${{ github.run_id }}"
+
+          # 1. Delete temporary artifacts from the current workflow run
+          $runArtifactIds = @(gh api --paginate "repos/$repo/actions/runs/$runId/artifacts" --jq '.artifacts[].id' 2>$null | Where-Object { $_ -match '^\d+$' })
+          foreach ($artifactId in $runArtifactIds) {
+            Write-Host "Deleting current run artifact $artifactId..."
+            gh api -X DELETE "repos/$repo/actions/artifacts/$artifactId" --silent 2>$null
+            $global:LASTEXITCODE = 0
+          }
+
+          # 2. Delete any remaining old artifacts across the repository
+          $allArtifactIds = @(gh api --paginate "repos/$repo/actions/artifacts" --jq '.artifacts[].id' 2>$null | Where-Object { $_ -match '^\d+$' })
+          foreach ($artifactId in $allArtifactIds) {
+            Write-Host "Deleting repository artifact $artifactId..."
+            gh api -X DELETE "repos/$repo/actions/artifacts/$artifactId" --silent 2>$null
+            $global:LASTEXITCODE = 0
+          }
+
+          # 3. Delete old failed/cancelled workflow runs older than the latest 5 runs (preserves GitHub Releases)
+          $runRows = @(gh api --paginate "repos/$repo/actions/runs?per_page=100" --jq '.workflow_runs[] | [.created_at, .id, .conclusion] | @tsv' 2>$null)
+          $parsedRuns = foreach ($row in $runRows) {
+            if ([string]::IsNullOrWhiteSpace($row)) { continue }
+            $parts = $row -split "`t"
+            if ($parts.Count -ge 2 -and $parts[1] -match '^\d+$') {
+              [PSCustomObject]@{
+                CreatedAt  = $parts[0]
+                Id         = $parts[1]
+                Conclusion = if ($parts.Count -ge 3) { $parts[2] } else { '' }
+              }
+            }
+          }
+
+          $runsToDelete = @($parsedRuns | Sort-Object CreatedAt -Descending | Select-Object -Skip 5 | Where-Object {
+            $_.Id -ne $runId -and ($_.Conclusion -eq 'failure' -or $_.Conclusion -eq 'cancelled')
+          })
+
+          foreach ($oldRun in $runsToDelete) {
+            Write-Host "Deleting old $($oldRun.Conclusion) workflow run $($oldRun.Id) ($($oldRun.CreatedAt))..."
+            gh api -X DELETE "repos/$repo/actions/runs/$($oldRun.Id)" --silent 2>$null
+            $global:LASTEXITCODE = 0
+          }
+
+          $global:LASTEXITCODE = 0
