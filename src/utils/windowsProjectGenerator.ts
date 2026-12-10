@@ -1209,7 +1209,7 @@ namespace LibreBar11.Services
         public static async Task<UpdateCheckResult> CheckForUpdateAsync(string currentVersionStr, bool includeBeta, int timeoutSeconds = 12)
         {
             if (!TryParseSemVer(currentVersionStr, out var currentVer, out bool currentSuffixPre))
-                currentVer = new ParsedSemVer(1, 0, 0, Array.Empty<string>());
+                currentVer = new ParsedSemVer(1, 0, 0, 0, Array.Empty<string>());
             bool currentIsPre = currentSuffixPre || currentVer.Major == 0;
 
             try

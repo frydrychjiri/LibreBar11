@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { generateWindowsProjectFiles } from '../src/utils/windowsProjectGenerator';
+import { verifyGeneratedWindowsProject } from './verify-win-project';
 import type { WindowsAppConfig } from '../src/types/glucose';
 
 const outDir = path.resolve(process.argv[2] ?? 'win-build');
@@ -51,10 +52,19 @@ const defaultConfig: WindowsAppConfig = {
   expandAboutLinksSection: true,
 };
 
+const files = generateWindowsProjectFiles(defaultConfig);
+const { errors } = verifyGeneratedWindowsProject(files);
+if (errors.length > 0) {
+  console.error(`Windows project verification failed (${errors.length} error(s)):`);
+  for (const err of errors) {
+    console.error(`  - ${err}`);
+  }
+  process.exit(1);
+}
+
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 
-const files = generateWindowsProjectFiles(defaultConfig);
 for (const file of files) {
   const dest = path.join(outDir, file.path);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
