@@ -1020,7 +1020,7 @@ namespace LibreBar11.Services
         private readonly record struct ParsedSemVer(int Major, int Minor, int Patch, int Revision, string[] PrereleaseParts);
 
         private static readonly Regex SemVerRegex = new(
-            @"^[vV]?(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$",
+            @"^[vV]?(\\d+)\\.(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?(?:-([0-9A-Za-z.-]+))?(?:\\+.*)?$",
             RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         private static readonly HttpClient Http = CreateHttpClient();
@@ -9805,6 +9805,16 @@ namespace LibreBar11
                     _flyout.ApplyUpdateNotification(result, showDataPanel: false, showStatusLine: canShowStatus);
                 }
             }
+            catch (Exception ex)
+            {
+                if (!_isShuttingDown)
+                {
+                    _flyout.ApplyUpdateNotification(
+                        new UpdateCheckResult { Status = UpdateCheckStatus.NetworkError, ErrorDetail = ex.Message },
+                        showDataPanel: false,
+                        showStatusLine: _flyout.IsVisible);
+                }
+            }
             finally
             {
                 _updateCheckInFlight = false;
@@ -9817,35 +9827,42 @@ namespace LibreBar11
             if (_isShuttingDown) return;
             int seq = ++_betaCheckSequence;
 
-            if (!includeBeta && _pendingUpdateResult?.IsPrerelease == true)
+            try
             {
-                _pendingUpdateResult = null;
-                _flyout.ApplyUpdateNotification(null, showDataPanel: false, showStatusLine: false);
-            }
-
-            var result = await UpdateCheckerService.CheckForUpdateAsync(
-                FlyoutWindow.AppVersionLabel,
-                includeBeta);
-
-            if (seq != _betaCheckSequence || _isShuttingDown) return;
-
-            if (result.Status == UpdateCheckStatus.UpdateAvailable)
-            {
-                if (UpdateCheckerService.IsVersionNewerThan(result.LatestTag, _config.DismissedUpdateVersion))
+                if (!includeBeta && _pendingUpdateResult?.IsPrerelease == true)
                 {
-                    _pendingUpdateResult = result;
-                    _flyout.ApplyUpdateNotification(result, showDataPanel: true, showStatusLine: false);
+                    _pendingUpdateResult = null;
+                    _flyout.ApplyUpdateNotification(null, showDataPanel: false, showStatusLine: false);
                 }
-                else
+
+                var result = await UpdateCheckerService.CheckForUpdateAsync(
+                    FlyoutWindow.AppVersionLabel,
+                    includeBeta);
+
+                if (seq != _betaCheckSequence || _isShuttingDown) return;
+
+                if (result.Status == UpdateCheckStatus.UpdateAvailable)
+                {
+                    if (UpdateCheckerService.IsVersionNewerThan(result.LatestTag, _config.DismissedUpdateVersion))
+                    {
+                        _pendingUpdateResult = result;
+                        _flyout.ApplyUpdateNotification(result, showDataPanel: true, showStatusLine: false);
+                    }
+                    else
+                    {
+                        _pendingUpdateResult = null;
+                        _flyout.ApplyUpdateNotification(null, showDataPanel: false, showStatusLine: false);
+                    }
+                }
+                else if (result.Status == UpdateCheckStatus.UpToDate || result.Status == UpdateCheckStatus.RepoPrivateOrNoReleases)
                 {
                     _pendingUpdateResult = null;
                     _flyout.ApplyUpdateNotification(null, showDataPanel: false, showStatusLine: false);
                 }
             }
-            else if (result.Status == UpdateCheckStatus.UpToDate || result.Status == UpdateCheckStatus.RepoPrivateOrNoReleases)
+            catch
             {
-                _pendingUpdateResult = null;
-                _flyout.ApplyUpdateNotification(null, showDataPanel: false, showStatusLine: false);
+                // Ignore background beta channel check failures
             }
         }
 
@@ -9856,10 +9873,18 @@ namespace LibreBar11
             _flyout.SetUpdateDownloadBusy(true);
             try
             {
-                var liveResult = await UpdateCheckerService.CheckForUpdateAsync(
-                    FlyoutWindow.AppVersionLabel,
-                    _flyout.CurrentIncludeBetaPreference,
-                    timeoutSeconds: 3);
+                UpdateCheckResult liveResult;
+                try
+                {
+                    liveResult = await UpdateCheckerService.CheckForUpdateAsync(
+                        FlyoutWindow.AppVersionLabel,
+                        _flyout.CurrentIncludeBetaPreference,
+                        timeoutSeconds: 3);
+                }
+                catch
+                {
+                    liveResult = new UpdateCheckResult { Status = UpdateCheckStatus.NetworkError };
+                }
 
                 UpdateCheckResult? chosen = (liveResult.Status == UpdateCheckStatus.UpdateAvailable &&
                                              !string.IsNullOrWhiteSpace(liveResult.DownloadUrl ?? liveResult.ReleaseUrl))
@@ -9885,6 +9910,10 @@ namespace LibreBar11
                 _pendingUpdateResult = null;
                 _flyout.ApplyUpdateNotification(null, showDataPanel: false, showStatusLine: false);
                 _flyout.LaunchUpdateUrl(targetUrl);
+            }
+            catch
+            {
+                _flyout.LaunchUpdateUrl($"https://github.com/{UpdateCheckerService.RepoOwner}/{UpdateCheckerService.RepoName}/releases");
             }
             finally
             {

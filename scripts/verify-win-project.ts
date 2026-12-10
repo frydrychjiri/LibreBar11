@@ -624,6 +624,44 @@ export function validateXamlHandlers(
   return errors;
 }
 
+export function validateCSharpRegexLiterals(
+  csFiles: ReturnType<typeof generateWindowsProjectFiles>,
+): string[] {
+  const errors: string[] = [];
+  const patterns: RegExp[] = [
+    /\bRegex\s+[A-Za-z_]\w*\s*=\s*new(?:\s+Regex)?\s*\(\s*@"((?:[^"]|"")*)"/g,
+    /\bRegex\s+[A-Za-z_]\w*\s*=\s*new(?:\s+Regex)?\s*\(\s*"((?:[^"\\]|\\.)*)"/g,
+    /\bnew\s+Regex\s*\(\s*@"((?:[^"]|"")*)"/g,
+    /\bRegex\.(?:IsMatch|Match|Matches|Replace|Split)\s*\([^,\n]+,\s*@"((?:[^"]|"")*)"/g,
+  ];
+
+  for (const f of csFiles) {
+    for (const re of patterns) {
+      re.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(f.content)) !== null) {
+        const isVerbatim = m[0].includes('@"');
+        let rawPattern = m[1];
+        if (isVerbatim) {
+          rawPattern = rawPattern.replace(/""/g, '"');
+        } else {
+          rawPattern = rawPattern.replace(/\\\\/g, '\\');
+        }
+        try {
+          new RegExp(rawPattern);
+        } catch (err) {
+          const line = f.content.slice(0, m.index).split('\n').length;
+          errors.push(
+            `${f.path}:${line}: Invalid C# Regex pattern "${rawPattern}" (${err instanceof Error ? err.message : String(err)}).`,
+          );
+        }
+      }
+    }
+  }
+
+  return errors;
+}
+
 export function verifyGeneratedWindowsProject(
   files?: ReturnType<typeof generateWindowsProjectFiles>,
 ): { fileCount: number; errors: string[] } {
@@ -650,6 +688,7 @@ export function verifyGeneratedWindowsProject(
   errors.push(...validateRecordConstructorArity(csFiles));
   errors.push(...validateLocalizationKeyUsages(csFiles));
   errors.push(...validateXamlHandlers(targetFiles));
+  errors.push(...validateCSharpRegexLiterals(csFiles));
 
   return { fileCount: targetFiles.length, errors };
 }
