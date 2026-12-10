@@ -49,6 +49,7 @@ export interface SensorMeta {
   serial: string;
   daysActive: number;
   daysTotal: number;
+  activationTimeMs?: number;
   lastUpdatedAt: number;
   sourceLabel: string;
 }
@@ -69,6 +70,7 @@ export interface WindowsAppConfig {
   snoozeMinutes: number;
   enableStaleGrayout: boolean;
   staleMinutes: number;
+  sensorDurationDays: 14 | 15;
   chartHours: number;
   ageDisplayMode: AgeDisplayMode;
   region: string;

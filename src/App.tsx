@@ -11,6 +11,7 @@ import type {
 } from './types/glucose';
 import {
   clampPollMinutes,
+  clampStaleMinutes,
   clampThresholdHighMgDl,
   clampThresholdLowMgDl,
   classifyGlycemia,
@@ -23,9 +24,11 @@ import {
   generateSimulatedSeries,
   getAlarmDirection,
   getTrendInfo,
+  isSensorExpired,
   parseLluTimestamp,
   unitLabel,
 } from './utils/glucoseHelpers';
+import { formatSensorStatus } from './utils/appTranslations';
 import { GlucoseChart } from './components/GlucoseChart';
 import { Win11TaskbarSimulator } from './components/Win11TaskbarSimulator';
 import { FeasibilityView } from './components/FeasibilityView';
@@ -80,6 +83,7 @@ export default function App() {
     snoozeMinutes: 15,
     enableStaleGrayout: true,
     staleMinutes: 15,
+    sensorDurationDays: 15,
     chartHours: 12,
     ageDisplayMode: 'minutes',
     region: 'auto',
@@ -112,13 +116,14 @@ export default function App() {
   const initialSim = useMemo(() => generateSimulatedSeries('stable', 24), []);
   const [points, setPoints] = useState<GlucosePoint[]>(initialSim.points);
   const [trendCode, setTrendCode] = useState<TrendCode>(initialSim.currentTrend);
-  const [sensorMeta, setSensorMeta] = useState<SensorMeta>({
+  const [sensorMeta, setSensorMeta] = useState<SensorMeta>(() => ({
     serial: '3MH00-SIM2P',
     daysActive: 8,
-    daysTotal: 14,
+    daysTotal: 15,
+    activationTimeMs: Date.now() - 7 * 86_400_000,
     lastUpdatedAt: Date.now(),
     sourceLabel: 'Simulace senzoru Libre 2+',
-  });
+  }));
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [acknowledgedAlarm, setAcknowledgedAlarm] = useState<AlarmDirection>('none');
@@ -135,9 +140,11 @@ export default function App() {
       next.targetHighMgDl = clampThresholdHighMgDl(next.targetHighMgDl, next.targetLowMgDl);
       next.lowThresholdMgDl = clampThresholdLowMgDl(next.lowThresholdMgDl);
       next.highThresholdMgDl = clampThresholdHighMgDl(next.highThresholdMgDl, next.lowThresholdMgDl);
-      next.pollIntervalSec = clampPollMinutes(next.pollIntervalSec / 60) * 60;
+      const pollMin = clampPollMinutes(next.pollIntervalSec / 60);
+      next.pollIntervalSec = pollMin * 60;
+      next.sensorDurationDays = next.sensorDurationDays === 14 ? 14 : 15;
       next.chartHours = Math.max(1, Math.min(24, Math.round(next.chartHours)));
-      next.staleMinutes = Math.max(1, Math.min(180, Math.round(next.staleMinutes)));
+      next.staleMinutes = clampStaleMinutes(next.staleMinutes, pollMin);
       next.snoozeMinutes = Math.max(1, Math.min(240, Math.round(next.snoozeMinutes)));
       next.leftOffsetPx = Math.max(0, Math.min(7680, Math.round(next.leftOffsetPx)));
       next.rightOffsetPx = Math.max(0, Math.min(7680, Math.round(next.rightOffsetPx)));
@@ -248,16 +255,18 @@ export default function App() {
     const nextTrend = (data.current?.TrendArrow as TrendCode) || 3;
     setTrendCode(nextTrend);
 
+    const activationTimeMs = data.sensor?.a ? data.sensor.a * 1000 : undefined;
     let daysActive = 1;
-    if (data.sensor?.a) {
-      const diffDays = Math.floor((Date.now() / 1000 - data.sensor.a) / 86400);
-      daysActive = Math.max(1, Math.min(14, diffDays + 1));
+    if (activationTimeMs) {
+      const diffDays = Math.floor((Date.now() - activationTimeMs) / 86400_000);
+      daysActive = Math.max(1, Math.min(config.sensorDurationDays, diffDays + 1));
     }
 
     setSensorMeta({
       serial: data.sensor?.sn || 'LIBRE2-LLU',
       daysActive,
-      daysTotal: 14,
+      daysTotal: config.sensorDurationDays,
+      activationTimeMs,
       lastUpdatedAt: currentTs,
       sourceLabel: `LibreLinkUP · ${data.patientName}`,
     });
@@ -277,7 +286,7 @@ export default function App() {
         connections: data.connections,
       });
     }
-  }, []);
+  }, [config.sensorDurationDays]);
 
   const handleConnectLlu = useCallback(
     async (email: string, password: string, region: string) => {
@@ -336,11 +345,12 @@ export default function App() {
     setSensorMeta({
       serial: '3MH00-SIM2P',
       daysActive: 8,
-      daysTotal: 14,
+      daysTotal: config.sensorDurationDays,
+      activationTimeMs: Date.now() - 7 * 86_400_000,
       lastUpdatedAt: Date.now(),
       sourceLabel: 'Simulace senzoru Libre 2+',
     });
-  }, [preset]);
+  }, [preset, config.sensorDurationDays]);
 
   useEffect(() => {
     if (!liveSession) return;
@@ -396,6 +406,8 @@ export default function App() {
   const glycemia = classifyGlycemia(currentMgDl, config.targetLowMgDl, config.targetHighMgDl);
   const age = formatReadingAge(sensorMeta.lastUpdatedAt, nowMs, config.ageDisplayMode);
   const isStale = config.enableStaleGrayout && age.minutes >= config.staleMinutes;
+  const sensorExpired = isSensorExpired(sensorMeta.activationTimeMs, config.sensorDurationDays, nowMs);
+  const suppressVisualAlarm = isStale || sensorExpired;
   const effectiveTrendCode = computeEffectiveTrendCode({
     officialTrend: trendCode,
     currentMgDl,
@@ -404,6 +416,7 @@ export default function App() {
     staleMinutes: config.staleMinutes,
     ageMinutes: age.minutes,
     mode: config.trendArrowMode,
+    sensorExpired,
   });
   const trend = getTrendInfo(effectiveTrendCode, config.trendArrowMode === 'extended');
 
@@ -424,10 +437,15 @@ export default function App() {
     { id: 'export', label: 'Export .EXE' },
   ];
 
-  const lastTimeFormatted = new Date(sensorMeta.lastUpdatedAt).toLocaleTimeString('cs-CZ', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const readingDate = new Date(sensorMeta.lastUpdatedAt);
+  const todayDate = new Date(nowMs);
+  const isReadingToday =
+    readingDate.getFullYear() === todayDate.getFullYear() &&
+    readingDate.getMonth() === todayDate.getMonth() &&
+    readingDate.getDate() === todayDate.getDate();
+  const lastTimeFormatted = isReadingToday
+    ? readingDate.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })
+    : `${String(readingDate.getDate()).padStart(2, '0')}.${String(readingDate.getMonth() + 1).padStart(2, '0')}.${readingDate.getFullYear()} ${readingDate.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}`;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
@@ -499,7 +517,14 @@ export default function App() {
                 <span className="font-medium text-slate-800">{sensorMeta.sourceLabel}</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">
-                  Senzor: den {sensorMeta.daysActive}/{sensorMeta.daysTotal} · SN {sensorMeta.serial}
+                  {formatSensorStatus(
+                    config.language,
+                    sensorMeta.activationTimeMs,
+                    sensorMeta.daysActive,
+                    config.sensorDurationDays,
+                    sensorMeta.serial,
+                    nowMs,
+                  )}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">
@@ -594,7 +619,7 @@ export default function App() {
             )}
 
             {/* Active Alarm Acknowledge / Snooze Banner */}
-            {activeAlarm !== 'none' && (
+            {activeAlarm !== 'none' && !suppressVisualAlarm && (
               <div
                 className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-4 ${glycemia.surfaceClass}`}
               >
@@ -641,20 +666,20 @@ export default function App() {
                 <div className="mt-2 flex items-baseline gap-2">
                   <span
                     className="text-4xl font-bold font-mono tabular-nums tracking-tight"
-                    style={{ color: isStale ? '#64748B' : glycemia.accentHex }}
+                    style={{ color: suppressVisualAlarm ? '#64748B' : glycemia.accentHex }}
                   >
                     {formatGlucoseValue(currentMgDl, config.unit)}
                   </span>
                   <span className="text-xs font-mono text-slate-400">{unitLabel(config.unit)}</span>
                   <span
                     className="text-2xl font-bold ml-1"
-                    style={{ color: isStale ? '#64748B' : glycemia.accentHex }}
+                    style={{ color: suppressVisualAlarm ? '#64748B' : glycemia.accentHex }}
                     aria-label={trend.label}
                   >
                     {trend.arrow}
                   </span>
                 </div>
-                <div className={`mt-2 text-xs font-semibold ${isStale ? 'text-slate-500' : glycemia.textClass}`}>
+                <div className={`mt-2 text-xs font-semibold ${suppressVisualAlarm ? 'text-slate-500' : glycemia.textClass}`}>
                   {glycemia.status === 'in_range' ? '' : glycemia.status.includes('low') ? '▼ ' : '▲ '}
                   {glycemia.label}
                 </div>
@@ -688,7 +713,7 @@ export default function App() {
                 <div className="text-xs font-medium text-slate-500">Stáří hodnoty</div>
                 <div
                   className={`mt-2 text-2xl font-semibold font-mono tabular-nums ${
-                    isStale ? 'text-slate-500' : 'text-slate-900'
+                    suppressVisualAlarm ? 'text-slate-500' : 'text-slate-900'
                   }`}
                 >
                   {age.noPrefixLong}
@@ -786,7 +811,8 @@ export default function App() {
             deltaMgDl={deltaMgDl}
             lastUpdatedAt={sensorMeta.lastUpdatedAt}
             sensorDaysActive={sensorMeta.daysActive}
-            sensorDaysTotal={sensorMeta.daysTotal}
+            sensorDaysTotal={config.sensorDurationDays}
+            sensorActivationTimeMs={sensorMeta.activationTimeMs}
             sensorSerial={sensorMeta.serial}
             patientName={liveSession?.patientName}
             nowMs={nowMs}

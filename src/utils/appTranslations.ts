@@ -58,7 +58,17 @@ export interface AppStrings {
   olderThanMin: (m: number) => string;
   chartTrendTitle: (h: number, low: string, high: string, unit: string) => string;
   dataFooterUpdated: (time: string) => string;
+  dataFooterSensorDay: (day: number, total: number) => string;
   dataFooterSensorDaySn: (day: number, total: number, sn: string) => string;
+  dataFooterSensorRem: (rem: string) => string;
+  dataFooterSensorRemSn: (rem: string, sn: string) => string;
+  dataFooterSensorExpired: string;
+  sensorRemHr1: (n: number) => string;
+  sensorRemHr2_4: (n: number) => string;
+  sensorRemHr5Plus: (n: number) => string;
+  sensorRemMin1: (n: number) => string;
+  sensorRemMin2_4: (n: number) => string;
+  sensorRemMin5Plus: (n: number) => string;
   alarmLowTitle: string;
   alarmHighTitle: string;
   snoozeAlarm: string;
@@ -125,6 +135,9 @@ export interface AppStrings {
   fontSizeMinimalist: string;
   fontSizeLarger: string;
   fontSizeLargest: string;
+  lblSensorDuration: string;
+  sensorDuration15: string;
+  sensorDuration14: string;
   showNameInHeader: string;
   startWithWindows: string;
   saveBtn: string;
@@ -200,6 +213,7 @@ export interface AppStrings {
   updateUpToDate: (ver: string) => string;
   updateUpToDateMainOnly: (ver: string) => string;
   updateBetaAvailableHint: (betaVer: string) => string;
+  updateAvailable: (ver: string) => string;
   disclaimerModalTitle: string;
   disclaimerModalBody: string;
   disclaimerModalButton: string;
@@ -269,6 +283,13 @@ export interface AppStrings {
   helpPollWhenBody: string;
   helpPollMaxLead: string;
   helpPollMaxBody: string;
+  helpStaleTitle: string;
+  helpStaleRuleLead: string;
+  helpStaleRuleBody: string;
+  helpStaleEffectLead: string;
+  helpStaleEffectBody: string;
+  errNetworkConnection: string;
+  wizActiveTooltip: string;
 }
 
 const STRINGS: Record<ResolvedLanguage, AppStrings> = {
@@ -286,7 +307,17 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     olderThanMin: (m) => `Starší než ${m} min`,
     chartTrendTitle: (h, low, high, unit) => `${h}hodinový trend · Cílové rozmezí ${low}–${high} ${unit}`,
     dataFooterUpdated: (time) => `Aktualizováno ${time}`,
+    dataFooterSensorDay: (day, total) => `Senzor: den ${day}/${total}`,
     dataFooterSensorDaySn: (day, total, sn) => (sn ? `Senzor: den ${day}/${total} · SN ${sn}` : `Senzor: den ${day}/${total}`),
+    dataFooterSensorRem: (rem) => `Senzor: ${rem}`,
+    dataFooterSensorRemSn: (rem, sn) => (sn ? `Senzor: ${rem} · SN ${sn}` : `Senzor: ${rem}`),
+    dataFooterSensorExpired: 'Senzor: skončil',
+    sensorRemHr1: (n) => `zbývá ${n} hodina`,
+    sensorRemHr2_4: (n) => `zbývají ${n} hodiny`,
+    sensorRemHr5Plus: (n) => `zbývá ${n} hodin`,
+    sensorRemMin1: (n) => `zbývá ${n} minuta`,
+    sensorRemMin2_4: (n) => `zbývají ${n} minuty`,
+    sensorRemMin5Plus: (n) => `zbývá ${n} minut`,
     alarmLowTitle: 'Alarm nízké glykémie',
     alarmHighTitle: 'Alarm vysoké glykémie',
     snoozeAlarm: 'Odložit alarm',
@@ -353,6 +384,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     fontSizeMinimalist: 'Minimalistická',
     fontSizeLarger: 'Větší',
     fontSizeLargest: 'Největší',
+    lblSensorDuration: 'Životnost senzoru',
+    sensorDuration15: '15 dní (Libre 2+, Libre 3+)',
+    sensorDuration14: '14 dní (Libre 2, Libre 3)',
     showNameInHeader: 'Zobrazovat jméno v horním panelu',
     startWithWindows: 'Spouštět automaticky po startu Windows 11',
     saveBtn: 'Uložit',
@@ -416,7 +450,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Otevřít nastavení hlavního panelu Windows',
     whatsNewBadge: (ver) => `Novinky ve verzi ${ver}`,
     whatsNewTitle: 'Přehled změn po aktualizaci',
-    whatsNewBody: '• Nová sekce Nastavení „Průběh glykémie“ s výběrem zobrazování trendových šipek (Standardní 5stupňové vs. Rozšířené 7stupňové se šipkami ↑↑ / ↓↓ při rychlé změně > 2,5 mmol/l za 15 min), zúžený interval obnovy dat na 1–5 minut a integrovaná kontextová nápověda (?) přímo uvnitř Nastavení.\n• Spolehlivá denní kontrola aktualizací ve 14:00 (i po probuzení ze spánku a s podporou beta verzí), tiché oznámení nové verze v kartě Data, zpřehledněný výsledek ruční kontroly aktualizací v záložce O aplikaci (s upozorněním na dostupnou testovací verzi pro uživatele stabilního kanálu), okamžité vyhodnocení beta kanálu, přímé stažení nejnovější verze a vymazání stavové hlášky při zavření okna.\n• Výběr konkrétní obrazovky pro widget v Nastavení i Průvodci (Obrazovka 1, Obrazovka 2…) podle číslování Windows 11, se zachováním uložené volby odpojeného monitoru a automatickým návratem po znovupřipojení.\n• Plynulé přepínání mezi monitory i s různým měřítkem (DPI) bez zamrznutí či zmizení widgetu, přesné vertikální vystředění na hlavní i záložní obrazovce a otevírání hlavního okna, grafu i novinek přímo nad aktivním widgetem (při připojení či odpojení monitoru se okno automaticky zavře).\n• Plynulý pohyb kurzoru myši bez zadrhávání po prodlevě nad Nastavením, rozbalovacími seznamy i záložkou Data, nezávislé automatické skrývání při hrách a videích přes celou obrazovku a ukotvení vlevo či vpravo těsně u oznamovací oblasti (až 7680 px).',
+    whatsNewBody: '• Oprava výpočtu rozšířených trendových šipek (↑↑ / ↓↓) podle metodiky xDrip+ a sjednocení jejich zobrazení mezi grafem, widgetem na liště a tooltipem ikony u hodin, modré zvýraznění řádků ↑↑ / ↓↓ v tabulce nápovědy trendových šipek, přísné porovnávání verzí při kontrole aktualizací (aby se nikdy nenabízela již nainstalovaná verze) a vylepšení záložky O aplikaci se samostatným tlačítkem Stáhnout novou verzi vedle výsledku kontroly a jejím kompletním vymazáním po zavření okna.\n• Volba životnosti senzoru (15 dní pro Libre 2+/3+ nebo 14 dní pro Libre 2/3) v Nastavení i Průvodci, přesný odpočet posledního dne senzoru v hodinách a minutách, stav „Senzor: skončil“ se zešednutím a potlačením alarmů, potlačení alarmů u zastaralých dat (např. po probuzení PC), zobrazení data u starší aktualizace, provázání minima zešednutí s intervalem obnovy, ochrana Průvodce před nechtěným zavřením, lokalizované síťové chyby LibreLinkUP a vylepšení tlačítka Uložit i tooltipu ikony u hodin (včetně ↑↑ / ↓↓).\n• Nová sekce Nastavení „Průběh glykémie“ s výběrem zobrazování trendových šipek (Standardní 5stupňové vs. Rozšířené 7stupňové se šipkami ↑↑ / ↓↓ při rychlé změně > 2,5 mmol/l za 15 min), zúžený interval obnovy dat na 1–5 minut a integrovaná kontextová nápověda (?) přímo uvnitř Nastavení.\n• Spolehlivá denní kontrola aktualizací ve 14:00 (i po probuzení ze spánku a s podporou beta verzí), tiché oznámení nové verze v kartě Data, zpřehledněný výsledek ruční kontroly aktualizací v záložce O aplikaci (s upozorněním na dostupnou testovací verzi pro uživatele stabilního kanálu), okamžité vyhodnocení beta kanálu, přímé stažení nejnovější verze a vymazání stavové hlášky při zavření okna.\n• Výběr konkrétní obrazovky pro widget v Nastavení i Průvodci (Obrazovka 1, Obrazovka 2…) podle číslování Windows 11, se zachováním uložené volby odpojeného monitoru a automatickým návratem po znovupřipojení.\n• Plynulé přepínání mezi monitory i s různým měřítkem (DPI) bez zamrznutí či zmizení widgetu, přesné vertikální vystředění na hlavní i záložní obrazovce a otevírání hlavního okna, grafu i novinek přímo nad aktivním widgetem (při připojení či odpojení monitoru se okno automaticky zavře).\n• Plynulý pohyb kurzoru myši bez zadrhávání po prodlevě nad Nastavením, rozbalovacími seznamy i záložkou Data, nezávislé automatické skrývání při hrách a videích přes celou obrazovku a ukotvení vlevo či vpravo těsně u oznamovací oblasti (až 7680 px).',
     whatsNewDismissBtn: 'Rozumím, zobrazit graf',
     checkUpdatesBtn: 'Zkontrolovat aktualizace',
     btnDownloadNewVersion: 'Stáhnout novou verzi',
@@ -428,6 +462,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateUpToDate: (ver) => `✓ Používáte nejnovější verzi (${ver}).`,
     updateUpToDateMainOnly: (ver) => `✓ Používáte nejnovější hlavní verzi (${ver}).`,
     updateBetaAvailableHint: (betaVer) => `ℹ K dispozici je testovací verze ${betaVer}. Chcete-li ji vyzkoušet, zapněte v Nastavení zahrnutí testovacích (beta) verzí.`,
+    updateAvailable: (ver) => `★ Nová verze ke stažení: ${ver}`,
     disclaimerModalTitle: 'Důležité upozornění před prvním použitím',
     disclaimerModalBody: 'LibreBar11 není zdravotnický prostředek a zobrazené hodnoty mohou být zpožděné nebo nedostupné. Nikdy podle nich nedávkujte inzulín – před každým léčebným rozhodnutím vždy ověřte glykémii oficiální aplikací, čtečkou nebo glukometrem. Vaše přihlašovací údaje slouží pouze pro přímé spojení se službou LibreLinkUp a nikam se neodesílají.',
     disclaimerModalButton: 'Rozumím a souhlasím',
@@ -489,14 +524,21 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpTrendCol15Min: 'Změna za 15 min',
     helpTrendColPerMin: 'Rychlost / min',
     helpTrendRangeFmt: (from, to) => `${from} až ${to}`,
-    helpTrendNote: 'Poznámka: Malá ikona u hodin si pro čitelnost ponechává v popisku jednoduchou šipku ↑ / ↓.',
+    helpTrendNote: '',
     helpPollTitle: 'Interval obnovy dat (1–5 min)',
     helpPollRecLead: 'Doporučený interval: 1 minuta',
     helpPollRecBody: 'Senzory FreeStyle Libre 2+ aktualizují naměřenou glykémii každou minutu. Interval 1 min zajišťuje, že widget na liště ukazuje nejčerstvější dostupnou hodnotu a včas spustí případný alarm.',
     helpPollWhenLead: 'Kdy zvolit 2–5 minut',
     helpPollWhenBody: 'Delší interval šetří přenos dat při připojení přes mobilní hotspot, omezuje síťové požadavky při použití více sledovacích aplikací současně nebo snižuje síťovou aktivitu při běhu na baterii.',
     helpPollMaxLead: 'Proč je maximum 5 minut',
-    helpPollMaxBody: 'Delší prodleva než 5 minut by mohla výrazně zpozdit upozornění na rychlou hypoglykémii či hyperglykémii a zhoršit přesnost výpočtu rozšířených trendových šipek ↑↑ / ↓↓.',
+    helpPollMaxBody: 'Delší prodleva než 5 minut by mohla výrazně zpozdit upozornění na rychlou změnu glykémie a zhoršit přesnost výpočtu rozšířených trendových šipek ↑↑ / ↓↓.',
+    helpStaleTitle: 'Zešednutí starých dat po (min)',
+    helpStaleRuleLead: 'Proč je minimum vždy o 1 minutu vyšší než interval obnovy',
+    helpStaleRuleBody: 'Pokud je interval obnovy nastaven například na 5 minut, další měření může dorazit až po 5 minutách. Kdyby zešednutí nastalo dříve, hodnota by zbytečně šedla ještě před další běžnou aktualizací. Minimální limit je proto vždy Interval obnovy + 1 minuta (např. při 1 min je minimum 2 min, při 5 min je minimum 6 min).',
+    helpStaleEffectLead: 'Co se stane po překročení limitu',
+    helpStaleEffectBody: 'Jakmile je poslední známé měření starší než nastavený limit, hodnota na liště, u hodin i v hlavním okně zešedne a případné vizuální alarmy i blikání se pozastaví až do příchodu čerstvého údaje ze senzoru.',
+    errNetworkConnection: 'Chyba připojení k serveru LibreLinkUP',
+    wizActiveTooltip: 'Pro používání aplikace dokončete průvodce prvním spuštěním',
   },
   sk: {
     tabData: 'Dáta',
@@ -512,7 +554,17 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     olderThanMin: (m) => `Staršie ako ${m} min`,
     chartTrendTitle: (h, low, high, unit) => `${h}-hodinový trend · Cieľové rozmedzie ${low}–${high} ${unit}`,
     dataFooterUpdated: (time) => `Aktualizované ${time}`,
+    dataFooterSensorDay: (day, total) => `Senzor: deň ${day}/${total}`,
     dataFooterSensorDaySn: (day, total, sn) => (sn ? `Senzor: deň ${day}/${total} · SN ${sn}` : `Senzor: deň ${day}/${total}`),
+    dataFooterSensorRem: (rem) => `Senzor: ${rem}`,
+    dataFooterSensorRemSn: (rem, sn) => (sn ? `Senzor: ${rem} · SN ${sn}` : `Senzor: ${rem}`),
+    dataFooterSensorExpired: 'Senzor: skončil',
+    sensorRemHr1: (n) => `zostáva ${n} hodina`,
+    sensorRemHr2_4: (n) => `zostávajú ${n} hodiny`,
+    sensorRemHr5Plus: (n) => `zostáva ${n} hodín`,
+    sensorRemMin1: (n) => `zostáva ${n} minúta`,
+    sensorRemMin2_4: (n) => `zostávajú ${n} minúty`,
+    sensorRemMin5Plus: (n) => `zostáva ${n} minút`,
     alarmLowTitle: 'Alarm nízkej glykémie',
     alarmHighTitle: 'Alarm vysokej glykémie',
     snoozeAlarm: 'Odložiť alarm',
@@ -579,6 +631,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     fontSizeMinimalist: 'Minimalistická',
     fontSizeLarger: 'Väčšia',
     fontSizeLargest: 'Najväčšia',
+    lblSensorDuration: 'Životnosť senzora',
+    sensorDuration15: '15 dní (Libre 2+, Libre 3+)',
+    sensorDuration14: '14 dní (Libre 2, Libre 3)',
     showNameInHeader: 'Zobrazovať meno v hornom paneli',
     startWithWindows: 'Spúšťať automaticky po štarte Windows 11',
     saveBtn: 'Uložiť',
@@ -642,7 +697,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Otvoriť nastavenie panela úloh Windows',
     whatsNewBadge: (ver) => `Novinky vo verzii ${ver}`,
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
-    whatsNewBody: '• Nová sekcia Nastavení „Priebeh glykémie“ s voľbou zobrazovania trendových šípok (Štandardné 5-stupňové vs. Rozšírené 7-stupňové so šípkami ↑↑ / ↓↓ pri rýchlej zmene > 2,5 mmol/l za 15 min), zúžený interval obnovy dát na 1–5 minút a integrovaný panel kontextovej nápovedy (?) priamo v Nastaveniach.\n• Spoľahlivá denná kontrola aktualizácií o 14:00 (aj po prebudení zo spánku a s podporou beta verzií), tiché oznámenie novej verzie v karte Dáta, sprehľadnený výsledok ručnej kontroly aktualizácií v záložke O aplikácii (s upozornením na dostupnú testovaciu verziu pre používateľov stabilného kanála), okamžité vyhodnotenie beta kanála, priame stiahnutie najnovšej verzie a vymazanie stavovej hlášky pri zatvorení okna.\n• Výber konkrétnej obrazovky pre widget v Nastaveniach aj Sprievodcovi (Obrazovka 1, Obrazovka 2…) podľa číslovania Windows 11, so zachovaním uloženej voľby odpojeného monitora a automatickým návratom po opätovnom pripojení.\n• Plynulé prepínanie medzi monitormi aj s rôznym DPI bez zamrznutia či zmiznutia widgetu, presné vertikálne vycentrovanie na hlavnej aj záložnej obrazovke a otváranie hlavného okna, grafu aj noviniek priamo nad aktívnym widgetom (pri pripojení alebo odpojení monitora sa otvorené okno automaticky zatvorí).\n• Plynulý pohyb kurzora myši bez zasekávania po nečinnosti nad Nastaveniami, rozbaľovacími zoznamami aj kartou Dáta, nezávislé automatické skrývanie pri hrách a videách na celú obrazovku a ukotvenie vľavo či vpravo tesne pri oznamovacej oblasti (až 7680 px).',
+    whatsNewBody: '• Oprava výpočtu rozšírených trendových šípok (↑↑ / ↓↓) podľa metodiky xDrip+ a zjednotenie ich zobrazenia medzi grafom, widgetom na lište a tooltipom ikony pri hodinách, modré zvýraznenie riadkov ↑↑ / ↓↓ v tabuľke nápovedy trendových šípok, prísne porovnávanie verzií pri kontrole aktualizácií (aby sa nikdy neponúkala už nainštalovaná verzia) a vylepšenie záložky O aplikácii so samostatným tlačidlom Stiahnuť novú verziu vedľa výsledku kontroly a jej kompletným vymazaním po zatvorení okna.\n• Voľba životnosti senzora (15 dní pre Libre 2+/3+ alebo 14 dní pre Libre 2/3) v Nastaveniach aj Sprievodcovi, presný odpočet posledného dňa senzora v hodinách a minútach, stav „Senzor: skončil“ so zošednutím a potlačením alarmov, potlačenie alarmov pri zastaraných dátach (napr. po prebudení PC), zobrazenie dátumu pri staršej aktualizácii, previazanie minima zošednutia s intervalom obnovy, ochrana Sprievodcu pred nechceným zatvorením, lokalizované sieťové chyby LibreLinkUP a vylepšenie tlačidla Uložiť aj tooltipu ikony pri hodinách (vrátane ↑↑ / ↓↓).\n• Nová sekcia Nastavení „Priebeh glykémie“ s voľbou zobrazovania trendových šípok (Štandardné 5-stupňové vs. Rozšírené 7-stupňové so šípkami ↑↑ / ↓↓ pri rýchlej zmene > 2,5 mmol/l za 15 min), zúžený interval obnovy dát na 1–5 minút a integrovaný panel kontextovej nápovedy (?) priamo v Nastaveniach.\n• Spoľahlivá denná kontrola aktualizácií o 14:00 (aj po prebudení zo spánku a s podporou beta verzií), tiché oznámenie novej verzie v karte Dáta, sprehľadnený výsledok ručnej kontroly aktualizácií v záložke O aplikácii (s upozornením na dostupnú testovaciu verziu pre používateľov stabilného kanála), okamžité vyhodnotenie beta kanála, priame stiahnutie najnovšej verzie a vymazanie stavovej hlášky pri zatvorení okna.\n• Výber konkrétnej obrazovky pre widget v Nastaveniach aj Sprievodcovi (Obrazovka 1, Obrazovka 2…) podľa číslovania Windows 11, so zachovaním uloženej voľby odpojeného monitora a automatickým návratom po opätovnom pripojení.\n• Plynulé prepínanie medzi monitormi aj s rôznym DPI bez zamrznutia či zmiznutia widgetu, presné vertikálne vycentrovanie na hlavnej aj záložnej obrazovke a otváranie hlavného okna, grafu aj noviniek priamo nad aktívnym widgetom (pri pripojení alebo odpojení monitora sa otvorené okno automaticky zatvorí).\n• Plynulý pohyb kurzora myši bez zasekávania po nečinnosti nad Nastaveniami, rozbaľovacími zoznamami aj kartou Dáta, nezávislé automatické skrývanie pri hrách a videách na celú obrazovku a ukotvenie vľavo či vpravo tesne pri oznamovacej oblasti (až 7680 px).',
     whatsNewDismissBtn: 'Rozumiem, zobraziť graf',
     checkUpdatesBtn: 'Skontrolovať aktualizácie',
     btnDownloadNewVersion: 'Stiahnuť novú verziu',
@@ -654,6 +709,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateUpToDate: (ver) => `✓ Používate najnovšiu verziu (${ver}).`,
     updateUpToDateMainOnly: (ver) => `✓ Používate najnovšiu hlavnú verziu (${ver}).`,
     updateBetaAvailableHint: (betaVer) => `ℹ K dispozícii je testovacia verzia ${betaVer}. Ak ju chcete vyskúšať, zapnite v Nastaveniach zahrnutie testovacích (beta) verzií.`,
+    updateAvailable: (ver) => `★ Nová verzia na stiahnutie: ${ver}`,
     disclaimerModalTitle: 'Dôležité upozornenie pred prvým použitím',
     disclaimerModalBody: 'LibreBar11 nie je zdravotnícka pomôcka a zobrazené hodnoty môžu byť oneskorené alebo nedostupné. Nikdy podľa nich nedávkujte inzulín – pred každým liečebným rozhodnutím vždy overte glykémiu oficiálnou aplikáciou, čítačkou alebo glukomerom. Vaše prihlasovacie údaje slúžia len na priame spojenie so službou LibreLinkUp a nikam sa neodosielajú.',
     disclaimerModalButton: 'Rozumiem a súhlasím',
@@ -715,14 +771,21 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpTrendCol15Min: 'Zmena za 15 min',
     helpTrendColPerMin: 'Rýchlosť / min',
     helpTrendRangeFmt: (from, to) => `${from} až ${to}`,
-    helpTrendNote: 'Poznámka: Malá ikona pri hodinách si kvôli čitateľnosti ponecháva v popise jednoduchú šípku ↑ / ↓.',
+    helpTrendNote: '',
     helpPollTitle: 'Interval obnovy dát (1–5 min)',
     helpPollRecLead: 'Odporúčaný interval: 1 minúta',
     helpPollRecBody: 'Senzory FreeStyle Libre 2+ aktualizujú nameranú glykémiu každú minútu. Interval 1 min zaručuje, že widget na lište zobrazuje najčerstvejšiu dostupnú hodnotu a včas spustí prípadný alarm.',
     helpPollWhenLead: 'Kedy zvoliť 2–5 minút',
     helpPollWhenBody: 'Dlhší interval šetrí dáta pri pripojení cez mobilný hotspot, obmedzuje sieťové požiadavky pri používaní viacerých sledovacích aplikácií naraz alebo znižuje sieťovú aktivitu na batérii.',
     helpPollMaxLead: 'Prečo je maximum 5 minút',
-    helpPollMaxBody: 'Dlhšie oneskorenie ako 5 minút by mohlo výrazne oddialiť upozornenie na rýchlu hypoglykémiu či hyperglykémiu a zhoršiť presnosť výpočtu rozšírených trendových šípok ↑↑ / ↓↓.',
+    helpPollMaxBody: 'Dlhšie oneskorenie ako 5 minút by mohlo výrazne oddialiť upozornenie na rýchlu zmenu glykémie a zhoršiť presnosť výpočtu rozšírených trendových šípok ↑↑ / ↓↓.',
+    helpStaleTitle: 'Zošednutie starých dát po (min)',
+    helpStaleRuleLead: 'Prečo je minimum vždy o 1 minútu vyššie ako interval obnovy',
+    helpStaleRuleBody: 'Ak je interval obnovy nastavený napríklad na 5 minút, ďalšie meranie môže doraziť až po 5 minútach. Keby zošednutie nastalo skôr, hodnota by zbytočne šedla ešte pred ďalšou bežnou aktualizáciou. Minimálny limit je preto vždy Interval obnovy + 1 minúta (napr. pri 1 min je minimum 2 min, pri 5 min je minimum 6 min).',
+    helpStaleEffectLead: 'Čo sa stane po prekročení limitu',
+    helpStaleEffectBody: 'Len čo je posledné známe meranie staršie ako nastavený limit, hodnota na lište, pri hodinách aj v hlavnom okne zošedne a prípadné vizuálne alarmy aj blikanie sa pozastavia až do príchodu čerstvého údaja zo senzora.',
+    errNetworkConnection: 'Chyba pripojenia k serveru LibreLinkUP',
+    wizActiveTooltip: 'Pre používanie aplikácie dokončite sprievodcu prvým spustením',
   },
   pl: {
     tabData: 'Dane',
@@ -738,7 +801,17 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     olderThanMin: (m) => `Starsze niż ${m} min`,
     chartTrendTitle: (h, low, high, unit) => `Trend ${h}-godzinny · Zakres ${low}–${high} ${unit}`,
     dataFooterUpdated: (time) => `Zaktualizowano ${time}`,
+    dataFooterSensorDay: (day, total) => `Sensor: dzień ${day}/${total}`,
     dataFooterSensorDaySn: (day, total, sn) => (sn ? `Sensor: dzień ${day}/${total} · SN ${sn}` : `Sensor: dzień ${day}/${total}`),
+    dataFooterSensorRem: (rem) => `Sensor: ${rem}`,
+    dataFooterSensorRemSn: (rem, sn) => (sn ? `Sensor: ${rem} · SN ${sn}` : `Sensor: ${rem}`),
+    dataFooterSensorExpired: 'Sensor: zakończył się',
+    sensorRemHr1: (n) => `pozostała ${n} godzina`,
+    sensorRemHr2_4: (n) => `pozostały ${n} godziny`,
+    sensorRemHr5Plus: (n) => `pozostało ${n} godzin`,
+    sensorRemMin1: (n) => `pozostała ${n} minuta`,
+    sensorRemMin2_4: (n) => `pozostały ${n} minuty`,
+    sensorRemMin5Plus: (n) => `pozostało ${n} minut`,
     alarmLowTitle: 'Alarm niskiej glikemii',
     alarmHighTitle: 'Alarm wysokiej glikemii',
     snoozeAlarm: 'Wycisz alarm',
@@ -805,6 +878,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     fontSizeMinimalist: 'Minimalistyczny',
     fontSizeLarger: 'Większy',
     fontSizeLargest: 'Największy',
+    lblSensorDuration: 'Żywotność sensora',
+    sensorDuration15: '15 dni (Libre 2+, Libre 3+)',
+    sensorDuration14: '14 dni (Libre 2, Libre 3)',
     showNameInHeader: 'Pokaż imię w górnym pasku',
     startWithWindows: 'Uruchamiaj automatycznie ze startem Windows 11',
     saveBtn: 'Zapisz',
@@ -868,7 +944,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Otwórz ustawienia paska zadań Windows',
     whatsNewBadge: (ver) => `Nowości w wersji ${ver}`,
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
-    whatsNewBody: '• Nowa sekcja Ustawień „Przebieg glikemii” z wyborem sposobu wyświetlania strzałek trendu (Standardowy 5-stopniowy vs. Rozszerzony 7-stopniowy ze strzałkami ↑↑ / ↓↓ przy szybkiej zmianie > 2,5 mmol/l w 15 min), zawężony interwał odświeżania danych do 1–5 minut oraz zintegrowany panel pomocy kontekstowej (?) bezpośrednio w Ustawieniach.\n• Niezawodne codzienne sprawdzanie aktualizacji o 14:00 (również po wybudzeniu ze snu i z obsługą wersji beta), ciche powiadomienie w zakładce Dane, przejrzystszy wynik ręcznego sprawdzania w zakładce O aplikacji (z informacją o dostępnej wersji testowej dla użytkowników kanału stabilnego), natychmiastowa weryfikacja zmiany kanału beta, pobieranie najnowszej wersji i czyszczenie komunikatu po zamknięciu okna.\n• Wybór konkretnego ekranu dla widżetu w Ustawieniach i Kreatorze (Ekran 1, Ekran 2…) zgodnie z numeracją Windows 11, z zachowaniem zapisanego wyboru odłączonego monitora i automatycznym powrotem po ponownym podłączeniu.\n• Płynne przełączanie między monitorami o różnym skalowaniu DPI bez zawieszenia ani znikania widżetu, precyzyjne pionowe wyśrodkowanie na głównym i zapasowym ekranie oraz otwieranie głównego okna, wykresu i nowości bezpośrednio nad aktywnym widżetem (po podłączeniu lub odłączeniu monitora otwarte okno zamyka się automatycznie).\n• Płynny ruch kursora myszy bez przycięć po bezczynności nad Ustawieniami, listami rozwijanymi i zakładką Dane, niezależne automatyczne ukrywanie przy grach i wideo na pełnym ekranie oraz kotwiczenie po lewej lub prawej stronie tuż przy zasobniku (do 7680 px).',
+    whatsNewBody: '• Poprawione obliczanie rozszerzonych strzałek trendu (↑↑ / ↓↓) zgodnie z metodologią xDrip+ i ujednolicenie ich wyświetlania na wykresie, widżecie na pasku zadań oraz w podpowiedzi ikony w zasobniku, niebieskie wyróżnienie wierszy ↑↑ / ↓↓ w tabeli pomocy strzałek trendu, ścisłe porównywanie wersji podczas sprawdzania aktualizacji (aby nigdy nie oferować już zainstalowanej wersji) oraz ulepszona zakładka O aplikacji z osobnym przyciskiem Pobierz nową wersję obok wyniku sprawdzania i pełnym czyszczeniem stanu po zamknięciu okna.\n• Wybór żywotności sensora (15 dni dla Libre 2+/3+ lub 14 dni dla Libre 2/3) w Ustawieniach i Kreatorze, dokładne odliczanie ostatniego dnia w godzinach i minutach, stan „Sensor: zakończył się” z wyszarzeniem i wyciszeniem alarmów, wyciszenie alarmów dla starych danych (np. po wybudzeniu PC), data przy starszej aktualizacji, powiązanie minimum wyszarzenia z interwałem odświeżania, ochrona Kreatora przed zamknięciem, polskie komunikaty błędów sieciowych LibreLinkUP oraz ulepszenia przycisku Zapisz i podpowiedzi ikony w zasobniku (w tym ↑↑ / ↓↓).\n• Nowa sekcja Ustawień „Przebieg glikemii” z wyborem sposobu wyświetlania strzałek trendu (Standardowy 5-stopniowy vs. Rozszerzony 7-stopniowy ze strzałkami ↑↑ / ↓↓ przy szybkiej zmianie > 2,5 mmol/l w 15 min), zawężony interwał odświeżania danych do 1–5 minut oraz zintegrowany panel pomocy kontekstowej (?) bezpośrednio w Ustawieniach.\n• Niezawodne codzienne sprawdzanie aktualizacji o 14:00 (również po wybudzeniu ze snu i z obsługą wersji beta), ciche powiadomienie w zakładce Dane, przejrzystszy wynik ręcznego sprawdzania w zakładce O aplikacji (z informacją o dostępnej wersji testowej dla użytkowników kanału stabilnego), natychmiastowa weryfikacja zmiany kanału beta, pobieranie najnowszej wersji i czyszczenie komunikatu po zamknięciu okna.\n• Wybór konkretnego ekranu dla widżetu w Ustawieniach i Kreatorze (Ekran 1, Ekran 2…) zgodnie z numeracją Windows 11, z zachowaniem zapisanego wyboru odłączonego monitora i automatycznym powrotem po ponownym podłączeniu.\n• Płynne przełączanie między monitorami o różnym skalowaniu DPI bez zawieszenia ani znikania widżetu, precyzyjne pionowe wyśrodkowanie na głównym i zapasowym ekranie oraz otwieranie głównego okna, wykresu i nowości bezpośrednio nad aktywnym widżetem (po podłączeniu lub odłączeniu monitora otwarte okno zamyka się automatycznie).\n• Płynny ruch kursora myszy bez przycięć po bezczynności nad Ustawieniami, listami rozwijanymi i zakładką Dane, niezależne automatyczne ukrywanie przy grach i wideo na pełnym ekranie oraz kotwiczenie po lewej lub prawej stronie tuż przy zasobniku (do 7680 px).',
     whatsNewDismissBtn: 'Rozumiem, pokaż wykres',
     checkUpdatesBtn: 'Sprawdź aktualizacje',
     btnDownloadNewVersion: 'Pobierz nową wersję',
@@ -880,6 +956,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateUpToDate: (ver) => `✓ Używasz najnowszej wersji (${ver}).`,
     updateUpToDateMainOnly: (ver) => `✓ Używasz najnowszej wersji głównej (${ver}).`,
     updateBetaAvailableHint: (betaVer) => `ℹ Dostępna jest wersja testowa ${betaVer}. Aby ją wypróbować, włącz w Ustawieniach uwzględnianie wersji testowych (beta).`,
+    updateAvailable: (ver) => `★ Nowa wersja do pobrania: ${ver}`,
     disclaimerModalTitle: 'Ważna informacja przed pierwszym użyciem',
     disclaimerModalBody: 'LibreBar11 nie jest wyrobem medycznym, a wyświetlane wartości mogą być opóźnione lub niedostępne. Nigdy nie dawkuj insuliny na ich podstawie – przed każdą decyzją terapeutyczną zawsze sprawdź wynik w oficjalnej aplikacji, czytniku lub glukometrze. Twoje dane logowania służą wyłącznie do bezpośredniego połączenia z usługą LibreLinkUp i nie są nigdzie wysyłane.',
     disclaimerModalButton: 'Rozumiem i akceptuję',
@@ -941,14 +1018,21 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpTrendCol15Min: 'Zmiana w 15 min',
     helpTrendColPerMin: 'Tempo / min',
     helpTrendRangeFmt: (from, to) => `${from} do ${to}`,
-    helpTrendNote: 'Uwaga: Mała ikona w zasobniku przy zegarze dla czytelności zawsze zachowuje w podpowiedzi pojedynczą strzałkę ↑ / ↓.',
+    helpTrendNote: '',
     helpPollTitle: 'Interwał odświeżania danych (1–5 min)',
     helpPollRecLead: 'Zalecany interwał: 1 minuta',
     helpPollRecBody: 'Sensory FreeStyle Libre 2+ aktualizują pomiar glikemii co minutę. Interwał 1 min gwarantuje, że widżet na pasku pokazuje najświeższą dostępną wartość i szybko uruchomi ewentualny alarm.',
     helpPollWhenLead: 'Kiedy wybrać 2–5 minut',
     helpPollWhenBody: 'Dłuższy interwał oszczędza transfer danych przy połączeniu przez hotspot mobilny, ogranicza liczbę zapytań przy używaniu kilku aplikacji monitorujących naraz lub zmniejsza aktywność sieciową na baterii.',
     helpPollMaxLead: 'Dlaczego maksimum to 5 minut',
-    helpPollMaxBody: 'Przerwa dłuższa niż 5 minut mogłaby znacząco opóźnić powiadomienie o szybkiej hipoglikemii lub hiperglikemii oraz pogorszyć dokładność wyznaczania rozszerzonych strzałek ↑↑ / ↓↓.',
+    helpPollMaxBody: 'Przerwa dłuższa niż 5 minut mogłaby znacząco opóźnić powiadomienie o szybkiej zmianie glikemii i pogorszyć dokładność wyznaczania rozszerzonych strzałek ↑↑ / ↓↓.',
+    helpStaleTitle: 'Wyszarz stare dane po (min)',
+    helpStaleRuleLead: 'Dlaczego minimum jest zawsze o 1 minutę wyższe niż interwał odświeżania',
+    helpStaleRuleBody: 'Jeśli interwał odświeżania wynosi na przykład 5 minut, kolejny odczyt może dotrzeć dopiero po 5 minutach. Gdyby wyszarzenie następowało wcześniej, wartość szarzałaby przed kolejną zwykłą aktualizacją. Minimalny limit to dlatego zawsze Interwał odświeżania + 1 minuta (np. dla 1 min minimum to 2 min, dla 5 min minimum to 6 min).',
+    helpStaleEffectLead: 'Co dzieje się po przekroczeniu limitu',
+    helpStaleEffectBody: 'Gdy tylko ostatni znany odczyt jest starszy niż ustawiony limit, wartość na pasku, w zasobniku i w głównym oknie staje się szara, a wizualne alarmy i miganie zostają wstrzymane do nadejścia świeżego pomiaru z sensora.',
+    errNetworkConnection: 'Błąd połączenia z serwerem LibreLinkUP',
+    wizActiveTooltip: 'Aby używać aplikacji, ukończ kreator pierwszego uruchomienia',
   },
   en: {
     tabData: 'Data',
@@ -964,7 +1048,17 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     olderThanMin: (m) => `Older than ${m} min`,
     chartTrendTitle: (h, low, high, unit) => `${h}-hour trend · Target range ${low}–${high} ${unit}`,
     dataFooterUpdated: (time) => `Updated ${time}`,
+    dataFooterSensorDay: (day, total) => `Sensor: day ${day}/${total}`,
     dataFooterSensorDaySn: (day, total, sn) => (sn ? `Sensor: day ${day}/${total} · SN ${sn}` : `Sensor: day ${day}/${total}`),
+    dataFooterSensorRem: (rem) => `Sensor: ${rem}`,
+    dataFooterSensorRemSn: (rem, sn) => (sn ? `Sensor: ${rem} · SN ${sn}` : `Sensor: ${rem}`),
+    dataFooterSensorExpired: 'Sensor: expired',
+    sensorRemHr1: (n) => `${n} hour left`,
+    sensorRemHr2_4: (n) => `${n} hours left`,
+    sensorRemHr5Plus: (n) => `${n} hours left`,
+    sensorRemMin1: (n) => `${n} minute left`,
+    sensorRemMin2_4: (n) => `${n} minutes left`,
+    sensorRemMin5Plus: (n) => `${n} minutes left`,
     alarmLowTitle: 'Low glucose alarm',
     alarmHighTitle: 'High glucose alarm',
     snoozeAlarm: 'Snooze alarm',
@@ -1031,6 +1125,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     fontSizeMinimalist: 'Minimalist',
     fontSizeLarger: 'Larger',
     fontSizeLargest: 'Largest',
+    lblSensorDuration: 'Sensor lifespan',
+    sensorDuration15: '15 days (Libre 2+, Libre 3+)',
+    sensorDuration14: '14 days (Libre 2, Libre 3)',
     showNameInHeader: 'Show patient name in header',
     startWithWindows: 'Start automatically with Windows 11',
     saveBtn: 'Save',
@@ -1094,7 +1191,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Open Windows Taskbar settings',
     whatsNewBadge: (ver) => `What's new in ${ver}`,
     whatsNewTitle: 'Update highlights',
-    whatsNewBody: '• New Settings section "Glycemic Course" with Trend Arrow Display mode (Standard 5-level vs. Extended 7-level featuring ↑↑ / ↓↓ arrows on rapid changes > 2.5 mmol/l per 15 min), refresh interval narrowed to 1–5 minutes, and a reusable in-Settings contextual help panel (?).\n• Reliable daily automatic update check at 14:00 (including after waking from sleep and with beta support), silent update notice in the Data tab, clearer manual update check result in About (informing stable-channel users when a test version is available), instant beta-channel evaluation, direct download of the latest version, and clearing the manual check status message on window close.\n• Specific display selector for the taskbar widget in Settings and Setup Wizard (Display 1, Display 2…) matching Windows 11 numbering, preserving saved disconnected monitor choices and automatically returning when reconnected.\n• Smooth switching between displays even across mixed-DPI scaling without UI freezes or widget disappearance, accurate vertical taskbar centering on both target and fallback displays, and opening panels directly above the active widget (any open app window automatically closes when a monitor is connected or disconnected).\n• Smooth mouse cursor movement without stuttering after idling over Settings, dropdown menus, or the Data tab, independent fullscreen auto-hide for games and videos on the active monitor, and left/right taskbar alignment right next to the system tray (up to 7680 px).',
+    whatsNewBody: '• Fixed extended trend arrow calculation (↑↑ / ↓↓) using xDrip+ methodology and unified display across chart, taskbar widget, and tray tooltip, blue accent highlight for ↑↑ / ↓↓ rows in the trend help table, strict version comparison during update checks (so an already-installed version is never offered), and improved About tab with a dedicated Download new version button beside the check result that resets cleanly when closing the window.\n• Sensor lifespan choice (15 days for Libre 2+/3+ or 14 days for Libre 2/3) in Settings and Setup Wizard, precision final-day countdown in hours and minutes, "Sensor: expired" state with auto-gray and alarm suppression, alarm suppression for stale data (e.g. after PC wake), date shown on older readings, minimum grayout linked to refresh interval, accidental-close protection during First-Run Wizard, localized LibreLinkUP network errors, improved Save button behavior, and ↑↑ / ↓↓ arrows in tray tooltip.\n• New Settings section "Glycemic Course" with Trend Arrow Display mode (Standard 5-level vs. Extended 7-level featuring ↑↑ / ↓↓ arrows on rapid changes > 2.5 mmol/l per 15 min), refresh interval narrowed to 1–5 minutes, and a reusable in-Settings contextual help panel (?).\n• Reliable daily automatic update check at 14:00 (including after waking from sleep and with beta support), silent update notice in the Data tab, clearer manual update check result in About (informing stable-channel users when a test version is available), instant beta-channel evaluation, direct download of the latest version, and clearing the manual check status message on window close.\n• Specific display selector for the taskbar widget in Settings and Setup Wizard (Display 1, Display 2…) matching Windows 11 numbering, preserving saved disconnected monitor choices and automatically returning when reconnected.\n• Smooth switching between displays even across mixed-DPI scaling without UI freezes or widget disappearance, accurate vertical taskbar centering on both target and fallback displays, and opening panels directly above the active widget (any open app window automatically closes when a monitor is connected or disconnected).\n• Smooth mouse cursor movement without stuttering after idling over Settings, dropdown menus, or the Data tab, independent fullscreen auto-hide for games and videos on the active monitor, and left/right taskbar alignment right next to the system tray (up to 7680 px).',
     whatsNewDismissBtn: 'Got it, show chart',
     checkUpdatesBtn: 'Check for updates',
     btnDownloadNewVersion: 'Download new version',
@@ -1106,6 +1203,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateUpToDate: (ver) => `✓ You are on the latest version (${ver}).`,
     updateUpToDateMainOnly: (ver) => `✓ You are on the latest main version (${ver}).`,
     updateBetaAvailableHint: (betaVer) => `ℹ A test version (${betaVer}) is available. To try it, enable including test (beta) versions in Settings.`,
+    updateAvailable: (ver) => `★ New version available to download: ${ver}`,
     disclaimerModalTitle: 'Important Notice Before First Use',
     disclaimerModalBody: 'LibreBar11 is not a medical device, and displayed glucose values may be delayed or unavailable. Never use this app for insulin dosing – always verify readings with an official app, reader, or blood glucose meter before making any treatment decisions. Your credentials are used solely for direct connection to LibreLinkUp and are never sent elsewhere.',
     disclaimerModalButton: 'I Understand and Agree',
@@ -1167,14 +1265,21 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpTrendCol15Min: '15-min change',
     helpTrendColPerMin: 'Rate / min',
     helpTrendRangeFmt: (from, to) => `${from} to ${to}`,
-    helpTrendNote: 'Note: For legibility, the small system tray tooltip always keeps a single ↑ / ↓ arrow.',
+    helpTrendNote: '',
     helpPollTitle: 'Refresh interval (1–5 min)',
     helpPollRecLead: 'Recommended interval: 1 minute',
     helpPollRecBody: 'FreeStyle Libre 2+ sensors update glucose readings every minute. A 1-min interval ensures the taskbar widget shows the freshest available reading and triggers alarms promptly.',
     helpPollWhenLead: 'When to choose 2–5 minutes',
     helpPollWhenBody: 'A longer interval saves data on a mobile hotspot, limits network requests when running multiple tracking apps, or reduces network activity on battery power.',
     helpPollMaxLead: 'Why the maximum is 5 minutes',
-    helpPollMaxBody: 'Intervals longer than 5 minutes could noticeably delay rapid low/high alarms and reduce the accuracy of ↑↑ / ↓↓ extended trend arrow detection.',
+    helpPollMaxBody: 'Intervals longer than 5 minutes could noticeably delay alerts for rapid glucose changes and reduce the accuracy of ↑↑ / ↓↓ extended trend arrow detection.',
+    helpStaleTitle: 'Gray out stale data after (min)',
+    helpStaleRuleLead: 'Why the minimum is always 1 minute above the refresh interval',
+    helpStaleRuleBody: 'When the refresh interval is set to 5 minutes, for example, the next reading may not arrive for 5 minutes. If grayout triggered earlier, the value would needlessly turn gray before the next scheduled refresh. Therefore, the minimum is always Refresh interval + 1 minute (e.g., 2 min for 1-min polling, 6 min for 5-min polling).',
+    helpStaleEffectLead: 'What happens once the limit is reached',
+    helpStaleEffectBody: 'As soon as the latest known reading exceeds this threshold, the value grays out on the taskbar, in the tray icon, and in the dashboard, and visual alarms and blinking are paused until a fresh sensor reading arrives.',
+    errNetworkConnection: 'Connection error to LibreLinkUP server',
+    wizActiveTooltip: 'Complete the First-Run Setup Wizard to use the app',
   },
   de: {
     tabData: 'Daten',
@@ -1190,7 +1295,17 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     olderThanMin: (m) => `Älter als ${m} Min.`,
     chartTrendTitle: (h, low, high, unit) => `${h}-Stunden-Verlauf · Zielbereich ${low}–${high} ${unit}`,
     dataFooterUpdated: (time) => `Aktualisiert ${time}`,
+    dataFooterSensorDay: (day, total) => `Sensor: Tag ${day}/${total}`,
     dataFooterSensorDaySn: (day, total, sn) => (sn ? `Sensor: Tag ${day}/${total} · SN ${sn}` : `Sensor: Tag ${day}/${total}`),
+    dataFooterSensorRem: (rem) => `Sensor: ${rem}`,
+    dataFooterSensorRemSn: (rem, sn) => (sn ? `Sensor: ${rem} · SN ${sn}` : `Sensor: ${rem}`),
+    dataFooterSensorExpired: 'Sensor: abgelaufen',
+    sensorRemHr1: (n) => `noch ${n} Stunde`,
+    sensorRemHr2_4: (n) => `noch ${n} Stunden`,
+    sensorRemHr5Plus: (n) => `noch ${n} Stunden`,
+    sensorRemMin1: (n) => `noch ${n} Minute`,
+    sensorRemMin2_4: (n) => `noch ${n} Minuten`,
+    sensorRemMin5Plus: (n) => `noch ${n} Minuten`,
     alarmLowTitle: 'Niedrig-Alarm',
     alarmHighTitle: 'Hoch-Alarm',
     snoozeAlarm: 'Alarm schlummern',
@@ -1257,6 +1372,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     fontSizeMinimalist: 'Minimalistisch',
     fontSizeLarger: 'Größer',
     fontSizeLargest: 'Am größten',
+    lblSensorDuration: 'Sensorlaufzeit',
+    sensorDuration15: '15 Tage (Libre 2+, Libre 3+)',
+    sensorDuration14: '14 Tage (Libre 2, Libre 3)',
     showNameInHeader: 'Namen in der Kopfzeile anzeigen',
     startWithWindows: 'Automatisch mit Windows 11 starten',
     saveBtn: 'Speichern',
@@ -1320,7 +1438,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Windows-Taskleisteneinstellungen öffnen',
     whatsNewBadge: (ver) => `Neuigkeiten in ${ver}`,
     whatsNewTitle: 'Übersicht der Neuerungen',
-    whatsNewBody: '• Neuer Einstellungsbereich „Glukoseverlauf“ zur Auswahl der Trendpfeil-Anzeige (Standard 5-stufig vs. Erweitert 7-stufig mit ↑↑ / ↓↓ bei schneller Änderung > 2,5 mmol/l in 15 Min.), auf 1–5 Minuten begrenztes Abrufintervall und integrierte Kontexthilfe (?) direkt in den Einstellungen.\n• Zuverlässige tägliche Update-Prüfung um 14:00 Uhr (auch nach dem Aufwachen aus dem Energiesparmodus und mit Beta-Unterstützung), dezenter Update-Hinweis im Tab „Daten“, klarere manuelle Update-Statusmeldung im Tab „Über“ (mit Hinweis auf verfügbare Testversionen für Nutzer des stabilen Kanals), sofortige Hintergrundprüfung beim Beta-Wechsel, Download der neuesten Version sowie Zurücksetzen der Statusmeldung beim Schließen.\n• Gezielte Bildschirmauswahl für das Taskleisten-Widget in Einstellungen und Assistent (Bildschirm 1, Bildschirm 2…) gemäß Windows 11-Nummerierung, inklusive Beibehaltung getrennter Monitore mit automatischer Rückkehr beim erneuten Anschließen.\n• Reibungsloser Wechsel zwischen Bildschirmen auch bei unterschiedlicher DPI-Skalierung ohne Einfrieren oder Verschwinden des Widgets, exakte vertikale Zentrierung auf Haupt- und Ausweichbildschirm sowie Öffnen der Fenster direkt über dem aktiven Widget (ein geöffnetes Fenster schließt sich beim Anschließen oder Trennen eines Monitors automatisch).\n• Flüssige Mauszeiger-Bewegung ohne Ruckeln nach Inaktivität über Einstellungen, Auswahlfeldern und dem Tab „Daten“, unabhängiges automatisches Ausblenden im Vollbildmodus sowie links-/rechtsbündige Ausrichtung direkt neben dem Infobereich (bis 7680 px).',
+    whatsNewBody: '• Korrigierte Berechnung der erweiterten Trendpfeile (↑↑ / ↓↓) nach xDrip+-Methodik samt einheitlicher Anzeige in Diagramm, Taskleisten-Widget und Infobereich-Tooltip, blaue Hervorhebung der ↑↑ / ↓↓-Zeilen in der Trendpfeil-Hilfetabelle, strikter Versionsvergleich bei der Update-Prüfung (damit nie eine bereits installierte Version angeboten wird) sowie verbesserter Tab „Über“ mit separatem Button Neue Version herunterladen neben dem Prüfergebnis und vollständigem Zurücksetzen beim Schließen des Fensters.\n• Wählbare Sensorlaufzeit (15 Tage für Libre 2+/3+ oder 14 Tage für Libre 2/3) in Einstellungen und Assistent, genauer Countdown am letzten Tag in Stunden und Minuten, Status „Sensor: abgelaufen“ mit Ausgrauen und Alarm-Unterdrückung, Unterdrückung von Alarmen bei veralteten Daten (z. B. nach Aufwachen), Datumsanzeige bei älterer Aktualisierung, Ausgrau-Minimum an Abrufintervall gekoppelt, Schutz des Assistenten vor versehentlichem Schließen, lokalisierte LibreLinkUP-Netzwerkfehler sowie verbessertes Speichern und ↑↑ / ↓↓ im Infobereich-Tooltip.\n• Neuer Einstellungsbereich „Glukoseverlauf“ zur Auswahl der Trendpfeil-Anzeige (Standard 5-stufig vs. Erweitert 7-stufig mit ↑↑ / ↓↓ bei schneller Änderung > 2,5 mmol/l in 15 Min.), auf 1–5 Minuten begrenztes Abrufintervall und integrierte Kontexthilfe (?) direkt in den Einstellungen.\n• Zuverlässige tägliche Update-Prüfung um 14:00 Uhr (auch nach dem Aufwachen aus dem Energiesparmodus und mit Beta-Unterstützung), dezenter Update-Hinweis im Tab „Daten“, klarere manuelle Update-Statusmeldung im Tab „Über“ (mit Hinweis auf verfügbare Testversionen für Nutzer des stabilen Kanals), sofortige Hintergrundprüfung beim Beta-Wechsel, Download der neuesten Version sowie Zurücksetzen der Statusmeldung beim Schließen.\n• Gezielte Bildschirmauswahl für das Taskleisten-Widget in Einstellungen und Assistent (Bildschirm 1, Bildschirm 2…) gemäß Windows 11-Nummerierung, inklusive Beibehaltung getrennter Monitore mit automatischer Rückkehr beim erneuten Anschließen.\n• Reibungsloser Wechsel zwischen Bildschirmen auch bei unterschiedlicher DPI-Skalierung ohne Einfrieren oder Verschwinden des Widgets, exakte vertikale Zentrierung auf Haupt- und Ausweichbildschirm sowie Öffnen der Fenster direkt über dem aktiven Widget (ein geöffnetes Fenster schließt sich beim Anschließen oder Trennen eines Monitors automatisch).\n• Flüssige Mauszeiger-Bewegung ohne Ruckeln nach Inaktivität über Einstellungen, Auswahlfeldern und dem Tab „Daten“, unabhängiges automatisches Ausblenden im Vollbildmodus sowie links-/rechtsbündige Ausrichtung direkt neben dem Infobereich (bis 7680 px).',
     whatsNewDismissBtn: 'Verstanden, Diagramm zeigen',
     checkUpdatesBtn: 'Nach Updates suchen',
     btnDownloadNewVersion: 'Neue Version herunterladen',
@@ -1332,6 +1450,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateUpToDate: (ver) => `✓ Sie nutzen die aktuellste Version (${ver}).`,
     updateUpToDateMainOnly: (ver) => `✓ Sie nutzen die aktuellste Hauptversion (${ver}).`,
     updateBetaAvailableHint: (betaVer) => `ℹ Eine Testversion (${betaVer}) ist verfügbar. Um sie auszuprobieren, aktivieren Sie in den Einstellungen die Einbeziehung von Testversionen (Beta).`,
+    updateAvailable: (ver) => `★ Neue Version zum Herunterladen: ${ver}`,
     disclaimerModalTitle: 'Wichtiger Hinweis vor der ersten Verwendung',
     disclaimerModalBody: 'LibreBar11 ist kein Medizinprodukt und die angezeigten Werte können verzögert oder nicht verfügbar sein. Dosieren Sie Insulin niemals auf Grundlage dieser Anzeige – überprüfen Sie den Wert vor jeder Therapieentscheidung immer mit einer offiziellen App, einem Lesegerät oder einem Blutzuckermessgerät. Ihre Zugangsdaten dienen ausschließlich der direkten Verbindung mit LibreLinkUp und werden nirgendwohin gesendet.',
     disclaimerModalButton: 'Verstanden und akzeptieren',
@@ -1393,14 +1512,21 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpTrendCol15Min: 'Änderung in 15 Min.',
     helpTrendColPerMin: 'Rate / Min.',
     helpTrendRangeFmt: (from, to) => `${from} bis ${to}`,
-    helpTrendNote: 'Hinweis: Aus Lesbarkeitsgründen behält der Tooltip des Infobereich-Symbols stets einen einfachen Pfeil ↑ / ↓ bei.',
+    helpTrendNote: '',
     helpPollTitle: 'Abrufintervall (1–5 Min.)',
     helpPollRecLead: 'Empfohlenes Intervall: 1 Minute',
     helpPollRecBody: 'FreeStyle Libre 2+ Sensoren aktualisieren den Messwert jede Minute. Ein 1-Minuten-Intervall stellt sicher, dass das Widget den aktuellsten Wert anzeigt und Alarme rechtzeitig auslöst.',
     helpPollWhenLead: 'Wann 2–5 Minuten sinnvoll sind',
     helpPollWhenBody: 'Ein längeres Intervall spart Datenvolumen bei mobilem Hotspot, reduziert Netzwerkanfragen bei parallelen Tracking-Apps oder senkt die Netzwerkaktivität im Akkubetrieb.',
     helpPollMaxLead: 'Warum das Maximum bei 5 Minuten liegt',
-    helpPollMaxBody: 'Intervalle über 5 Minuten könnten Alarme bei schnellen Unter- oder Überzuckerungen deutlich verzögern und die Genauigkeit der erweiterten Trendpfeile ↑↑ / ↓↓ beeinträchtigen.',
+    helpPollMaxBody: 'Intervalle über 5 Minuten könnten Warnungen bei schnellen Glukoseänderungen deutlich verzögern und die Genauigkeit der erweiterten Trendpfeile ↑↑ / ↓↓ beeinträchtigen.',
+    helpStaleTitle: 'Ausgrauen nach (Min.)',
+    helpStaleRuleLead: 'Warum das Minimum immer 1 Minute über dem Abrufintervall liegt',
+    helpStaleRuleBody: 'Ist das Abrufintervall beispielsweise auf 5 Minuten eingestellt, trifft der nächste Messwert erst nach 5 Minuten ein. Würde vorher ausgegraut, erschiene der Wert noch vor der regulären Aktualisierung unnötig grau. Das Minimum beträgt daher immer Abrufintervall + 1 Minute (z. B. mindestens 2 Min. bei 1 Min., mindestens 6 Min. bei 5 Min.).',
+    helpStaleEffectLead: 'Was nach Überschreiten des Limits geschieht',
+    helpStaleEffectBody: 'Sobald der letzte bekannte Messwert älter als das eingestellte Limit ist, wird der Wert in Taskleiste, Infobereich und Übersicht grau dargestellt und visuelle Alarme sowie das Blinken werden bis zum Eintreffen eines neuen Sensorwerts pausiert.',
+    errNetworkConnection: 'Verbindungsfehler zum LibreLinkUP-Server',
+    wizActiveTooltip: 'Zum Nutzen der App den Einrichtungsassistenten abschließen',
   },
   es: {
     tabData: 'Datos',
@@ -1416,7 +1542,17 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     olderThanMin: (m) => `Mayor de ${m} min`,
     chartTrendTitle: (h, low, high, unit) => `Tendencia ${h} h · Rango objetivo ${low}–${high} ${unit}`,
     dataFooterUpdated: (time) => `Actualizado ${time}`,
+    dataFooterSensorDay: (day, total) => `Sensor: día ${day}/${total}`,
     dataFooterSensorDaySn: (day, total, sn) => (sn ? `Sensor: día ${day}/${total} · SN ${sn}` : `Sensor: día ${day}/${total}`),
+    dataFooterSensorRem: (rem) => `Sensor: ${rem}`,
+    dataFooterSensorRemSn: (rem, sn) => (sn ? `Sensor: ${rem} · SN ${sn}` : `Sensor: ${rem}`),
+    dataFooterSensorExpired: 'Sensor: finalizado',
+    sensorRemHr1: (n) => `queda ${n} hora`,
+    sensorRemHr2_4: (n) => `quedan ${n} horas`,
+    sensorRemHr5Plus: (n) => `quedan ${n} horas`,
+    sensorRemMin1: (n) => `queda ${n} minuto`,
+    sensorRemMin2_4: (n) => `quedan ${n} minutos`,
+    sensorRemMin5Plus: (n) => `quedan ${n} minutos`,
     alarmLowTitle: 'Alarma de glucosa baja',
     alarmHighTitle: 'Alarma de glucosa alta',
     snoozeAlarm: 'Posponer alarma',
@@ -1483,6 +1619,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     fontSizeMinimalist: 'Minimalista',
     fontSizeLarger: 'Grande',
     fontSizeLargest: 'Muy grande',
+    lblSensorDuration: 'Duración del sensor',
+    sensorDuration15: '15 días (Libre 2+, Libre 3+)',
+    sensorDuration14: '14 días (Libre 2, Libre 3)',
     showNameInHeader: 'Mostrar nombre en la cabecera',
     startWithWindows: 'Iniciar automáticamente con Windows 11',
     saveBtn: 'Guardar',
@@ -1546,7 +1685,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Abrir configuración de barra de tareas',
     whatsNewBadge: (ver) => `Novedades en ${ver}`,
     whatsNewTitle: 'Resumen de cambios de la actualización',
-    whatsNewBody: '• Nueva sección de Ajustes «Curso glucémico» para elegir la visualización de flechas de tendencia (Estándar de 5 niveles frente a Ampliado de 7 niveles con ↑↑ / ↓↓ ante cambios rápidos > 2,5 mmol/l en 15 min), intervalo de actualización acotado a 1–5 minutos y panel integrado de ayuda contextual (?) dentro de Ajustes.\n• Comprobación diaria automática y fiable a las 14:00 (incluso tras reanudar desde suspensión y con soporte beta), aviso silencioso en la pestaña Datos, resultado más claro de la comprobación manual en Acerca de (informando a usuarios del canal estable si hay una versión de prueba disponible), reevaluación inmediata del canal beta, descarga siempre de la versión más reciente y borrado del mensaje al cerrar la ventana.\n• Selector de pantalla específica para el widget en Ajustes y Asistente (Pantalla 1, Pantalla 2…) según la numeración de Windows 11, conservando la selección de monitores desconectados con restauración automática al reconectarlos.\n• Cambio fluido entre pantallas incluso con diferente escala DPI sin bloqueos ni desaparición del widget, centrado vertical preciso tanto en la pantalla elegida como en la principal de respaldo y apertura de paneles justo sobre el widget activo (cualquier ventana abierta se cierra automáticamente al conectar o desconectar un monitor).\n• Movimiento fluido del cursor del ratón sin tirones tras una pausa sobre Ajustes, listas desplegables o la pestaña Datos, ocultación automática independiente a pantalla completa y alineación a izquierda o derecha junto al área de notificación (hasta 7680 px).',
+    whatsNewBody: '• Cálculo corregido de flechas de tendencia ampliadas (↑↑ / ↓↓) según la metodología xDrip+ y visualización unificada entre el gráfico, el widget y la bandeja del sistema, resaltado en azul de las filas ↑↑ / ↓↓ en la tabla de ayuda de flechas, comparación estricta de versiones al buscar actualizaciones (para nunca ofrecer una versión ya instalada) y pestaña Acerca de mejorada con un botón independiente Descargar nueva versión junto al resultado y limpieza completa al cerrar la ventana.\n• Elección de duración del sensor (15 días para Libre 2+/3+ o 14 días para Libre 2/3) en Ajustes y Asistente, cuenta atrás precisa del último día en horas y minutos, estado «Sensor: finalizado» con atenuación gris y pausa de alarmas, pausa de alarmas en lecturas antiguas (p. ej. tras suspensión), fecha en actualizaciones de días anteriores, límite mínimo de atenuación ligado al intervalo, protección del Asistente frente a cierres accidentales, errores de red de LibreLinkUP localizados y mejoras en el botón Guardar y flechas ↑↑ / ↓↓ en la bandeja.\n• Nueva sección de Ajustes «Curso glucémico» para elegir la visualización de flechas de tendencia (Estándar de 5 niveles frente a Ampliado de 7 niveles con ↑↑ / ↓↓ ante cambios rápidos > 2,5 mmol/l en 15 min), intervalo de actualización acotado a 1–5 minutos y panel integrado de ayuda contextual (?) dentro de Ajustes.\n• Comprobación diaria automática y fiable a las 14:00 (incluso tras reanudar desde suspensión y con soporte beta), aviso silencioso en la pestaña Datos, resultado más claro de la comprobación manual en Acerca de (informando a usuarios del canal estable si hay una versión de prueba disponible), reevaluación inmediata del canal beta, descarga siempre de la versión más reciente y borrado del mensaje al cerrar la ventana.\n• Selector de pantalla específica para el widget en Ajustes y Asistente (Pantalla 1, Pantalla 2…) según la numeración de Windows 11, conservando la selección de monitores desconectados con restauración automática al reconectarlos.\n• Cambio fluido entre pantallas incluso con diferente escala DPI sin bloqueos ni desaparición del widget, centrado vertical preciso tanto en la pantalla elegida como en la principal de respaldo y apertura de paneles justo sobre el widget activo (cualquier ventana abierta se cierra automáticamente al conectar o desconectar un monitor).\n• Movimiento fluido del cursor del ratón sin tirones tras una pausa sobre Ajustes, listas desplegables o la pestaña Datos, ocultación automática independiente a pantalla completa y alineación a izquierda o derecha junto al área de notificación (hasta 7680 px).',
     whatsNewDismissBtn: 'Entendido, ver gráfico',
     checkUpdatesBtn: 'Buscar actualizaciones',
     btnDownloadNewVersion: 'Descargar nueva versión',
@@ -1558,6 +1697,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateUpToDate: (ver) => `✓ Ya tienes la versión más reciente (${ver}).`,
     updateUpToDateMainOnly: (ver) => `✓ Ya tienes la versión principal más reciente (${ver}).`,
     updateBetaAvailableHint: (betaVer) => `ℹ Hay una versión de prueba disponible (${betaVer}). Si deseas probarla, activa la inclusión de versiones de prueba (beta) en Ajustes.`,
+    updateAvailable: (ver) => `★ Nueva versión para descargar: ${ver}`,
     disclaimerModalTitle: 'Aviso importante antes del primer uso',
     disclaimerModalBody: 'LibreBar11 no es un producto sanitario y los valores mostrados pueden sufrir retrasos o no estar disponibles. Nunca administre insulina basándose en estos datos; verifique siempre la glucosa con una aplicación oficial, un lector o un glucómetro antes de tomar decisiones médicas. Sus credenciales se utilizan únicamente para conectarse directamente a LibreLinkUp y no se envían a ningún otro lugar.',
     disclaimerModalButton: 'Entiendo y acepto',
@@ -1619,17 +1759,81 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpTrendCol15Min: 'Cambio en 15 min',
     helpTrendColPerMin: 'Velocidad / min',
     helpTrendRangeFmt: (from, to) => `${from} a ${to}`,
-    helpTrendNote: 'Nota: Para mantener la legibilidad, el icono pequeño de la bandeja del sistema conserva siempre una flecha simple ↑ / ↓.',
+    helpTrendNote: '',
     helpPollTitle: 'Intervalo de actualización (1–5 min)',
     helpPollRecLead: 'Intervalo recomendado: 1 minuto',
     helpPollRecBody: 'Los sensores FreeStyle Libre 2+ actualizan la lectura cada minuto. Un intervalo de 1 min garantiza mostrar el dato más reciente en la barra y activar las alarmas a tiempo.',
     helpPollWhenLead: 'Cuándo elegir 2–5 minutos',
     helpPollWhenBody: 'Un intervalo mayor ahorra datos en un punto de acceso móvil, reduce las peticiones de red si usas varias apps de seguimiento a la vez o disminuye la actividad de red con batería.',
     helpPollMaxLead: 'Por qué el máximo es de 5 minutos',
-    helpPollMaxBody: 'Esperar más de 5 minutos podría retrasar notablemente los avisos de hipoglucemia o hiperglucemia rápida y reducir la precisión de las flechas ampliadas ↑↑ / ↓↓.',
+    helpPollMaxBody: 'Esperar más de 5 minutos podría retrasar notablemente los avisos ante un cambio rápido de glucosa y reducir la precisión de las flechas ampliadas ↑↑ / ↓↓.',
+    helpStaleTitle: 'Atenuar datos antiguos tras (min)',
+    helpStaleRuleLead: 'Por qué el mínimo es siempre 1 minuto superior al intervalo',
+    helpStaleRuleBody: 'Si el intervalo de actualización está en 5 minutos, por ejemplo, la siguiente lectura puede tardar 5 minutos en llegar. Si se atenuara antes, el valor se volvería gris antes de la actualización prevista. Por ello, el mínimo es siempre Intervalo de actualización + 1 minuto (p. ej., mínimo 2 min para 1 min, mínimo 6 min para 5 min).',
+    helpStaleEffectLead: 'Qué ocurre al superar el límite',
+    helpStaleEffectBody: 'En cuanto la última lectura conocida supera este límite, el valor se atenúa en gris en la barra, la bandeja y el panel principal, y las alarmas visuales y el parpadeo se pausan hasta recibir un dato nuevo del sensor.',
+    errNetworkConnection: 'Error de conexión con el servidor LibreLinkUP',
+    wizActiveTooltip: 'Completa el asistente inicial para usar la aplicación',
   },
 };
 
 export function getAppStrings(lang: AppLanguage): AppStrings {
   return STRINGS[resolveWebLanguage(lang)];
+}
+
+function selectPluralCountKey(resolved: ResolvedLanguage, count: number): '1' | '2_4' | '5Plus' {
+  if (resolved === 'cs' || resolved === 'sk') {
+    if (count === 1) return '1';
+    if (count >= 2 && count <= 4) return '2_4';
+    return '5Plus';
+  }
+  if (resolved === 'pl') {
+    if (count === 1) return '1';
+    const mod10 = count % 10;
+    const mod100 = count % 100;
+    if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) return '2_4';
+    return '5Plus';
+  }
+  return count === 1 ? '1' : '5Plus';
+}
+
+export function formatSensorStatus(
+  lang: AppLanguage,
+  activationTimeMs: number | undefined,
+  fallbackDay: number,
+  durationDays: number,
+  serial?: string,
+  nowMs: number = Date.now(),
+): string {
+  const resolved = resolveWebLanguage(lang);
+  const t = STRINGS[resolved];
+  const totalDays = durationDays === 14 ? 14 : 15;
+  const sn = (serial ?? '').trim();
+
+  if (typeof activationTimeMs === 'number' && Number.isFinite(activationTimeMs) && activationTimeMs > 0) {
+    const expiryMs = activationTimeMs + totalDays * 86400000;
+    const remMs = expiryMs - nowMs;
+    if (remMs <= 0) {
+      return t.dataFooterSensorExpired;
+    }
+    const remHours = remMs / 3600000;
+    if (remHours <= 1) {
+      const mins = Math.min(60, Math.max(1, Math.ceil(remMs / 60000)));
+      const pk = selectPluralCountKey(resolved, mins);
+      const minStr = pk === '1' ? t.sensorRemMin1(mins) : pk === '2_4' ? t.sensorRemMin2_4(mins) : t.sensorRemMin5Plus(mins);
+      return sn ? t.dataFooterSensorRemSn(minStr, sn) : t.dataFooterSensorRem(minStr);
+    }
+    if (remHours <= 24) {
+      const hrs = Math.min(24, Math.max(2, Math.ceil(remHours)));
+      const pk = selectPluralCountKey(resolved, hrs);
+      const hrStr = pk === '1' ? t.sensorRemHr1(hrs) : pk === '2_4' ? t.sensorRemHr2_4(hrs) : t.sensorRemHr5Plus(hrs);
+      return sn ? t.dataFooterSensorRemSn(hrStr, sn) : t.dataFooterSensorRem(hrStr);
+    }
+    const elapsedDays = Math.floor((nowMs - activationTimeMs) / 86400000) + 1;
+    const day = Math.min(totalDays, Math.max(1, elapsedDays));
+    return sn ? t.dataFooterSensorDaySn(day, totalDays, sn) : t.dataFooterSensorDay(day, totalDays);
+  }
+
+  const clampedDay = Math.min(totalDays, Math.max(1, Math.round(fallbackDay || 1)));
+  return sn ? t.dataFooterSensorDaySn(clampedDay, totalDays, sn) : t.dataFooterSensorDay(clampedDay, totalDays);
 }

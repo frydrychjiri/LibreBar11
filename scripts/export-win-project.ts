@@ -23,6 +23,7 @@ const defaultConfig: WindowsAppConfig = {
   staleMinutes: 15,
   chartHours: 12,
   ageDisplayMode: 'minutes',
+  sensorDurationDays: 15,
   region: 'auto',
   taskbarTheme: 'auto',
   language: 'auto',

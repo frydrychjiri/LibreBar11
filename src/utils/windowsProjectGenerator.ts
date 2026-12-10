@@ -77,7 +77,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.1-beta</Version>
+    <Version>1.3.3-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -89,7 +89,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.1.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.3.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -150,6 +150,7 @@ namespace LibreBar11.Models
         public bool IncludeBetaUpdates { get; set; } = ${config.includeBetaUpdates ? 'true' : 'false'};
         public bool ShowWhatsNewAfterUpdate { get; set; } = ${config.showWhatsNewAfterUpdate ? 'true' : 'false'};
         public TrendArrowMode TrendArrowMode { get; set; } = TrendArrowMode.${trendArrowModeEnum};
+        public int SensorDurationDays { get; set; } = ${config.sensorDurationDays === 14 ? 14 : 15};
         public string LastSeenChangelogVersion { get; set; } = string.Empty;
         public string LastAutoUpdateCheckDate { get; set; } = string.Empty;
         public string DismissedUpdateVersion { get; set; } = string.Empty;
@@ -222,6 +223,7 @@ namespace LibreBar11.Models
             IncludeBetaUpdates = src.IncludeBetaUpdates;
             ShowWhatsNewAfterUpdate = src.ShowWhatsNewAfterUpdate;
             TrendArrowMode = src.TrendArrowMode;
+            SensorDurationDays = src.SensorDurationDays == 14 ? 14 : 15;
             LastSeenChangelogVersion = src.LastSeenChangelogVersion;
             LastAutoUpdateCheckDate = src.LastAutoUpdateCheckDate;
             DismissedUpdateVersion = src.DismissedUpdateVersion;
@@ -326,12 +328,13 @@ namespace LibreBar11.Models
             if (!Enum.IsDefined(typeof(TrendArrowMode), TrendArrowMode))
                 TrendArrowMode = TrendArrowMode.Official;
             ChartHours = Math.Clamp(ChartHours, 1, 24);
-            StaleMinutes = Math.Clamp(StaleMinutes, 1, 180);
+            int pollMin = Math.Clamp((int)Math.Round(PollIntervalSeconds / 60.0), 1, 5);
+            PollIntervalSeconds = pollMin * 60;
+            StaleMinutes = Math.Clamp(StaleMinutes, pollMin + 1, 180);
             SnoozeMinutes = Math.Clamp(SnoozeMinutes, 1, 240);
             LeftOffsetPx = Math.Clamp(LeftOffsetPx, 0, 7680);
             RightOffsetPx = Math.Clamp(RightOffsetPx, 0, 7680);
-            int pollMin = Math.Clamp((int)Math.Round(PollIntervalSeconds / 60.0), 1, 5);
-            PollIntervalSeconds = pollMin * 60;
+            SensorDurationDays = SensorDurationDays == 14 ? 14 : 15;
             TargetLowMgDl = Math.Clamp(TargetLowMgDl, 18, 261);
             TargetHighMgDl = Math.Clamp(TargetHighMgDl, Math.Max(TargetLowMgDl + 9, 18), 270);
             LowThresholdMgDl = Math.Clamp(LowThresholdMgDl, 18, 261);
@@ -509,7 +512,21 @@ namespace LibreBar11.Services
         public string PatientName { get; init; } = "Libre 2+";
         public string SensorSerial { get; init; } = string.Empty;
         public int SensorDay { get; init; } = 1;
+        public DateTimeOffset? ActivationTimeUtc { get; init; }
         public List<(DateTimeOffset TimeUtc, int MgDl)> History { get; init; } = new();
+
+        public TimeSpan? GetSensorRemaining(int durationDays)
+        {
+            if (!ActivationTimeUtc.HasValue) return null;
+            int totalDays = durationDays == 14 ? 14 : 15;
+            return ActivationTimeUtc.Value.AddDays(totalDays) - DateTimeOffset.UtcNow;
+        }
+
+        public bool IsSensorExpired(int durationDays)
+        {
+            var rem = GetSensorRemaining(durationDays);
+            return rem.HasValue && rem.Value <= TimeSpan.Zero;
+        }
 
         public string FormatValue(bool useMmol) =>
             useMmol ? (ValueMgDl / 18.0182).ToString("0.0", CultureInfo.InvariantCulture) : ValueMgDl.ToString(CultureInfo.InvariantCulture);
@@ -523,6 +540,8 @@ namespace LibreBar11.Services
                 : $"{sign}{abs} mg/dl";
         }
 
+        public int EffectiveTrendCode { get; private set; } = 3;
+
         public static string GetTrendSymbol(int effectiveCode) => effectiveCode switch
         {
             0 => "↓↓",
@@ -534,61 +553,88 @@ namespace LibreBar11.Services
             _ => "→"
         };
 
-        public static string GetTrayTrendSymbol(int effectiveCode) => effectiveCode switch
-        {
-            0 => "↓",
-            6 => "↑",
-            _ => GetTrendSymbol(effectiveCode)
-        };
+        public static string GetTrayTrendSymbol(int effectiveCode) => GetTrendSymbol(effectiveCode);
 
-        public int GetEffectiveTrendCode(TrendArrowMode mode, int staleMinutes)
+        public int ComputeEffectiveTrendCode(TrendArrowMode mode, int staleMinutes, int sensorDurationDays = 15)
         {
             int officialCode = Math.Clamp(TrendArrow, 1, 5);
             if (mode != TrendArrowMode.Extended)
                 return officialCode;
 
-            if (officialCode != 5 && officialCode != 1)
+            if (AgeMinutes >= Math.Max(1, staleMinutes) || IsSensorExpired(sensorDurationDays))
                 return officialCode;
 
-            if (AgeMinutes >= Math.Max(1, staleMinutes))
-                return officialCode;
-
+            // 1. Reference point in 5..20 min window before current reading, closest to 10 min ago (xDrip+)
             double bestDist = double.MaxValue;
-            double bestElapsedMin = 0;
-            int bestMgDl = 0;
-            bool found = false;
+            double refElapsedMin = 0;
+            int refMgDl = 0;
+            bool foundRef = false;
+
+            // 2. Immediately preceding point (>= 0.5 min before current reading) to prevent false double arrows when already slowing
+            double prevElapsedMin = double.MaxValue;
+            int prevMgDl = 0;
+            bool foundPrev = false;
 
             for (int i = 0; i < History.Count; i++)
             {
                 var pt = History[i];
                 if (pt.MgDl <= 0 || pt.TimeUtc >= TimestampUtc) continue;
                 double elapsedMin = (TimestampUtc - pt.TimeUtc).TotalMinutes;
-                if (elapsedMin < 5.0 || elapsedMin > 20.0) continue;
-                double dist = Math.Abs(elapsedMin - 15.0);
-                if (dist < bestDist)
+
+                if (elapsedMin >= 0.5 && elapsedMin < prevElapsedMin)
                 {
-                    bestDist = dist;
-                    bestElapsedMin = elapsedMin;
-                    bestMgDl = pt.MgDl;
-                    found = true;
+                    prevElapsedMin = elapsedMin;
+                    prevMgDl = pt.MgDl;
+                    foundPrev = true;
+                }
+
+                if (elapsedMin >= 5.0 && elapsedMin <= 20.0)
+                {
+                    double dist = Math.Abs(elapsedMin - 10.0);
+                    if (dist < bestDist)
+                    {
+                        bestDist = dist;
+                        refElapsedMin = elapsedMin;
+                        refMgDl = pt.MgDl;
+                        foundRef = true;
+                    }
                 }
             }
 
-            if (!found || bestElapsedMin < 5.0)
+            if (!foundRef || refElapsedMin < 5.0)
                 return officialCode;
 
-            double rateMmolPerMin = ((ValueMgDl - bestMgDl) / 18.0182) / bestElapsedMin;
-            if (officialCode == 5 && rateMmolPerMin > 0.17)
+            double currentMmol = ValueMgDl / 18.0182;
+            double refMmol = refMgDl / 18.0182;
+            double ratePerMin = (currentMmol - refMmol) / refElapsedMin;
+
+            double lastStepRatePerMin = ratePerMin;
+            if (foundPrev && prevElapsedMin >= 0.5 && prevElapsedMin < double.MaxValue)
+            {
+                double prevMmol = prevMgDl / 18.0182;
+                lastStepRatePerMin = (currentMmol - prevMmol) / prevElapsedMin;
+            }
+
+            if (ratePerMin > 0.167 && lastStepRatePerMin >= 0.111)
                 return 6;
-            if (officialCode == 1 && rateMmolPerMin < -0.17)
+            if (ratePerMin < -0.167 && lastStepRatePerMin <= -0.111)
                 return 0;
 
             return officialCode;
         }
 
-        public string TrendSymbol => GetTrendSymbol(Math.Clamp(TrendArrow, 1, 5));
+        public int UpdateEffectiveTrend(TrendArrowMode mode, int staleMinutes, int sensorDurationDays = 15)
+        {
+            EffectiveTrendCode = ComputeEffectiveTrendCode(mode, staleMinutes, sensorDurationDays);
+            return EffectiveTrendCode;
+        }
 
-        public string TrendLabel => L.TrendLabel(Math.Clamp(TrendArrow, 1, 5), false);
+        public int GetEffectiveTrendCode(TrendArrowMode mode, int staleMinutes, int sensorDurationDays = 15)
+            => UpdateEffectiveTrend(mode, staleMinutes, sensorDurationDays);
+
+        public string TrendSymbol => GetTrendSymbol(EffectiveTrendCode);
+
+        public string TrendLabel => L.TrendLabel(EffectiveTrendCode, EffectiveTrendCode == 0 || EffectiveTrendCode == 6);
 
         public int AgeMinutes
         {
@@ -705,13 +751,46 @@ namespace LibreBar11.Services
             }
         }
 
-        private async Task<JsonDocument> PostLoginAsync(string host, string email, string password)
+        private async Task<JsonDocument> SendForJsonAsync(Func<HttpRequestMessage> requestFactory)
+        {
+            try
+            {
+                using var req = requestFactory();
+                using var res = await _http.SendAsync(req);
+                string json = await res.Content.ReadAsStringAsync();
+                if (string.IsNullOrWhiteSpace(json))
+                    throw new InvalidOperationException(L.T("ErrNetworkConnection"));
+                return JsonDocument.Parse(json);
+            }
+            catch (InvalidOperationException)
+            {
+                throw;
+            }
+            catch (HttpRequestException)
+            {
+                throw new InvalidOperationException(L.T("ErrNetworkConnection"));
+            }
+            catch (TaskCanceledException)
+            {
+                throw new InvalidOperationException(L.T("ErrNetworkConnection"));
+            }
+            catch (OperationCanceledException)
+            {
+                throw new InvalidOperationException(L.T("ErrNetworkConnection"));
+            }
+            catch (JsonException)
+            {
+                throw new InvalidOperationException(L.T("ErrNetworkConnection"));
+            }
+        }
+
+        private Task<JsonDocument> PostLoginAsync(string host, string email, string password)
         {
             string body = JsonSerializer.Serialize(new { email, password });
-            using var content = new StringContent(body, Encoding.UTF8, "application/json");
-            using var res = await _http.PostAsync($"{host}/llu/auth/login", content);
-            string json = await res.Content.ReadAsStringAsync();
-            return JsonDocument.Parse(json);
+            return SendForJsonAsync(() => new HttpRequestMessage(HttpMethod.Post, $"{host}/llu/auth/login")
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            });
         }
 
         private void ExtractSession(JsonElement root)
@@ -741,12 +820,13 @@ namespace LibreBar11.Services
                 await AuthenticateAsync(email, password, region);
             }
 
-            using var connReq = new HttpRequestMessage(HttpMethod.Get, $"{_baseUrl}/llu/connections");
-            connReq.Headers.TryAddWithoutValidation("Authorization", $"Bearer {_token}");
-            connReq.Headers.TryAddWithoutValidation("Account-Id", _accountIdHash);
-
-            using var connRes = await _http.SendAsync(connReq);
-            using var connDoc = JsonDocument.Parse(await connRes.Content.ReadAsStringAsync());
+            using var connDoc = await SendForJsonAsync(() =>
+            {
+                var req = new HttpRequestMessage(HttpMethod.Get, $"{_baseUrl}/llu/connections");
+                req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {_token}");
+                req.Headers.TryAddWithoutValidation("Account-Id", _accountIdHash);
+                return req;
+            });
 
             var connArray = connDoc.RootElement.GetProperty("data");
             if (connArray.GetArrayLength() == 0)
@@ -756,12 +836,13 @@ namespace LibreBar11.Services
             string patientId = first.GetProperty("patientId").GetString() ?? string.Empty;
             string patientName = first.TryGetProperty("firstName", out var fn) ? (fn.GetString() ?? "Libre 2+") : "Libre 2+";
 
-            using var graphReq = new HttpRequestMessage(HttpMethod.Get, $"{_baseUrl}/llu/connections/{Uri.EscapeDataString(patientId)}/graph");
-            graphReq.Headers.TryAddWithoutValidation("Authorization", $"Bearer {_token}");
-            graphReq.Headers.TryAddWithoutValidation("Account-Id", _accountIdHash);
-
-            using var graphRes = await _http.SendAsync(graphReq);
-            using var graphDoc = JsonDocument.Parse(await graphRes.Content.ReadAsStringAsync());
+            using var graphDoc = await SendForJsonAsync(() =>
+            {
+                var req = new HttpRequestMessage(HttpMethod.Get, $"{_baseUrl}/llu/connections/{Uri.EscapeDataString(patientId)}/graph");
+                req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {_token}");
+                req.Headers.TryAddWithoutValidation("Account-Id", _accountIdHash);
+                return req;
+            });
 
             var dataEl = graphDoc.RootElement.GetProperty("data");
             var connectionEl = dataEl.GetProperty("connection");
@@ -840,7 +921,7 @@ namespace LibreBar11.Services
                 {
                     actEpoch = bestMatchingEpoch.Value;
                 }
-                else if ((!actEpoch.HasValue || (nowSec - actEpoch.Value) >= 14L * 86400L) && newestValidEpoch.HasValue)
+                else if ((!actEpoch.HasValue || (nowSec - actEpoch.Value) >= 15L * 86400L) && newestValidEpoch.HasValue)
                 {
                     actEpoch = newestValidEpoch.Value;
                     if (!string.IsNullOrEmpty(newestSerial))
@@ -851,7 +932,7 @@ namespace LibreBar11.Services
             if (actEpoch.HasValue)
             {
                 long diffDays = Math.Max(0, nowSec - actEpoch.Value) / 86400;
-                sensorDay = (int)Math.Clamp(diffDays + 1, 1, 14);
+                sensorDay = (int)Math.Clamp(diffDays + 1, 1, 15);
             }
 
             var history = new List<(DateTimeOffset, int)>();
@@ -866,14 +947,17 @@ namespace LibreBar11.Services
                 }
             }
 
+            history.Sort((a, b) => a.Item1.CompareTo(b.Item1));
+
             if (history.Count == 0 || Math.Abs((tsUtc - history[^1].Item1).TotalSeconds) > 60)
             {
                 history.Add((tsUtc, valueMgDl));
+                history.Sort((a, b) => a.Item1.CompareTo(b.Item1));
             }
 
             int delta = history.Count >= 2 ? valueMgDl - history[^2].Item2 : 0;
 
-            return new GlucoseReading
+            var reading = new GlucoseReading
             {
                 ValueMgDl = valueMgDl,
                 TrendArrow = trendArrow,
@@ -882,8 +966,11 @@ namespace LibreBar11.Services
                 PatientName = patientName,
                 SensorSerial = serial,
                 SensorDay = sensorDay,
+                ActivationTimeUtc = actEpoch.HasValue ? DateTimeOffset.FromUnixTimeSeconds(actEpoch.Value) : (DateTimeOffset?)null,
                 History = history
             };
+            reading.UpdateEffectiveTrend(TrendArrowMode.Official, 15, 15);
+            return reading;
         }
 
         public void Dispose() => _http.Dispose();
@@ -930,14 +1017,18 @@ namespace LibreBar11.Services
         public const string RepoName = "LibreBar11";
         private const string ReleasesApiUrl = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases?per_page=50";
 
-        private readonly record struct ParsedSemVer(int Major, int Minor, int Patch, string[] PrereleaseParts);
+        private readonly record struct ParsedSemVer(int Major, int Minor, int Patch, int Revision, string[] PrereleaseParts);
+
+        private static readonly Regex SemVerRegex = new(
+            @"^[vV]?(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         private static readonly HttpClient Http = CreateHttpClient();
 
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.1-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.3-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -960,33 +1051,35 @@ namespace LibreBar11.Services
 
         private static bool TryParseSemVer(string? tag, out ParsedSemVer semVer, out bool hasPrereleaseSuffix)
         {
-            semVer = new ParsedSemVer(0, 0, 0, Array.Empty<string>());
+            semVer = new ParsedSemVer(0, 0, 0, 0, Array.Empty<string>());
             hasPrereleaseSuffix = false;
             if (string.IsNullOrWhiteSpace(tag)) return false;
 
-            string clean = CleanVersionDisplay(tag);
-            int plusIdx = clean.IndexOf('+');
-            if (plusIdx >= 0)
-                clean = clean[..plusIdx];
+            var match = SemVerRegex.Match(tag.Trim());
+            if (!match.Success) return false;
 
-            string[] prereleaseParts = Array.Empty<string>();
-            int dashIdx = clean.IndexOf('-');
-            if (dashIdx >= 0)
+            if (!int.TryParse(match.Groups[1].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int major) ||
+                !int.TryParse(match.Groups[2].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int minor))
             {
-                hasPrereleaseSuffix = true;
-                string prePart = clean[(dashIdx + 1)..];
-                clean = clean[..dashIdx];
-                prereleaseParts = prePart.Split('.', StringSplitOptions.RemoveEmptyEntries);
+                return false;
             }
 
-            if (!Version.TryParse(clean, out var parsed) || parsed == null)
+            int patch = 0;
+            if (match.Groups[3].Success && !int.TryParse(match.Groups[3].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out patch))
                 return false;
 
-            semVer = new ParsedSemVer(
-                Math.Max(0, parsed.Major),
-                Math.Max(0, parsed.Minor),
-                Math.Max(0, parsed.Build),
-                prereleaseParts);
+            int revision = 0;
+            if (match.Groups[4].Success && !int.TryParse(match.Groups[4].Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out revision))
+                return false;
+
+            string[] prereleaseParts = Array.Empty<string>();
+            if (match.Groups[5].Success && !string.IsNullOrWhiteSpace(match.Groups[5].Value))
+            {
+                hasPrereleaseSuffix = true;
+                prereleaseParts = match.Groups[5].Value.Split('.', StringSplitOptions.RemoveEmptyEntries);
+            }
+
+            semVer = new ParsedSemVer(major, minor, patch, revision, prereleaseParts);
             return true;
         }
 
@@ -1000,8 +1093,8 @@ namespace LibreBar11.Services
 
                 string left = a[i];
                 string right = b[i];
-                bool leftIsNum = ulong.TryParse(left, out ulong leftNum);
-                bool rightIsNum = ulong.TryParse(right, out ulong rightNum);
+                bool leftIsNum = ulong.TryParse(left, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out ulong leftNum);
+                bool rightIsNum = ulong.TryParse(right, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out ulong rightNum);
 
                 if (leftIsNum && rightIsNum)
                 {
@@ -1015,7 +1108,7 @@ namespace LibreBar11.Services
                 }
                 else
                 {
-                    int strCmp = string.CompareOrdinal(left, right);
+                    int strCmp = string.Compare(left, right, StringComparison.OrdinalIgnoreCase);
                     if (strCmp != 0) return strCmp;
                 }
             }
@@ -1029,6 +1122,8 @@ namespace LibreBar11.Services
             cmp = a.Minor.CompareTo(b.Minor);
             if (cmp != 0) return cmp;
             cmp = a.Patch.CompareTo(b.Patch);
+            if (cmp != 0) return cmp;
+            cmp = a.Revision.CompareTo(b.Revision);
             if (cmp != 0) return cmp;
 
             bool aHasSuffix = a.PrereleaseParts.Length > 0;
@@ -1054,10 +1149,7 @@ namespace LibreBar11.Services
             if (!TryParseSemVer(candidateTagOrVer, out var candVer, out bool candSuffix) ||
                 !TryParseSemVer(baselineTagOrVer, out var baseVer, out bool baseSuffix))
             {
-                return !string.Equals(
-                    CleanVersionDisplay(candidateTagOrVer),
-                    CleanVersionDisplay(baselineTagOrVer),
-                    StringComparison.OrdinalIgnoreCase);
+                return false;
             }
 
             return CompareSemVer(candVer, candSuffix || candVer.Major == 0, baseVer, baseSuffix || baseVer.Major == 0) > 0;
@@ -3207,6 +3299,11 @@ namespace LibreBar11.Views
             });
         }
 
+        public void SetWizardTooltip(string? text)
+        {
+            PillBorder.ToolTip = string.IsNullOrWhiteSpace(text) ? null : text;
+        }
+
         public void RefreshTranslations()
         {
             MenuOpenData.Header = L.T("MenuOpenApp");
@@ -3927,35 +4024,6 @@ namespace LibreBar11.Views
             </Setter>
         </Style>
 
-        <!-- Deep Calm Teal CTA button reserved ONLY for Settings Save when unsaved edits exist -->
-        <Style x:Key="Win11DirtySaveButton" TargetType="Button" BasedOn="{StaticResource Win11Button}">
-            <Setter Property="Background" Value="#0F766E"/>
-            <Setter Property="Foreground" Value="#F8FAFC"/>
-            <Setter Property="BorderBrush" Value="#14B8A6"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#0D9488"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#0D5D56"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <Style x:Key="Win11TextBox" TargetType="TextBox">
             <Setter Property="Background" Value="{DynamicResource InputBgBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
@@ -4328,12 +4396,25 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.1-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.3-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
                             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
-                                <TextBlock x:Name="WhatsNewBodyText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextCheckBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
+                                <ItemsControl x:Name="WhatsNewBodyList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,0,5">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="•" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextCheckBrush}" VerticalAlignment="Top" Margin="0,0,6,0" LineHeight="{DynamicResource LhBody}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding}" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextCheckBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </ScrollViewer>
                             <Button x:Name="WhatsNewDismissBtn" Grid.Row="2" Content="Rozumím, zobrazit graf" Click="OnWhatsNewDismissClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,7" HorizontalAlignment="Left" Margin="0,8,0,0"/>
                         </Grid>
@@ -4353,10 +4434,10 @@ namespace LibreBar11.Views
                                         <DataTemplate>
                                             <Grid Margin="0,0,0,5">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="14"/>
+                                                    <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="*"/>
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="•" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextCheckBrush}" VerticalAlignment="Top"/>
+                                                <TextBlock Grid.Column="0" Text="•" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextCheckBrush}" VerticalAlignment="Top" Margin="0,0,6,0" LineHeight="{DynamicResource LhBody}"/>
                                                 <TextBlock Grid.Column="1" Text="{Binding}" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextCheckBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
                                             </Grid>
                                         </DataTemplate>
@@ -4538,7 +4619,10 @@ namespace LibreBar11.Views
                                     </ComboBox>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
-                                    <TextBlock x:Name="LblStaleMinText" Text="Zešednutí starých dat po (min)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                        <TextBlock x:Name="LblStaleMinText" Text="Zešednutí starých dat po (min)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        <Button x:Name="HelpStaleMinBtn" Content="?" Click="OnHelpStaleMinClick" Style="{StaticResource Win11HelpCircleButton}" Margin="6,0,0,0"/>
+                                    </StackPanel>
                                     <Grid Height="34">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="34"/>
@@ -4760,14 +4844,28 @@ namespace LibreBar11.Views
                                     </ComboBox>
                                 </StackPanel>
                             </Grid>
-                            <StackPanel Margin="0,0,0,10">
-                                <TextBlock x:Name="LblFontSizeText" Text="Velikost písma" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                <ComboBox x:Name="FontSizeCombo" Style="{StaticResource Win11ComboBox}">
-                                    <ComboBoxItem Content="Minimalistická"/>
-                                    <ComboBoxItem Content="Větší"/>
-                                    <ComboBoxItem Content="Největší"/>
-                                </ComboBox>
-                            </StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock x:Name="LblFontSizeText" Text="Velikost písma" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                    <ComboBox x:Name="FontSizeCombo" Style="{StaticResource Win11ComboBox}">
+                                        <ComboBoxItem Content="Minimalistická"/>
+                                        <ComboBoxItem Content="Větší"/>
+                                        <ComboBoxItem Content="Největší"/>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock x:Name="LblSensorDurationText" Text="Životnost senzoru" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                    <ComboBox x:Name="SensorDurationCombo" Style="{StaticResource Win11ComboBox}">
+                                        <ComboBoxItem Content="15 dní (Libre 2+, Libre 3+)"/>
+                                        <ComboBoxItem Content="14 dní (Libre 2, Libre 3)"/>
+                                    </ComboBox>
+                                </StackPanel>
+                            </Grid>
                             <CheckBox x:Name="AutoStartCheck" Content="Spouštět automaticky po startu Windows 11" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
                             <CheckBox x:Name="IncludeBetaUpdatesCheck" Content="Zahrnout testovací (beta) verze při kontrole aktualizací" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
                             <CheckBox x:Name="ShowWhatsNewCheck" Content="Zobrazit přehled novinek po aktualizaci aplikace" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,2"/>
@@ -4786,7 +4884,7 @@ namespace LibreBar11.Views
                             <ColumnDefinition Width="8"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Button x:Name="SaveButton" Grid.Column="0" Content="Uložit a připojit" Click="OnSaveClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,9"/>
+                        <Button x:Name="SaveButton" Grid.Column="0" Content="Uložit a připojit" Click="OnSaveClick" IsEnabled="False" Style="{StaticResource Win11PrimaryButton}" Padding="14,9"/>
                         <Button x:Name="DiscardButton" Grid.Column="2" Content="Zahodit změny" Click="OnDiscardClick" IsEnabled="False" Style="{StaticResource Win11Button}" Padding="12,9"/>
                         <Button x:Name="ExitBtn" Grid.Column="4" Content="Ukončit aplikaci" Click="OnExitClick" Style="{StaticResource Win11Button}" Padding="14,9"/>
                     </Grid>
@@ -4809,7 +4907,7 @@ namespace LibreBar11.Views
                         <ScrollViewer x:Name="SettingsHelpScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0">
                             <StackPanel x:Name="SettingsHelpBodyHost"/>
                         </ScrollViewer>
-                        <Button x:Name="SettingsHelpBackBtn" Grid.Row="2" Content="← Zpět do nastavení" Click="OnCloseSettingsHelpClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,8" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+                        <Button x:Name="SettingsHelpBackBtn" Grid.Row="2" Content="← Zpět do nastavení" Click="OnCloseSettingsHelpClick" Style="{StaticResource Win11Button}" Padding="14,8" HorizontalAlignment="Left" Margin="0,12,0,0"/>
                     </Grid>
                 </Border>
             </Grid>
@@ -4832,13 +4930,20 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.1-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.3-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
                             </Grid>
                             <StackPanel x:Name="AboutUpdateStatusRow" Margin="0,10,0,0" Visibility="Collapsed">
-                                <TextBlock x:Name="AboutUpdateStatusText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="AboutUpdateStatusText" Grid.Column="0" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
+                                    <Button x:Name="AboutDownloadUpdateBtn" Grid.Column="1" Content="Stáhnout novou verzi" Click="OnDownloadUpdateClick" Style="{StaticResource Win11PrimaryButton}" Padding="10,5" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                </Grid>
                                 <TextBlock x:Name="AboutUpdateBetaHintText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}" Visibility="Collapsed"/>
                             </StackPanel>
                         </StackPanel>
@@ -4862,7 +4967,20 @@ namespace LibreBar11.Views
                                 <Run x:Name="HelpUpdatesLeadRun" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Kontrola aktualizací: "/><Run x:Name="HelpUpdatesBodyRun" Text=""/>
                             </TextBlock>
                             <TextBlock x:Name="HelpFeaturesTitleText" Text="Chytré funkce LibreBar 11:" FontSize="{DynamicResource FsBody}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="HelpFeaturesBodyText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
+                            <ItemsControl x:Name="HelpFeaturesList" Margin="0,4,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="•" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Top" Margin="0,0,6,0" LineHeight="{DynamicResource LhBody}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding}" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
                     </Expander>
 
@@ -5006,6 +5124,14 @@ namespace LibreBar11.Views
                                         </ComboBox>
                                     </StackPanel>
                                 </Grid>
+
+                                <StackPanel Margin="0,0,0,12">
+                                    <TextBlock x:Name="WizLblSensorDurationText" Text="Životnost senzoru" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                    <ComboBox x:Name="WizSensorDurationCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizSensorDurationSelectionChanged">
+                                        <ComboBoxItem Content="15 dní (Libre 2+, Libre 3+)"/>
+                                        <ComboBoxItem Content="14 dní (Libre 2, Libre 3)"/>
+                                    </ComboBox>
+                                </StackPanel>
 
                                 <CheckBox x:Name="WizAutoStartCheck" Content="Spouštět automaticky po startu Windows 11" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,0"/>
                             </StackPanel>
@@ -5356,7 +5482,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.1-beta";
+        public const string AppVersionLabel = "v1.3.3-beta";
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
@@ -5431,13 +5557,17 @@ namespace LibreBar11.Views
         private int _lastChartHours;
         private bool _lastChartUseMmol;
         private string _lastChartSignature = string.Empty;
+        private bool _lastRenderedExpired;
+        private bool _lastRenderedStale;
 
-        private enum SettingsHelpTopic { None, TrendArrowMode, PollInterval }
+        private enum SettingsHelpTopic { None, TrendArrowMode, PollInterval, StaleMinutes }
         private SettingsHelpTopic _activeHelpTopic = SettingsHelpTopic.None;
 
         public DateTime LastDeactivatedUtc { get; private set; } = DateTime.MinValue;
 
         public bool IsDataTabVisible => _activeTabIndex == 0 && !_isWizardActive;
+        public bool IsWizardActive => _isWizardActive;
+        public bool IsUpdateBannerPending => _isUpdateBannerPending;
         public bool CurrentIncludeBetaPreference => IncludeBetaUpdatesCheck.IsChecked == true;
 
         public event Action<bool>? ConfigSaved;
@@ -5449,6 +5579,7 @@ namespace LibreBar11.Views
         public event Action? ExitRequested;
         public event Action? ClosedOrHidden;
         public event Action? TabChanged;
+        public event Action? WizardStateChanged;
         public event Action? CheckUpdatesRequested;
         public event Action? DownloadUpdateRequested;
         public event Action<bool>? BetaChannelPreferenceChanged;
@@ -5460,12 +5591,13 @@ namespace LibreBar11.Views
             InitializeComponent();
             _config = config;
             _savedSnapshot = config.Clone();
-            _saveFeedbackTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+            _saveFeedbackTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
             _saveFeedbackTimer.Tick += (_, _) =>
             {
                 _saveFeedbackTimer.Stop();
                 _showingSavedFeedback = false;
                 UpdateSaveButtonText();
+                UpdateSaveButtonDirtyState();
             };
             _copyFeedbackTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.0) };
             _copyFeedbackTimer.Tick += (_, _) => ClearCopyFeedback();
@@ -5629,12 +5761,41 @@ namespace LibreBar11.Views
                 : (_isAccountConnected ? L.T("BtnSave") : L.T("BtnSaveConnect"));
         }
 
+        private void SetWizardActive(bool active)
+        {
+            if (_isWizardActive == active) return;
+            _isWizardActive = active;
+            WizardStateChanged?.Invoke();
+        }
+
+        private static List<string> ParseBulletLines(string? raw)
+        {
+            var list = new List<string>();
+            if (string.IsNullOrWhiteSpace(raw)) return list;
+            foreach (string line in raw.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string trimmed = line.Trim();
+                if (trimmed.StartsWith("•", StringComparison.Ordinal))
+                    trimmed = trimmed[1..].Trim();
+                if (!string.IsNullOrEmpty(trimmed))
+                    list.Add(trimmed);
+            }
+            return list;
+        }
+
+        private int GetMinStaleMinutes()
+        {
+            int fallback = Math.Clamp((int)Math.Round(_config.PollIntervalSeconds / 60.0), 1, 5);
+            int pollMin = TryParseFlexibleInt(PollMinBox.Text, out int p) ? Math.Clamp(p, 1, 5) : fallback;
+            return pollMin + 1;
+        }
+
         protected override void OnClosing(CancelEventArgs e)
         {
             e.Cancel = true;
             ExitConfirmOverlay.Visibility = Visibility.Collapsed;
             HandleWindowHideOrMinimizeCleanup();
-            _isWizardActive = false;
+            SetWizardActive(false);
             Hide();
             ClosedOrHidden?.Invoke();
         }
@@ -5819,7 +5980,21 @@ namespace LibreBar11.Views
 
             EmailBox.TextChanged += onNonVisualText;
             PasswordBox.PasswordChanged += (_, _) => OnSettingsInputEdited(affectsVisuals: false);
-            PollMinBox.TextChanged += onNonVisualText;
+            PollMinBox.TextChanged += (_, _) =>
+            {
+                if (_isInitializing) return;
+                int minStale = GetMinStaleMinutes();
+                bool bumped = false;
+                if (TryParseFlexibleInt(StaleMinutesBox.Text, out int curStale) && curStale < minStale)
+                {
+                    bool prevInit = _isInitializing;
+                    _isInitializing = true;
+                    StaleMinutesBox.Text = minStale.ToString(CultureInfo.InvariantCulture);
+                    _isInitializing = prevInit;
+                    bumped = true;
+                }
+                OnSettingsInputEdited(affectsVisuals: bumped);
+            };
 
             OffsetBox.TextChanged += onVisualText;
             RightOffsetBox.TextChanged += onVisualText;
@@ -5849,6 +6024,7 @@ namespace LibreBar11.Views
             TrendArrowModeCombo.SelectionChanged += onVisualCombo;
             ThemeCombo.SelectionChanged += onVisualCombo;
             FontSizeCombo.SelectionChanged += onVisualCombo;
+            SensorDurationCombo.SelectionChanged += onVisualCombo;
 
             ShowNameHeaderCheck.Checked += onVisualCheck;
             ShowNameHeaderCheck.Unchecked += onVisualCheck;
@@ -5910,7 +6086,7 @@ namespace LibreBar11.Views
             if (TryParseFlexibleInt(SnoozeMinutesBox.Text, out int snoozeMin))
                 _config.SnoozeMinutes = Math.Clamp(snoozeMin, 1, 240);
             if (TryParseFlexibleInt(StaleMinutesBox.Text, out int staleMin))
-                _config.StaleMinutes = Math.Clamp(staleMin, 1, 180);
+                _config.StaleMinutes = Math.Clamp(staleMin, GetMinStaleMinutes(), 180);
             if (TryParseFlexibleInt(ChartHoursBox.Text, out int chartHrs))
                 _config.ChartHours = Math.Clamp(chartHrs, 1, 24);
             if (TryParseFlexibleInt(OffsetBox.Text, out int offset))
@@ -5946,6 +6122,7 @@ namespace LibreBar11.Views
                 2 => AppFontSize.Largest,
                 _ => AppFontSize.Minimalist
             };
+            _config.SensorDurationDays = SensorDurationCombo.SelectedIndex == 1 ? 14 : 15;
             _config.Language = L.GetSelectedLanguage(LanguageCombo);
 
             _config.BlinkOnAlarm = BlinkAlarmCheck.IsChecked == true;
@@ -6009,7 +6186,7 @@ namespace LibreBar11.Views
             if ((ShowAgeCheck.IsChecked == true) != _savedSnapshot.ShowAgeInTaskbar) return true;
             if ((EnableStaleGrayCheck.IsChecked == true) != _savedSnapshot.EnableStaleGrayout) return true;
             if ((AgeFormatCombo.SelectedIndex == 1 ? AgeDisplayMode.Seconds : AgeDisplayMode.Minutes) != _savedSnapshot.AgeFormat) return true;
-            if (!TryParseFlexibleInt(StaleMinutesBox.Text, out int staleM) || Math.Clamp(staleM, 1, 180) != _savedSnapshot.StaleMinutes) return true;
+            if (!TryParseFlexibleInt(StaleMinutesBox.Text, out int staleM) || Math.Clamp(staleM, GetMinStaleMinutes(), 180) != _savedSnapshot.StaleMinutes) return true;
 
             bool useMmol = UnitCombo.SelectedIndex == 0;
             if ((useMmol ? GlucoseUnit.MmolL : GlucoseUnit.MgDl) != _savedSnapshot.Unit) return true;
@@ -6044,6 +6221,8 @@ namespace LibreBar11.Views
                 _ => AppFontSize.Minimalist
             };
             if (selFontSize != _savedSnapshot.FontSize) return true;
+            int selSensorDays = SensorDurationCombo.SelectedIndex == 1 ? 14 : 15;
+            if (selSensorDays != (_savedSnapshot.SensorDurationDays == 14 ? 14 : 15)) return true;
             if ((AutoStartCheck.IsChecked == true) != _savedSnapshot.StartWithWindows) return true;
             if ((IncludeBetaUpdatesCheck.IsChecked == true) != _savedSnapshot.IncludeBetaUpdates) return true;
             if ((ShowWhatsNewCheck.IsChecked == true) != _savedSnapshot.ShowWhatsNewAfterUpdate) return true;
@@ -6062,11 +6241,7 @@ namespace LibreBar11.Views
                 _saveFeedbackTimer.Stop();
                 UpdateSaveButtonText();
             }
-            string styleKey = dirty ? "Win11DirtySaveButton" : "Win11PrimaryButton";
-            if (Resources[styleKey] is Style targetStyle && !ReferenceEquals(SaveButton.Style, targetStyle))
-            {
-                SaveButton.Style = targetStyle;
-            }
+            SaveButton.IsEnabled = dirty || _showingSavedFeedback;
         }
 
         private static string FormatPatientHeader(string? name)
@@ -6163,6 +6338,7 @@ namespace LibreBar11.Views
                 string helpTip = L.T("HelpTopicTooltip");
                 HelpPollIntervalBtn.ToolTip = helpTip;
                 HelpTrendArrowModeBtn.ToolTip = helpTip;
+                HelpStaleMinBtn.ToolTip = helpTip;
                 SettingsHelpBackBtn.Content = L.T("BtnBackToSettings");
 
                 SecAlarmsText.Text = L.T("SecAlarms");
@@ -6181,6 +6357,9 @@ namespace LibreBar11.Views
                 SetComboItemText(FontSizeCombo, 0, L.T("FontSizeMinimalist"));
                 SetComboItemText(FontSizeCombo, 1, L.T("FontSizeLarger"));
                 SetComboItemText(FontSizeCombo, 2, L.T("FontSizeLargest"));
+                LblSensorDurationText.Text = L.T("LblSensorDuration");
+                SetComboItemText(SensorDurationCombo, 0, L.T("SensorDuration15"));
+                SetComboItemText(SensorDurationCombo, 1, L.T("SensorDuration14"));
                 AutoStartCheck.Content = L.T("ChkAutoStart");
                 IncludeBetaUpdatesCheck.Content = L.T("ChkIncludeBeta");
                 ShowWhatsNewCheck.Content = L.T("ChkShowWhatsNew");
@@ -6190,7 +6369,7 @@ namespace LibreBar11.Views
                 // What's New, Available Update & Exit Confirmation Modal
                 WhatsNewBadgeText.Text = L.F("WhatsNewBadge", AppVersionLabel);
                 WhatsNewTitleText.Text = L.T("WhatsNewTitle");
-                WhatsNewBodyText.Text = L.T("WhatsNewBody");
+                WhatsNewBodyList.ItemsSource = ParseBulletLines(L.T("WhatsNewBody"));
                 WhatsNewDismissBtn.Content = L.T("WhatsNewDismissBtn");
                 RenderUpdatePanelTexts();
                 ExitConfirmTitleText.Text = L.T("ExitConfirmTitle");
@@ -6232,7 +6411,7 @@ namespace LibreBar11.Views
                 HelpUpdatesLeadRun.Text = L.T("HelpUpdatesLead");
                 HelpUpdatesBodyRun.Text = L.T("HelpUpdatesBody");
                 HelpFeaturesTitleText.Text = L.T("HelpFeaturesTitle");
-                HelpFeaturesBodyText.Text = L.T("HelpFeaturesBody");
+                HelpFeaturesList.ItemsSource = ParseBulletLines(L.T("HelpFeaturesBody"));
 
                 AboutNoticeTitleText.Text = L.T("AboutNoticeTitle");
                 LegalMedicalLeadRun.Text = L.T("LegalMedicalLead");
@@ -6253,6 +6432,9 @@ namespace LibreBar11.Views
                 WizAiLangDisclaimerText.Text = L.T("WizAiLangDisclaimer");
                 WizLblThemeText.Text = L.T("LblTheme");
                 WizLblUnitsText.Text = L.T("LblUnits");
+                WizLblSensorDurationText.Text = L.T("LblSensorDuration");
+                SetComboItemText(WizSensorDurationCombo, 0, L.T("SensorDuration15"));
+                SetComboItemText(WizSensorDurationCombo, 1, L.T("SensorDuration14"));
                 SetComboItemText(WizThemeCombo, 0, L.T("ThemeAuto"));
                 SetComboItemText(WizThemeCombo, 1, L.T("ThemeDark"));
                 SetComboItemText(WizThemeCombo, 2, L.T("ThemeLight"));
@@ -6506,7 +6688,7 @@ namespace LibreBar11.Views
         {
             CloseSettingsHelp();
             _resumeLastViewOnNextOpen = false;
-            _isWizardActive = false;
+            SetWizardActive(false);
             _activeTabIndex = 0;
             HeaderTabsBorder.Visibility = Visibility.Visible;
             WizardHeaderBadge.Visibility = Visibility.Collapsed;
@@ -6525,7 +6707,7 @@ namespace LibreBar11.Views
         public void ShowSettingsTab()
         {
             _resumeLastViewOnNextOpen = false;
-            _isWizardActive = false;
+            SetWizardActive(false);
             _activeTabIndex = 1;
             HeaderTabsBorder.Visibility = Visibility.Visible;
             WizardHeaderBadge.Visibility = Visibility.Collapsed;
@@ -6544,7 +6726,7 @@ namespace LibreBar11.Views
         {
             CloseSettingsHelp();
             _resumeLastViewOnNextOpen = false;
-            _isWizardActive = false;
+            SetWizardActive(false);
             _activeTabIndex = 2;
             HeaderTabsBorder.Visibility = Visibility.Visible;
             WizardHeaderBadge.Visibility = Visibility.Collapsed;
@@ -6562,7 +6744,7 @@ namespace LibreBar11.Views
         public void StartWizard(int startStep = 1)
         {
             CloseSettingsHelp();
-            _isWizardActive = true;
+            SetWizardActive(true);
             _isWizardConnecting = false;
             SetWhatsNewPending(false);
             HeaderTabsBorder.Visibility = Visibility.Collapsed;
@@ -6633,11 +6815,12 @@ namespace LibreBar11.Views
                     _ => 0
                 };
                 UnitCombo.SelectedIndex = _config.Unit == GlucoseUnit.MmolL ? 0 : 1;
-                PollMinBox.Text = Math.Clamp((int)Math.Round(_config.PollIntervalSeconds / 60.0), 1, 5).ToString(CultureInfo.InvariantCulture);
+                int loadedPollMin = Math.Clamp((int)Math.Round(_config.PollIntervalSeconds / 60.0), 1, 5);
+                PollMinBox.Text = loadedPollMin.ToString(CultureInfo.InvariantCulture);
                 ChartHoursBox.Text = Math.Clamp(_config.ChartHours, 1, 24).ToString(CultureInfo.InvariantCulture);
                 TrendArrowModeCombo.SelectedIndex = _config.TrendArrowMode == TrendArrowMode.Extended ? 1 : 0;
                 EnableStaleGrayCheck.IsChecked = _config.EnableStaleGrayout;
-                StaleMinutesBox.Text = Math.Clamp(_config.StaleMinutes, 1, 180).ToString(CultureInfo.InvariantCulture);
+                StaleMinutesBox.Text = Math.Clamp(_config.StaleMinutes, loadedPollMin + 1, 180).ToString(CultureInfo.InvariantCulture);
                 StaleMinutesBox.IsEnabled = _config.EnableStaleGrayout;
                 StaleDecBtn.IsEnabled = _config.EnableStaleGrayout;
                 StaleIncBtn.IsEnabled = _config.EnableStaleGrayout;
@@ -6666,6 +6849,7 @@ namespace LibreBar11.Views
                     AppFontSize.Largest => 2,
                     _ => 0
                 };
+                SensorDurationCombo.SelectedIndex = _config.SensorDurationDays == 14 ? 1 : 0;
                 L.SelectLanguage(LanguageCombo, _config.Language);
                 OffsetBox.Text = Math.Clamp(_config.LeftOffsetPx, 0, 7680).ToString(CultureInfo.InvariantCulture);
                 RightOffsetBox.Text = Math.Clamp(_config.RightOffsetPx, 0, 7680).ToString(CultureInfo.InvariantCulture);
@@ -6705,6 +6889,7 @@ namespace LibreBar11.Views
                     _ => 2
                 };
                 WizUnitCombo.SelectedIndex = _config.Unit == GlucoseUnit.MmolL ? 0 : 1;
+                WizSensorDurationCombo.SelectedIndex = _config.SensorDurationDays == 14 ? 1 : 0;
                 WizAutoStartCheck.IsChecked = _config.StartWithWindows;
 
                 WizEmailBox.Text = _config.Email;
@@ -7032,8 +7217,16 @@ namespace LibreBar11.Views
             WizardLivePreviewRequested?.Invoke();
         }
 
+        private void OnWizSensorDurationSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isInitializing) return;
+            _config.SensorDurationDays = WizSensorDurationCombo.SelectedIndex == 1 ? 14 : 15;
+            WizardLivePreviewRequested?.Invoke();
+        }
+
         private void OnWizStep1NextClick(object sender, RoutedEventArgs e)
         {
+            _config.SensorDurationDays = WizSensorDurationCombo.SelectedIndex == 1 ? 14 : 15;
             _config.StartWithWindows = WizAutoStartCheck.IsChecked == true;
             Win32TaskbarHelper.SetAutoStart(_config.StartWithWindows);
             SetWizardStep(2);
@@ -7074,6 +7267,7 @@ namespace LibreBar11.Views
 
         private void OnWizFinishImmediateClick(object sender, RoutedEventArgs e)
         {
+            _config.SensorDurationDays = WizSensorDurationCombo.SelectedIndex == 1 ? 14 : 15;
             _config.StartWithWindows = WizAutoStartCheck.IsChecked == true;
             Win32TaskbarHelper.SetAutoStart(_config.StartWithWindows);
             _config.HasCompletedOnboarding = true;
@@ -7081,7 +7275,7 @@ namespace LibreBar11.Views
             _config.Save();
             _savedSnapshot.CopyFrom(_config);
             LoadFromConfig();
-            _isWizardActive = false;
+            SetWizardActive(false);
             ShowDataTab();
             ConfigSaved?.Invoke(false);
         }
@@ -7204,6 +7398,7 @@ namespace LibreBar11.Views
                 _config.ChartHours = Math.Clamp(chartHrs, 1, 24);
             if (TryParseFlexibleInt(WizPollMinBox.Text, out int pollMin))
                 _config.PollIntervalSeconds = Math.Clamp(pollMin, 1, 5) * 60;
+            _config.SensorDurationDays = WizSensorDurationCombo.SelectedIndex == 1 ? 14 : 15;
             _config.ShowPatientNameInHeader = WizShowNameHeaderCheck.IsChecked == true;
             _config.ShowWhatsNewAfterUpdate = WizShowWhatsNewCheck.IsChecked == true;
             _config.StartWithWindows = WizAutoStartCheck.IsChecked == true;
@@ -7214,7 +7409,7 @@ namespace LibreBar11.Views
             _config.Save();
             _savedSnapshot.CopyFrom(_config);
             LoadFromConfig();
-            _isWizardActive = false;
+            SetWizardActive(false);
             ShowDataTab();
             ConfigSaved?.Invoke(false);
         }
@@ -7238,6 +7433,8 @@ namespace LibreBar11.Views
 
             if (reading == null)
             {
+                _lastRenderedExpired = false;
+                _lastRenderedStale = false;
                 AlarmBanner.Visibility = Visibility.Collapsed;
                 DataSensorFooter.Text = string.Empty;
                 DataSensorFooter.Visibility = Visibility.Collapsed;
@@ -7245,19 +7442,22 @@ namespace LibreBar11.Views
                 return;
             }
 
-            DataSensorFooter.Text = string.IsNullOrWhiteSpace(reading.SensorSerial)
-                ? L.F("DataFooterSensorDay", reading.SensorDay)
-                : L.F("DataFooterSensorDaySn", reading.SensorDay, reading.SensorSerial);
+            bool isExpired = reading.IsSensorExpired(_config.SensorDurationDays);
+            bool isStale = _config.EnableStaleGrayout && reading.AgeMinutes >= _config.StaleMinutes;
+            bool suppressVisual = isStale || isExpired;
+            _lastRenderedExpired = isExpired;
+            _lastRenderedStale = isStale;
+
+            DataSensorFooter.Text = L.FormatSensorStatus(reading.ActivationTimeUtc, reading.SensorDay, _config.SensorDurationDays, reading.SensorSerial);
             DataSensorFooter.Visibility = Visibility.Visible;
 
             bool useMmol = _config.Unit == GlucoseUnit.MmolL;
             string unitStr = useMmol ? "mmol/l" : "mg/dl";
             string valStr = reading.FormatValue(useMmol);
-            bool isStale = _config.EnableStaleGrayout && reading.AgeMinutes >= _config.StaleMinutes;
 
             bool isLow = reading.ValueMgDl < _config.TargetLowMgDl;
             bool isHigh = reading.ValueMgDl > _config.TargetHighMgDl;
-            Brush statusBrush = isStale
+            Brush statusBrush = suppressVisual
                 ? (_isDarkTheme ? StaleDarkBrush : StaleLightBrush)
                 : isLow
                     ? RoseAccent
@@ -7266,7 +7466,7 @@ namespace LibreBar11.Views
                         : GreenAccent;
 
             bool isExtendedTrend = _config.TrendArrowMode == TrendArrowMode.Extended;
-            int effectiveTrendCode = reading.GetEffectiveTrendCode(_config.TrendArrowMode, _config.StaleMinutes);
+            int effectiveTrendCode = reading.EffectiveTrendCode;
 
             KpiValueText.Text = valStr;
             KpiValueText.Foreground = statusBrush;
@@ -7312,7 +7512,7 @@ namespace LibreBar11.Views
 
             UpdateAgeOnly(reading);
 
-            if (hasActiveAlarm)
+            if (hasActiveAlarm && !suppressVisual)
             {
                 bool isAlarmLow = reading.ValueMgDl < _config.LowThresholdMgDl;
                 AlarmBanner.Visibility = Visibility.Visible;
@@ -7366,13 +7566,25 @@ namespace LibreBar11.Views
         public void UpdateAgeOnly(GlucoseReading? reading)
         {
             if (reading == null || !IsDataTabVisible) return;
-            var age = reading.FormatAge(_config.AgeFormat);
+            bool isExpired = reading.IsSensorExpired(_config.SensorDurationDays);
             bool isStale = _config.EnableStaleGrayout && reading.AgeMinutes >= _config.StaleMinutes;
+            if (isExpired != _lastRenderedExpired || isStale != _lastRenderedStale)
+            {
+                RenderReading(reading, _lastStatusNote, _lastHasActiveAlarm, _lastIsAlarmAck, _lastSnoozeUntil);
+                return;
+            }
+
+            string sensorText = L.FormatSensorStatus(reading.ActivationTimeUtc, reading.SensorDay, _config.SensorDurationDays, reading.SensorSerial);
+            if (!string.Equals(DataSensorFooter.Text, sensorText, StringComparison.Ordinal))
+                DataSensorFooter.Text = sensorText;
+
+            var age = reading.FormatAge(_config.AgeFormat);
+            bool suppressVisual = isStale || isExpired;
             string ageText = age.NoPrefix;
             if (!string.Equals(KpiAgeText.Text, ageText, StringComparison.Ordinal))
                 KpiAgeText.Text = ageText;
 
-            Brush targetAgeBrush = isStale
+            Brush targetAgeBrush = suppressVisual
                 ? (_isDarkTheme ? StaleDarkBrush : StaleLightBrush)
                 : ActiveAgeBrush;
             if (!ReferenceEquals(KpiAgeText.Foreground, targetAgeBrush))
@@ -7606,8 +7818,16 @@ namespace LibreBar11.Views
         private void OnOffsetIncClick(object sender, RoutedEventArgs e) => StepIntTextBox(OffsetBox, 4, 0, 7680, _config.LeftOffsetPx);
         private void OnRightOffsetDecClick(object sender, RoutedEventArgs e) => StepIntTextBox(RightOffsetBox, -2, 0, 7680, _config.RightOffsetPx);
         private void OnRightOffsetIncClick(object sender, RoutedEventArgs e) => StepIntTextBox(RightOffsetBox, 2, 0, 7680, _config.RightOffsetPx);
-        private void OnStaleMinDecClick(object sender, RoutedEventArgs e) => StepIntTextBox(StaleMinutesBox, -1, 1, 180, _config.StaleMinutes);
-        private void OnStaleMinIncClick(object sender, RoutedEventArgs e) => StepIntTextBox(StaleMinutesBox, 1, 1, 180, _config.StaleMinutes);
+        private void OnStaleMinDecClick(object sender, RoutedEventArgs e)
+        {
+            int minStale = GetMinStaleMinutes();
+            StepIntTextBox(StaleMinutesBox, -1, minStale, 180, Math.Max(minStale, _config.StaleMinutes));
+        }
+        private void OnStaleMinIncClick(object sender, RoutedEventArgs e)
+        {
+            int minStale = GetMinStaleMinutes();
+            StepIntTextBox(StaleMinutesBox, 1, minStale, 180, Math.Max(minStale, _config.StaleMinutes));
+        }
         private void OnPollMinDecClick(object sender, RoutedEventArgs e) => StepIntTextBox(PollMinBox, -1, 1, 5, Math.Clamp((int)Math.Round(_config.PollIntervalSeconds / 60.0), 1, 5));
         private void OnPollMinIncClick(object sender, RoutedEventArgs e) => StepIntTextBox(PollMinBox, 1, 1, 5, Math.Clamp((int)Math.Round(_config.PollIntervalSeconds / 60.0), 1, 5));
         private void OnTargetLowDecClick(object sender, RoutedEventArgs e) => StepThresholdTextBox(TargetLowBox, UnitCombo.SelectedIndex == 0, -1, false, null, TargetHighBox, _config.TargetLowMgDl);
@@ -7647,6 +7867,7 @@ namespace LibreBar11.Views
 
         private void OnHelpTrendArrowModeClick(object sender, RoutedEventArgs e) => OpenSettingsHelp(SettingsHelpTopic.TrendArrowMode);
         private void OnHelpPollIntervalClick(object sender, RoutedEventArgs e) => OpenSettingsHelp(SettingsHelpTopic.PollInterval);
+        private void OnHelpStaleMinClick(object sender, RoutedEventArgs e) => OpenSettingsHelp(SettingsHelpTopic.StaleMinutes);
         private void OnCloseSettingsHelpClick(object sender, RoutedEventArgs e) => CloseSettingsHelp();
 
         private void OpenSettingsHelp(SettingsHelpTopic topic)
@@ -7764,8 +7985,8 @@ namespace LibreBar11.Views
                             Margin = new Thickness(col == 0 ? 0 : 6, 3, 2, 3)
                         };
                         tb.SetResourceReference(TextBlock.FontSizeProperty, isHeader ? "FsCaption" : "FsBody");
-                        if (highlightFast && col == 0)
-                            tb.Foreground = AmberAccent;
+                        if (highlightFast && !isHeader)
+                            tb.Foreground = _isDarkTheme ? ChartLineDarkBrush : ActiveAgeBrush;
                         else
                             tb.SetResourceReference(TextBlock.ForegroundProperty, isHeader ? "TextSecondaryBrush" : (col == 0 ? "TextPrimaryBrush" : "TextCheckBrush"));
                         Grid.SetColumn(tb, col);
@@ -7829,16 +8050,20 @@ namespace LibreBar11.Views
                 tableCard.Child = tableStack;
                 SettingsHelpBodyHost.Children.Add(tableCard);
 
-                var noteTb = new TextBlock
+                string noteTxt = L.T("HelpTrendNote");
+                if (!string.IsNullOrWhiteSpace(noteTxt))
                 {
-                    Text = L.T("HelpTrendNote"),
-                    TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(2, 2, 2, 0)
-                };
-                noteTb.SetResourceReference(TextBlock.FontSizeProperty, "FsLabel");
-                noteTb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-                noteTb.SetResourceReference(TextBlock.LineHeightProperty, "LhBody");
-                SettingsHelpBodyHost.Children.Add(noteTb);
+                    var noteTb = new TextBlock
+                    {
+                        Text = noteTxt,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(2, 2, 2, 0)
+                    };
+                    noteTb.SetResourceReference(TextBlock.FontSizeProperty, "FsLabel");
+                    noteTb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+                    noteTb.SetResourceReference(TextBlock.LineHeightProperty, "LhBody");
+                    SettingsHelpBodyHost.Children.Add(noteTb);
+                }
             }
             else if (_activeHelpTopic == SettingsHelpTopic.PollInterval)
             {
@@ -7846,6 +8071,12 @@ namespace LibreBar11.Views
                 SettingsHelpBodyHost.Children.Add(MakeInfoCard(L.T("HelpPollRecLead"), L.T("HelpPollRecBody")));
                 SettingsHelpBodyHost.Children.Add(MakeInfoCard(L.T("HelpPollWhenLead"), L.T("HelpPollWhenBody")));
                 SettingsHelpBodyHost.Children.Add(MakeInfoCard(L.T("HelpPollMaxLead"), L.T("HelpPollMaxBody")));
+            }
+            else if (_activeHelpTopic == SettingsHelpTopic.StaleMinutes)
+            {
+                SettingsHelpTitleText.Text = L.T("HelpStaleTitle");
+                SettingsHelpBodyHost.Children.Add(MakeInfoCard(L.T("HelpStaleRuleLead"), L.T("HelpStaleRuleBody")));
+                SettingsHelpBodyHost.Children.Add(MakeInfoCard(L.T("HelpStaleEffectLead"), L.T("HelpStaleEffectBody")));
             }
         }
 
@@ -7864,6 +8095,9 @@ namespace LibreBar11.Views
 
         private void OnSaveClick(object sender, RoutedEventArgs e)
         {
+            if (!ComputeSettingsDirty())
+                return;
+
             string prevEmail = _savedSnapshot.Email;
             string prevRegion = _savedSnapshot.Region;
             string prevPass = _savedSnapshot.GetPassword();
@@ -7905,12 +8139,18 @@ namespace LibreBar11.Views
                 _config.HighThresholdMgDl = ClampThresholdHighMg(highMg, _config.LowThresholdMgDl);
             }
 
+            int clampedPollMin = Math.Clamp((int)Math.Round(_config.PollIntervalSeconds / 60.0), 1, 5);
             if (TryParseFlexibleInt(PollMinBox.Text, out int pollMin))
-                _config.PollIntervalSeconds = Math.Clamp(pollMin, 1, 5) * 60;
+            {
+                clampedPollMin = Math.Clamp(pollMin, 1, 5);
+                _config.PollIntervalSeconds = clampedPollMin * 60;
+            }
             if (TryParseFlexibleInt(SnoozeMinutesBox.Text, out int snoozeMin))
                 _config.SnoozeMinutes = Math.Clamp(snoozeMin, 1, 240);
             if (TryParseFlexibleInt(StaleMinutesBox.Text, out int staleMin))
-                _config.StaleMinutes = Math.Clamp(staleMin, 1, 180);
+                _config.StaleMinutes = Math.Clamp(staleMin, clampedPollMin + 1, 180);
+            else
+                _config.StaleMinutes = Math.Clamp(_config.StaleMinutes, clampedPollMin + 1, 180);
             if (TryParseFlexibleInt(ChartHoursBox.Text, out int chartHrs))
                 _config.ChartHours = Math.Clamp(chartHrs, 1, 24);
             if (TryParseFlexibleInt(OffsetBox.Text, out int offset))
@@ -7946,6 +8186,7 @@ namespace LibreBar11.Views
                 2 => AppFontSize.Largest,
                 _ => AppFontSize.Minimalist
             };
+            _config.SensorDurationDays = SensorDurationCombo.SelectedIndex == 1 ? 14 : 15;
             _config.Language = L.GetSelectedLanguage(LanguageCombo);
             L.SetLanguage(_config.Language);
 
@@ -7981,11 +8222,11 @@ namespace LibreBar11.Views
             LoadFromConfig();
             ApplyTheme(ResolveIsDarkTheme());
             RefreshTranslations();
-            UpdateSaveButtonDirtyState();
 
             ConnectionActionNotice.Visibility = Visibility.Collapsed;
             _showingSavedFeedback = true;
             UpdateSaveButtonText();
+            UpdateSaveButtonDirtyState();
             _saveFeedbackTimer.Stop();
             _saveFeedbackTimer.Start();
             ConfigSaved?.Invoke(credentialsChanged || !_isAccountConnected);
@@ -8040,7 +8281,7 @@ namespace LibreBar11.Views
             if (result != null && result.Status == UpdateCheckStatus.UpdateAvailable)
             {
                 _pendingUpdateDownload = result;
-                _isUpdateBannerPending = showDataPanel;
+                _isUpdateBannerPending = showDataPanel || _isUpdateBannerPending;
                 if (showStatusLine)
                 {
                     _lastManualCheckResult = result;
@@ -8087,27 +8328,12 @@ namespace LibreBar11.Views
 
         private void RenderUpdateStatus()
         {
-            bool hasPendingUpdate = _pendingUpdateDownload != null && _pendingUpdateDownload.Status == UpdateCheckStatus.UpdateAvailable;
             CheckUpdatesBtn.IsEnabled = !_isCheckingUpdates && !_isDownloadingUpdate;
+            CheckUpdatesBtn.Content = _isCheckingUpdates ? L.T("BtnCheckingUpdates") : L.T("BtnCheckUpdates");
 
-            if (_isCheckingUpdates)
-            {
-                CheckUpdatesBtn.Content = L.T("BtnCheckingUpdates");
-            }
-            else if (hasPendingUpdate)
-            {
-                CheckUpdatesBtn.Content = L.T("BtnDownloadNewVersion");
-            }
-            else
-            {
-                CheckUpdatesBtn.Content = L.T("BtnCheckUpdates");
-            }
-
-            string btnStyleKey = hasPendingUpdate ? "Win11PrimaryButton" : "Win11Button";
-            if (Resources[btnStyleKey] is Style btnStyle && !ReferenceEquals(CheckUpdatesBtn.Style, btnStyle))
-            {
-                CheckUpdatesBtn.Style = btnStyle;
-            }
+            AboutDownloadUpdateBtn.Content = L.T("BtnDownloadNewVersion");
+            AboutDownloadUpdateBtn.IsEnabled = !_isDownloadingUpdate && !_isCheckingUpdates;
+            AboutDownloadUpdateBtn.Visibility = Visibility.Collapsed;
 
             AboutUpdateBetaHintText.Text = string.Empty;
             AboutUpdateBetaHintText.Visibility = Visibility.Collapsed;
@@ -8126,9 +8352,9 @@ namespace LibreBar11.Views
                 case UpdateCheckStatus.UpdateAvailable:
                 {
                     string tag = _lastManualCheckResult.LatestTag ?? AppVersionLabel;
-                    string ch = _lastManualCheckResult.IsPrerelease ? L.T("UpdateChannelBeta") : L.T("UpdateChannelStable");
-                    AboutUpdateStatusText.Text = L.F("UpdateAvailable", tag, ch);
+                    AboutUpdateStatusText.Text = L.F("UpdateAvailable", tag);
                     AboutUpdateStatusText.Foreground = GreenAccent;
+                    AboutDownloadUpdateBtn.Visibility = Visibility.Visible;
                     break;
                 }
                 case UpdateCheckStatus.UpToDate:
@@ -8173,17 +8399,12 @@ namespace LibreBar11.Views
         private void OnCheckUpdatesClick(object sender, RoutedEventArgs e)
         {
             if (_isCheckingUpdates || _isDownloadingUpdate) return;
-            if (_pendingUpdateDownload != null && _pendingUpdateDownload.Status == UpdateCheckStatus.UpdateAvailable)
-            {
-                DownloadUpdateRequested?.Invoke();
-                return;
-            }
             CheckUpdatesRequested?.Invoke();
         }
 
         private void OnDownloadUpdateClick(object sender, RoutedEventArgs e)
         {
-            if (_isDownloadingUpdate) return;
+            if (_isDownloadingUpdate || _isCheckingUpdates) return;
             DownloadUpdateRequested?.Invoke();
         }
 
@@ -8399,9 +8620,14 @@ namespace LibreBar11.Views
 
         public void ResetAboutUpdateStatusState()
         {
-            if (_lastManualCheckResult == null && AboutUpdateStatusRow.Visibility == Visibility.Collapsed)
+            bool hasManualState = _lastManualCheckResult != null ||
+                                  AboutUpdateStatusRow.Visibility == Visibility.Visible ||
+                                  AboutDownloadUpdateBtn.Visibility == Visibility.Visible;
+            if (!hasManualState && (_isUpdateBannerPending || _pendingUpdateDownload == null))
                 return;
             _lastManualCheckResult = null;
+            if (!_isUpdateBannerPending)
+                _pendingUpdateDownload = null;
             RenderUpdateStatus();
         }
 
@@ -8409,7 +8635,7 @@ namespace LibreBar11.Views
         {
             ExitConfirmOverlay.Visibility = Visibility.Collapsed;
             HandleWindowHideOrMinimizeCleanup();
-            _isWizardActive = false;
+            SetWizardActive(false);
             Hide();
             Win32TaskbarHelper.RefreshForegroundLocationHook();
             ClosedOrHidden?.Invoke();
@@ -8420,7 +8646,7 @@ namespace LibreBar11.Views
             if (!IsVisible) return;
             ExitConfirmOverlay.Visibility = Visibility.Collapsed;
             HandleWindowHideOrMinimizeCleanup();
-            _isWizardActive = false;
+            SetWizardActive(false);
             LastDeactivatedUtc = DateTime.UtcNow;
             Hide();
             Win32TaskbarHelper.RefreshForegroundLocationHook();
@@ -8583,6 +8809,7 @@ namespace LibreBar11
         private string _lastWidgetSignature = string.Empty;
         private string _lastTraySignature = string.Empty;
         private string _lastTooltip = string.Empty;
+        private bool _lastVisualSuppressed;
 
         private static void LogLocalError(string source, Exception? ex)
         {
@@ -8610,7 +8837,26 @@ namespace LibreBar11
             }
         }
 
+        private bool IsAlarmSuppressed(GlucoseReading? reading)
+        {
+            if (reading == null) return true;
+            if (_config.EnableStaleGrayout && reading.AgeMinutes >= _config.StaleMinutes)
+                return true;
+            if (reading.IsSensorExpired(_config.SensorDurationDays))
+                return true;
+            return false;
+        }
+
+        private static string FormatReadingTimeForFooter(DateTimeOffset timestampUtc)
+        {
+            var local = timestampUtc.ToLocalTime();
+            return local.Date == DateTime.Now.Date
+                ? local.ToString("HH:mm", CultureInfo.InvariantCulture)
+                : local.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
+        }
+
         private bool IsActivelyBlinking =>
+            !IsAlarmSuppressed(_latestReading) &&
             _activeAlarmKind != AlarmKind.None &&
             _acknowledgedAlarmKind != _activeAlarmKind &&
             (!_snoozeUntilUtc.HasValue || DateTimeOffset.UtcNow >= _snoozeUntilUtc.Value) &&
@@ -8648,7 +8894,18 @@ namespace LibreBar11
                 IsSecondaryTaskbar = !display.IsPrimary
             };
             w.Clicked += src => HandlePrimaryOverlayClick(src);
-            w.OpenSettingsRequested += src => { _flyout.ShowSettingsTab(); ShowFlyout(src); };
+            w.OpenSettingsRequested += src =>
+            {
+                if (_flyout.IsWizardActive)
+                {
+                    if (!_flyout.IsVisible)
+                        ShowFlyout(src);
+                    _flyout.Activate();
+                    return;
+                }
+                _flyout.ShowSettingsTab();
+                ShowFlyout(src);
+            };
             w.AcknowledgeAlarmRequested += AcknowledgeUntilNormal;
             w.RefreshRequested += async () => await RefreshDataAsync();
             w.ExitRequested += ShutdownApp;
@@ -8742,6 +8999,8 @@ namespace LibreBar11
                         ApplyCurrentStateToWidget(w);
                 }
 
+                UpdateWizardLockTooltips();
+
                 Win32TaskbarHelper.InstallForegroundZOrderHooks(_widgets);
                 foreach (var w in _widgets)
                 {
@@ -8766,6 +9025,32 @@ namespace LibreBar11
         {
             foreach (var w in _widgets.ToArray())
                 w.RefreshTranslations();
+            UpdateWizardLockTooltips();
+        }
+
+        private void UpdateWizardLockTooltips()
+        {
+            bool wiz = _flyout != null && _flyout.IsWizardActive;
+            string? wizTip = wiz ? Truncate63(L.T("WizActiveTooltip")) : null;
+            foreach (var w in _widgets.ToArray())
+                w.SetWizardTooltip(wizTip);
+            if (_trayIcon != null)
+            {
+                if (wiz)
+                {
+                    _lastTooltip = wizTip!;
+                    _trayIcon.Text = wizTip!;
+                }
+                else if (_latestReading == null)
+                {
+                    _lastTooltip = Truncate63(L.T("TrayWaiting"));
+                    _trayIcon.Text = _lastTooltip;
+                }
+                else
+                {
+                    RenderTaskbarAndTrayOnly();
+                }
+            }
         }
 
         private void EnsureAllWidgetsAboveTaskbar()
@@ -8805,10 +9090,10 @@ namespace LibreBar11
 
             string valueStr = _latestReading.FormatValue(useMmol);
             var age = _latestReading.FormatAge(_config.AgeFormat);
-            bool isStale = _config.EnableStaleGrayout && _latestReading.AgeMinutes >= _config.StaleMinutes;
+            bool isGrayed = IsAlarmSuppressed(_latestReading);
             bool isLow = _latestReading.ValueMgDl < _config.TargetLowMgDl;
             bool isHigh = _latestReading.ValueMgDl > _config.TargetHighMgDl;
-            bool hasUnackAlarm = _activeAlarmKind != AlarmKind.None && _activeAlarmKind != _acknowledgedAlarmKind;
+            bool hasUnackAlarm = !isGrayed && _activeAlarmKind != AlarmKind.None && _activeAlarmKind != _acknowledgedAlarmKind;
             bool isTimedSnoozed = hasUnackAlarm && _snoozeUntilUtc.HasValue && _snoozeUntilUtc.Value > DateTimeOffset.UtcNow;
             bool showAlarmBorder = hasUnackAlarm && (!isTimedSnoozed || _config.KeepBorderOnTimedSnooze);
             bool flashInvert = IsActivelyBlinking && _blinkPhase;
@@ -8819,7 +9104,7 @@ namespace LibreBar11
                     ? Media.Color.FromRgb(245, 158, 11)
                     : Media.Color.FromRgb(16, 185, 129);
 
-            int effectiveTrendCode = _latestReading.GetEffectiveTrendCode(_config.TrendArrowMode, _config.StaleMinutes);
+            int effectiveTrendCode = _latestReading.EffectiveTrendCode;
             string trendSymbol = GlucoseReading.GetTrendSymbol(effectiveTrendCode);
 
             widget.UpdateDisplay(
@@ -8833,7 +9118,7 @@ namespace LibreBar11
                 _config.ShowUnitInTaskbar,
                 _config.ShowAgeInTaskbar,
                 darkTheme,
-                isStale,
+                isGrayed,
                 flashInvert,
                 hasUnackAlarm,
                 showAlarmBorder);
@@ -8948,7 +9233,7 @@ namespace LibreBar11
                 }
                 if (_latestReading != null && !_lastFetchFailed)
                 {
-                    _lastStatusNote = L.F("DataFooterUpdated", _latestReading.TimestampUtc.ToLocalTime().ToString("HH:mm"));
+                    _lastStatusNote = L.F("DataFooterUpdated", FormatReadingTimeForFooter(_latestReading.TimestampUtc));
                 }
                 _lastWidgetSignature = string.Empty;
                 _lastTraySignature = string.Empty;
@@ -9013,7 +9298,7 @@ namespace LibreBar11
 
                     _activeAlarmKind = EvaluateAlarm(_latestReading.ValueMgDl);
                     _lastFetchFailed = false;
-                    _lastStatusNote = L.F("DataFooterUpdated", _latestReading.TimestampUtc.ToLocalTime().ToString("HH:mm"));
+                    _lastStatusNote = L.F("DataFooterUpdated", FormatReadingTimeForFooter(_latestReading.TimestampUtc));
                     _lastWidgetSignature = string.Empty;
                     _lastTraySignature = string.Empty;
                     RenderVisualState();
@@ -9021,7 +9306,7 @@ namespace LibreBar11
 
                     bool useMmol = _config.Unit == GlucoseUnit.MmolL;
                     string unitStr = useMmol ? "mmol/l" : "mg/dl";
-                    int effectiveTrendCode = _latestReading.GetEffectiveTrendCode(_config.TrendArrowMode, _config.StaleMinutes);
+                    int effectiveTrendCode = _latestReading.EffectiveTrendCode;
                     string preview = $"{_latestReading.FormatValue(useMmol)} {unitStr} {GlucoseReading.GetTrendSymbol(effectiveTrendCode)}";
                     _flyout.NotifyWizardConnectResult(true, null, preview);
                 }
@@ -9041,8 +9326,11 @@ namespace LibreBar11
             _flyout.SnoozeAlarmMinutesRequested += SnoozeForConfiguredMinutes;
             _flyout.ExitRequested += ShutdownApp;
             _flyout.TabChanged += UpdateAgeTimerInterval;
+            _flyout.WizardStateChanged += UpdateWizardLockTooltips;
             _flyout.ClosedOrHidden += () =>
             {
+                if (!_flyout.IsUpdateBannerPending)
+                    _pendingUpdateResult = null;
                 UpdateAgeTimerInterval();
                 EnsureAllWidgetsAboveTaskbar();
             };
@@ -9065,9 +9353,29 @@ namespace LibreBar11
             };
 
             var menu = new Forms.ContextMenuStrip();
-            _menuOpenItem = new Forms.ToolStripMenuItem(L.T("MenuOpenApp"), null, (_, _) => Dispatcher.Invoke(() => { _flyout.ShowDefaultOrResumedTab(); ShowFlyout(sourceWidget: null, preferTrayIfNull: true); }));
+            _menuOpenItem = new Forms.ToolStripMenuItem(L.T("MenuOpenApp"), null, (_, _) => Dispatcher.Invoke(() =>
+            {
+                if (_flyout.IsWizardActive)
+                {
+                    if (!_flyout.IsVisible) ShowFlyout(sourceWidget: null, preferTrayIfNull: true);
+                    _flyout.Activate();
+                    return;
+                }
+                _flyout.ShowDefaultOrResumedTab();
+                ShowFlyout(sourceWidget: null, preferTrayIfNull: true);
+            }));
             _menuAckItem = new Forms.ToolStripMenuItem(L.T("MenuSnoozeAlarm"), null, (_, _) => Dispatcher.Invoke(AcknowledgeUntilNormal));
-            _menuSettingsItem = new Forms.ToolStripMenuItem(L.T("MenuSettings"), null, (_, _) => Dispatcher.Invoke(() => { _flyout.ShowSettingsTab(); ShowFlyout(sourceWidget: null, preferTrayIfNull: true); }));
+            _menuSettingsItem = new Forms.ToolStripMenuItem(L.T("MenuSettings"), null, (_, _) => Dispatcher.Invoke(() =>
+            {
+                if (_flyout.IsWizardActive)
+                {
+                    if (!_flyout.IsVisible) ShowFlyout(sourceWidget: null, preferTrayIfNull: true);
+                    _flyout.Activate();
+                    return;
+                }
+                _flyout.ShowSettingsTab();
+                ShowFlyout(sourceWidget: null, preferTrayIfNull: true);
+            }));
             _menuRefreshItem = new Forms.ToolStripMenuItem(L.T("MenuRefreshNow"), null, async (_, _) => await RefreshDataAsync());
             _menuExitItem = new Forms.ToolStripMenuItem(L.T("MenuExit"), null, (_, _) => Dispatcher.Invoke(ShutdownApp));
 
@@ -9221,6 +9529,7 @@ namespace LibreBar11
             reading.History.Clear();
             reading.History.AddRange(_historyCache24h.Values);
             reading.History.Sort((a, b) => a.TimeUtc.CompareTo(b.TimeUtc));
+            reading.UpdateEffectiveTrend(_config.TrendArrowMode, _config.StaleMinutes, _config.SensorDurationDays);
         }
 
         private void UpdateSingleWidgetPosition(TaskbarWidgetWindow w, bool forceAnchor)
@@ -9381,8 +9690,8 @@ namespace LibreBar11
                 }
                 _activeAlarmKind = newAlarm;
 
-                string readingTimeStr = _latestReading.TimestampUtc.ToLocalTime().ToString("HH:mm");
-                string syncTimeStr = DateTime.Now.ToString("HH:mm");
+                string readingTimeStr = FormatReadingTimeForFooter(_latestReading.TimestampUtc);
+                string syncTimeStr = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
                 _lastFetchFailed = false;
                 _lastStatusNote = L.F("DataFooterUpdated", readingTimeStr);
                 _lastWidgetSignature = string.Empty;
@@ -9405,7 +9714,11 @@ namespace LibreBar11
                 _flyout.SetConnectionState(false, L.T("ConnErrShort"));
                 _lastStatusNote = L.F("DataFooterError", ex.Message);
                 _flyout.RenderReading(_latestReading, _lastStatusNote, _activeAlarmKind != AlarmKind.None, _activeAlarmKind == _acknowledgedAlarmKind, _snoozeUntilUtc);
-                _trayIcon.Text = Truncate63(L.T("TrayError"));
+                if (!_flyout.IsWizardActive)
+                {
+                    _lastTooltip = Truncate63(L.T("TrayError"));
+                    _trayIcon.Text = _lastTooltip;
+                }
                 if (fromSettingsButton)
                     _flyout.NotifyConnectionRefreshResult(false, ex.Message);
             }
@@ -9585,9 +9898,19 @@ namespace LibreBar11
             {
                 _snoozeUntilUtc = null;
                 RenderVisualState();
+                return;
             }
 
             if (_latestReading == null) return;
+            bool nowSuppressed = IsAlarmSuppressed(_latestReading);
+            int prevTrend = _latestReading.EffectiveTrendCode;
+            int nextTrend = _latestReading.UpdateEffectiveTrend(_config.TrendArrowMode, _config.StaleMinutes, _config.SensorDurationDays);
+            if (nowSuppressed != _lastVisualSuppressed || nextTrend != prevTrend)
+            {
+                RenderVisualState();
+                return;
+            }
+
             if (_flyout.IsVisible)
             {
                 _flyout.UpdateAgeOnly(_latestReading);
@@ -9598,7 +9921,9 @@ namespace LibreBar11
 
         private void RenderVisualState()
         {
-            bool hasAlarm = _activeAlarmKind != AlarmKind.None;
+            _latestReading?.UpdateEffectiveTrend(_config.TrendArrowMode, _config.StaleMinutes, _config.SensorDurationDays);
+            _lastVisualSuppressed = IsAlarmSuppressed(_latestReading);
+            bool hasAlarm = _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed;
             bool isAck = hasAlarm && _activeAlarmKind == _acknowledgedAlarmKind;
             bool shouldBlink = IsActivelyBlinking;
 
@@ -9623,23 +9948,23 @@ namespace LibreBar11
             string valueStr = _latestReading.FormatValue(useMmol);
             string unitStr = useMmol ? "mmol/l" : "mg/dl";
             var age = _latestReading.FormatAge(_config.AgeFormat);
-            bool isStale = _config.EnableStaleGrayout && _latestReading.AgeMinutes >= _config.StaleMinutes;
+            bool isGrayed = IsAlarmSuppressed(_latestReading);
 
             bool isLow = _latestReading.ValueMgDl < _config.TargetLowMgDl;
             bool isHigh = _latestReading.ValueMgDl > _config.TargetHighMgDl;
-            bool hasUnackAlarm = _activeAlarmKind != AlarmKind.None && _activeAlarmKind != _acknowledgedAlarmKind;
+            bool hasUnackAlarm = !isGrayed && _activeAlarmKind != AlarmKind.None && _activeAlarmKind != _acknowledgedAlarmKind;
             bool isTimedSnoozed = hasUnackAlarm && _snoozeUntilUtc.HasValue && _snoozeUntilUtc.Value > DateTimeOffset.UtcNow;
             bool showAlarmBorder = hasUnackAlarm && (!isTimedSnoozed || _config.KeepBorderOnTimedSnooze);
             bool flashInvert = IsActivelyBlinking && _blinkPhase;
             bool darkTheme = ResolveIsDarkTheme();
 
-            int effectiveTrendCode = _latestReading.GetEffectiveTrendCode(_config.TrendArrowMode, _config.StaleMinutes);
+            int effectiveTrendCode = _latestReading.EffectiveTrendCode;
             string trendSymbol = GlucoseReading.GetTrendSymbol(effectiveTrendCode);
-            string trayTrendSymbol = GlucoseReading.GetTrayTrendSymbol(effectiveTrendCode);
+            string trayTrendSymbol = GlucoseReading.GetTrendSymbol(effectiveTrendCode);
 
             if (_config.Placement != PlacementMode.TrayOnly && _widgets.Count > 0)
             {
-                string widgetSig = $"{valueStr}|{unitStr}|{effectiveTrendCode}|{trendSymbol}|{age.Compact}|{(isLow ? 'L' : isHigh ? 'H' : 'N')}|{_config.ShowUnitInTaskbar}|{_config.ShowAgeInTaskbar}|{_config.WidgetSize}|{_config.WidgetBorderWidth}|{darkTheme}|{isStale}|{flashInvert}|{hasUnackAlarm}|{showAlarmBorder}|{_widgets.Count}";
+                string widgetSig = $"{valueStr}|{unitStr}|{effectiveTrendCode}|{trendSymbol}|{age.Compact}|{(isLow ? 'L' : isHigh ? 'H' : 'N')}|{_config.ShowUnitInTaskbar}|{_config.ShowAgeInTaskbar}|{_config.WidgetSize}|{_config.WidgetBorderWidth}|{darkTheme}|{isGrayed}|{flashInvert}|{hasUnackAlarm}|{showAlarmBorder}|{_widgets.Count}";
                 if (widgetSig != _lastWidgetSignature)
                 {
                     _lastWidgetSignature = widgetSig;
@@ -9662,7 +9987,7 @@ namespace LibreBar11
                             _config.ShowUnitInTaskbar,
                             _config.ShowAgeInTaskbar,
                             darkTheme,
-                            isStale,
+                            isGrayed,
                             flashInvert,
                             hasUnackAlarm,
                             showAlarmBorder);
@@ -9677,7 +10002,7 @@ namespace LibreBar11
 
             if (_config.Placement != PlacementMode.TaskbarLeftOnly)
             {
-                string traySig = $"{valueStr}|{(isLow ? 'L' : isHigh ? 'H' : 'N')}|{_config.TrayStyle}|{darkTheme}|{isStale}|{flashInvert}";
+                string traySig = $"{valueStr}|{(isLow ? 'L' : isHigh ? 'H' : 'N')}|{_config.TrayStyle}|{darkTheme}|{isGrayed}|{flashInvert}";
                 if (traySig != _lastTraySignature)
                 {
                     _lastTraySignature = traySig;
@@ -9688,11 +10013,13 @@ namespace LibreBar11
                             : Drawing.Color.FromArgb(16, 185, 129);
 
                     var oldIcon = _trayIcon.Icon;
-                    _trayIcon.Icon = TrayIconRenderer.RenderGlucoseIcon(valueStr, trayColor, _config.TrayStyle, darkTheme, isStale, flashInvert);
+                    _trayIcon.Icon = TrayIconRenderer.RenderGlucoseIcon(valueStr, trayColor, _config.TrayStyle, darkTheme, isGrayed, flashInvert);
                     oldIcon?.Dispose();
                 }
 
-                string tooltip = $"{valueStr} {unitStr} {trayTrendSymbol} ({age.Long})";
+                string tooltip = (_flyout != null && _flyout.IsWizardActive)
+                    ? L.T("WizActiveTooltip")
+                    : $"{valueStr} {unitStr} {trayTrendSymbol} ({age.Long})";
                 tooltip = Truncate63(tooltip);
                 if (tooltip != _lastTooltip)
                 {
@@ -9721,6 +10048,14 @@ namespace LibreBar11
 
         private void HandlePrimaryOverlayClick(TaskbarWidgetWindow? sourceWidget)
         {
+            if (_flyout.IsWizardActive)
+            {
+                if (!_flyout.IsVisible)
+                    ShowFlyout(sourceWidget, preferTrayIfNull: sourceWidget == null);
+                _flyout.Activate();
+                return;
+            }
+
             if ((DateTime.UtcNow - _flyout.LastDeactivatedUtc).TotalMilliseconds < 250)
                 return;
             if ((DateTime.UtcNow - _alarmMenu.LastDeactivatedUtc).TotalMilliseconds < 250)
@@ -9873,8 +10208,10 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.1-beta)
-   - Nová sbalovací sekce Nastavení „Průběh glykémie“ s volbou zobrazování trendových šipek (Standardní 5stupňové vs. Rozšířené 7stupňové se šipkami ↑↑ / ↓↓ při rychlé změně > 2,5 mmol/l za 15 min), integrovanou kontextovou nápovědou (?) přímo v Nastavení a zpřehledněným výsledkem ruční kontroly aktualizací v záložce O aplikaci.
+4. FUNKCE APLIKACE (v1.3.3-beta)
+   - Přesnější výpočet rozšířených trendových šipek (↑↑ / ↓↓) podle metodiky xDrip+ sjednocený mezi grafem, widgetem na liště a tooltipem ikony u hodin, modré zvýraznění řádků ↑↑ / ↓↓ v tabulce nápovědy trendových šipek, přísné porovnávání verzí při kontrole aktualizací a samostatné tlačítko „Stáhnout novou verzi“ vedle výsledku kontroly v záložce O aplikaci s kompletním vymazáním stavu po zavření okna.
+   - Volba životnosti senzoru (15 dní pro Libre 2+/3+ nebo 14 dní pro Libre 2/3) v Nastavení i Průvodci, přesný odpočet posledního dne v hodinách a minutách, stav „Senzor: skončil“ se zešednutím a potlačením alarmů, potlačení alarmů u zastaralých dat (např. po probuzení PC), zobrazení data u starší aktualizace, provázání minima zešednutí s intervalem obnovy (Interval obnovy + 1 min), ochrana Průvodce před nechtěným zavřením, lokalizované síťové chyby LibreLinkUP a vylepšení tlačítka Uložit i tooltipu ikony u hodin (včetně ↑↑ / ↓↓).
+   - Sbalovací sekce Nastavení „Průběh glykémie“ s volbou zobrazování trendových šipek (Standardní 5stupňové vs. Rozšířené 7stupňové se šipkami ↑↑ / ↓↓), integrovanou kontextovou nápovědou (?) přímo v Nastavení a zpřehledněným výsledkem ruční kontroly aktualizací v záložce O aplikaci.
    - Zúžený interval obnovy dat na 1–5 minut pro spolehlivější reakci na rychlé výkyvy glykémie a včasné alarmy.
    - Výběr konkrétní obrazovky ve Windows 11 (Obrazovka 1, Obrazovka 2… přesně podle číslování v Nastavení Windows), se zachováním uložené volby odpojeného monitoru (s dočasným vykreslením na hlavní obrazovce a automatickým návratem po znovupřipojení) a přesným vertikálním vystředěním i na monitorech s různým měřítkem (DPI).
    - Nezávislé skrývání widgetu při celoobrazovkových aplikacích a videích na aktivním monitoru a spolehlivé otevírání přehledu, grafu, přehledu novinek i menu alarmu přímo nad aktivním widgetem v rámci příslušné obrazovky a DPI.

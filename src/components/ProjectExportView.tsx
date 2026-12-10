@@ -7,6 +7,7 @@ import {
 } from '../utils/windowsProjectGenerator';
 import {
   clampPollMinutes,
+  clampStaleMinutes,
   clampThresholdHighMgDl,
   clampThresholdLowMgDl,
   mgdlToMmol,
@@ -238,7 +239,13 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
               step={1}
               min={1}
               max={5}
-              onCommit={(m) => onConfigChange({ pollIntervalSec: clampPollMinutes(m) * 60 })}
+              onCommit={(m) => {
+                const nextMin = clampPollMinutes(m);
+                onConfigChange({
+                  pollIntervalSec: nextMin * 60,
+                  staleMinutes: clampStaleMinutes(config.staleMinutes, nextMin),
+                });
+              }}
             />
           </div>
 
@@ -262,9 +269,13 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
               ariaLabel="Zešednutí starých hodnot (min)"
               value={config.staleMinutes}
               step={1}
-              min={1}
+              min={clampPollMinutes(config.pollIntervalSec / 60) + 1}
               max={180}
-              onCommit={(v) => onConfigChange({ staleMinutes: v })}
+              onCommit={(v) =>
+                onConfigChange({
+                  staleMinutes: clampStaleMinutes(v, clampPollMinutes(config.pollIntervalSec / 60)),
+                })
+              }
             />
           </div>
 
@@ -406,6 +417,18 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             >
               <option value="thin">Úzké (1,0 px · výchozí)</option>
               <option value="standard">Standardní (1,5 px)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Životnost senzoru</label>
+            <select
+              value={config.sensorDurationDays}
+              onChange={(e) => onConfigChange({ sensorDurationDays: Number(e.target.value) === 14 ? 14 : 15 })}
+              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
+            >
+              <option value={15}>15 dní (Libre 2+, Libre 3+)</option>
+              <option value={14}>14 dní (Libre 2, Libre 3)</option>
             </select>
           </div>
 

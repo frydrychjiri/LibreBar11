@@ -35,6 +35,34 @@ export function clampPollMinutes(minutes: number): number {
   return Math.max(1, Math.min(5, Math.round(minutes)));
 }
 
+export function clampStaleMinutes(staleMinutes: number, pollMinutes: number): number {
+  const minStale = clampPollMinutes(pollMinutes) + 1;
+  if (!Number.isFinite(staleMinutes)) return Math.max(15, minStale);
+  return Math.max(minStale, Math.min(180, Math.round(staleMinutes)));
+}
+
+export function getSensorRemainingMs(
+  activationTimeMs: number | undefined,
+  durationDays: 14 | 15,
+  nowMs: number = Date.now(),
+): number | null {
+  if (typeof activationTimeMs !== 'number' || !Number.isFinite(activationTimeMs) || activationTimeMs <= 0) {
+    return null;
+  }
+  const days = durationDays === 14 ? 14 : 15;
+  const expiryMs = activationTimeMs + days * 24 * 60 * 60 * 1000;
+  return expiryMs - nowMs;
+}
+
+export function isSensorExpired(
+  activationTimeMs: number | undefined,
+  durationDays: 14 | 15,
+  nowMs: number = Date.now(),
+): boolean {
+  const rem = getSensorRemainingMs(activationTimeMs, durationDays, nowMs);
+  return rem !== null && rem <= 0;
+}
+
 export function parseFlexibleDecimal(raw: string): number | null {
   const normalized = raw.trim().replace(',', '.');
   if (!normalized || normalized === '.' || normalized === '-' || normalized === '+') return null;
@@ -74,7 +102,7 @@ export function getTrendInfo(
 } {
   switch (trend) {
     case 0:
-      return { code: 0, arrow: '↓↓', trayArrow: '↓', label: 'Rychle klesá' };
+      return { code: 0, arrow: '↓↓', trayArrow: '↓↓', label: 'Rychle klesá' };
     case 1:
       return {
         code: 1,
@@ -94,7 +122,7 @@ export function getTrendInfo(
         label: extendedMode ? 'Stoupá' : 'Rychle stoupá',
       };
     case 6:
-      return { code: 6, arrow: '↑↑', trayArrow: '↑', label: 'Rychle stoupá' };
+      return { code: 6, arrow: '↑↑', trayArrow: '↑↑', label: 'Rychle stoupá' };
     case 3:
     default:
       return { code: 3, arrow: '→', trayArrow: '→', label: 'Stabilní' };
@@ -109,36 +137,53 @@ export function computeEffectiveTrendCode(params: {
   staleMinutes: number;
   ageMinutes: number;
   mode: TrendArrowMode;
+  sensorExpired?: boolean;
 }): EffectiveTrendCode {
   const raw = params.officialTrend;
   const official: TrendCode =
     raw === 1 || raw === 2 || raw === 3 || raw === 4 || raw === 5 ? raw : 3;
 
   if (params.mode !== 'extended') return official;
-  if (official !== 1 && official !== 5) return official;
+  if (params.sensorExpired) return official;
   if (params.ageMinutes >= Math.max(1, params.staleMinutes)) return official;
 
-  let bestElapsedMin: number | null = null;
-  let bestMgDl: number | null = null;
+  let refElapsedMin: number | null = null;
+  let refMgDl: number | null = null;
   let bestDistFromTarget = Number.POSITIVE_INFINITY;
+
+  let prevStepElapsedMin: number | null = null;
+  let prevMgDl: number | null = null;
 
   for (const pt of params.history) {
     if (!Number.isFinite(pt.mgdl) || pt.mgdl <= 0) continue;
     const elapsedMin = (params.currentTimestampMs - pt.timestamp) / 60_000;
-    if (elapsedMin < 5.0 || elapsedMin > 20.0) continue;
-    const dist = Math.abs(elapsedMin - 15.0);
-    if (dist < bestDistFromTarget) {
-      bestDistFromTarget = dist;
-      bestElapsedMin = elapsedMin;
-      bestMgDl = pt.mgdl;
+    if (elapsedMin >= 0.5 && (prevStepElapsedMin === null || elapsedMin < prevStepElapsedMin)) {
+      prevStepElapsedMin = elapsedMin;
+      prevMgDl = pt.mgdl;
+    }
+    if (elapsedMin >= 5.0 && elapsedMin <= 20.0) {
+      const dist = Math.abs(elapsedMin - 10.0);
+      if (dist < bestDistFromTarget) {
+        bestDistFromTarget = dist;
+        refElapsedMin = elapsedMin;
+        refMgDl = pt.mgdl;
+      }
     }
   }
 
-  if (bestElapsedMin === null || bestMgDl === null) return official;
+  if (refElapsedMin === null || refMgDl === null || prevStepElapsedMin === null || prevMgDl === null) {
+    return official;
+  }
 
-  const rateMmolPerMin = (params.currentMgDl - bestMgDl) / 18.0182 / bestElapsedMin;
-  if (official === 5 && rateMmolPerMin > 0.17) return 6;
-  if (official === 1 && rateMmolPerMin < -0.17) return 0;
+  const currentMmol = params.currentMgDl / 18.0182;
+  const refMmol = refMgDl / 18.0182;
+  const ratePerMin = (currentMmol - refMmol) / refElapsedMin;
+
+  const prevMmol = prevMgDl / 18.0182;
+  const lastStepRatePerMin = (currentMmol - prevMmol) / prevStepElapsedMin;
+
+  if (ratePerMin > 0.167 && lastStepRatePerMin >= 0.111) return 6;
+  if (ratePerMin < -0.167 && lastStepRatePerMin <= -0.111) return 0;
   return official;
 }
 
