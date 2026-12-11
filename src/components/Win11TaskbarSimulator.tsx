@@ -23,6 +23,7 @@ import {
   formatSensorStatus,
   getAppStrings,
   getNativeLanguageName,
+  getWhatsNewEntriesSince,
   LANGUAGE_OPTIONS,
   MORE_WIZARD_LANGUAGE_CODES,
   PRIMARY_WIZARD_LANGUAGE_CODES,
@@ -145,6 +146,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [aboutUpdateChecked, setAboutUpdateChecked] = useState(false);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.5' | '1.3.3' | '1.3.0' | '1.0.0'>('1.3.5');
   const [simUpdateAvailable, setSimUpdateAvailable] = useState(false);
   const [wizTaskbarToastOpen, setWizTaskbarToastOpen] = useState(false);
   const [supportRevealed, setSupportRevealed] = useState(false);
@@ -710,7 +712,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.3.5-beta')}
+              {s.whatsNewBadge('v1.3.6-beta')}
             </button>
             <button
               type="button"
@@ -2049,7 +2051,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         {simUpdateAvailable ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.6-beta' : '1.4.0')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.7-beta' : '1.4.0')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -2077,26 +2079,52 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           </div>
                         ) : whatsNewOpen ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
-                            <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                              {s.whatsNewBadge('v1.3.5-beta')}
-                            </span>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
+                                {s.whatsNewBadge('v1.3.6-beta')}
+                              </span>
+                              <div className="flex items-center gap-1 text-[10px]">
+                                {(['1.3.5', '1.3.3', '1.3.0', '1.0.0'] as const).map((ver) => (
+                                  <button
+                                    key={ver}
+                                    type="button"
+                                    onClick={() => setSimPrevWhatsNewVer(ver)}
+                                    className={`px-1.5 py-0.5 rounded border font-mono cursor-pointer transition-colors ${
+                                      simPrevWhatsNewVer === ver
+                                        ? 'border-[#4782B5] bg-[#2D5F8B] text-white'
+                                        : isDarkTaskbar
+                                          ? 'border-white/10 bg-[#1E232D] text-slate-400 hover:text-slate-200'
+                                          : 'border-slate-300 bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                    }`}
+                                    title={`Simulate upgrade from ${ver}`}
+                                  >
+                                    {ver}→
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
                             <div className={`${fs.wizTitle} font-bold`}>{s.whatsNewTitle}</div>
-                            <ul
-                              className={`${fs.body} leading-relaxed space-y-1 max-h-[84px] overflow-y-auto pr-1 ${
+                            <div
+                              className={`${fs.body} leading-relaxed space-y-2 max-h-[104px] overflow-y-auto pr-1 ${
                                 isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'
                               }`}
                             >
-                              {s.whatsNewBody
-                                .split('\n')
-                                .map((line) => line.trim().replace(/^•\s*/, ''))
-                                .filter(Boolean)
-                                .map((item, idx) => (
-                                  <li key={idx} className="flex gap-1.5">
-                                    <span className="text-[#4782B5] font-bold shrink-0">•</span>
-                                    <span>{item}</span>
-                                  </li>
-                                ))}
-                            </ul>
+                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.6').map((entry) => (
+                                <div key={entry.version} className="space-y-1">
+                                  <div className={`font-semibold ${isDarkTaskbar ? 'text-[#60A5FA]' : 'text-[#2D5F8B]'}`}>
+                                    {s.whatsNewVersionHeader(entry.version)}
+                                  </div>
+                                  <ul className="space-y-1">
+                                    {entry.bullets.map((item, idx) => (
+                                      <li key={idx} className="flex gap-1.5">
+                                        <span className="text-[#4782B5] font-bold shrink-0">•</span>
+                                        <span>{item}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              ))}
+                            </div>
                             <button
                               type="button"
                               onClick={() => setWhatsNewOpen(false)}
@@ -3282,7 +3310,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.3.5-beta <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.3.6-beta <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -3305,7 +3333,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                             {simUpdateAvailable ? (
                               <div className="flex items-center justify-between gap-2">
                                 <div className="text-emerald-500 font-medium">
-                                  {s.updateAvailable(config.includeBetaUpdates ? 'v1.3.6-beta' : 'v1.4.0')}
+                                  {s.updateAvailable(config.includeBetaUpdates ? 'v1.3.7-beta' : 'v1.4.0')}
                                 </div>
                                 <button
                                   type="button"
@@ -3320,7 +3348,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               </div>
                             ) : config.includeBetaUpdates ? (
                               <div className="text-emerald-500 font-medium">
-                                {s.updateUpToDate('v1.3.5-beta')}
+                                {s.updateUpToDate('v1.3.6-beta')}
                               </div>
                             ) : (
                               <>
@@ -3328,7 +3356,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   {s.updateUpToDateMainOnly('v1.3.0')}
                                 </div>
                                 <div className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}>
-                                  {s.updateBetaAvailableHint('v1.3.5-beta')}
+                                  {s.updateBetaAvailableHint('v1.3.6-beta')}
                                 </div>
                               </>
                             )}

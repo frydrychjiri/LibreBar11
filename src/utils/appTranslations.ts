@@ -2,6 +2,11 @@ import type { AppLanguage } from '../types/glucose';
 
 export type ResolvedLanguage = Exclude<AppLanguage, 'auto'>;
 
+export interface WhatsNewVersionEntry {
+  version: string;
+  bullets: string[];
+}
+
 export interface LanguageOptionMeta {
   code: AppLanguage;
   nativeName: string;
@@ -203,7 +208,8 @@ export interface AppStrings {
   wizOpenTaskbarSettingsBtn: string;
   whatsNewBadge: (ver: string) => string;
   whatsNewTitle: string;
-  whatsNewBody: string;
+  whatsNewVersionHeader: (ver: string) => string;
+  whatsNewEntries: WhatsNewVersionEntry[];
   whatsNewDismissBtn: string;
   checkUpdatesBtn: string;
   btnDownloadNewVersion: string;
@@ -454,7 +460,80 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Otevřít nastavení hlavního panelu Windows',
     whatsNewBadge: (ver) => `Novinky ve verzi ${ver}`,
     whatsNewTitle: 'Přehled změn po aktualizaci',
-    whatsNewBody: '• Nová volba v Nastavení „Zavírat hlavní okno aplikace pouze křížkem“, díky které okno při kliknutí mimo něj zůstane otevřené na pozadí a po případném přesunutí myší se při příštím otevření znovu bezpečně ukotví nad lištu (a při změně rozlišení či odpojení monitoru se samo bezpečně zavře).\n• Plynulejší otevírání hlavního okna i nabídky alarmu přímo nad hlavním panelem bez krátkého probliknutí v levém horním rohu obrazovky při kliknutí na widget, během aktivního alarmu nebo z kontextového menu ikony u hodin.\n• Oprava výpočtu rozšířených trendových šipek (↑↑ / ↓↓) podle metodiky xDrip+ a sjednocení jejich zobrazení mezi grafem, widgetem na liště a tooltipem ikony u hodin, modré zvýraznění řádků ↑↑ / ↓↓ v tabulce nápovědy trendových šipek, přísné porovnávání verzí při kontrole aktualizací (aby se nikdy nenabízela již nainstalovaná verze) a vylepšení záložky O aplikaci se samostatným tlačítkem Stáhnout novou verzi vedle výsledku kontroly a jejím kompletním vymazáním po zavření okna.\n• Volba životnosti senzoru (15 dní pro Libre 2+/3+ nebo 14 dní pro Libre 2/3) v Nastavení i Průvodci, přesný odpočet posledního dne senzoru v hodinách a minutách, stav „Senzor: skončil“ se zešednutím a potlačením alarmů, potlačení alarmů u zastaralých dat (např. po probuzení PC), zobrazení data u starší aktualizace, provázání minima zešednutí s intervalem obnovy, ochrana Průvodce před nechtěným zavřením, lokalizované síťové chyby LibreLinkUP a vylepšení tlačítka Uložit i tooltipu ikony u hodin (včetně ↑↑ / ↓↓).\n• Nová sekce Nastavení „Průběh glykémie“ s výběrem zobrazování trendových šipek (Standardní 5stupňové vs. Rozšířené 7stupňové se šipkami ↑↑ / ↓↓ při rychlé změně > 2,5 mmol/l za 15 min), zúžený interval obnovy dat na 1–5 minut a integrovaná kontextová nápověda (?) přímo uvnitř Nastavení.\n• Spolehlivá denní kontrola aktualizací ve 14:00 (i po probuzení ze spánku a s podporou beta verzí), tiché oznámení nové verze v kartě Data, zpřehledněný výsledek ruční kontroly aktualizací v záložce O aplikaci (s upozorněním na dostupnou testovací verzi pro uživatele stabilního kanálu), okamžité vyhodnocení beta kanálu, přímé stažení nejnovější verze a vymazání stavové hlášky při zavření okna.\n• Výběr konkrétní obrazovky pro widget v Nastavení i Průvodci (Obrazovka 1, Obrazovka 2…) podle číslování Windows 11, se zachováním uložené volby odpojeného monitoru a automatickým návratem po znovupřipojení.\n• Plynulé přepínání mezi monitory i s různým měřítkem (DPI) bez zamrznutí či zmizení widgetu, přesné vertikální vystředění na hlavní i záložní obrazovce a otevírání hlavního okna, grafu i novinek přímo nad aktivním widgetem (při připojení či odpojení monitoru se okno automaticky zavře).\n• Plynulý pohyb kurzoru myši bez zadrhávání po prodlevě nad Nastavením, rozbalovacími seznamy i záložkou Data, nezávislé automatické skrývání při hrách a videích přes celou obrazovku a ukotvení vlevo či vpravo těsně u oznamovací oblasti (až 7680 px).',
+    whatsNewVersionHeader: (ver) => `Verze ${ver}`,
+    whatsNewEntries: [
+      {
+        version: '1.3.6',
+        bullets: [
+          'Přehled novinek po aktualizaci nyní zobrazuje výhradně změny z verzí novějších, než byla vaše předchozí nainstalovaná verze, přehledně rozdělené podle čísla verze od nejnovější.',
+          'Seznam novinek zůstává viditelný, dokud jej nepotvrdíte tlačítkem přímo v panelu (zavření okna křížkem nebo kliknutím mimo něj jej neskryje natrvalo).',
+        ],
+      },
+      {
+        version: '1.3.5',
+        bullets: [
+          'Nová volba v Nastavení „Zavírat hlavní okno aplikace pouze křížkem“, díky které okno při kliknutí mimo něj zůstane otevřené na pozadí a po případném přesunutí myší se při příštím otevření znovu ukotví nad lištu.',
+          'Bezpečné automatické zavření otevřených oken při odpojení monitoru, změně rozlišení nebo uspání počítače.',
+        ],
+      },
+      {
+        version: '1.3.4',
+        bullets: [
+          'Plynulejší otevírání hlavního okna i nabídky alarmu přímo nad hlavním panelem bez krátkého probliknutí v levém horním rohu obrazovky při kliknutí na widget, během aktivního alarmu nebo z kontextového menu ikony u hodin.',
+        ],
+      },
+      {
+        version: '1.3.3',
+        bullets: [
+          'Oprava výpočtu rozšířených trendových šipek (↑↑ / ↓↓) podle metodiky xDrip+ a sjednocení jejich zobrazení mezi grafem, widgetem na liště a tooltipem ikony u hodin.',
+          'Modré zvýraznění řádků ↑↑ / ↓↓ v tabulce nápovědy trendových šipek, přísné porovnávání verzí při kontrole aktualizací a vylepšení záložky O aplikaci se samostatným tlačítkem Stáhnout novou verzi a vymazáním výsledku při zavření okna.',
+        ],
+      },
+      {
+        version: '1.3.2',
+        bullets: [
+          'Volba životnosti senzoru (15 dní pro Libre 2+/3+ nebo 14 dní pro Libre 2/3) v Nastavení i Průvodci, přesný odpočet posledního dne v hodinách a minutách a stav „Senzor: skončil“ se zešednutím a potlačením alarmů.',
+          'Potlačení alarmů u zastaralých dat, zobrazení data u starší aktualizace, provázání minima zešednutí s intervalem obnovy, ochrana Průvodce před nechtěným zavřením, lokalizované síťové chyby LibreLinkUP a vylepšení tlačítka Uložit i tooltipu ikony u hodin (včetně ↑↑ / ↓↓).',
+        ],
+      },
+      {
+        version: '1.3.1',
+        bullets: [
+          'Zpřehledněný výsledek ruční kontroly aktualizací v záložce O aplikaci (s upozorněním na dostupnou testovací verzi pro uživatele stabilního kanálu) a přejmenování výchozího režimu trendových šipek na „Standardní“.',
+        ],
+      },
+      {
+        version: '1.3.0',
+        bullets: [
+          'Nová sekce Nastavení „Průběh glykémie“ s výběrem zobrazování trendových šipek (Standardní 5stupňové vs. Rozšířené 7stupňové se šipkami ↑↑ / ↓↓ při rychlé změně > 2,5 mmol/l za 15 min), zúžený interval obnovy dat na 1–5 minut a integrovaná kontextová nápověda (?) přímo uvnitř Nastavení.',
+        ],
+      },
+      {
+        version: '1.2.9',
+        bullets: [
+          'Vymazání hlášky po ruční kontrole aktualizací v záložce O aplikaci při zavření, skrytí nebo minimalizaci okna.',
+        ],
+      },
+      {
+        version: '1.2.8',
+        bullets: [
+          'Spolehlivá denní kontrola aktualizací ve 14:00 (i po probuzení ze spánku a s podporou beta verzí), tiché oznámení nové verze s přehledem změn přímo v kartě Data, okamžité vyhodnocení beta kanálu a přímé stažení nejnovější verze.',
+        ],
+      },
+      {
+        version: '1.2.7',
+        bullets: [
+          'Výběr konkrétní obrazovky pro widget v Nastavení i Průvodci (Obrazovka 1, Obrazovka 2…) se zachováním volby odpojeného monitoru a plynulé přepínání mezi monitory i s různým měřítkem (DPI).',
+          'Otevírání hlavního okna, grafu i novinek přímo nad aktivním widgetem, plynulý pohyb kurzoru myši bez zadrhávání a nezávislé skrývání při hrách a videích přes celou obrazovku.',
+        ],
+      },
+      {
+        version: '1.1.0',
+        bullets: [
+          'Volba „Zarovnání widgetu na liště“ (Vlevo / Vpravo) se samostatným odsazením zleva i zprava (0–7680 px) a sjednocení pojmenování volby „Zobrazení widgetu“.',
+        ],
+      },
+    ],
     whatsNewDismissBtn: 'Rozumím, zobrazit graf',
     checkUpdatesBtn: 'Zkontrolovat aktualizace',
     btnDownloadNewVersion: 'Stáhnout novou verzi',
@@ -703,7 +782,80 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Otvoriť nastavenie panela úloh Windows',
     whatsNewBadge: (ver) => `Novinky vo verzii ${ver}`,
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
-    whatsNewBody: '• Nová voľba v Nastaveniach „Zatvárať hlavné okno aplikácie iba krížikom“, vďaka ktorej okno pri kliknutí mimo neho zostane otvorené na pozadí a po prípadnom presunutí myšou sa pri ďalšom otvorení opäť bezpečne ukotví nad lištu (a pri zmene rozlíšenia či odpojení monitora sa samo bezpečne zatvorí).\n• Plynulejšie otváranie hlavného okna aj ponuky alarmu priamo nad panelom úloh bez krátkeho prebliknutia v ľavom hornom rohu obrazovky pri kliknutí na widget, počas aktívneho alarmu alebo z kontextového menu ikony pri hodinách.\n• Oprava výpočtu rozšírených trendových šípok (↑↑ / ↓↓) podľa metodiky xDrip+ a zjednotenie ich zobrazenia medzi grafom, widgetom na lište a tooltipom ikony pri hodinách, modré zvýraznenie riadkov ↑↑ / ↓↓ v tabuľke nápovedy trendových šípok, prísne porovnávanie verzií pri kontrole aktualizácií (aby sa nikdy neponúkala už nainštalovaná verzia) a vylepšenie záložky O aplikácii so samostatným tlačidlom Stiahnuť novú verziu vedľa výsledku kontroly a jej kompletným vymazaním po zatvorení okna.\n• Voľba životnosti senzora (15 dní pre Libre 2+/3+ alebo 14 dní pre Libre 2/3) v Nastaveniach aj Sprievodcovi, presný odpočet posledného dňa senzora v hodinách a minútach, stav „Senzor: skončil“ so zošednutím a potlačením alarmov, potlačenie alarmov pri zastaraných dátach (napr. po prebudení PC), zobrazenie dátumu pri staršej aktualizácii, previazanie minima zošednutia s intervalom obnovy, ochrana Sprievodcu pred nechceným zatvorením, lokalizované sieťové chyby LibreLinkUP a vylepšenie tlačidla Uložiť aj tooltipu ikony pri hodinách (vrátane ↑↑ / ↓↓).\n• Nová sekcia Nastavení „Priebeh glykémie“ s voľbou zobrazovania trendových šípok (Štandardné 5-stupňové vs. Rozšírené 7-stupňové so šípkami ↑↑ / ↓↓ pri rýchlej zmene > 2,5 mmol/l za 15 min), zúžený interval obnovy dát na 1–5 minút a integrovaný panel kontextovej nápovedy (?) priamo v Nastaveniach.\n• Spoľahlivá denná kontrola aktualizácií o 14:00 (aj po prebudení zo spánku a s podporou beta verzií), tiché oznámenie novej verzie v karte Dáta, sprehľadnený výsledok ručnej kontroly aktualizácií v záložke O aplikácii (s upozornením na dostupnú testovaciu verziu pre používateľov stabilného kanála), okamžité vyhodnotenie beta kanála, priame stiahnutie najnovšej verzie a vymazanie stavovej hlášky pri zatvorení okna.\n• Výber konkrétnej obrazovky pre widget v Nastaveniach aj Sprievodcovi (Obrazovka 1, Obrazovka 2…) podľa číslovania Windows 11, so zachovaním uloženej voľby odpojeného monitora a automatickým návratom po opätovnom pripojení.\n• Plynulé prepínanie medzi monitormi aj s rôznym DPI bez zamrznutia či zmiznutia widgetu, presné vertikálne vycentrovanie na hlavnej aj záložnej obrazovke a otváranie hlavného okna, grafu aj noviniek priamo nad aktívnym widgetom (pri pripojení alebo odpojení monitora sa otvorené okno automaticky zatvorí).\n• Plynulý pohyb kurzora myši bez zasekávania po nečinnosti nad Nastaveniami, rozbaľovacími zoznamami aj kartou Dáta, nezávislé automatické skrývanie pri hrách a videách na celú obrazovku a ukotvenie vľavo či vpravo tesne pri oznamovacej oblasti (až 7680 px).',
+    whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
+    whatsNewEntries: [
+      {
+        version: '1.3.6',
+        bullets: [
+          'Prehľad noviniek po aktualizácii teraz zobrazuje výhradne zmeny z verzií novších, než bola vaša predchádzajúca nainštalovaná verzia, prehľadne rozdelené podľa čísla verzie od najnovšej.',
+          'Zoznam noviniek zostáva viditeľný, kým ho nepotvrdíte tlačidlom priamo v paneli (zatvorenie okna krížikom alebo kliknutím mimo neho ho natrvalo neskryje).',
+        ],
+      },
+      {
+        version: '1.3.5',
+        bullets: [
+          'Nová voľba v Nastaveniach „Zatvárať hlavné okno aplikácie iba krížikom“, vďaka ktorej okno pri kliknutí mimo neho zostane otvorené na pozadí a po prípadnom presunutí myšou sa pri ďalšom otvorení opäť ukotví nad lištu.',
+          'Bezpečné automatické zatvorenie otvorených okien pri odpojení monitora, zmene rozlíšenia alebo uspaní počítača.',
+        ],
+      },
+      {
+        version: '1.3.4',
+        bullets: [
+          'Plynulejšie otváranie hlavného okna aj ponuky alarmu priamo nad panelom úloh bez krátkeho prebliknutia v ľavom hornom rohu obrazovky pri kliknutí na widget, počas aktívneho alarmu alebo z kontextového menu ikony pri hodinách.',
+        ],
+      },
+      {
+        version: '1.3.3',
+        bullets: [
+          'Oprava výpočtu rozšírených trendových šípok (↑↑ / ↓↓) podľa metodiky xDrip+ a zjednotenie ich zobrazenia medzi grafom, widgetom na lište a tooltipom ikony pri hodinách.',
+          'Modré zvýraznenie riadkov ↑↑ / ↓↓ v tabuľke nápovedy trendových šípok, prísne porovnávanie verzií pri kontrole aktualizácií a vylepšenie záložky O aplikácii so samostatným tlačidlom Stiahnuť novú verziu a vymazaním výsledku po zatvorení okna.',
+        ],
+      },
+      {
+        version: '1.3.2',
+        bullets: [
+          'Voľba životnosti senzora (15 dní pre Libre 2+/3+ alebo 14 dní pre Libre 2/3) v Nastaveniach aj Sprievodcovi, presný odpočet posledného dňa v hodinách a minútach a stav „Senzor: skončil“ so zošednutím a potlačením alarmov.',
+          'Potlačenie alarmov pri zastaraných dátach, zobrazenie dátumu pri staršej aktualizácii, previazanie minima zošednutia s intervalom obnovy, ochrana Sprievodcu pred nechceným zatvorením, lokalizované sieťové chyby LibreLinkUP a vylepšenie tlačidla Uložiť aj tooltipu ikony pri hodinách (vrátane ↑↑ / ↓↓).',
+        ],
+      },
+      {
+        version: '1.3.1',
+        bullets: [
+          'Sprehľadnený výsledok ručnej kontroly aktualizácií v záložke O aplikácii (s upozornením na dostupnú testovaciu verziu pre používateľov stabilného kanála) a premenovanie predvoleného režimu trendových šípok na „Štandardné“.',
+        ],
+      },
+      {
+        version: '1.3.0',
+        bullets: [
+          'Nová sekcia Nastavení „Priebeh glykémie“ s voľbou zobrazovania trendových šípok (Štandardné 5-stupňové vs. Rozšírené 7-stupňové so šípkami ↑↑ / ↓↓ pri rýchlej zmene > 2,5 mmol/l za 15 min), zúžený interval obnovy dát na 1–5 minút a integrovaný panel kontextovej nápovedy (?) priamo v Nastaveniach.',
+        ],
+      },
+      {
+        version: '1.2.9',
+        bullets: [
+          'Vymazanie hlášky po ručnej kontrole aktualizácií v záložke O aplikácii pri zatvorení, skrytí alebo minimalizácii okna.',
+        ],
+      },
+      {
+        version: '1.2.8',
+        bullets: [
+          'Spoľahlivá denná kontrola aktualizácií o 14:00 (aj po prebudení zo spánku a s podporou beta verzií), tiché oznámenie novej verzie s prehľadom zmien priamo v karte Dáta, okamžité vyhodnotenie beta kanála a priame stiahnutie najnovšej verzie.',
+        ],
+      },
+      {
+        version: '1.2.7',
+        bullets: [
+          'Výber konkrétnej obrazovky pre widget v Nastaveniach aj Sprievodcovi (Obrazovka 1, Obrazovka 2…) so zachovaním voľby odpojeného monitora a plynulé prepínanie medzi monitormi aj s rôznym DPI.',
+          'Otváranie hlavného okna, grafu aj noviniek priamo nad aktívnym widgetom, plynulý pohyb kurzora myši bez zasekávania a nezávislé skrývanie pri hrách a videách na celú obrazovku.',
+        ],
+      },
+      {
+        version: '1.1.0',
+        bullets: [
+          'Voľba „Zarovnanie widgetu na lište“ (Vľavo / Vpravo) so samostatným odsadením zľava aj sprava (0–7680 px) a zjednotenie pomenovania voľby „Zobrazenie widgetu“.',
+        ],
+      },
+    ],
     whatsNewDismissBtn: 'Rozumiem, zobraziť graf',
     checkUpdatesBtn: 'Skontrolovať aktualizácie',
     btnDownloadNewVersion: 'Stiahnuť novú verziu',
@@ -952,7 +1104,80 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Otwórz ustawienia paska zadań Windows',
     whatsNewBadge: (ver) => `Nowości w wersji ${ver}`,
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
-    whatsNewBody: '• Nowa opcja w Ustawieniach „Zamykaj główne okno aplikacji tylko krzyżykiem”, dzięki której okno po kliknięciu poza nim pozostaje otwarte w tle, po ewentualnym przesunięciu myszą ponownie kotwiczy się nad paskiem przy kolejnym otwarciu i bezpiecznie zamyka się samo przy zmianie rozdzielczości lub odłączeniu monitora.\n• Płynniejsze otwieranie głównego okna oraz menu alarmu bezpośrednio nad paskiem zadań bez krótkiego mignięcia w lewym górnym rogu ekranu po kliknięciu widżetu, podczas aktywnego alarmu lub z menu kontekstowego ikony w zasobniku.\n• Poprawione obliczanie rozszerzonych strzałek trendu (↑↑ / ↓↓) zgodnie z metodologią xDrip+ i ujednolicenie ich wyświetlania na wykresie, widżecie na pasku zadań oraz w podpowiedzi ikony w zasobniku, niebieskie wyróżnienie wierszy ↑↑ / ↓↓ w tabeli pomocy strzałek trendu, ścisłe porównywanie wersji podczas sprawdzania aktualizacji (aby nigdy nie oferować już zainstalowanej wersji) oraz ulepszona zakładka O aplikacji z osobnym przyciskiem Pobierz nową wersję obok wyniku sprawdzania i pełnym czyszczeniem stanu po zamknięciu okna.\n• Wybór żywotności sensora (15 dni dla Libre 2+/3+ lub 14 dni dla Libre 2/3) w Ustawieniach i Kreatorze, dokładne odliczanie ostatniego dnia w godzinach i minutach, stan „Sensor: zakończył się” z wyszarzeniem i wyciszeniem alarmów, wyciszenie alarmów dla starych danych (np. po wybudzeniu PC), data przy starszej aktualizacji, powiązanie minimum wyszarzenia z interwałem odświeżania, ochrona Kreatora przed zamknięciem, polskie komunikaty błędów sieciowych LibreLinkUP oraz ulepszenia przycisku Zapisz i podpowiedzi ikony w zasobniku (w tym ↑↑ / ↓↓).\n• Nowa sekcja Ustawień „Przebieg glikemii” z wyborem sposobu wyświetlania strzałek trendu (Standardowy 5-stopniowy vs. Rozszerzony 7-stopniowy ze strzałkami ↑↑ / ↓↓ przy szybkiej zmianie > 2,5 mmol/l w 15 min), zawężony interwał odświeżania danych do 1–5 minut oraz zintegrowany panel pomocy kontekstowej (?) bezpośrednio w Ustawieniach.\n• Niezawodne codzienne sprawdzanie aktualizacji o 14:00 (również po wybudzeniu ze snu i z obsługą wersji beta), ciche powiadomienie w zakładce Dane, przejrzystszy wynik ręcznego sprawdzania w zakładce O aplikacji (z informacją o dostępnej wersji testowej dla użytkowników kanału stabilnego), natychmiastowa weryfikacja zmiany kanału beta, pobieranie najnowszej wersji i czyszczenie komunikatu po zamknięciu okna.\n• Wybór konkretnego ekranu dla widżetu w Ustawieniach i Kreatorze (Ekran 1, Ekran 2…) zgodnie z numeracją Windows 11, z zachowaniem zapisanego wyboru odłączonego monitora i automatycznym powrotem po ponownym podłączeniu.\n• Płynne przełączanie między monitorami o różnym skalowaniu DPI bez zawieszenia ani znikania widżetu, precyzyjne pionowe wyśrodkowanie na głównym i zapasowym ekranie oraz otwieranie głównego okna, wykresu i nowości bezpośrednio nad aktywnym widżetem (po podłączeniu lub odłączeniu monitora otwarte okno zamyka się automatycznie).\n• Płynny ruch kursora myszy bez przycięć po bezczynności nad Ustawieniami, listami rozwijanymi i zakładką Dane, niezależne automatyczne ukrywanie przy grach i wideo na pełnym ekranie oraz kotwiczenie po lewej lub prawej stronie tuż przy zasobniku (do 7680 px).',
+    whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
+    whatsNewEntries: [
+      {
+        version: '1.3.6',
+        bullets: [
+          'Podsumowanie nowości po aktualizacji wyświetla teraz wyłącznie zmiany z wersji nowszych niż poprzednio zainstalowana wersja, przejrzyście pogrupowane według numeru wersji od najnowszej.',
+          'Lista nowości pozostaje widoczna, dopóki nie potwierdzisz jej przyciskiem bezpośrednio w panelu (zamknięcie okna krzyżykiem lub kliknięciem poza nim nie ukryje jej na stałe).',
+        ],
+      },
+      {
+        version: '1.3.5',
+        bullets: [
+          'Nowa opcja w Ustawieniach „Zamykaj główne okno aplikacji tylko krzyżykiem”, dzięki której okno po kliknięciu poza nim pozostaje otwarte w tle, a po ewentualnym przesunięciu myszą ponownie kotwiczy się nad paskiem przy kolejnym otwarciu.',
+          'Bezpieczne automatyczne zamykanie otwartych okien przy odłączeniu monitora, zmianie rozdzielczości lub uśpieniu komputera.',
+        ],
+      },
+      {
+        version: '1.3.4',
+        bullets: [
+          'Płynniejsze otwieranie głównego okna oraz menu alarmu bezpośrednio nad paskiem zadań bez krótkiego mignięcia w lewym górnym rogu ekranu po kliknięciu widżetu, podczas aktywnego alarmu lub z menu kontekstowego ikony w zasobniku.',
+        ],
+      },
+      {
+        version: '1.3.3',
+        bullets: [
+          'Poprawione obliczanie rozszerzonych strzałek trendu (↑↑ / ↓↓) zgodnie z metodologią xDrip+ oraz ujednolicenie ich wyświetlania na wykresie, widżecie na pasku zadań i w podpowiedzi ikony w zasobniku.',
+          'Niebieskie wyróżnienie wierszy ↑↑ / ↓↓ w tabeli pomocy strzałek trendu, ścisłe porównywanie wersji podczas sprawdzania aktualizacji oraz ulepszona zakładka O aplikacji z osobnym przyciskiem Pobierz nową wersję i czyszczeniem wyniku po zamknięciu okna.',
+        ],
+      },
+      {
+        version: '1.3.2',
+        bullets: [
+          'Wybór żywotności sensora (15 dni dla Libre 2+/3+ lub 14 dni dla Libre 2/3) w Ustawieniach i Kreatorze, dokładne odliczanie ostatniego dnia w godzinach i minutach oraz stan „Sensor: zakończył się” z wyszarzeniem i wyciszeniem alarmów.',
+          'Wyciszenie alarmów dla starych danych, data przy starszej aktualizacji, powiązanie minimum wyszarzenia z interwałem odświeżania, ochrona Kreatora przed zamknięciem, polskie komunikaty błędów sieciowych LibreLinkUP oraz ulepszenia przycisku Zapisz i podpowiedzi ikony w zasobniku (w tym ↑↑ / ↓↓).',
+        ],
+      },
+      {
+        version: '1.3.1',
+        bullets: [
+          'Przejrzystszy wynik ręcznego sprawdzania aktualizacji w zakładce O aplikacji (z informacją o dostępnej wersji testowej dla użytkowników kanału stabilnego) oraz zmiana nazwy domyślnego trybu strzałek trendu na „Standardowy”.',
+        ],
+      },
+      {
+        version: '1.3.0',
+        bullets: [
+          'Nowa sekcja Ustawień „Przebieg glikemii” z wyborem sposobu wyświetlania strzałek trendu (Standardowy 5-stopniowy vs. Rozszerzony 7-stopniowy ze strzałkami ↑↑ / ↓↓ przy szybkiej zmianie > 2,5 mmol/l w 15 min), zawężony interwał odświeżania danych do 1–5 minut oraz zintegrowany panel pomocy kontekstowej (?) bezpośrednio w Ustawieniach.',
+        ],
+      },
+      {
+        version: '1.2.9',
+        bullets: [
+          'Czyszczenie komunikatu po ręcznym sprawdzaniu aktualizacji w zakładce O aplikacji przy zamknięciu, ukryciu lub zminimalizowaniu okna.',
+        ],
+      },
+      {
+        version: '1.2.8',
+        bullets: [
+          'Niezawodne codzienne sprawdzanie aktualizacji o 14:00 (również po wybudzeniu ze snu i z obsługą wersji beta), ciche powiadomienie z listą zmian bezpośrednio w zakładce Dane, natychmiastowa weryfikacja zmiany kanału beta oraz bezpośrednie pobieranie najnowszej wersji.',
+        ],
+      },
+      {
+        version: '1.2.7',
+        bullets: [
+          'Wybór konkretnego ekranu dla widżetu w Ustawieniach i Kreatorze (Ekran 1, Ekran 2…) z zachowaniem wyboru odłączonego monitora oraz płynne przełączanie między monitorami o różnym skalowaniu DPI.',
+          'Otwieranie głównego okna, wykresu i nowości bezpośrednio nad aktywnym widżetem, płynny ruch kursora myszy bez przycięć oraz niezależne ukrywanie przy grach i wideo na pełnym ekranie.',
+        ],
+      },
+      {
+        version: '1.1.0',
+        bullets: [
+          'Opcja „Wyrównanie widżetu na pasku” (Po lewej / Po prawej) z oddzielnym odstępem z lewej i z prawej strony (0–7680 px) oraz ujednolicenie nazwy opcji „Wyświetlanie widżetu”.',
+        ],
+      },
+    ],
     whatsNewDismissBtn: 'Rozumiem, pokaż wykres',
     checkUpdatesBtn: 'Sprawdź aktualizacje',
     btnDownloadNewVersion: 'Pobierz nową wersję',
@@ -1201,7 +1426,80 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Open Windows Taskbar settings',
     whatsNewBadge: (ver) => `What's new in ${ver}`,
     whatsNewTitle: 'Update highlights',
-    whatsNewBody: '• New Settings option "Close main window only with the close button (X)" so clicking outside keeps the window open in the background, cleanly re-anchors it above the taskbar on the next fresh open even after dragging, and safely closes it if display resolution or monitors change.\n• Smoother opening of the main window and alarm menu directly above the taskbar without a brief flash in the top-left corner of the screen when clicking the widget, during an active alarm, or from the tray icon context menu.\n• Fixed extended trend arrow calculation (↑↑ / ↓↓) using xDrip+ methodology and unified display across chart, taskbar widget, and tray tooltip, blue accent highlight for ↑↑ / ↓↓ rows in the trend help table, strict version comparison during update checks (so an already-installed version is never offered), and improved About tab with a dedicated Download new version button beside the check result that resets cleanly when closing the window.\n• Sensor lifespan choice (15 days for Libre 2+/3+ or 14 days for Libre 2/3) in Settings and Setup Wizard, precision final-day countdown in hours and minutes, "Sensor: expired" state with auto-gray and alarm suppression, alarm suppression for stale data (e.g. after PC wake), date shown on older readings, minimum grayout linked to refresh interval, accidental-close protection during First-Run Wizard, localized LibreLinkUP network errors, improved Save button behavior, and ↑↑ / ↓↓ arrows in tray tooltip.\n• New Settings section "Glycemic Course" with Trend Arrow Display mode (Standard 5-level vs. Extended 7-level featuring ↑↑ / ↓↓ arrows on rapid changes > 2.5 mmol/l per 15 min), refresh interval narrowed to 1–5 minutes, and a reusable in-Settings contextual help panel (?).\n• Reliable daily automatic update check at 14:00 (including after waking from sleep and with beta support), silent update notice in the Data tab, clearer manual update check result in About (informing stable-channel users when a test version is available), instant beta-channel evaluation, direct download of the latest version, and clearing the manual check status message on window close.\n• Specific display selector for the taskbar widget in Settings and Setup Wizard (Display 1, Display 2…) matching Windows 11 numbering, preserving saved disconnected monitor choices and automatically returning when reconnected.\n• Smooth switching between displays even across mixed-DPI scaling without UI freezes or widget disappearance, accurate vertical taskbar centering on both target and fallback displays, and opening panels directly above the active widget (any open app window automatically closes when a monitor is connected or disconnected).\n• Smooth mouse cursor movement without stuttering after idling over Settings, dropdown menus, or the Data tab, independent fullscreen auto-hide for games and videos on the active monitor, and left/right taskbar alignment right next to the system tray (up to 7680 px).',
+    whatsNewVersionHeader: (ver) => `Version ${ver}`,
+    whatsNewEntries: [
+      {
+        version: '1.3.6',
+        bullets: [
+          'Post-update release notes now show only changes from versions newer than your previously installed version, grouped cleanly by version number from newest to oldest.',
+          'Unseen release notes stay visible until you confirm them using the button inside the panel (closing the window with X or clicking outside will not dismiss them).',
+        ],
+      },
+      {
+        version: '1.3.5',
+        bullets: [
+          'New Settings option "Close main window only with the close button (X)" so clicking outside keeps the window open in the background, and cleanly re-anchors it above the taskbar on the next fresh open even after dragging.',
+          'Safe automatic closing of open popups when display resolution changes, a monitor is disconnected, or the PC goes to sleep.',
+        ],
+      },
+      {
+        version: '1.3.4',
+        bullets: [
+          'Smoother opening of the main window and alarm menu directly above the taskbar without a brief flash in the top-left corner of the screen when clicking the widget, during an active alarm, or from the tray icon context menu.',
+        ],
+      },
+      {
+        version: '1.3.3',
+        bullets: [
+          'Fixed extended trend arrow calculation (↑↑ / ↓↓) using xDrip+ methodology and unified display across the chart, taskbar widget, and tray tooltip.',
+          'Blue accent highlight for ↑↑ / ↓↓ rows in the trend help table, strict version comparison during update checks, and improved About tab with a dedicated Download new version button beside the check result that resets cleanly when closing the window.',
+        ],
+      },
+      {
+        version: '1.3.2',
+        bullets: [
+          'Sensor lifespan choice (15 days for Libre 2+/3+ or 14 days for Libre 2/3) in Settings and Setup Wizard, precision final-day countdown in hours and minutes, and "Sensor: expired" state with auto-gray and alarm suppression.',
+          'Alarm suppression for stale data, full date shown on older readings, minimum grayout linked to refresh interval, accidental-close protection during First-Run Wizard, localized LibreLinkUP network errors, improved Save button behavior, and ↑↑ / ↓↓ arrows in tray tooltip.',
+        ],
+      },
+      {
+        version: '1.3.1',
+        bullets: [
+          'Clearer manual update check result in About (informing stable-channel users when a test version is available) and renamed the default trend arrow mode to "Standard".',
+        ],
+      },
+      {
+        version: '1.3.0',
+        bullets: [
+          'New Settings section "Glycemic Course" with Trend Arrow Display mode (Standard 5-level vs. Extended 7-level featuring ↑↑ / ↓↓ arrows on rapid changes > 2.5 mmol/l per 15 min), refresh interval narrowed to 1–5 minutes, and a reusable in-Settings contextual help panel (?).',
+        ],
+      },
+      {
+        version: '1.2.9',
+        bullets: [
+          'Automatic clearing of the manual update check status message in the About tab when closing, hiding, or minimizing the window.',
+        ],
+      },
+      {
+        version: '1.2.8',
+        bullets: [
+          'Reliable daily automatic update check at 14:00 (including after waking from sleep and with beta support), silent update notice with release notes directly in the Data tab, instant beta-channel evaluation, and direct download of the latest version.',
+        ],
+      },
+      {
+        version: '1.2.7',
+        bullets: [
+          'Specific display selector for the taskbar widget in Settings and Setup Wizard (Display 1, Display 2…) preserving disconnected monitor choices, plus smooth switching between displays even across mixed-DPI scaling.',
+          'Opening panels directly above the active widget, smooth mouse cursor movement without stuttering after idling, and independent fullscreen auto-hide for games and videos on the active monitor.',
+        ],
+      },
+      {
+        version: '1.1.0',
+        bullets: [
+          'Taskbar alignment option (Left / Right) with separate left and right offsets (0–7680 px) and unified "Widget display" naming.',
+        ],
+      },
+    ],
     whatsNewDismissBtn: 'Got it, show chart',
     checkUpdatesBtn: 'Check for updates',
     btnDownloadNewVersion: 'Download new version',
@@ -1450,7 +1748,80 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Windows-Taskleisteneinstellungen öffnen',
     whatsNewBadge: (ver) => `Neuigkeiten in ${ver}`,
     whatsNewTitle: 'Übersicht der Neuerungen',
-    whatsNewBody: '• Neue Einstellungsoption „Hauptfenster nur mit dem Schließen-Kreuz schließen“, sodass das Fenster beim Klicken außerhalb im Hintergrund geöffnet bleibt, sich nach dem Verschieben beim nächsten Öffnen wieder über der Taskleiste verankert und bei Auflösungs- oder Monitoränderungen automatisch sicher schließt.\n• Flüssigeres Öffnen des Hauptfensters und des Alarmmenüs direkt über der Taskleiste ohne kurzes Aufblitzen in der oberen linken Bildschirmecke beim Klicken auf das Widget, bei aktivem Alarm oder über das Kontextmenü im Infobereich.\n• Korrigierte Berechnung der erweiterten Trendpfeile (↑↑ / ↓↓) nach xDrip+-Methodik samt einheitlicher Anzeige in Diagramm, Taskleisten-Widget und Infobereich-Tooltip, blaue Hervorhebung der ↑↑ / ↓↓-Zeilen in der Trendpfeil-Hilfetabelle, strikter Versionsvergleich bei der Update-Prüfung (damit nie eine bereits installierte Version angeboten wird) sowie verbesserter Tab „Über“ mit separatem Button Neue Version herunterladen neben dem Prüfergebnis und vollständigem Zurücksetzen beim Schließen des Fensters.\n• Wählbare Sensorlaufzeit (15 Tage für Libre 2+/3+ oder 14 Tage für Libre 2/3) in Einstellungen und Assistent, genauer Countdown am letzten Tag in Stunden und Minuten, Status „Sensor: abgelaufen“ mit Ausgrauen und Alarm-Unterdrückung, Unterdrückung von Alarmen bei veralteten Daten (z. B. nach Aufwachen), Datumsanzeige bei älterer Aktualisierung, Ausgrau-Minimum an Abrufintervall gekoppelt, Schutz des Assistenten vor versehentlichem Schließen, lokalisierte LibreLinkUP-Netzwerkfehler sowie verbessertes Speichern und ↑↑ / ↓↓ im Infobereich-Tooltip.\n• Neuer Einstellungsbereich „Glukoseverlauf“ zur Auswahl der Trendpfeil-Anzeige (Standard 5-stufig vs. Erweitert 7-stufig mit ↑↑ / ↓↓ bei schneller Änderung > 2,5 mmol/l in 15 Min.), auf 1–5 Minuten begrenztes Abrufintervall und integrierte Kontexthilfe (?) direkt in den Einstellungen.\n• Zuverlässige tägliche Update-Prüfung um 14:00 Uhr (auch nach dem Aufwachen aus dem Energiesparmodus und mit Beta-Unterstützung), dezenter Update-Hinweis im Tab „Daten“, klarere manuelle Update-Statusmeldung im Tab „Über“ (mit Hinweis auf verfügbare Testversionen für Nutzer des stabilen Kanals), sofortige Hintergrundprüfung beim Beta-Wechsel, Download der neuesten Version sowie Zurücksetzen der Statusmeldung beim Schließen.\n• Gezielte Bildschirmauswahl für das Taskleisten-Widget in Einstellungen und Assistent (Bildschirm 1, Bildschirm 2…) gemäß Windows 11-Nummerierung, inklusive Beibehaltung getrennter Monitore mit automatischer Rückkehr beim erneuten Anschließen.\n• Reibungsloser Wechsel zwischen Bildschirmen auch bei unterschiedlicher DPI-Skalierung ohne Einfrieren oder Verschwinden des Widgets, exakte vertikale Zentrierung auf Haupt- und Ausweichbildschirm sowie Öffnen der Fenster direkt über dem aktiven Widget (ein geöffnetes Fenster schließt sich beim Anschließen oder Trennen eines Monitors automatisch).\n• Flüssige Mauszeiger-Bewegung ohne Ruckeln nach Inaktivität über Einstellungen, Auswahlfeldern und dem Tab „Daten“, unabhängiges automatisches Ausblenden im Vollbildmodus sowie links-/rechtsbündige Ausrichtung direkt neben dem Infobereich (bis 7680 px).',
+    whatsNewVersionHeader: (ver) => `Version ${ver}`,
+    whatsNewEntries: [
+      {
+        version: '1.3.6',
+        bullets: [
+          'Die Übersicht der Neuerungen nach einem Update zeigt nun ausschließlich Änderungen aus Versionen an, die neuer als Ihre zuvor installierte Version sind – übersichtlich nach Versionsnummer absteigend gruppiert.',
+          'Ungelesene Neuerungen bleiben sichtbar, bis Sie sie direkt über die Schaltfläche im Panel bestätigen (ein Schließen per Kreuz oder Klick außerhalb blendet sie nicht dauerhaft aus).',
+        ],
+      },
+      {
+        version: '1.3.5',
+        bullets: [
+          'Neue Einstellungsoption „Hauptfenster nur mit dem Schließen-Kreuz schließen“, sodass das Fenster beim Klicken außerhalb im Hintergrund geöffnet bleibt und sich nach dem Verschieben beim nächsten Öffnen wieder über der Taskleiste verankert.',
+          'Sicheres automatisches Schließen geöffneter Fenster bei Auflösungs- oder Monitoränderungen sowie beim Energiesparmodus.',
+        ],
+      },
+      {
+        version: '1.3.4',
+        bullets: [
+          'Flüssigeres Öffnen des Hauptfensters und des Alarmmenüs direkt über der Taskleiste ohne kurzes Aufblitzen in der oberen linken Bildschirmecke beim Klicken auf das Widget, bei aktivem Alarm oder über das Kontextmenü im Infobereich.',
+        ],
+      },
+      {
+        version: '1.3.3',
+        bullets: [
+          'Korrigierte Berechnung der erweiterten Trendpfeile (↑↑ / ↓↓) nach xDrip+-Methodik samt einheitlicher Anzeige in Diagramm, Taskleisten-Widget und Infobereich-Tooltip.',
+          'Blaue Hervorhebung der ↑↑ / ↓↓-Zeilen in der Trendpfeil-Hilfetabelle, strikter Versionsvergleich bei der Update-Prüfung sowie verbesserter Tab „Über“ mit separatem Button Neue Version herunterladen neben dem Prüfergebnis und Zurücksetzen beim Schließen.',
+        ],
+      },
+      {
+        version: '1.3.2',
+        bullets: [
+          'Wählbare Sensorlaufzeit (15 Tage für Libre 2+/3+ oder 14 Tage für Libre 2/3) in Einstellungen und Assistent, genauer Countdown am letzten Tag in Stunden und Minuten sowie Status „Sensor: abgelaufen“ mit Ausgrauen und Alarm-Unterdrückung.',
+          'Unterdrückung von Alarmen bei veralteten Daten, Datumsanzeige bei älterer Aktualisierung, Ausgrau-Minimum an Abrufintervall gekoppelt, Schutz des Assistenten vor versehentlichem Schließen, lokalisierte LibreLinkUP-Netzwerkfehler sowie verbessertes Speichern und ↑↑ / ↓↓ im Infobereich-Tooltip.',
+        ],
+      },
+      {
+        version: '1.3.1',
+        bullets: [
+          'Klarere manuelle Update-Statusmeldung im Tab „Über“ (mit Hinweis auf verfügbare Testversionen für Nutzer des stabilen Kanals) sowie Umbenennung des Standard-Trendpfeilmodus in „Standard“.',
+        ],
+      },
+      {
+        version: '1.3.0',
+        bullets: [
+          'Neuer Einstellungsbereich „Glukoseverlauf“ zur Auswahl der Trendpfeil-Anzeige (Standard 5-stufig vs. Erweitert 7-stufig mit ↑↑ / ↓↓ bei schneller Änderung > 2,5 mmol/l in 15 Min.), auf 1–5 Minuten begrenztes Abrufintervall und integrierte Kontexthilfe (?) direkt in den Einstellungen.',
+        ],
+      },
+      {
+        version: '1.2.9',
+        bullets: [
+          'Automatisches Zurücksetzen der Statusmeldung nach manueller Update-Prüfung im Tab „Über“ beim Schließen, Ausblenden oder Minimieren des Fensters.',
+        ],
+      },
+      {
+        version: '1.2.8',
+        bullets: [
+          'Zuverlässige tägliche Update-Prüfung um 14:00 Uhr (auch nach dem Aufwachen aus dem Energiesparmodus und mit Beta-Unterstützung), dezenter Update-Hinweis mit Änderungsliste im Tab „Daten“, sofortige Hintergrundprüfung beim Beta-Wechsel und direkter Download der neuesten Version.',
+        ],
+      },
+      {
+        version: '1.2.7',
+        bullets: [
+          'Gezielte Bildschirmauswahl für das Taskleisten-Widget in Einstellungen und Assistent (Bildschirm 1, Bildschirm 2…) mit Beibehaltung getrennter Monitore sowie reibungsloser Wechsel zwischen Bildschirmen auch bei unterschiedlicher DPI-Skalierung.',
+          'Öffnen der Fenster direkt über dem aktiven Widget, flüssige Mauszeiger-Bewegung ohne Ruckeln nach Inaktivität und unabhängiges automatisches Ausblenden im Vollbildmodus.',
+        ],
+      },
+      {
+        version: '1.1.0',
+        bullets: [
+          'Option „Taskleisten-Ausrichtung“ (Links / Rechts) mit getrenntem linken und rechten Abstand (0–7680 px) sowie einheitliche Bezeichnung „Widget-Anzeige“.',
+        ],
+      },
+    ],
     whatsNewDismissBtn: 'Verstanden, Diagramm zeigen',
     checkUpdatesBtn: 'Nach Updates suchen',
     btnDownloadNewVersion: 'Neue Version herunterladen',
@@ -1699,7 +2070,80 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizOpenTaskbarSettingsBtn: 'Abrir configuración de barra de tareas',
     whatsNewBadge: (ver) => `Novedades en ${ver}`,
     whatsNewTitle: 'Resumen de cambios de la actualización',
-    whatsNewBody: '• Nueva opción en Ajustes «Cerrar la ventana principal solo con la cruz (X)» para que la ventana permanezca abierta en segundo plano al hacer clic fuera, vuelva a anclarse sobre la barra al abrirse de nuevo aunque se haya arrastrado y se cierre de forma segura al cambiar la resolución o desconectar un monitor.\n• Apertura más fluida de la ventana principal y del menú de alarma directamente sobre la barra de tareas sin un breve destello en la esquina superior izquierda de la pantalla al hacer clic en el widget, durante una alarma activa o desde el menú contextual de la bandeja.\n• Cálculo corregido de flechas de tendencia ampliadas (↑↑ / ↓↓) según la metodología xDrip+ y visualización unificada entre el gráfico, el widget y la bandeja del sistema, resaltado en azul de las filas ↑↑ / ↓↓ en la tabla de ayuda de flechas, comparación estricta de versiones al buscar actualizaciones (para nunca ofrecer una versión ya instalada) y pestaña Acerca de mejorada con un botón independiente Descargar nueva versión junto al resultado y limpieza completa al cerrar la ventana.\n• Elección de duración del sensor (15 días para Libre 2+/3+ o 14 días para Libre 2/3) en Ajustes y Asistente, cuenta atrás precisa del último día en horas y minutos, estado «Sensor: finalizado» con atenuación gris y pausa de alarmas, pausa de alarmas en lecturas antiguas (p. ej. tras suspensión), fecha en actualizaciones de días anteriores, límite mínimo de atenuación ligado al intervalo, protección del Asistente frente a cierres accidentales, errores de red de LibreLinkUP localizados y mejoras en el botón Guardar y flechas ↑↑ / ↓↓ en la bandeja.\n• Nueva sección de Ajustes «Curso glucémico» para elegir la visualización de flechas de tendencia (Estándar de 5 niveles frente a Ampliado de 7 niveles con ↑↑ / ↓↓ ante cambios rápidos > 2,5 mmol/l en 15 min), intervalo de actualización acotado a 1–5 minutos y panel integrado de ayuda contextual (?) dentro de Ajustes.\n• Comprobación diaria automática y fiable a las 14:00 (incluso tras reanudar desde suspensión y con soporte beta), aviso silencioso en la pestaña Datos, resultado más claro de la comprobación manual en Acerca de (informando a usuarios del canal estable si hay una versión de prueba disponible), reevaluación inmediata del canal beta, descarga siempre de la versión más reciente y borrado del mensaje al cerrar la ventana.\n• Selector de pantalla específica para el widget en Ajustes y Asistente (Pantalla 1, Pantalla 2…) según la numeración de Windows 11, conservando la selección de monitores desconectados con restauración automática al reconectarlos.\n• Cambio fluido entre pantallas incluso con diferente escala DPI sin bloqueos ni desaparición del widget, centrado vertical preciso tanto en la pantalla elegida como en la principal de respaldo y apertura de paneles justo sobre el widget activo (cualquier ventana abierta se cierra automáticamente al conectar o desconectar un monitor).\n• Movimiento fluido del cursor del ratón sin tirones tras una pausa sobre Ajustes, listas desplegables o la pestaña Datos, ocultación automática independiente a pantalla completa y alineación a izquierda o derecha junto al área de notificación (hasta 7680 px).',
+    whatsNewVersionHeader: (ver) => `Versión ${ver}`,
+    whatsNewEntries: [
+      {
+        version: '1.3.6',
+        bullets: [
+          'El resumen de novedades tras actualizar muestra ahora únicamente los cambios de versiones más recientes que su versión anterior instalada, ordenados claramente por número de versión de más reciente a más antigua.',
+          'Las novedades pendientes permanecen visibles hasta que las confirme con el botón del propio panel (cerrar la ventana con la cruz o hacer clic fuera no las ocultará de forma permanente).',
+        ],
+      },
+      {
+        version: '1.3.5',
+        bullets: [
+          'Nueva opción en Ajustes «Cerrar la ventana principal solo con la cruz (X)» para que la ventana permanezca abierta en segundo plano al hacer clic fuera y vuelva a anclarse sobre la barra al abrirse de nuevo aunque se haya arrastrado.',
+          'Cierre automático seguro de las ventanas abiertas al cambiar la resolución, desconectar un monitor o suspender el equipo.',
+        ],
+      },
+      {
+        version: '1.3.4',
+        bullets: [
+          'Apertura más fluida de la ventana principal y del menú de alarma directamente sobre la barra de tareas sin un breve destello en la esquina superior izquierda de la pantalla al hacer clic en el widget, durante una alarma activa o desde el menú contextual de la bandeja.',
+        ],
+      },
+      {
+        version: '1.3.3',
+        bullets: [
+          'Cálculo corregido de flechas de tendencia ampliadas (↑↑ / ↓↓) según la metodología xDrip+ y visualización unificada entre el gráfico, el widget y la bandeja del sistema.',
+          'Resaltado en azul de las filas ↑↑ / ↓↓ en la tabla de ayuda de flechas, comparación estricta de versiones al buscar actualizaciones y pestaña Acerca de mejorada con un botón independiente Descargar nueva versión junto al resultado y limpieza al cerrar la ventana.',
+        ],
+      },
+      {
+        version: '1.3.2',
+        bullets: [
+          'Elección de duración del sensor (15 días para Libre 2+/3+ o 14 días para Libre 2/3) en Ajustes y Asistente, cuenta atrás precisa del último día en horas y minutos y estado «Sensor: finalizado» con atenuación gris y pausa de alarmas.',
+          'Pausa de alarmas en lecturas antiguas, fecha en actualizaciones de días anteriores, límite mínimo de atenuación ligado al intervalo, protección del Asistente frente a cierres accidentales, errores de red de LibreLinkUP localizados y mejoras en el botón Guardar y flechas ↑↑ / ↓↓ en la bandeja.',
+        ],
+      },
+      {
+        version: '1.3.1',
+        bullets: [
+          'Resultado más claro de la comprobación manual en Acerca de (informando a usuarios del canal estable si hay una versión de prueba disponible) y cambio de nombre del modo predeterminado de flechas a «Estándar».',
+        ],
+      },
+      {
+        version: '1.3.0',
+        bullets: [
+          'Nueva sección de Ajustes «Curso glucémico» para elegir la visualización de flechas de tendencia (Estándar de 5 niveles frente a Ampliado de 7 niveles con ↑↑ / ↓↓ ante cambios rápidos > 2,5 mmol/l en 15 min), intervalo de actualización acotado a 1–5 minutos y panel integrado de ayuda contextual (?) dentro de Ajustes.',
+        ],
+      },
+      {
+        version: '1.2.9',
+        bullets: [
+          'Borrado automático del mensaje de estado de la comprobación manual en Acerca de al cerrar, ocultar o minimizar la ventana.',
+        ],
+      },
+      {
+        version: '1.2.8',
+        bullets: [
+          'Comprobación diaria automática y fiable a las 14:00 (incluso tras reanudar desde suspensión y con soporte beta), aviso silencioso con cambios en la pestaña Datos, reevaluación inmediata del canal beta y descarga siempre de la versión más reciente.',
+        ],
+      },
+      {
+        version: '1.2.7',
+        bullets: [
+          'Selector de pantalla específica para el widget en Ajustes y Asistente (Pantalla 1, Pantalla 2…) conservando monitores desconectados y cambio fluido entre pantallas incluso con diferente escala DPI.',
+          'Apertura de paneles justo sobre el widget activo, movimiento fluido del cursor del ratón sin tirones tras una pausa y ocultación automática independiente a pantalla completa.',
+        ],
+      },
+      {
+        version: '1.1.0',
+        bullets: [
+          'Opción «Alineación en barra de tareas» (Izquierda / Derecha) con desplazamientos independientes a izquierda y derecha (0–7680 px) y nombre unificado «Visualización del widget».',
+        ],
+      },
+    ],
     whatsNewDismissBtn: 'Entendido, ver gráfico',
     checkUpdatesBtn: 'Buscar actualizaciones',
     btnDownloadNewVersion: 'Descargar nueva versión',
@@ -1851,3 +2295,42 @@ export function formatSensorStatus(
   const clampedDay = Math.min(totalDays, Math.max(1, Math.round(fallbackDay || 1)));
   return sn ? t.dataFooterSensorDaySn(clampedDay, totalDays, sn) : t.dataFooterSensorDay(clampedDay, totalDays);
 }
+
+function parseBaseSemVerTuple(raw: string): [number, number, number] | null {
+  const cleaned = raw.trim().replace(/^v/i, '').split('-')[0].split('+')[0];
+  const parts = cleaned.split('.');
+  if (parts.length < 2 || parts.length > 4) return null;
+  const maj = Number(parts[0]);
+  const min = Number(parts[1]);
+  const pat = parts.length >= 3 ? Number(parts[2]) : 0;
+  if (!Number.isInteger(maj) || !Number.isInteger(min) || !Number.isInteger(pat)) return null;
+  if (maj < 0 || min < 0 || pat < 0) return null;
+  return [maj, min, pat];
+}
+
+export function compareBaseSemVer(a: string, b: string): number {
+  const pa = parseBaseSemVerTuple(a);
+  const pb = parseBaseSemVerTuple(b);
+  if (!pa && !pb) return 0;
+  if (!pa) return -1;
+  if (!pb) return 1;
+  if (pa[0] !== pb[0]) return pa[0] - pb[0];
+  if (pa[1] !== pb[1]) return pa[1] - pb[1];
+  return pa[2] - pb[2];
+}
+
+export function getWhatsNewEntriesSince(
+  entries: WhatsNewVersionEntry[],
+  lastSeenVersion: string,
+  currentVersion: string,
+): WhatsNewVersionEntry[] {
+  if (!parseBaseSemVerTuple(lastSeenVersion) || !parseBaseSemVerTuple(currentVersion)) {
+    return [];
+  }
+  return entries.filter(
+    (entry) =>
+      compareBaseSemVer(entry.version, lastSeenVersion) > 0 &&
+      compareBaseSemVer(entry.version, currentVersion) <= 0,
+  );
+}
+

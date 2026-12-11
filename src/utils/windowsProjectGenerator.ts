@@ -77,7 +77,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.5-beta</Version>
+    <Version>1.3.6-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -89,7 +89,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.5.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.6.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -153,6 +153,7 @@ namespace LibreBar11.Models
         public TrendArrowMode TrendArrowMode { get; set; } = TrendArrowMode.${trendArrowModeEnum};
         public int SensorDurationDays { get; set; } = ${config.sensorDurationDays === 14 ? 14 : 15};
         public string LastSeenChangelogVersion { get; set; } = string.Empty;
+        public string LastSeenWhatsNewVersion { get; set; } = string.Empty;
         public string LastAutoUpdateCheckDate { get; set; } = string.Empty;
         public string DismissedUpdateVersion { get; set; } = string.Empty;
         public bool HasCompletedOnboarding { get; set; } = false;
@@ -227,6 +228,7 @@ namespace LibreBar11.Models
             TrendArrowMode = src.TrendArrowMode;
             SensorDurationDays = src.SensorDurationDays == 14 ? 14 : 15;
             LastSeenChangelogVersion = src.LastSeenChangelogVersion;
+            LastSeenWhatsNewVersion = src.LastSeenWhatsNewVersion;
             LastAutoUpdateCheckDate = src.LastAutoUpdateCheckDate;
             DismissedUpdateVersion = src.DismissedUpdateVersion;
             HasCompletedOnboarding = src.HasCompletedOnboarding;
@@ -355,6 +357,14 @@ namespace LibreBar11.Models
                     string json = File.ReadAllText(sourcePath, Encoding.UTF8);
                     var loaded = JsonSerializer.Deserialize<AppConfig>(json) ?? new AppConfig();
                     loaded.ClampValues();
+                    if (string.IsNullOrWhiteSpace(loaded.LastSeenWhatsNewVersion) &&
+                        !string.IsNullOrWhiteSpace(loaded.LastSeenChangelogVersion))
+                    {
+                        string normalizedLegacy = LibreBar11.Services.L.NormalizeBaseVersion(loaded.LastSeenChangelogVersion);
+                        loaded.LastSeenWhatsNewVersion = !string.IsNullOrEmpty(normalizedLegacy)
+                            ? normalizedLegacy
+                            : loaded.LastSeenChangelogVersion.Trim();
+                    }
                     if (!json.Contains("HasCompletedOnboarding", StringComparison.OrdinalIgnoreCase) &&
                         !string.IsNullOrWhiteSpace(loaded.Email) &&
                         !string.IsNullOrWhiteSpace(loaded.EncryptedPasswordBase64))
@@ -1030,7 +1040,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.5-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.6-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -3979,6 +3989,7 @@ namespace LibreBar11.Views
         <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F8FAFC"/>
         <SolidColorBrush x:Key="TextSecondaryBrush" Color="#94A3B8"/>
         <SolidColorBrush x:Key="TextCheckBrush" Color="#E2E8F0"/>
+        <SolidColorBrush x:Key="AccentTextBrush" Color="#60A5FA"/>
         <SolidColorBrush x:Key="ButtonBgBrush" Color="#2A313D"/>
         <SolidColorBrush x:Key="ButtonHoverBrush" Color="#363F4E"/>
         <SolidColorBrush x:Key="ButtonBorderBrush" Color="#3C4556"/>
@@ -4475,7 +4486,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.5-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.6-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -4483,14 +4494,23 @@ namespace LibreBar11.Views
                                 <ItemsControl x:Name="WhatsNewBodyList">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Grid Margin="0,0,0,5">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="•" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextCheckBrush}" VerticalAlignment="Top" Margin="0,0,6,0" LineHeight="{DynamicResource LhBody}"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding}" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextCheckBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
-                                            </Grid>
+                                            <StackPanel Margin="0,0,0,8">
+                                                <TextBlock Text="{Binding Header}" FontSize="{DynamicResource FsBody}" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}" Margin="0,0,0,4"/>
+                                                <ItemsControl ItemsSource="{Binding Bullets}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Grid Margin="0,0,0,4">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Grid.Column="0" Text="•" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextCheckBrush}" VerticalAlignment="Top" Margin="0,0,6,0" LineHeight="{DynamicResource LhBody}"/>
+                                                                <TextBlock Grid.Column="1" Text="{Binding}" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextCheckBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -5010,7 +5030,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.5-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.6-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -5563,7 +5583,16 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.5-beta";
+        public const string AppVersionLabel = "v1.3.6-beta";
+        public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
+
+        public static bool ShouldShowWhatsNew(string? lastSeenVersion)
+        {
+            return !string.IsNullOrWhiteSpace(lastSeenVersion) &&
+                   L.TryParseBaseVersion(lastSeenVersion, out _, out _, out _) &&
+                   L.CompareBaseVersion(CurrentBaseVersionString, lastSeenVersion) > 0 &&
+                   L.GetWhatsNewEntriesSince(lastSeenVersion, AppVersionLabel).Count > 0;
+        }
         private const int WM_DISPLAYCHANGE = 0x007E;
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
@@ -5617,6 +5646,7 @@ namespace LibreBar11.Views
         private bool _isDarkTheme = true;
         private bool _hasAppliedTheme;
         private bool _isWhatsNewPending;
+        private string _whatsNewSinceVersion = string.Empty;
         private bool _isUpdateBannerPending;
         private bool _isWizardActive;
         private bool _isWizardConnecting;
@@ -5874,6 +5904,7 @@ namespace LibreBar11.Views
                 Resources["TextPrimaryBrush"] = Freeze(Color.FromRgb(248, 250, 252));
                 Resources["TextSecondaryBrush"] = Freeze(Color.FromRgb(148, 163, 184));
                 Resources["TextCheckBrush"] = Freeze(Color.FromRgb(226, 232, 240));
+                Resources["AccentTextBrush"] = Freeze(Color.FromRgb(96, 165, 250));
                 Resources["ButtonBgBrush"] = Freeze(Color.FromRgb(42, 49, 61));
                 Resources["ButtonHoverBrush"] = Freeze(Color.FromRgb(54, 63, 78));
                 Resources["ButtonBorderBrush"] = Freeze(Color.FromRgb(60, 69, 86));
@@ -5896,6 +5927,7 @@ namespace LibreBar11.Views
                 Resources["TextPrimaryBrush"] = Freeze(Color.FromRgb(15, 23, 42));
                 Resources["TextSecondaryBrush"] = Freeze(Color.FromRgb(100, 116, 139));
                 Resources["TextCheckBrush"] = Freeze(Color.FromRgb(51, 65, 85));
+                Resources["AccentTextBrush"] = Freeze(Color.FromRgb(45, 95, 139));
                 Resources["ButtonBgBrush"] = Freeze(Color.FromRgb(241, 245, 249));
                 Resources["ButtonHoverBrush"] = Freeze(Color.FromRgb(226, 232, 240));
                 Resources["ButtonBorderBrush"] = Freeze(Color.FromRgb(203, 213, 225));
@@ -6037,22 +6069,6 @@ namespace LibreBar11.Views
         {
             if (_isUpdateBannerPending && _pendingUpdateDownload != null)
             {
-                if (_isWhatsNewPending)
-                {
-                    _isWhatsNewPending = false;
-                    _config.LastSeenChangelogVersion = AppVersionLabel;
-                    _savedSnapshot.LastSeenChangelogVersion = AppVersionLabel;
-                    try
-                    {
-                        var diskCfg = AppConfig.Load();
-                        diskCfg.LastSeenChangelogVersion = AppVersionLabel;
-                        diskCfg.Save();
-                    }
-                    catch
-                    {
-                        // Ignore non-fatal disk write failures during banner swap
-                    }
-                }
                 WhatsNewPanel.Visibility = Visibility.Collapsed;
                 UpdateAvailablePanel.Visibility = Visibility.Visible;
                 TrendCanvas.Visibility = Visibility.Collapsed;
@@ -6076,17 +6092,34 @@ namespace LibreBar11.Views
             }
         }
 
-        public void SetWhatsNewPending(bool pending)
+        public void SetWhatsNewPending(bool pending, string? sinceVersion = null)
         {
             _isWhatsNewPending = pending;
+            if (pending)
+            {
+                if (!string.IsNullOrWhiteSpace(sinceVersion))
+                    _whatsNewSinceVersion = sinceVersion.Trim();
+                else if (!string.IsNullOrWhiteSpace(_config.LastSeenWhatsNewVersion))
+                    _whatsNewSinceVersion = _config.LastSeenWhatsNewVersion.Trim();
+                WhatsNewBodyList.ItemsSource = L.GetWhatsNewEntriesSince(_whatsNewSinceVersion, AppVersionLabel);
+            }
+            else
+            {
+                _whatsNewSinceVersion = string.Empty;
+                WhatsNewBodyList.ItemsSource = null;
+            }
             SyncDataOverlayVisibility();
         }
 
         private void OnWhatsNewDismissClick(object sender, RoutedEventArgs e)
         {
+            string baseVer = CurrentBaseVersionString;
+            _config.LastSeenWhatsNewVersion = baseVer;
             _config.LastSeenChangelogVersion = AppVersionLabel;
+            _savedSnapshot.LastSeenWhatsNewVersion = baseVer;
             _savedSnapshot.LastSeenChangelogVersion = AppVersionLabel;
             var diskCfg = AppConfig.Load();
+            diskCfg.LastSeenWhatsNewVersion = baseVer;
             diskCfg.LastSeenChangelogVersion = AppVersionLabel;
             diskCfg.Save();
             SetWhatsNewPending(false);
@@ -6548,7 +6581,13 @@ namespace LibreBar11.Views
                 // What's New, Available Update & Exit Confirmation Modal
                 WhatsNewBadgeText.Text = L.F("WhatsNewBadge", AppVersionLabel);
                 WhatsNewTitleText.Text = L.T("WhatsNewTitle");
-                WhatsNewBodyList.ItemsSource = ParseBulletLines(L.T("WhatsNewBody"));
+                if (_isWhatsNewPending)
+                {
+                    string sinceVer = !string.IsNullOrWhiteSpace(_whatsNewSinceVersion)
+                        ? _whatsNewSinceVersion
+                        : _config.LastSeenWhatsNewVersion;
+                    WhatsNewBodyList.ItemsSource = L.GetWhatsNewEntriesSince(sinceVer, AppVersionLabel);
+                }
                 WhatsNewDismissBtn.Content = L.T("WhatsNewDismissBtn");
                 RenderUpdatePanelTexts();
                 ExitConfirmTitleText.Text = L.T("ExitConfirmTitle");
@@ -7535,6 +7574,7 @@ namespace LibreBar11.Views
             _config.StartWithWindows = WizAutoStartCheck.IsChecked == true;
             Win32TaskbarHelper.SetAutoStart(_config.StartWithWindows);
             _config.HasCompletedOnboarding = true;
+            _config.LastSeenWhatsNewVersion = CurrentBaseVersionString;
             _config.LastSeenChangelogVersion = AppVersionLabel;
             _config.Save();
             _savedSnapshot.CopyFrom(_config);
@@ -7667,6 +7707,7 @@ namespace LibreBar11.Views
             _config.ShowWhatsNewAfterUpdate = WizShowWhatsNewCheck.IsChecked == true;
             _config.StartWithWindows = WizAutoStartCheck.IsChecked == true;
             _config.HasCompletedOnboarding = true;
+            _config.LastSeenWhatsNewVersion = CurrentBaseVersionString;
             _config.LastSeenChangelogVersion = AppVersionLabel;
 
             Win32TaskbarHelper.SetAutoStart(_config.StartWithWindows);
@@ -8478,7 +8519,10 @@ namespace LibreBar11.Views
             if (!string.IsNullOrWhiteSpace(_config.Email) && !string.IsNullOrWhiteSpace(_config.GetPassword()))
             {
                 if (!_config.HasCompletedOnboarding)
+                {
+                    _config.LastSeenWhatsNewVersion = CurrentBaseVersionString;
                     _config.LastSeenChangelogVersion = AppVersionLabel;
+                }
                 _config.HasCompletedOnboarding = true;
             }
 
@@ -9711,10 +9755,18 @@ namespace LibreBar11
             }
             else
             {
-                if (_config.ShowWhatsNewAfterUpdate &&
-                    !string.Equals(_config.LastSeenChangelogVersion, FlyoutWindow.AppVersionLabel, StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrWhiteSpace(_config.LastSeenWhatsNewVersion) ||
+                    !L.TryParseBaseVersion(_config.LastSeenWhatsNewVersion, out _, out _, out _))
                 {
-                    _flyout.SetWhatsNewPending(true);
+                    _config.LastSeenWhatsNewVersion = FlyoutWindow.CurrentBaseVersionString;
+                    _config.LastSeenChangelogVersion = FlyoutWindow.AppVersionLabel;
+                    _config.Save();
+                    _flyout.SyncSavedSnapshotFromConfig();
+                }
+                else if (_config.ShowWhatsNewAfterUpdate &&
+                    FlyoutWindow.ShouldShowWhatsNew(_config.LastSeenWhatsNewVersion))
+                {
+                    _flyout.SetWhatsNewPending(true, _config.LastSeenWhatsNewVersion);
                     _flyout.ShowDataTab();
                     var activeWidget = _widgets.Find(w => w.IsVisible);
                     if (activeWidget != null)
@@ -10522,7 +10574,8 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.5-beta)
+4. FUNKCE APLIKACE (v1.3.6-beta)
+   - Přehled novinek po aktualizaci zobrazuje výhradně změny z verzí novějších než předchozí nainstalovaná verze uživatele (rozčleněné podle čísla verze od nejnovější po nejstarší) a zůstává viditelný až do výslovného potvrzení tlačítkem přímo v panelu.
    - Volba „Zavírat hlavní okno aplikace pouze křížkem“ v sekci Obecné v Nastavení: při zapnutí se hlavní okno při kliknutí mimo něj nezavře, přirozeně klesne do běžné vrstvy oken pod aktivní aplikaci, opětovným kliknutím na widget nebo ikonu u hodin se přenese do popředí a při změně monitorů či rozlišení se bezpečně zavře.
    - Čisté otevírání hlavního okna i nabídky alarmu přímo nad hlavním panelem bez krátkého probliknutí v levém horním rohu obrazovky při kliknutí na widget, během aktivního alarmu nebo při přepínání z kontextové nabídky ikony u hodin.
    - Přesnější výpočet rozšířených trendových šipek (↑↑ / ↓↓) podle metodiky xDrip+ sjednocený mezi grafem, widgetem na liště a tooltipem ikony u hodin, modré zvýraznění řádků ↑↑ / ↓↓ v tabulce nápovědy trendových šipek, přísné porovnávání verzí při kontrole aktualizací a samostatné tlačítko „Stáhnout novou verzi“ vedle výsledku kontroly v záložce O aplikaci s kompletním vymazáním stavu po zavření okna.

@@ -4,6 +4,13 @@
 
 ---
 
+## [1.3.6-beta] - 2026-12-10
+- **Přehled novinek po aktualizaci zobrazuje pouze změny novější než vaše předchozí verze**
+  - Místo jednoho nerozděleného souhrnu všech minulých úprav používá `Services/LocalizationService.cs` strukturovaný seznam verzovaných záznamů `WhatsNew_1_1_0` až `WhatsNew_1_3_6` ve všech 6 jazycích (`WhatsNewVersionEntry` se záhlavím `Verze {0}` a odsazenými odrážkami `WhatsNewBodyList` v `FlyoutWindow.xaml`).
+  - Při spuštění porovnává `App.xaml.cs` základní trojčíslí verze (`Major.Minor.Patch` bez přípony `-beta` přes `L.TryParseBaseVersion` a `L.CompareBaseVersion`) s hodnotou `LastSeenWhatsNewVersion` v `AppConfig`: při čisté první instalaci ji tiše nastaví na aktuální základní verzi bez otevření panelu, stávajícím uživatelům přecházejícím ze starších verzí ji jednorázově migruje ze staršího pole `LastSeenChangelogVersion` v `AppConfig.Load()` a zobrazí výhradně záznamy splňující `lastSeen < entry <= current` seřazené od nejnovější verze po nejstarší.
+- **Novinky po aktualizaci zůstávají zobrazené, dokud je nepotvrdíte tlačítkem v panelu**
+  - Hodnota `LastSeenWhatsNewVersion` se zapisuje na disk a `WhatsNewPanel` se skryje výhradně po kliknutí na potvrzovací tlačítko přímo uvnitř panelu (`OnWhatsNewDismissClick`); zavření hlavního okna křížkem, kliknutí mimo okno ani případné zobrazení tichého banneru nové aktualizace (`SyncDataOverlayVisibility`) stav neoznačí jako přečtený, takže se neodsouhlasené novinky při dalším otevření okna znovu ukážou.
+
 ## [1.3.5-beta] - 2026-12-11
 - **Přidána možnost nechat hlavní okno otevřené na pozadí a zavírat ho pouze křížkem**
   - V sekci *Obecné, motiv a jazyk* přibyla nová volba `CloseWindowOnlyWithX` (*„Zavírat hlavní okno aplikace pouze křížkem“*, výchozí `false`) s nápovědným popisem ve všech 6 jazycích.
