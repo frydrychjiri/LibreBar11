@@ -4,6 +4,14 @@
 
 ---
 
+## [1.3.5-beta] - 2026-12-11
+- **Přidána možnost nechat hlavní okno otevřené na pozadí a zavírat ho pouze křížkem**
+  - V sekci *Obecné, motiv a jazyk* přibyla nová volba `CloseWindowOnlyWithX` (*„Zavírat hlavní okno aplikace pouze křížkem“*, výchozí `false`) s nápovědným popisem ve všech 6 jazycích.
+  - Při aktivní volbě událost `FlyoutWindow.Deactivated` ignoruje ztrátu fokusu při kliknutí mimo okno, okno dynamicky přepne `Topmost` na `false` (přes `SyncWindowTopmost()`) tak, aby přirozeně ustupovalo jiným aplikacím, a případné přetažení myší (`OnHeaderDrag`) se neukládá do konfigurace, takže se okno po zavření křížkem příště znovu ukotví nad widget nebo oznamovací oblast.
+  - Opětovné kliknutí na widget na liště nebo ikonu u hodin při již otevřeném okně v tomto režimu okno nezavře ani neduplikuje, ale přenese ho zpět do popředí (`BringToForeground()` s obnovou případné minimalizace).
+- **Bezpečné automatické zavření okna při odpojení monitoru, změně rozlišení nebo uspání počítače**
+  - Okno `FlyoutWindow` sleduje systémovou zprávu `WM_DISPLAYCHANGE` (`0x007E`) přes `HwndSourceHook` vedle stávající události `SystemEvents.DisplaySettingsChanged` a současně `App.OnPowerModeChanged` reaguje na `PowerModes.Suspend` i `PowerModes.Resume` okamžitým zavřením otevřených vyskakovacích oken (`HideForDisplayChange()` / `CloseOpenPopupsOnDisplayChange()`), aby žádné okno nezůstalo mimo viditelnou obrazovku nebo se špatným DPI měřítkem.
+
 ## [1.3.4-beta] - 2026-12-10
 - **Odstraněno krátké probliknutí hlavního okna a nabídky alarmu v levém horním rohu obrazovky při jejich otevření**
   - Okna `FlyoutWindow` a `AlarmMenuWindow` mají v XAML explicitně nastaveno `WindowStartupLocation="Manual"`, `Left="-10000"`, `Top="-10000"` a `Opacity="0"`, takže se při zobrazení nikdy na zlomek sekundy nevykreslí na výchozí pozici `(0, 0)` ani na provizorních souřadnicích pracovního prostoru.

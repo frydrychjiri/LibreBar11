@@ -37,6 +37,7 @@ export const DEFAULT_VERIFICATION_CONFIG: WindowsAppConfig = {
   startWithWindows: true,
   includeBetaUpdates: false,
   showWhatsNewAfterUpdate: true,
+  closeWindowOnlyWithX: false,
   trendArrowMode: 'official',
   expandConnectionSection: false,
   expandWidgetSection: true,

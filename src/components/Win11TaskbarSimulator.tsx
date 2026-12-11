@@ -88,6 +88,7 @@ function pickSettingsSnapshot(cfg: WindowsAppConfig): string {
     startWithWindows: cfg.startWithWindows,
     includeBetaUpdates: cfg.includeBetaUpdates,
     showWhatsNewAfterUpdate: cfg.showWhatsNewAfterUpdate,
+    closeWindowOnlyWithX: cfg.closeWindowOnlyWithX,
   });
 }
 
@@ -556,7 +557,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     }
     setAlarmMenuOpen(false);
     if (flyoutOpen) {
-      setFlyoutOpen(false);
+      if (!config.closeWindowOnlyWithX) {
+        setFlyoutOpen(false);
+      }
     } else {
       if (resumeTabOnNextOpenRef.current) {
         resumeTabOnNextOpenRef.current = false;
@@ -707,7 +710,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.3.4-beta')}
+              {s.whatsNewBadge('v1.3.5-beta')}
             </button>
             <button
               type="button"
@@ -972,7 +975,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
       <div className="border border-slate-300 rounded-xl overflow-hidden bg-slate-900">
         <div
           onClick={() => {
-            if (!wizardOpen && !disclaimerOpen) setFlyoutOpen(false);
+            if (!wizardOpen && !disclaimerOpen && !config.closeWindowOnlyWithX) setFlyoutOpen(false);
             setAlarmMenuOpen(false);
           }}
           className="relative min-h-[490px] flex flex-col justify-end p-4 overflow-hidden"
@@ -2046,7 +2049,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         {simUpdateAvailable ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.4-beta' : '1.4.0')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.6-beta' : '1.4.0')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -2075,7 +2078,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         ) : whatsNewOpen ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                              {s.whatsNewBadge('v1.3.4-beta')}
+                              {s.whatsNewBadge('v1.3.5-beta')}
                             </span>
                             <div className={`${fs.wizTitle} font-bold`}>{s.whatsNewTitle}</div>
                             <ul
@@ -2984,6 +2987,15 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               />
                               <span>{s.showWhatsNewLabel}</span>
                             </label>
+                            <label className="flex items-center gap-2 cursor-pointer" title={s.closeWindowOnlyWithXTip}>
+                              <input
+                                type="checkbox"
+                                checked={config.closeWindowOnlyWithX}
+                                onChange={(e) => onConfigChange({ closeWindowOnlyWithX: e.target.checked })}
+                                className="accent-[#2D5F8B]"
+                              />
+                              <span>{s.closeWindowOnlyWithXLabel}</span>
+                            </label>
                           </div>
                         )}
                       </div>
@@ -3270,7 +3282,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.3.4-beta <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.3.5-beta <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -3293,7 +3305,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                             {simUpdateAvailable ? (
                               <div className="flex items-center justify-between gap-2">
                                 <div className="text-emerald-500 font-medium">
-                                  {s.updateAvailable(config.includeBetaUpdates ? 'v1.3.5-beta' : 'v1.4.0')}
+                                  {s.updateAvailable(config.includeBetaUpdates ? 'v1.3.6-beta' : 'v1.4.0')}
                                 </div>
                                 <button
                                   type="button"
@@ -3308,7 +3320,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               </div>
                             ) : config.includeBetaUpdates ? (
                               <div className="text-emerald-500 font-medium">
-                                {s.updateUpToDate('v1.3.4-beta')}
+                                {s.updateUpToDate('v1.3.5-beta')}
                               </div>
                             ) : (
                               <>
@@ -3316,7 +3328,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   {s.updateUpToDateMainOnly('v1.3.0')}
                                 </div>
                                 <div className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}>
-                                  {s.updateBetaAvailableHint('v1.3.4-beta')}
+                                  {s.updateBetaAvailableHint('v1.3.5-beta')}
                                 </div>
                               </>
                             )}

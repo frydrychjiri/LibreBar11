@@ -101,6 +101,7 @@ export default function App() {
     startWithWindows: true,
     includeBetaUpdates: false,
     showWhatsNewAfterUpdate: true,
+    closeWindowOnlyWithX: false,
     trendArrowMode: 'official',
     expandConnectionSection: false,
     expandWidgetSection: true,

@@ -536,6 +536,18 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
               />
               <span>Zobrazit přehled novinek po aktualizaci aplikace</span>
             </label>
+            <label
+              className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer"
+              title="Pokud je zapnuto, hlavní okno se při kliknutí mimo něj nezavře, ale zůstane na pozadí, dokud nekliknete na křížek."
+            >
+              <input
+                type="checkbox"
+                checked={config.closeWindowOnlyWithX}
+                onChange={(e) => onConfigChange({ closeWindowOnlyWithX: e.target.checked })}
+                className="rounded border-slate-300 accent-[#2D5F8B]"
+              />
+              <span>Zavírat hlavní okno aplikace pouze křížkem</span>
+            </label>
           </div>
         </div>
       </div>

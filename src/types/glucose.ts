@@ -88,6 +88,7 @@ export interface WindowsAppConfig {
   startWithWindows: boolean;
   includeBetaUpdates: boolean;
   showWhatsNewAfterUpdate: boolean;
+  closeWindowOnlyWithX: boolean;
   trendArrowMode: TrendArrowMode;
   expandConnectionSection: boolean;
   expandWidgetSection: boolean;

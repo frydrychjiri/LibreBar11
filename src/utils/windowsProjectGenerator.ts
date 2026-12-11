@@ -77,7 +77,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.4-beta</Version>
+    <Version>1.3.5-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -89,7 +89,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.4.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.5.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -149,6 +149,7 @@ namespace LibreBar11.Models
         public bool StartWithWindows { get; set; } = ${config.startWithWindows ? 'true' : 'false'};
         public bool IncludeBetaUpdates { get; set; } = ${config.includeBetaUpdates ? 'true' : 'false'};
         public bool ShowWhatsNewAfterUpdate { get; set; } = ${config.showWhatsNewAfterUpdate ? 'true' : 'false'};
+        public bool CloseWindowOnlyWithX { get; set; } = ${config.closeWindowOnlyWithX ? 'true' : 'false'};
         public TrendArrowMode TrendArrowMode { get; set; } = TrendArrowMode.${trendArrowModeEnum};
         public int SensorDurationDays { get; set; } = ${config.sensorDurationDays === 14 ? 14 : 15};
         public string LastSeenChangelogVersion { get; set; } = string.Empty;
@@ -222,6 +223,7 @@ namespace LibreBar11.Models
             StartWithWindows = src.StartWithWindows;
             IncludeBetaUpdates = src.IncludeBetaUpdates;
             ShowWhatsNewAfterUpdate = src.ShowWhatsNewAfterUpdate;
+            CloseWindowOnlyWithX = src.CloseWindowOnlyWithX;
             TrendArrowMode = src.TrendArrowMode;
             SensorDurationDays = src.SensorDurationDays == 14 ? 14 : 15;
             LastSeenChangelogVersion = src.LastSeenChangelogVersion;
@@ -1028,7 +1030,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.4-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.5-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -3939,7 +3941,7 @@ namespace LibreBar11.Views
         AllowsTransparency="True"
         Background="Transparent"
         ResizeMode="NoResize"
-        Topmost="True"
+        Topmost="False"
         ShowInTaskbar="False"
         PreviewKeyDown="OnWindowPreviewKeyDown"
         Foreground="{DynamicResource TextPrimaryBrush}">
@@ -4473,7 +4475,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.4-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.5-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -4945,7 +4947,8 @@ namespace LibreBar11.Views
                             </Grid>
                             <CheckBox x:Name="AutoStartCheck" Content="Spouštět automaticky po startu Windows 11" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
                             <CheckBox x:Name="IncludeBetaUpdatesCheck" Content="Zahrnout testovací (beta) verze při kontrole aktualizací" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
-                            <CheckBox x:Name="ShowWhatsNewCheck" Content="Zobrazit přehled novinek po aktualizaci aplikace" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,2"/>
+                            <CheckBox x:Name="ShowWhatsNewCheck" Content="Zobrazit přehled novinek po aktualizaci aplikace" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
+                            <CheckBox x:Name="CloseWindowOnlyWithXCheck" Content="Zavírat hlavní okno aplikace pouze křížkem" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,2"/>
                         </StackPanel>
                     </Expander>
                 </StackPanel>
@@ -5007,7 +5010,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.4-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.5-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -5548,6 +5551,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
@@ -5559,7 +5563,8 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.4-beta";
+        public const string AppVersionLabel = "v1.3.5-beta";
+        private const int WM_DISPLAYCHANGE = 0x007E;
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
@@ -5714,12 +5719,14 @@ namespace LibreBar11.Views
 
             Activated += (_, _) => Win32TaskbarHelper.RefreshForegroundLocationHook();
 
+            SourceInitialized += (_, _) => AttachFlyoutHwndHook();
+
             SizeChanged += OnWindowSizeChanged;
 
             Deactivated += (_, _) =>
             {
-                if (_isWizardActive)
-                    return; // Keep wizard visible during Alt+Tab to browser / password manager
+                if (_isWizardActive || _config.CloseWindowOnlyWithX)
+                    return; // Keep wizard or X-close-only window open on focus loss
                 ExitConfirmOverlay.Visibility = Visibility.Collapsed;
                 HandleWindowHideOrMinimizeCleanup();
                 LastDeactivatedUtc = DateTime.UtcNow;
@@ -5728,6 +5735,49 @@ namespace LibreBar11.Views
                 Win32TaskbarHelper.RefreshForegroundLocationHook();
                 ClosedOrHidden?.Invoke();
             };
+        }
+
+        private HwndSource? _flyoutHwndSource;
+
+        private void AttachFlyoutHwndHook()
+        {
+            var handle = new WindowInteropHelper(this).Handle;
+            if (handle == IntPtr.Zero) return;
+            if (_flyoutHwndSource != null && !_flyoutHwndSource.IsDisposed) return;
+            _flyoutHwndSource = HwndSource.FromHwnd(handle);
+            _flyoutHwndSource?.AddHook(OnFlyoutWndProc);
+        }
+
+        private IntPtr OnFlyoutWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WM_DISPLAYCHANGE && IsVisible)
+            {
+                Dispatcher.BeginInvoke(HideForDisplayChange);
+            }
+            return IntPtr.Zero;
+        }
+
+        private void SyncWindowTopmost()
+        {
+            Topmost = !_config.CloseWindowOnlyWithX;
+        }
+
+        public void BringToForeground()
+        {
+            if (!IsVisible) return;
+            if (WindowState == WindowState.Minimized)
+                WindowState = WindowState.Normal;
+            if (_config.CloseWindowOnlyWithX)
+            {
+                Topmost = true;
+                Activate();
+                Topmost = false;
+            }
+            else
+            {
+                Topmost = true;
+                Activate();
+            }
         }
 
         private void PrepareOffscreenHide()
@@ -6168,6 +6218,15 @@ namespace LibreBar11.Views
             IncludeBetaUpdatesCheck.Unchecked += onBetaCheck;
             ShowWhatsNewCheck.Checked += onNonVisualCheck;
             ShowWhatsNewCheck.Unchecked += onNonVisualCheck;
+            RoutedEventHandler onCloseOnlyWithXCheck = (_, _) =>
+            {
+                if (_isInitializing) return;
+                _config.CloseWindowOnlyWithX = CloseWindowOnlyWithXCheck.IsChecked == true;
+                SyncWindowTopmost();
+                OnSettingsInputEdited(affectsVisuals: false);
+            };
+            CloseWindowOnlyWithXCheck.Checked += onCloseOnlyWithXCheck;
+            CloseWindowOnlyWithXCheck.Unchecked += onCloseOnlyWithXCheck;
         }
 
         private void ApplySettingsPreviewToConfig()
@@ -6246,6 +6305,8 @@ namespace LibreBar11.Views
             _config.ShowPatientNameInHeader = ShowNameHeaderCheck.IsChecked == true;
             _config.ShowUnitInTaskbar = ShowUnitCheck.IsChecked == true;
             _config.ShowAgeInTaskbar = ShowAgeCheck.IsChecked == true;
+            _config.CloseWindowOnlyWithX = CloseWindowOnlyWithXCheck.IsChecked == true;
+            SyncWindowTopmost();
 
             SnoozeMinBtn.Content = L.F("BtnSnoozeMinutesShort", _config.SnoozeMinutes);
             UpdateHeaderPatientVisibility();
@@ -6341,6 +6402,7 @@ namespace LibreBar11.Views
             if ((AutoStartCheck.IsChecked == true) != _savedSnapshot.StartWithWindows) return true;
             if ((IncludeBetaUpdatesCheck.IsChecked == true) != _savedSnapshot.IncludeBetaUpdates) return true;
             if ((ShowWhatsNewCheck.IsChecked == true) != _savedSnapshot.ShowWhatsNewAfterUpdate) return true;
+            if ((CloseWindowOnlyWithXCheck.IsChecked == true) != _savedSnapshot.CloseWindowOnlyWithX) return true;
 
             return false;
         }
@@ -6478,6 +6540,8 @@ namespace LibreBar11.Views
                 AutoStartCheck.Content = L.T("ChkAutoStart");
                 IncludeBetaUpdatesCheck.Content = L.T("ChkIncludeBeta");
                 ShowWhatsNewCheck.Content = L.T("ChkShowWhatsNew");
+                CloseWindowOnlyWithXCheck.Content = L.T("ChkCloseWindowOnlyWithX");
+                CloseWindowOnlyWithXCheck.ToolTip = L.T("ChkCloseWindowOnlyWithXTip");
                 DiscardButton.Content = L.T("BtnDiscardChanges");
                 ExitBtn.Content = L.T("BtnExit");
 
@@ -6814,19 +6878,24 @@ namespace LibreBar11.Views
 
             if (IsVisible && Opacity >= 0.99 && Left > -5000 && Top > -5000)
             {
-                UpdateLayout();
-                Win32TaskbarHelper.ApplyPopupPositionAboveSource(
-                    this,
-                    _anchorWidget,
-                    _anchorMonitorHandle,
-                    _anchorTaskbarHwnd,
-                    _anchorAlignment,
-                    _anchorTrayOnly);
-                Activate();
+                SyncWindowTopmost();
+                if (!_config.CloseWindowOnlyWithX)
+                {
+                    UpdateLayout();
+                    Win32TaskbarHelper.ApplyPopupPositionAboveSource(
+                        this,
+                        _anchorWidget,
+                        _anchorMonitorHandle,
+                        _anchorTaskbarHwnd,
+                        _anchorAlignment,
+                        _anchorTrayOnly);
+                }
+                BringToForeground();
                 return;
             }
 
             int seq = ++_showSequence;
+            SyncWindowTopmost();
             Opacity = 0;
             Left = -10000;
             Top = -10000;
@@ -6852,7 +6921,7 @@ namespace LibreBar11.Views
                     return;
 
                 Opacity = 1;
-                Activate();
+                BringToForeground();
             });
         }
 
@@ -7055,6 +7124,8 @@ namespace LibreBar11.Views
                 AutoStartCheck.IsChecked = _config.StartWithWindows;
                 IncludeBetaUpdatesCheck.IsChecked = _config.IncludeBetaUpdates;
                 ShowWhatsNewCheck.IsChecked = _config.ShowWhatsNewAfterUpdate;
+                CloseWindowOnlyWithXCheck.IsChecked = _config.CloseWindowOnlyWithX;
+                SyncWindowTopmost();
                 UpdatePlacementDependentControls();
                 RefreshThresholdInputs(_config.Unit == GlucoseUnit.MmolL);
                 SetExpandersFromConfig();
@@ -8392,6 +8463,8 @@ namespace LibreBar11.Views
             _config.StartWithWindows = AutoStartCheck.IsChecked == true;
             _config.IncludeBetaUpdates = IncludeBetaUpdatesCheck.IsChecked == true;
             _config.ShowWhatsNewAfterUpdate = ShowWhatsNewCheck.IsChecked == true;
+            _config.CloseWindowOnlyWithX = CloseWindowOnlyWithXCheck.IsChecked == true;
+            SyncWindowTopmost();
             _config.ExpandConnectionSection = ConnectionExpander.IsExpanded;
             _config.ExpandWidgetSection = WidgetPropsExpander.IsExpanded;
             _config.ExpandTargetChartSection = TargetsChartExpander.IsExpanded;
@@ -9920,9 +9993,18 @@ namespace LibreBar11
 
         private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
         {
-            if (e.Mode == PowerModes.Resume && !_isShuttingDown)
+            if (_isShuttingDown) return;
+            if (e.Mode == PowerModes.Resume)
             {
-                Dispatcher.BeginInvoke(CheckDailyAutoUpdateDue);
+                Dispatcher.BeginInvoke(() =>
+                {
+                    CloseOpenPopupsOnDisplayChange();
+                    CheckDailyAutoUpdateDue();
+                });
+            }
+            else if (e.Mode == PowerModes.Suspend)
+            {
+                Dispatcher.BeginInvoke(CloseOpenPopupsOnDisplayChange);
             }
         }
 
@@ -10294,7 +10376,10 @@ namespace LibreBar11
 
             if (_flyout.IsVisible)
             {
-                _flyout.HideSafely();
+                if (_config.CloseWindowOnlyWithX)
+                    _flyout.BringToForeground();
+                else
+                    _flyout.HideSafely();
                 EnsureAllWidgetsAboveTaskbar();
             }
             else
@@ -10437,7 +10522,8 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.4-beta)
+4. FUNKCE APLIKACE (v1.3.5-beta)
+   - Volba „Zavírat hlavní okno aplikace pouze křížkem“ v sekci Obecné v Nastavení: při zapnutí se hlavní okno při kliknutí mimo něj nezavře, přirozeně klesne do běžné vrstvy oken pod aktivní aplikaci, opětovným kliknutím na widget nebo ikonu u hodin se přenese do popředí a při změně monitorů či rozlišení se bezpečně zavře.
    - Čisté otevírání hlavního okna i nabídky alarmu přímo nad hlavním panelem bez krátkého probliknutí v levém horním rohu obrazovky při kliknutí na widget, během aktivního alarmu nebo při přepínání z kontextové nabídky ikony u hodin.
    - Přesnější výpočet rozšířených trendových šipek (↑↑ / ↓↓) podle metodiky xDrip+ sjednocený mezi grafem, widgetem na liště a tooltipem ikony u hodin, modré zvýraznění řádků ↑↑ / ↓↓ v tabulce nápovědy trendových šipek, přísné porovnávání verzí při kontrole aktualizací a samostatné tlačítko „Stáhnout novou verzi“ vedle výsledku kontroly v záložce O aplikaci s kompletním vymazáním stavu po zavření okna.
    - Volba životnosti senzoru (15 dní pro Libre 2+/3+ nebo 14 dní pro Libre 2/3) v Nastavení i Průvodci, přesný odpočet posledního dne v hodinách a minutách, stav „Senzor: skončil“ se zešednutím a potlačením alarmů, potlačení alarmů u zastaralých dat (např. po probuzení PC), zobrazení data u starší aktualizace, provázání minima zešednutí s intervalem obnovy (Interval obnovy + 1 min), ochrana Průvodce před nechtěným zavřením, lokalizované síťové chyby LibreLinkUP a vylepšení tlačítka Uložit i tooltipu ikony u hodin (včetně ↑↑ / ↓↓).
