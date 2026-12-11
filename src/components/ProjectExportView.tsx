@@ -192,12 +192,13 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             />
           </div>
 
-          <div>
+          <div className={!config.blinkOnAlarm ? 'opacity-45 pointer-events-none' : ''}>
             <label className="block text-xs font-medium text-slate-600 mb-1">
               Alarm nízké glykémie ({config.unit === 'mmol' ? `${mgdlToMmol(config.lowThresholdMgDl).toFixed(1)} mmol/l` : `${config.lowThresholdMgDl} mg/dl`})
             </label>
             <NumericStepperInput
               heightClass="h-10"
+              disabled={!config.blinkOnAlarm}
               ariaLabel={`Alarm nízké glykémie (${unitStr})`}
               value={config.unit === 'mmol' ? mgdlToMmol(config.lowThresholdMgDl) : config.lowThresholdMgDl}
               step={config.unit === 'mmol' ? 0.1 : 5}
@@ -211,12 +212,13 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             />
           </div>
 
-          <div>
+          <div className={!config.blinkOnAlarm ? 'opacity-45 pointer-events-none' : ''}>
             <label className="block text-xs font-medium text-slate-600 mb-1">
               Alarm vysoké glykémie ({config.unit === 'mmol' ? `${mgdlToMmol(config.highThresholdMgDl).toFixed(1)} mmol/l` : `${config.highThresholdMgDl} mg/dl`})
             </label>
             <NumericStepperInput
               heightClass="h-10"
+              disabled={!config.blinkOnAlarm}
               ariaLabel={`Alarm vysoké glykémie (${unitStr})`}
               value={config.unit === 'mmol' ? mgdlToMmol(config.highThresholdMgDl) : config.highThresholdMgDl}
               step={config.unit === 'mmol' ? 0.1 : 5}
@@ -489,7 +491,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
                 onChange={(e) => onConfigChange({ blinkOnAlarm: e.target.checked })}
                 className="rounded border-slate-300 accent-[#2D5F8B]"
               />
-              <span>Blikat při překročení prahů alarmu</span>
+              <span>Blikat při překročení prahu alarmu</span>
             </label>
             <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
               <input

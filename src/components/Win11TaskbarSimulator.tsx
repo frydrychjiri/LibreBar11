@@ -50,6 +50,7 @@ interface Win11TaskbarSimulatorProps {
   snoozeUntilMs: number | null;
   onAcknowledgeAlarm: () => void;
   onSnoozeForMinutes: () => void;
+  onResetAlarmSnoozeOnStale?: () => void;
   onConfigChange: (patch: Partial<WindowsAppConfig>) => void;
 }
 
@@ -127,6 +128,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   snoozeUntilMs,
   onAcknowledgeAlarm,
   onSnoozeForMinutes,
+  onResetAlarmSnoozeOnStale,
   onConfigChange,
 }) => {
   const [flyoutOpen, setFlyoutOpen] = useState(true);
@@ -146,7 +148,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [aboutUpdateChecked, setAboutUpdateChecked] = useState(false);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.5' | '1.3.3' | '1.3.0' | '1.0.0'>('1.3.5');
+  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.6' | '1.3.5' | '1.3.3' | '1.3.0' | '1.0.0'>('1.3.6');
   const [simUpdateAvailable, setSimUpdateAvailable] = useState(false);
   const [wizTaskbarToastOpen, setWizTaskbarToastOpen] = useState(false);
   const [supportRevealed, setSupportRevealed] = useState(false);
@@ -158,7 +160,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [dpiScale, setDpiScale] = useState<'100' | '125' | '150'>('100');
   const [simMonitorCount, setSimMonitorCount] = useState<1 | 2>(2);
   const [blinkPhase, setBlinkPhase] = useState(false);
-  const [settingsHelpTopic, setSettingsHelpTopic] = useState<'none' | 'trendArrowMode' | 'pollInterval' | 'staleMinutes'>('none');
+  const [settingsHelpTopic, setSettingsHelpTopic] = useState<'none' | 'trendArrowMode' | 'pollInterval' | 'staleMinutes' | 'alarms'>('none');
 
   const canvas16Ref = useRef<HTMLCanvasElement | null>(null);
   const canvas24Ref = useRef<HTMLCanvasElement | null>(null);
@@ -232,6 +234,12 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const age = formatReadingAge(effectiveTimestamp, nowMs, config.ageDisplayMode);
   const isStale = config.enableStaleGrayout && age.minutes >= config.staleMinutes;
   const suppressVisual = isStale || sensorExpired;
+
+  useEffect(() => {
+    if (suppressVisual) {
+      onResetAlarmSnoozeOnStale?.();
+    }
+  }, [suppressVisual, onResetAlarmSnoozeOnStale]);
   const effectiveTrendCode = computeEffectiveTrendCode({
     officialTrend: trendCode,
     currentMgDl,
@@ -712,7 +720,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.3.6-beta')}
+              {s.whatsNewBadge('v1.3.7-beta')}
             </button>
             <button
               type="button"
@@ -1927,13 +1935,13 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                     <div className="p-4 space-y-3">
                       {effectiveActiveAlarm !== 'none' && (
                         <div
-                          className="rounded-lg border px-3 py-2 flex items-center justify-between gap-3"
+                          className="rounded-lg border px-3 py-2 flex flex-wrap items-center justify-between gap-2.5"
                           style={{
                             borderColor: glycemia.accentHex,
                             backgroundColor: `${glycemia.accentHex}1F`,
                           }}
                         >
-                          <div className={fs.control}>
+                          <div className={`${fs.control} min-w-0 flex-1`}>
                             <div className="font-semibold" style={{ color: glycemia.accentHex }}>
                               {glycemia.label} ({valStr} {unitStr})
                             </div>
@@ -1946,7 +1954,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                             </div>
                           </div>
                           {!isAlarmAcknowledged && !isAlarmSnoozed && (
-                            <div className="flex items-center gap-1.5 shrink-0">
+                            <div className="flex flex-wrap items-center justify-end gap-1.5 max-w-full">
                               <button
                                 type="button"
                                 onClick={onSnoozeForMinutes}
@@ -1961,7 +1969,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               <button
                                 type="button"
                                 onClick={onAcknowledgeAlarm}
-                                className={`px-3 py-1.5 rounded-md ${fs.control} font-semibold bg-[#2D5F8B] hover:bg-[#244E73] text-white whitespace-nowrap cursor-pointer`}
+                                className={`px-3 py-1.5 rounded-md ${fs.control} font-semibold bg-[#2D5F8B] hover:bg-[#244E73] text-white whitespace-normal text-center leading-snug cursor-pointer`}
                               >
                                 {s.snoozeAlarm}
                               </button>
@@ -2051,7 +2059,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         {simUpdateAvailable ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.7-beta' : '1.4.0')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.8-beta' : '1.4.0')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -2081,10 +2089,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                                {s.whatsNewBadge('v1.3.6-beta')}
+                                {s.whatsNewBadge('v1.3.7-beta')}
                               </span>
                               <div className="flex items-center gap-1 text-[10px]">
-                                {(['1.3.5', '1.3.3', '1.3.0', '1.0.0'] as const).map((ver) => (
+                                {(['1.3.6', '1.3.3', '1.3.0', '1.0.0'] as const).map((ver) => (
                                   <button
                                     key={ver}
                                     type="button"
@@ -2109,7 +2117,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'
                               }`}
                             >
-                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.6').map((entry) => (
+                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.7').map((entry) => (
                                 <div key={entry.version} className="space-y-1">
                                   <div className={`font-semibold ${isDarkTaskbar ? 'text-[#60A5FA]' : 'text-[#2D5F8B]'}`}>
                                     {s.whatsNewVersionHeader(entry.version)}
@@ -2794,27 +2802,56 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => onConfigChange({ expandAlarmsSection: !config.expandAlarmsSection })}
-                          className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
-                        >
-                          <span className="font-semibold">{s.secAlarms}</span>
-                          {config.expandAlarmsSection ? (
-                            <ChevronUp className="w-4 h-4 opacity-70 shrink-0" />
-                          ) : (
-                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
-                          )}
-                        </button>
+                        <div className="px-3 py-2.5 flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onConfigChange({ expandAlarmsSection: !config.expandAlarmsSection })}
+                            className="flex-1 flex items-center justify-between gap-2 text-left cursor-pointer"
+                          >
+                            <span className="font-semibold">{s.secAlarms}</span>
+                            {config.expandAlarmsSection ? (
+                              <ChevronUp className="w-4 h-4 opacity-70 shrink-0" />
+                            ) : (
+                              <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            title={s.helpTopicTooltip}
+                            aria-label={`${s.secAlarms} — ${s.helpTopicTooltip}`}
+                            onClick={() => setSettingsHelpTopic('alarms')}
+                            className={`w-[18px] h-[18px] rounded-full border text-[11px] font-bold leading-none flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                              isDarkTaskbar
+                                ? 'bg-[#2A313D] border-[#3C4556] text-slate-300 hover:bg-[#363F4E] hover:text-white'
+                                : 'bg-slate-100 border-slate-300 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                            }`}
+                          >
+                            ?
+                          </button>
+                        </div>
                         {config.expandAlarmsSection && (
                           <div className="px-3 pb-3 space-y-2">
-                            <div className="grid grid-cols-3 gap-2">
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={config.blinkOnAlarm}
+                                onChange={(e) => onConfigChange({ blinkOnAlarm: e.target.checked })}
+                                className="accent-[#2D5F8B]"
+                              />
+                              <span>{s.blinkOnAlarmLabel}</span>
+                            </label>
+                            <div
+                              className={`grid grid-cols-2 gap-2 ${
+                                !config.blinkOnAlarm ? 'opacity-45 pointer-events-none' : ''
+                              }`}
+                            >
                               <div>
                                 <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.alarmLowLabel(unitStr)}</div>
                                 <NumericStepperInput
                                   dark={isDarkTaskbar}
                                   fontSizeClass={fs.control}
                                   ariaLabel={s.alarmLowLabel(unitStr)}
+                                  disabled={!config.blinkOnAlarm}
                                   value={config.unit === 'mmol' ? mgdlToMmol(config.lowThresholdMgDl) : config.lowThresholdMgDl}
                                   step={config.unit === 'mmol' ? 0.1 : 5}
                                   min={config.unit === 'mmol' ? 1.0 : 18}
@@ -2832,6 +2869,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   dark={isDarkTaskbar}
                                   fontSizeClass={fs.control}
                                   ariaLabel={s.alarmHighLabel(unitStr)}
+                                  disabled={!config.blinkOnAlarm}
                                   value={config.unit === 'mmol' ? mgdlToMmol(config.highThresholdMgDl) : config.highThresholdMgDl}
                                   step={config.unit === 'mmol' ? 0.1 : 5}
                                   min={config.unit === 'mmol' ? Math.max(1.5, Math.round((mgdlToMmol(config.lowThresholdMgDl) + 0.5) * 10) / 10) : Math.max(27, config.lowThresholdMgDl + 9)}
@@ -2843,29 +2881,20 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   }}
                                 />
                               </div>
-                              <div>
-                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.snoozeMinutesLabel}</div>
-                                <NumericStepperInput
-                                  dark={isDarkTaskbar}
-                                  fontSizeClass={fs.control}
-                                  ariaLabel={s.snoozeMinutesLabel}
-                                  value={config.snoozeMinutes}
-                                  step={1}
-                                  min={1}
-                                  max={240}
-                                  onCommit={(v) => onConfigChange({ snoozeMinutes: v })}
-                                />
-                              </div>
                             </div>
-                            <label className="flex items-center gap-2 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={config.blinkOnAlarm}
-                                onChange={(e) => onConfigChange({ blinkOnAlarm: e.target.checked })}
-                                className="accent-[#2D5F8B]"
+                            <div>
+                              <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.snoozeMinutesLabel}</div>
+                              <NumericStepperInput
+                                dark={isDarkTaskbar}
+                                fontSizeClass={fs.control}
+                                ariaLabel={s.snoozeMinutesLabel}
+                                value={config.snoozeMinutes}
+                                step={1}
+                                min={1}
+                                max={240}
+                                onCommit={(v) => onConfigChange({ snoozeMinutes: v })}
                               />
-                              <span>{s.blinkOnAlarmLabel}</span>
-                            </label>
+                            </div>
                             <label className="flex items-center gap-2 cursor-pointer">
                               <input
                                 type="checkbox"
@@ -3109,7 +3138,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 ? s.helpTrendTitle
                                 : settingsHelpTopic === 'staleMinutes'
                                   ? s.helpStaleTitle
-                                  : s.helpPollTitle}
+                                  : settingsHelpTopic === 'alarms'
+                                    ? s.helpAlarmsTitle
+                                    : s.helpPollTitle}
                             </div>
 
                             {settingsHelpTopic === 'trendArrowMode' ? (
@@ -3221,6 +3252,68 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   </div>
                                 </div>
                               </>
+                            ) : settingsHelpTopic === 'alarms' ? (
+                              <>
+                                <div
+                                  className={`rounded-lg border p-3 space-y-1.5 ${
+                                    isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                  }`}
+                                >
+                                  <div className={`${fs.control} font-semibold`}>{s.helpAlarmsTargetLead}</div>
+                                  <ul className={`${fs.body} leading-relaxed space-y-1 ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                    <li className="flex gap-1.5">
+                                      <span className="text-[#4782B5] font-bold shrink-0">•</span>
+                                      <span>{s.helpAlarmsTargetB1}</span>
+                                    </li>
+                                    <li className="flex gap-1.5">
+                                      <span className="text-[#4782B5] font-bold shrink-0">•</span>
+                                      <span>{s.helpAlarmsTargetB2}</span>
+                                    </li>
+                                  </ul>
+                                </div>
+                                <div
+                                  className={`rounded-lg border p-3 space-y-1.5 ${
+                                    isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                  }`}
+                                >
+                                  <div className={`${fs.control} font-semibold`}>{s.helpAlarmsSnoozeLead}</div>
+                                  <ul className={`${fs.body} leading-relaxed space-y-1 ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                    <li className="flex gap-1.5">
+                                      <span className="text-[#4782B5] font-bold shrink-0">•</span>
+                                      <span>{s.helpAlarmsSnoozeB1}</span>
+                                    </li>
+                                    <li className="flex gap-1.5">
+                                      <span className="text-[#4782B5] font-bold shrink-0">•</span>
+                                      <span>{config.unit === 'mmol' ? s.helpAlarmsSnoozeB2Mmol : s.helpAlarmsSnoozeB2Mgdl}</span>
+                                    </li>
+                                    <li className="flex gap-1.5">
+                                      <span className="text-[#4782B5] font-bold shrink-0">•</span>
+                                      <span>{s.helpAlarmsSnoozeB3}</span>
+                                    </li>
+                                  </ul>
+                                </div>
+                                <div
+                                  className={`rounded-lg border p-3 space-y-1.5 ${
+                                    isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                  }`}
+                                >
+                                  <div className={`${fs.control} font-semibold`}>{s.helpAlarmsChecksLead}</div>
+                                  <ul className={`${fs.body} leading-relaxed space-y-1 ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                    <li className="flex gap-1.5">
+                                      <span className="text-[#4782B5] font-bold shrink-0">•</span>
+                                      <span>{s.helpAlarmsChecksB1}</span>
+                                    </li>
+                                    <li className="flex gap-1.5">
+                                      <span className="text-[#4782B5] font-bold shrink-0">•</span>
+                                      <span>{s.helpAlarmsChecksB2}</span>
+                                    </li>
+                                    <li className="flex gap-1.5">
+                                      <span className="text-[#4782B5] font-bold shrink-0">•</span>
+                                      <span>{s.helpAlarmsChecksB3}</span>
+                                    </li>
+                                  </ul>
+                                </div>
+                              </>
                             ) : (
                               <>
                                 <div
@@ -3310,7 +3403,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.3.6-beta <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.3.7-beta <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -3333,7 +3426,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                             {simUpdateAvailable ? (
                               <div className="flex items-center justify-between gap-2">
                                 <div className="text-emerald-500 font-medium">
-                                  {s.updateAvailable(config.includeBetaUpdates ? 'v1.3.7-beta' : 'v1.4.0')}
+                                  {s.updateAvailable(config.includeBetaUpdates ? 'v1.3.8-beta' : 'v1.4.0')}
                                 </div>
                                 <button
                                   type="button"
@@ -3348,7 +3441,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               </div>
                             ) : config.includeBetaUpdates ? (
                               <div className="text-emerald-500 font-medium">
-                                {s.updateUpToDate('v1.3.6-beta')}
+                                {s.updateUpToDate('v1.3.7-beta')}
                               </div>
                             ) : (
                               <>
@@ -3356,7 +3449,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   {s.updateUpToDateMainOnly('v1.3.0')}
                                 </div>
                                 <div className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}>
-                                  {s.updateBetaAvailableHint('v1.3.6-beta')}
+                                  {s.updateBetaAvailableHint('v1.3.7-beta')}
                                 </div>
                               </>
                             )}
@@ -4040,7 +4133,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
             <div className="flex-1 text-xs text-slate-600 space-y-2 leading-relaxed">
               <p>
                 Při blikání alarmu kliknutí na widget ani ikonu neotevře hned dashboard, ale nabídne menu pro odložení
-                alarmu do normy nebo na zvolený počet minut ({config.snoozeMinutes} min).
+                alarmu do dalšího překročení prahu alarmu nebo na zvolený počet minut ({config.snoozeMinutes} min).
               </p>
               <p>
                 {config.enableStaleGrayout
@@ -4109,7 +4202,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 onChange={(e) => onConfigChange({ blinkOnAlarm: e.target.checked })}
                 className="rounded border-slate-300 accent-[#2D5F8B]"
               />
-              <span>Blikat při překročení prahů alarmu</span>
+              <span>Blikat při překročení prahu alarmu</span>
             </label>
             <div className="flex items-center gap-1.5 text-xs text-emerald-700 font-medium pt-1">
               <Monitor className="w-3.5 h-3.5" />

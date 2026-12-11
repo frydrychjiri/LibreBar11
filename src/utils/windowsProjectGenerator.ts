@@ -77,7 +77,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.6-beta</Version>
+    <Version>1.3.7-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -89,7 +89,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.6.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.7.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -1040,7 +1040,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.6-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.7-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -3592,15 +3592,15 @@ namespace LibreBar11.Views
 
                 <Button Click="OnAckUntilNormalClick" Style="{StaticResource MenuBtn}" Margin="0,0,0,6">
                     <StackPanel>
-                        <TextBlock x:Name="AckTitleText" Text="Odložit alarm" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="AckSubText" Text="Do návratu do cílového rozmezí" FontSize="10.5" Foreground="{DynamicResource MenuSecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="AckTitleText" Text="Odložit do dalšího překročení prahu alarmu" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="AckSubText" Text="Nebliká při kolísání za prahem; znovu upozorní až po překročení prahu alarmu" FontSize="10.5" Foreground="{DynamicResource MenuSecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Button>
 
                 <Button Click="OnSnoozeMinutesClick" Style="{StaticResource MenuBtn}" Margin="0,0,0,6">
                     <StackPanel>
                         <TextBlock x:Name="SnoozeMinutesTitle" Text="Odložit alarm na 15 min" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="SnoozeMinutesSub" Text="Znovu upozorní, pokud hodnota zůstane mimo rozmezí" FontSize="10.5" Foreground="{DynamicResource MenuSecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="SnoozeMinutesSub" Text="Znovu upozorní, pokud hodnota zůstane za prahem alarmu" FontSize="10.5" Foreground="{DynamicResource MenuSecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Button>
 
@@ -4413,18 +4413,20 @@ namespace LibreBar11.Views
 
                 <Border x:Name="AlarmBanner" Grid.Row="0" Visibility="Collapsed" CornerRadius="8" BorderThickness="1" Padding="12,9" Margin="0,0,0,12">
                     <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock x:Name="AlarmBannerTitle" FontSize="{DynamicResource FsInput}" FontWeight="Bold"/>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0">
+                            <TextBlock x:Name="AlarmBannerTitle" FontSize="{DynamicResource FsInput}" FontWeight="Bold" TextWrapping="Wrap"/>
                             <TextBlock x:Name="AlarmBannerSub" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
-                        <StackPanel x:Name="AlarmBannerActions" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                        <WrapPanel x:Name="AlarmBannerActions" Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
                             <Button x:Name="SnoozeMinBtn" Content="Odložit na 15 min" Click="OnSnoozeMinutesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="0,0,6,0"/>
-                            <Button x:Name="AckAlarmBtn" Content="Odložit alarm" Click="OnAcknowledgeAlarmClick" Style="{StaticResource Win11PrimaryButton}" Padding="12,6"/>
-                        </StackPanel>
+                            <Button x:Name="AckAlarmBtn" Click="OnAcknowledgeAlarmClick" Style="{StaticResource Win11PrimaryButton}" Padding="12,6">
+                                <TextBlock x:Name="AckAlarmBtnText" Text="Odložit do dalšího překročení prahu alarmu" MaxWidth="390" TextWrapping="Wrap" TextAlignment="Center"/>
+                            </Button>
+                        </WrapPanel>
                     </Grid>
                 </Border>
 
@@ -4486,7 +4488,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.6-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.7-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -4855,13 +4857,15 @@ namespace LibreBar11.Views
                     <!-- 5. Alarmy -->
                     <Expander x:Name="AlarmsExpander" Style="{StaticResource Win11Expander}" IsExpanded="True" Expanded="OnSettingsExpanderChanged" Collapsed="OnSettingsExpanderChanged" Margin="0,0,0,10">
                         <Expander.Header>
-                            <TextBlock x:Name="SecAlarmsText" Text="Alarmy" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="SecAlarmsText" Text="Alarmy" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                <Button x:Name="HelpAlarmsBtn" Content="?" Click="OnHelpAlarmsClick" Style="{StaticResource Win11HelpCircleButton}" Margin="6,0,0,0"/>
+                            </StackPanel>
                         </Expander.Header>
                         <StackPanel>
-                            <Grid Margin="0,0,0,8">
+                            <CheckBox x:Name="BlinkAlarmCheck" Content="Blikat při překročení prahu alarmu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,10"/>
+                            <Grid x:Name="AlarmThresholdsPanel" Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="10"/>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="10"/>
                                     <ColumnDefinition Width="*"/>
@@ -4896,7 +4900,14 @@ namespace LibreBar11.Views
                                         <Button Grid.Column="4" Content="+" Click="OnHighAlarmIncClick" Style="{StaticResource Win11Button}" Padding="0" Height="34"/>
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Column="4">
+                            </Grid>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
                                     <TextBlock x:Name="LblSnoozeMinText" Text="Odložení alarmu (min)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <Grid Height="34">
                                         <Grid.ColumnDefinitions>
@@ -4912,8 +4923,7 @@ namespace LibreBar11.Views
                                     </Grid>
                                 </StackPanel>
                             </Grid>
-                            <CheckBox x:Name="BlinkAlarmCheck" Content="Blikat při překročení prahů alarmu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,0"/>
-                            <CheckBox x:Name="ShowOverFullscreenOnAlarmCheck" Content="Zobrazit blikající widget s alarmem při spuštěné aplikaci přes celou obrazovku" Foreground="{DynamicResource TextCheckBrush}" Margin="0,6,0,0"/>
+                            <CheckBox x:Name="ShowOverFullscreenOnAlarmCheck" Content="Zobrazit blikající widget s alarmem při spuštěné aplikaci přes celou obrazovku" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,0"/>
                             <CheckBox x:Name="KeepBorderOnTimedSnoozeCheck" Content="Nechat widget orámovaný v případě časového odložení alarmu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Expander>
@@ -5030,7 +5040,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.6-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.7-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -5469,7 +5479,7 @@ namespace LibreBar11.Views
                                     </StackPanel>
                                 </Grid>
 
-                                <CheckBox x:Name="WizBlinkAlarmCheck" Content="Blikat při překročení prahů alarmu" Foreground="{DynamicResource TextCheckBrush}"/>
+                                <CheckBox x:Name="WizBlinkAlarmCheck" Content="Blikat při překročení prahu alarmu" Foreground="{DynamicResource TextCheckBrush}"/>
                             </StackPanel>
                         </Border>
                         <Grid>
@@ -5583,7 +5593,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.6-beta";
+        public const string AppVersionLabel = "v1.3.7-beta";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion)
@@ -5679,7 +5689,7 @@ namespace LibreBar11.Views
         private bool _anchorTrayOnly;
         private bool _hasAnchorTarget;
 
-        private enum SettingsHelpTopic { None, TrendArrowMode, PollInterval, StaleMinutes }
+        private enum SettingsHelpTopic { None, TrendArrowMode, PollInterval, StaleMinutes, Alarms }
         private SettingsHelpTopic _activeHelpTopic = SettingsHelpTopic.None;
 
         public DateTime LastDeactivatedUtc { get; private set; } = DateTime.MinValue;
@@ -6232,8 +6242,13 @@ namespace LibreBar11.Views
             ShowAgeCheck.Unchecked += onVisualCheck;
             EnableStaleGrayCheck.Checked += onVisualCheck;
             EnableStaleGrayCheck.Unchecked += onVisualCheck;
-            BlinkAlarmCheck.Checked += onVisualCheck;
-            BlinkAlarmCheck.Unchecked += onVisualCheck;
+            RoutedEventHandler onBlinkAlarmCheck = (_, _) =>
+            {
+                UpdateAlarmThresholdControlsEnabled();
+                OnSettingsInputEdited(affectsVisuals: true);
+            };
+            BlinkAlarmCheck.Checked += onBlinkAlarmCheck;
+            BlinkAlarmCheck.Unchecked += onBlinkAlarmCheck;
             ShowOverFullscreenOnAlarmCheck.Checked += onVisualCheck;
             ShowOverFullscreenOnAlarmCheck.Unchecked += onVisualCheck;
             KeepBorderOnTimedSnoozeCheck.Checked += onVisualCheck;
@@ -6488,7 +6503,7 @@ namespace LibreBar11.Views
                 KpiTrendDeltaTitleText.Text = L.T("KpiTrendDeltaTitle");
                 KpiAgeTitleText.Text = L.T("KpiAgeTitle");
                 SnoozeMinBtn.Content = L.F("BtnSnoozeMinutesShort", _config.SnoozeMinutes);
-                AckAlarmBtn.Content = L.T("MenuSnoozeAlarm");
+                AckAlarmBtnText.Text = L.T("MenuSnoozeAlarm");
                 if (_lastReading == null)
                 {
                     KpiStatusText.Text = L.T("KpiWaiting");
@@ -6549,6 +6564,7 @@ namespace LibreBar11.Views
                 HelpPollIntervalBtn.ToolTip = helpTip;
                 HelpTrendArrowModeBtn.ToolTip = helpTip;
                 HelpStaleMinBtn.ToolTip = helpTip;
+                HelpAlarmsBtn.ToolTip = helpTip;
                 SettingsHelpBackBtn.Content = L.T("BtnBackToSettings");
 
                 SecAlarmsText.Text = L.T("SecAlarms");
@@ -7166,6 +7182,7 @@ namespace LibreBar11.Views
                 CloseWindowOnlyWithXCheck.IsChecked = _config.CloseWindowOnlyWithX;
                 SyncWindowTopmost();
                 UpdatePlacementDependentControls();
+                UpdateAlarmThresholdControlsEnabled();
                 RefreshThresholdInputs(_config.Unit == GlucoseUnit.MmolL);
                 SetExpandersFromConfig();
                 ApplyFontScale(_config.FontSize);
@@ -7349,6 +7366,13 @@ namespace LibreBar11.Views
             StaleMinutesBox.IsEnabled = enabled;
             StaleDecBtn.IsEnabled = enabled;
             StaleIncBtn.IsEnabled = enabled;
+        }
+
+        private void UpdateAlarmThresholdControlsEnabled()
+        {
+            bool enabled = BlinkAlarmCheck.IsChecked == true;
+            AlarmThresholdsPanel.IsEnabled = enabled;
+            AlarmThresholdsPanel.Opacity = enabled ? 1.0 : 0.45;
         }
 
         private void UpdatePlacementDependentControls()
@@ -7819,7 +7843,7 @@ namespace LibreBar11.Views
 
             if (hasActiveAlarm && !suppressVisual)
             {
-                bool isAlarmLow = reading.ValueMgDl < _config.LowThresholdMgDl;
+                bool isAlarmLow = reading.ValueMgDl < 54 || reading.ValueMgDl <= _config.LowThresholdMgDl;
                 AlarmBanner.Visibility = Visibility.Visible;
                 AlarmBanner.BorderBrush = isAlarmLow ? RoseAccent : AmberAccent;
                 AlarmBanner.Background = isAlarmLow ? AlarmLowBgBrush : AlarmHighBgBrush;
@@ -8173,6 +8197,11 @@ namespace LibreBar11.Views
         private void OnHelpTrendArrowModeClick(object sender, RoutedEventArgs e) => OpenSettingsHelp(SettingsHelpTopic.TrendArrowMode);
         private void OnHelpPollIntervalClick(object sender, RoutedEventArgs e) => OpenSettingsHelp(SettingsHelpTopic.PollInterval);
         private void OnHelpStaleMinClick(object sender, RoutedEventArgs e) => OpenSettingsHelp(SettingsHelpTopic.StaleMinutes);
+        private void OnHelpAlarmsClick(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            OpenSettingsHelp(SettingsHelpTopic.Alarms);
+        }
         private void OnCloseSettingsHelpClick(object sender, RoutedEventArgs e) => CloseSettingsHelp();
 
         private void OpenSettingsHelp(SettingsHelpTopic topic)
@@ -8236,6 +8265,68 @@ namespace LibreBar11.Views
                 bodyTb.SetResourceReference(TextBlock.ForegroundProperty, "TextCheckBrush");
                 bodyTb.SetResourceReference(TextBlock.LineHeightProperty, "LhBody");
                 sp.Children.Add(bodyTb);
+
+                card.Child = sp;
+                return card;
+            }
+
+            Border MakeBulletCard(string lead, params string[] bullets)
+            {
+                var card = new Border
+                {
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(12, 10, 12, 10),
+                    Margin = new Thickness(0, 0, 0, 8)
+                };
+                card.SetResourceReference(Border.BackgroundProperty, "CardBgBrush");
+                card.SetResourceReference(Border.BorderBrushProperty, "BorderSubtleBrush");
+
+                var sp = new StackPanel();
+                var leadTb = new TextBlock
+                {
+                    Text = lead,
+                    FontWeight = FontWeights.SemiBold,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 0, 0, 6)
+                };
+                leadTb.SetResourceReference(TextBlock.FontSizeProperty, "FsControl");
+                leadTb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+                sp.Children.Add(leadTb);
+
+                for (int i = 0; i < bullets.Length; i++)
+                {
+                    var row = new Grid
+                    {
+                        Margin = new Thickness(0, 0, 0, i == bullets.Length - 1 ? 0 : 5)
+                    };
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                    var dotTb = new TextBlock
+                    {
+                        Text = "•",
+                        VerticalAlignment = VerticalAlignment.Top,
+                        Margin = new Thickness(0, 0, 6, 0)
+                    };
+                    dotTb.SetResourceReference(TextBlock.FontSizeProperty, "FsBody");
+                    dotTb.SetResourceReference(TextBlock.ForegroundProperty, "TextCheckBrush");
+                    dotTb.SetResourceReference(TextBlock.LineHeightProperty, "LhBody");
+
+                    var txtTb = new TextBlock
+                    {
+                        Text = bullets[i],
+                        TextWrapping = TextWrapping.Wrap
+                    };
+                    txtTb.SetResourceReference(TextBlock.FontSizeProperty, "FsBody");
+                    txtTb.SetResourceReference(TextBlock.ForegroundProperty, "TextCheckBrush");
+                    txtTb.SetResourceReference(TextBlock.LineHeightProperty, "LhBody");
+                    Grid.SetColumn(txtTb, 1);
+
+                    row.Children.Add(dotTb);
+                    row.Children.Add(txtTb);
+                    sp.Children.Add(row);
+                }
 
                 card.Child = sp;
                 return card;
@@ -8382,6 +8473,25 @@ namespace LibreBar11.Views
                 SettingsHelpTitleText.Text = L.T("HelpStaleTitle");
                 SettingsHelpBodyHost.Children.Add(MakeInfoCard(L.T("HelpStaleRuleLead"), L.T("HelpStaleRuleBody")));
                 SettingsHelpBodyHost.Children.Add(MakeInfoCard(L.T("HelpStaleEffectLead"), L.T("HelpStaleEffectBody")));
+            }
+            else if (_activeHelpTopic == SettingsHelpTopic.Alarms)
+            {
+                SettingsHelpTitleText.Text = L.T("HelpAlarmsTitle");
+                bool useMmol = UnitCombo.SelectedIndex == 0;
+                SettingsHelpBodyHost.Children.Add(MakeBulletCard(
+                    L.T("HelpAlarmsTargetLead"),
+                    L.T("HelpAlarmsTargetB1"),
+                    L.T("HelpAlarmsTargetB2")));
+                SettingsHelpBodyHost.Children.Add(MakeBulletCard(
+                    L.T("HelpAlarmsSnoozeLead"),
+                    L.T("HelpAlarmsSnoozeB1"),
+                    L.T(useMmol ? "HelpAlarmsSnoozeB2Mmol" : "HelpAlarmsSnoozeB2Mgdl"),
+                    L.T("HelpAlarmsSnoozeB3")));
+                SettingsHelpBodyHost.Children.Add(MakeBulletCard(
+                    L.T("HelpAlarmsChecksLead"),
+                    L.T("HelpAlarmsChecksB1"),
+                    L.T("HelpAlarmsChecksB2"),
+                    L.T("HelpAlarmsChecksB3")));
             }
         }
 
@@ -9104,7 +9214,8 @@ namespace LibreBar11
         private GlucoseReading? _latestReading;
         private string _lastStatusNote = string.Empty;
         private AlarmKind _activeAlarmKind = AlarmKind.None;
-        private AlarmKind _acknowledgedAlarmKind = AlarmKind.None;
+        private bool _isLowAlarmSnoozedUntilNextCross;
+        private bool _isHighAlarmSnoozedUntilNextCross;
         private DateTimeOffset? _snoozeUntilUtc;
         private bool _blinkPhase;
         private bool _lastFetchFailed;
@@ -9149,6 +9260,49 @@ namespace LibreBar11
             }
         }
 
+        private static bool IsLowAlarmKind(AlarmKind kind) => kind is AlarmKind.Low or AlarmKind.CriticalLow;
+
+        private bool IsCurrentAlarmSnoozedUntilNextCross() => _activeAlarmKind switch
+        {
+            AlarmKind.CriticalLow or AlarmKind.Low => _isLowAlarmSnoozedUntilNextCross,
+            AlarmKind.High => _isHighAlarmSnoozedUntilNextCross,
+            _ => false
+        };
+
+        private void ResetAllAlarmSnoozes()
+        {
+            _isLowAlarmSnoozedUntilNextCross = false;
+            _isHighAlarmSnoozedUntilNextCross = false;
+            _snoozeUntilUtc = null;
+        }
+
+        private void UpdateAlarmStateForLatestReading()
+        {
+            if (_latestReading == null)
+            {
+                _activeAlarmKind = AlarmKind.None;
+                ResetAllAlarmSnoozes();
+                return;
+            }
+
+            if (IsAlarmSuppressed(_latestReading))
+            {
+                // Safety reset when data becomes stale or sensor expires so recovered readings re-alert promptly
+                ResetAllAlarmSnoozes();
+                _activeAlarmKind = AlarmKind.None;
+                return;
+            }
+
+            AlarmKind newAlarm = EvaluateAlarm(_latestReading.ValueMgDl);
+            if (!IsLowAlarmKind(newAlarm))
+                _isLowAlarmSnoozedUntilNextCross = false;
+            if (newAlarm != AlarmKind.High)
+                _isHighAlarmSnoozedUntilNextCross = false;
+            if (newAlarm == AlarmKind.None)
+                _snoozeUntilUtc = null;
+            _activeAlarmKind = newAlarm;
+        }
+
         private bool IsAlarmSuppressed(GlucoseReading? reading)
         {
             if (reading == null) return true;
@@ -9170,7 +9324,7 @@ namespace LibreBar11
         private bool IsActivelyBlinking =>
             !IsAlarmSuppressed(_latestReading) &&
             _activeAlarmKind != AlarmKind.None &&
-            _acknowledgedAlarmKind != _activeAlarmKind &&
+            !IsCurrentAlarmSnoozedUntilNextCross() &&
             (!_snoozeUntilUtc.HasValue || DateTimeOffset.UtcNow >= _snoozeUntilUtc.Value) &&
             _config.BlinkOnAlarm;
 
@@ -9405,7 +9559,7 @@ namespace LibreBar11
             bool isGrayed = IsAlarmSuppressed(_latestReading);
             bool isLow = _latestReading.ValueMgDl < _config.TargetLowMgDl;
             bool isHigh = _latestReading.ValueMgDl > _config.TargetHighMgDl;
-            bool hasUnackAlarm = !isGrayed && _activeAlarmKind != AlarmKind.None && _activeAlarmKind != _acknowledgedAlarmKind;
+            bool hasUnackAlarm = !isGrayed && _activeAlarmKind != AlarmKind.None && !IsCurrentAlarmSnoozedUntilNextCross();
             bool isTimedSnoozed = hasUnackAlarm && _snoozeUntilUtc.HasValue && _snoozeUntilUtc.Value > DateTimeOffset.UtcNow;
             bool showAlarmBorder = hasUnackAlarm && (!isTimedSnoozed || _config.KeepBorderOnTimedSnooze);
             bool flashInvert = IsActivelyBlinking && _blinkPhase;
@@ -9532,16 +9686,7 @@ namespace LibreBar11
                 _pollTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(_config.PollIntervalSeconds, 60, 300));
                 if (shouldReconnect)
                     _client.ResetSession();
-                if (_latestReading != null)
-                {
-                    AlarmKind recalc = EvaluateAlarm(_latestReading.ValueMgDl);
-                    if (recalc == AlarmKind.None)
-                    {
-                        _acknowledgedAlarmKind = AlarmKind.None;
-                        _snoozeUntilUtc = null;
-                    }
-                    _activeAlarmKind = recalc;
-                }
+                UpdateAlarmStateForLatestReading();
                 if (_latestReading != null && !_lastFetchFailed)
                 {
                     _lastStatusNote = L.F("DataFooterUpdated", FormatReadingTimeForFooter(_latestReading.TimestampUtc));
@@ -9561,16 +9706,7 @@ namespace LibreBar11
                 RefreshTrayContextMenuTexts();
                 SyncWidgetInstances();
                 RefreshAllWidgetTranslations();
-                if (_latestReading != null)
-                {
-                    AlarmKind recalc = EvaluateAlarm(_latestReading.ValueMgDl);
-                    if (recalc == AlarmKind.None)
-                    {
-                        _acknowledgedAlarmKind = AlarmKind.None;
-                        _snoozeUntilUtc = null;
-                    }
-                    _activeAlarmKind = recalc;
-                }
+                UpdateAlarmStateForLatestReading();
                 _lastWidgetSignature = string.Empty;
                 _lastTraySignature = string.Empty;
                 UpdateAgeTimerInterval();
@@ -9607,7 +9743,7 @@ namespace LibreBar11
                     _flyout.SyncSavedSnapshotFromConfig();
                     _flyout.SetConnectionState(true);
 
-                    _activeAlarmKind = EvaluateAlarm(_latestReading.ValueMgDl);
+                    UpdateAlarmStateForLatestReading();
                     _lastFetchFailed = false;
                     _lastStatusNote = L.F("DataFooterUpdated", FormatReadingTimeForFooter(_latestReading.TimestampUtc));
                     _lastWidgetSignature = string.Empty;
@@ -9675,7 +9811,10 @@ namespace LibreBar11
                 }
                 ShowFlyout(sourceWidget: null, preferTrayIfNull: true, targetTab: "default");
             }));
-            _menuAckItem = new Forms.ToolStripMenuItem(L.T("MenuSnoozeAlarm"), null, (_, _) => Dispatcher.Invoke(AcknowledgeUntilNormal));
+            _menuAckItem = new Forms.ToolStripMenuItem(L.T("MenuSnoozeAlarm"), null, (_, _) => Dispatcher.Invoke(AcknowledgeUntilNormal))
+            {
+                Enabled = false
+            };
             _menuSettingsItem = new Forms.ToolStripMenuItem(L.T("MenuSettings"), null, (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
             {
                 if (_isShuttingDown) return;
@@ -9791,8 +9930,8 @@ namespace LibreBar11
             _historyCache24h.Clear();
             _latestReading = null;
             _activeAlarmKind = AlarmKind.None;
-            _acknowledgedAlarmKind = AlarmKind.None;
-            _snoozeUntilUtc = null;
+            ResetAllAlarmSnoozes();
+            if (_menuAckItem != null) _menuAckItem.Enabled = false;
             _blinkPhase = false;
             _blinkTimer.Stop();
             _lastStatusNote = L.T("DataFooterFillCreds");
@@ -9949,15 +10088,18 @@ namespace LibreBar11
         private AlarmKind EvaluateAlarm(int mgdl)
         {
             if (mgdl < 54) return AlarmKind.CriticalLow;
-            if (mgdl < _config.LowThresholdMgDl) return AlarmKind.Low;
-            if (mgdl > _config.HighThresholdMgDl) return AlarmKind.High;
+            if (mgdl <= _config.LowThresholdMgDl) return AlarmKind.Low;
+            if (mgdl >= _config.HighThresholdMgDl) return AlarmKind.High;
             return AlarmKind.None;
         }
 
         private void AcknowledgeUntilNormal()
         {
-            if (_activeAlarmKind == AlarmKind.None) return;
-            _acknowledgedAlarmKind = _activeAlarmKind;
+            if (_activeAlarmKind == AlarmKind.None || IsAlarmSuppressed(_latestReading)) return;
+            if (IsLowAlarmKind(_activeAlarmKind))
+                _isLowAlarmSnoozedUntilNextCross = true;
+            else if (_activeAlarmKind == AlarmKind.High)
+                _isHighAlarmSnoozedUntilNextCross = true;
             _snoozeUntilUtc = null;
             _blinkPhase = false;
             _blinkTimer.Stop();
@@ -9969,8 +10111,11 @@ namespace LibreBar11
 
         private void SnoozeForConfiguredMinutes()
         {
-            if (_activeAlarmKind == AlarmKind.None) return;
-            _acknowledgedAlarmKind = AlarmKind.None;
+            if (_activeAlarmKind == AlarmKind.None || IsAlarmSuppressed(_latestReading)) return;
+            if (IsLowAlarmKind(_activeAlarmKind))
+                _isLowAlarmSnoozedUntilNextCross = false;
+            else if (_activeAlarmKind == AlarmKind.High)
+                _isHighAlarmSnoozedUntilNextCross = false;
             _snoozeUntilUtc = DateTimeOffset.UtcNow.AddMinutes(Math.Max(1, _config.SnoozeMinutes));
             _blinkPhase = false;
             _blinkTimer.Stop();
@@ -10001,13 +10146,7 @@ namespace LibreBar11
                 _latestReading = reading;
                 _flyout.SetConnectionState(true);
 
-                AlarmKind newAlarm = EvaluateAlarm(_latestReading.ValueMgDl);
-                if (newAlarm == AlarmKind.None)
-                {
-                    _acknowledgedAlarmKind = AlarmKind.None;
-                    _snoozeUntilUtc = null;
-                }
-                _activeAlarmKind = newAlarm;
+                UpdateAlarmStateForLatestReading();
 
                 string readingTimeStr = FormatReadingTimeForFooter(_latestReading.TimestampUtc);
                 string syncTimeStr = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
@@ -10032,7 +10171,14 @@ namespace LibreBar11
                 _lastFetchFailed = true;
                 _flyout.SetConnectionState(false, L.T("ConnErrShort"));
                 _lastStatusNote = L.F("DataFooterError", ex.Message);
-                _flyout.RenderReading(_latestReading, _lastStatusNote, _activeAlarmKind != AlarmKind.None, _activeAlarmKind == _acknowledgedAlarmKind, _snoozeUntilUtc);
+                if (_latestReading != null && IsAlarmSuppressed(_latestReading))
+                {
+                    ResetAllAlarmSnoozes();
+                    _activeAlarmKind = AlarmKind.None;
+                }
+                bool hasAlarm = !IsAlarmSuppressed(_latestReading) && _activeAlarmKind != AlarmKind.None;
+                bool isAck = hasAlarm && IsCurrentAlarmSnoozedUntilNextCross();
+                _flyout.RenderReading(_latestReading, _lastStatusNote, hasAlarm, isAck, _snoozeUntilUtc);
                 if (!_flyout.IsWizardActive)
                 {
                     _lastTooltip = Truncate63(L.T("TrayError"));
@@ -10260,6 +10406,11 @@ namespace LibreBar11
 
             if (_latestReading == null) return;
             bool nowSuppressed = IsAlarmSuppressed(_latestReading);
+            if (nowSuppressed)
+            {
+                ResetAllAlarmSnoozes();
+                _activeAlarmKind = AlarmKind.None;
+            }
             int prevTrend = _latestReading.EffectiveTrendCode;
             int nextTrend = _latestReading.UpdateEffectiveTrend(_config.TrendArrowMode, _config.StaleMinutes, _config.SensorDurationDays);
             if (nowSuppressed != _lastVisualSuppressed || nextTrend != prevTrend)
@@ -10280,8 +10431,13 @@ namespace LibreBar11
         {
             _latestReading?.UpdateEffectiveTrend(_config.TrendArrowMode, _config.StaleMinutes, _config.SensorDurationDays);
             _lastVisualSuppressed = IsAlarmSuppressed(_latestReading);
+            if (_lastVisualSuppressed)
+            {
+                ResetAllAlarmSnoozes();
+                _activeAlarmKind = AlarmKind.None;
+            }
             bool hasAlarm = _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed;
-            bool isAck = hasAlarm && _activeAlarmKind == _acknowledgedAlarmKind;
+            bool isAck = hasAlarm && IsCurrentAlarmSnoozedUntilNextCross();
             bool shouldBlink = IsActivelyBlinking;
 
             if (shouldBlink && !_blinkTimer.IsEnabled)
@@ -10309,7 +10465,8 @@ namespace LibreBar11
 
             bool isLow = _latestReading.ValueMgDl < _config.TargetLowMgDl;
             bool isHigh = _latestReading.ValueMgDl > _config.TargetHighMgDl;
-            bool hasUnackAlarm = !isGrayed && _activeAlarmKind != AlarmKind.None && _activeAlarmKind != _acknowledgedAlarmKind;
+            bool hasUnackAlarm = !isGrayed && _activeAlarmKind != AlarmKind.None && !IsCurrentAlarmSnoozedUntilNextCross();
+            if (_menuAckItem != null) _menuAckItem.Enabled = hasUnackAlarm;
             bool isTimedSnoozed = hasUnackAlarm && _snoozeUntilUtc.HasValue && _snoozeUntilUtc.Value > DateTimeOffset.UtcNow;
             bool showAlarmBorder = hasUnackAlarm && (!isTimedSnoozed || _config.KeepBorderOnTimedSnooze);
             bool flashInvert = IsActivelyBlinking && _blinkPhase;
@@ -10446,7 +10603,7 @@ namespace LibreBar11
             bool useMmol = _config.Unit == GlucoseUnit.MmolL;
             string val = _latestReading.FormatValue(useMmol);
             string unit = useMmol ? "mmol/l" : "mg/dl";
-            bool isLow = _latestReading.ValueMgDl < _config.LowThresholdMgDl;
+            bool isLow = _latestReading.ValueMgDl < 54 || _latestReading.ValueMgDl <= _config.LowThresholdMgDl;
             Media.Color color = isLow ? Media.Color.FromRgb(244, 63, 94) : Media.Color.FromRgb(245, 158, 11);
             string prefix = isLow ? L.T("AlarmLowPrefix") : L.T("AlarmHighPrefix");
 
@@ -10574,7 +10731,9 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.6-beta)
+4. FUNKCE APLIKACE (v1.3.7-beta)
+   - Opravené odložení alarmů „Odložit do dalšího překročení prahu alarmu“: po odložení zůstává alarm ztišený i při kolísání hodnot nebo při stejné hodnotě za prahem a znovu upozorní až po návratu do bezpečné oblasti a následném novém překročení prahu; při výpadku dat či zešednutí widgetu se odložení z bezpečnostních důvodů automaticky zruší.
+   - Zpřehledněná sekce Nastavení „Alarmy“: volba blikání je nahoře a při jejím vypnutí se prahy alarmů automaticky zašedí, zatímco časové odložení zůstává aktivní; k nadpisu sekce přibyla kontextová nápověda (?) s vysvětlením rozdílu mezi Cílovým rozmezím, Prahy alarmů a logikou odložení.
    - Přehled novinek po aktualizaci zobrazuje výhradně změny z verzí novějších než předchozí nainstalovaná verze uživatele (rozčleněné podle čísla verze od nejnovější po nejstarší) a zůstává viditelný až do výslovného potvrzení tlačítkem přímo v panelu.
    - Volba „Zavírat hlavní okno aplikace pouze křížkem“ v sekci Obecné v Nastavení: při zapnutí se hlavní okno při kliknutí mimo něj nezavře, přirozeně klesne do běžné vrstvy oken pod aktivní aplikaci, opětovným kliknutím na widget nebo ikonu u hodin se přenese do popředí a při změně monitorů či rozlišení se bezpečně zavře.
    - Čisté otevírání hlavního okna i nabídky alarmu přímo nad hlavním panelem bez krátkého probliknutí v levém horním rohu obrazovky při kliknutí na widget, během aktivního alarmu nebo při přepínání z kontextové nabídky ikony u hodin.

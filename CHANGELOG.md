@@ -4,6 +4,18 @@
 
 ---
 
+## [1.3.7-beta] - 2026-12-11
+- **Opraveno opětovné spouštění již odloženého alarmu při kolísání glykémie na stejné hranici**
+  - V `App.xaml.cs` a `GlucoseHelper.GetAlarmDirection` jsou prahy alarmů porovnávány včetně (`mgdl <= LowThresholdMgDl` a `mgdl >= HighThresholdMgDl`) a stav odložení do dalšího překročení se sleduje odděleně pro dolní a horní mez (`_lowAlarmSnoozedUntilNextCross`, `_highAlarmSnoozedUntilNextCross`).
+  - Při čerstvých měřeních (včetně stejné nebo oscilující hodnoty za již odloženou hranicí) zůstává odložení aktivní a vynuluje se až tehdy, když čerstvé čtení opustí danou stranu prahu (`none` nebo opačná mez), což platí i pro ztrátu připojení či přepnutí sledované osoby.
+- **Odložený alarm se po výpadku dat nebo skončení senzoru bezpečně obnoví**
+  - Při přechodu do stavu potlačených vizuálních alarmů (`isSuppressed`: zastaralá data při zapnutém zešednutí nebo vypršený senzor) se v `App.xaml.cs` automaticky vynulují příznaky odložení do dalšího překročení i běžící časové odložení (`_snoozeUntilUtc`), takže jakmile dorazí čerstvá hodnota nad/pod prahem, alarm okamžitě znovu upozorní.
+- **Přehlednější uspořádání sekce Alarmy, zašednutí prahů při vypnutém blikání a jasnější popisky odložení**
+  - Volba `Odložit alarm` / `Odložit do návratu do cílového rozmezí` byla ve všech 6 jazycích sjednocena na **„Odložit do dalšího překročení prahu alarmu“** (v banneru hlavního okna, v `AlarmMenuWindow` s přirozeným zalamováním tlačítek i v nápovědě), a popisek zaškrtávacího pole na **„Blikat při překročení prahu alarmu“**.
+  - V sekci *Alarmy* v Nastavení (`FlyoutWindow.xaml`) je zaškrtávací pole *Blikat při překročení prahu alarmu* nově na prvním místě, prahy nízké a vysoké glykémie (`AlarmThresholdsPanel`) se při jeho vypnutí zašedí (`Opacity = 0.45`) a uzamknou (`IsEnabled = false`), zatímco pole *Odložení alarmu (min)* zůstává pod nimi vždy aktivní.
+- **Přidána souhrnná nápověda (?) k sekci Alarmy v Nastavení**
+  - U nadpisu sekce *Alarmy* (`AlarmsExpander`) přibylo kulaté tlačítko `?`, které otevírá novou kartu `SettingsHelpTopic.Alarms` v integrovaném panelu `SettingsHelpOverlay` (vysvětlení rozdílu mezi *Cílovým rozmezím* a *Alarmy*, obou způsobů odložení včetně resetu po výpadku dat a významu všech tří zaškrtávacích voleb v 6 jazycích).
+
 ## [1.3.6-beta] - 2026-12-10
 - **Přehled novinek po aktualizaci zobrazuje pouze změny novější než vaše předchozí verze**
   - Místo jednoho nerozděleného souhrnu všech minulých úprav používá `Services/LocalizationService.cs` strukturovaný seznam verzovaných záznamů `WhatsNew_1_1_0` až `WhatsNew_1_3_6` ve všech 6 jazycích (`WhatsNewVersionEntry` se záhlavím `Verze {0}` a odsazenými odrážkami `WhatsNewBodyList` v `FlyoutWindow.xaml`).

@@ -127,7 +127,8 @@ export default function App() {
   }));
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const [acknowledgedAlarm, setAcknowledgedAlarm] = useState<AlarmDirection>('none');
+  const [lowAlarmSnoozedUntilNextCross, setLowAlarmSnoozedUntilNextCross] = useState(false);
+  const [highAlarmSnoozedUntilNextCross, setHighAlarmSnoozedUntilNextCross] = useState(false);
   const [snoozeUntilMs, setSnoozeUntilMs] = useState<number | null>(null);
 
   const [liveSession, setLiveSession] = useState<LibreSession | null>(null);
@@ -337,9 +338,16 @@ export default function App() {
     [applyLluPayload, liveSession],
   );
 
+  const handleResetAlarmSnoozeOnStale = useCallback(() => {
+    setLowAlarmSnoozedUntilNextCross(false);
+    setHighAlarmSnoozedUntilNextCross(false);
+    setSnoozeUntilMs(null);
+  }, []);
+
   const handleDisconnectLlu = useCallback(() => {
     setLiveSession(null);
     setLiveError(null);
+    handleResetAlarmSnoozeOnStale();
     const sim = generateSimulatedSeries(preset, 24);
     setPoints(sim.points);
     setTrendCode(sim.currentTrend);
@@ -351,7 +359,7 @@ export default function App() {
       lastUpdatedAt: Date.now(),
       sourceLabel: 'Simulace senzoru Libre 2+',
     });
-  }, [preset, config.sensorDurationDays]);
+  }, [preset, config.sensorDurationDays, handleResetAlarmSnoozeOnStale]);
 
   useEffect(() => {
     if (!liveSession) return;
@@ -371,14 +379,42 @@ export default function App() {
     config.lowThresholdMgDl,
     config.highThresholdMgDl,
   );
+  const isLowAlarm = (dir: AlarmDirection) => dir === 'low' || dir === 'critical_low';
 
-  // Reset alarm acknowledgement and snooze automatically once glucose returns to normal target range
+  const glycemia = classifyGlycemia(currentMgDl, config.targetLowMgDl, config.targetHighMgDl);
+  const age = formatReadingAge(sensorMeta.lastUpdatedAt, nowMs, config.ageDisplayMode);
+  const isStale = config.enableStaleGrayout && age.minutes >= config.staleMinutes;
+  const sensorExpired = isSensorExpired(sensorMeta.activationTimeMs, config.sensorDurationDays, nowMs);
+  const suppressVisualAlarm = isStale || sensorExpired;
+
+  // Stale-data / expired-sensor safety reset: clear all snooze states so fresh data alerts immediately if still out of range
   useEffect(() => {
-    if (activeAlarm === 'none') {
-      if (acknowledgedAlarm !== 'none') setAcknowledgedAlarm('none');
+    if (suppressVisualAlarm) {
+      if (lowAlarmSnoozedUntilNextCross) setLowAlarmSnoozedUntilNextCross(false);
+      if (highAlarmSnoozedUntilNextCross) setHighAlarmSnoozedUntilNextCross(false);
       if (snoozeUntilMs !== null) setSnoozeUntilMs(null);
     }
-  }, [activeAlarm, acknowledgedAlarm, snoozeUntilMs]);
+  }, [suppressVisualAlarm, lowAlarmSnoozedUntilNextCross, highAlarmSnoozedUntilNextCross, snoozeUntilMs]);
+
+  // Reset per-side snooze only when fresh reading leaves that threshold side
+  useEffect(() => {
+    if (suppressVisualAlarm) return;
+    if (!isLowAlarm(activeAlarm) && lowAlarmSnoozedUntilNextCross) {
+      setLowAlarmSnoozedUntilNextCross(false);
+    }
+    if (activeAlarm !== 'high' && highAlarmSnoozedUntilNextCross) {
+      setHighAlarmSnoozedUntilNextCross(false);
+    }
+    if (activeAlarm === 'none' && snoozeUntilMs !== null) {
+      setSnoozeUntilMs(null);
+    }
+  }, [
+    suppressVisualAlarm,
+    activeAlarm,
+    lowAlarmSnoozedUntilNextCross,
+    highAlarmSnoozedUntilNextCross,
+    snoozeUntilMs,
+  ]);
 
   // Resume alarm automatically when timed snooze expires while still out of range
   useEffect(() => {
@@ -387,28 +423,31 @@ export default function App() {
     }
   }, [snoozeUntilMs, nowMs]);
 
-  const isAlarmAcknowledged = activeAlarm !== 'none' && acknowledgedAlarm === activeAlarm;
+  const isAlarmAcknowledged =
+    (isLowAlarm(activeAlarm) && lowAlarmSnoozedUntilNextCross) ||
+    (activeAlarm === 'high' && highAlarmSnoozedUntilNextCross);
   const isAlarmSnoozed = activeAlarm !== 'none' && !isAlarmAcknowledged && snoozeUntilMs !== null && nowMs < snoozeUntilMs;
 
   const handleAcknowledgeAlarm = useCallback(() => {
-    if (activeAlarm !== 'none') {
-      setAcknowledgedAlarm(activeAlarm);
+    if (isLowAlarm(activeAlarm)) {
+      setLowAlarmSnoozedUntilNextCross(true);
+      setSnoozeUntilMs(null);
+    } else if (activeAlarm === 'high') {
+      setHighAlarmSnoozedUntilNextCross(true);
       setSnoozeUntilMs(null);
     }
   }, [activeAlarm]);
 
   const handleSnoozeForMinutes = useCallback(() => {
     if (activeAlarm !== 'none') {
-      setAcknowledgedAlarm('none');
+      if (isLowAlarm(activeAlarm)) {
+        setLowAlarmSnoozedUntilNextCross(false);
+      } else if (activeAlarm === 'high') {
+        setHighAlarmSnoozedUntilNextCross(false);
+      }
       setSnoozeUntilMs(Date.now() + Math.max(1, config.snoozeMinutes) * 60_000);
     }
   }, [activeAlarm, config.snoozeMinutes]);
-
-  const glycemia = classifyGlycemia(currentMgDl, config.targetLowMgDl, config.targetHighMgDl);
-  const age = formatReadingAge(sensorMeta.lastUpdatedAt, nowMs, config.ageDisplayMode);
-  const isStale = config.enableStaleGrayout && age.minutes >= config.staleMinutes;
-  const sensorExpired = isSensorExpired(sensorMeta.activationTimeMs, config.sensorDurationDays, nowMs);
-  const suppressVisualAlarm = isStale || sensorExpired;
   const effectiveTrendCode = computeEffectiveTrendCode({
     officialTrend: trendCode,
     currentMgDl,
@@ -630,7 +669,7 @@ export default function App() {
                   </span>
                   <span className="text-slate-600 ml-2">
                     {isAlarmAcknowledged
-                      ? '· Alarm odložen (blikání zastaveno do návratu glykémie do cílového rozmezí)'
+                      ? '· Alarm odložen do dalšího překročení prahu alarmu'
                       : isAlarmSnoozed && snoozeUntilMs
                         ? `· Alarm je odložen do ${new Date(snoozeUntilMs).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })} (znovu upozorní za cca ${Math.max(1, Math.ceil((snoozeUntilMs - nowMs) / 60_000))} min)`
                         : '· Překročen nastavený práh alarmu'}
@@ -650,7 +689,7 @@ export default function App() {
                       onClick={handleAcknowledgeAlarm}
                       className="px-4 py-2 text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      Odložit alarm
+                      Odložit do dalšího překročení prahu alarmu
                     </button>
                   </div>
                 )}
@@ -824,6 +863,7 @@ export default function App() {
             snoozeUntilMs={snoozeUntilMs}
             onAcknowledgeAlarm={handleAcknowledgeAlarm}
             onSnoozeForMinutes={handleSnoozeForMinutes}
+            onResetAlarmSnoozeOnStale={handleResetAlarmSnoozeOnStale}
             onConfigChange={updateConfig}
           />
         )}

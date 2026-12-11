@@ -193,8 +193,8 @@ export function getAlarmDirection(
   highThresholdMgDl: number,
 ): AlarmDirection {
   if (mgdl < 54) return 'critical_low';
-  if (mgdl < lowThresholdMgDl) return 'low';
-  if (mgdl > highThresholdMgDl) return 'high';
+  if (mgdl <= lowThresholdMgDl) return 'low';
+  if (mgdl >= highThresholdMgDl) return 'high';
   return 'none';
 }
 
