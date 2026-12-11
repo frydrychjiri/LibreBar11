@@ -248,11 +248,13 @@ export interface AppStrings {
   wizStartTourBtn: string;
   wizFinishNowBtn: string;
   wizStep4Title: string;
+  wizStep4Sub: string;
   wizStaleGrayNote: string;
   wizStep5Title: string;
   wizStep5Sub: string;
   wizStep6Title: string;
   wizStep6Sub: string;
+  wizFinalSettingsNote: string;
   wizNext: string;
   wizFinishBtn: string;
   wizMoreLanguages: string;
@@ -476,6 +478,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.8',
+        bullets: [
+          'Sjednocená velikost písma vysvětlivek napříč celým Průvodcem prvním spuštěním pro lepší čitelnost.',
+          'Přidán závěrečný informační tip na posledním kroku Průvodce s doporučením projít později podrobné volby a nápovědy v Nastavení.',
+        ],
+      },
+      {
         version: '1.3.7',
         bullets: [
           'Oprava logiky odložení alarmu: volba „Odložit do dalšího překročení prahu alarmu“ nyní zůstává spolehlivě odložená i při kolísání nebo opakování stejné hodnoty za prahem a znovu upozorní až po návratu do normálu a novém překročení prahu (při výpadku a zešednutí dat se odložení pro jistotu automaticky zruší).',
@@ -593,11 +602,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStartTourBtn: 'Doladit zobrazení (3 kroky)',
     wizFinishNowBtn: 'Dokončit rovnou',
     wizStep4Title: 'Krok 1/3 · Vlastnosti widgetu',
+    wizStep4Sub: 'Změny se okamžitě projeví na liště – vyzkoušejte velikost Kompaktní vs. Standardní.',
     wizStaleGrayNote: 'Zešednutí staré hodnoty: pokud ze senzoru nepřijde nový údaj, text zešedne, abyste se nespolehli na zastaralou hodnotu. Výchozí doba je 15 min a můžete ji kdykoliv změnit v Nastavení.',
     wizStep5Title: 'Krok 2/3 · Cílové rozmezí a alarmy',
     wizStep5Sub: 'Cílové rozmezí slouží pro výpočet TIR (% času v cílovém rozmezí) a vizuální odlišení v grafu; alarmy spouštějí blikání widgetu na liště.',
     wizStep6Title: 'Krok 3/3 · Graf a obnovování',
     wizStep6Sub: 'Dolaďte délku grafu, interval obnovy a zobrazování jména v horním panelu.',
+    wizFinalSettingsNote: 'Tímto máte základní nastavení hotové. Průvodce vám pomohl nastavit to nejdůležitější, ale aplikace toho nabízí mnohem více. Doporučuji proto později projít také jednotlivé položky v Nastavení, kde najdete další možnosti přizpůsobení včetně podrobnějšího vysvětlení jednotlivých možností.',
     wizNext: 'Další',
     wizFinishBtn: 'Dokončit průvodce',
     wizMoreLanguages: 'Další jazyky',
@@ -819,6 +830,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.8',
+        bullets: [
+          'Zjednotená veľkosť písma vysvetliviek naprieč celým Sprievodcom prvým spustením pre lepšiu čitateľnosť.',
+          'Pridaný záverečný informačný tip na poslednom kroku Sprievodcu s odporúčaním prejsť si neskôr podrobné voľby a nápovedy v Nastaveniach.',
+        ],
+      },
+      {
         version: '1.3.7',
         bullets: [
           'Oprava logiky odloženia alarmu: voľba „Odložiť do ďalšieho prekročenia prahu alarmu“ teraz zostáva spoľahlivo odložená aj pri kolísaní alebo opakovaní rovnakej hodnoty za prahom a znova upozorní až po návrate do normálu a novom prekročení prahu (pri výpadku a zošednutí dát sa odloženie pre istotu automaticky zruší).',
@@ -936,11 +954,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStartTourBtn: 'Doladiť zobrazenie (3 kroky)',
     wizFinishNowBtn: 'Dokončiť hneď',
     wizStep4Title: 'Krok 1/3 · Vlastnosti widgetu',
+    wizStep4Sub: 'Zmeny sa okamžite prejavia na lište – vyskúšajte veľkosť Kompaktná vs. Štandardná.',
     wizStaleGrayNote: 'Zošednutie starej hodnoty: ak zo senzora nepríde nový údaj, text zošedne, aby ste sa nespoliehali na zastaranú hodnotu. Predvolený čas je 15 min a môžete ho kedykoľvek zmeniť v Nastaveniach.',
     wizStep5Title: 'Krok 2/3 · Cieľové rozmedzie a alarmy',
     wizStep5Sub: 'Cieľové rozmedzie slúži na výpočet TIR (% času v cieľovom rozmedzí) a vizuálne odlíšenie v grafe; alarmy spúšťajú blikanie widgetu na lište.',
     wizStep6Title: 'Krok 3/3 · Graf a obnovovanie',
     wizStep6Sub: 'Dolaďte dĺžku grafu, interval obnovy a zobrazovanie mena v hornom paneli.',
+    wizFinalSettingsNote: 'Týmto máte základné nastavenie hotové. Sprievodca vám pomohol nastaviť to najdôležitejšie, ale aplikácia toho ponúka oveľa viac. Odporúčam preto neskôr prejsť aj jednotlivé položky v Nastaveniach, kde nájdete ďalšie možnosti prispôsobenia vrátane podrobnejšieho vysvetlenia jednotlivých možností.',
     wizNext: 'Ďalej',
     wizFinishBtn: 'Dokončiť sprievodcu',
     wizMoreLanguages: 'Ďalšie jazyky',
@@ -1162,6 +1182,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.8',
+        bullets: [
+          'Ujednolicony rozmiar czcionki opisów wyjaśniających w całym Kreatorze pierwszego uruchomienia dla lepszej czytelności.',
+          'Dodano końcową wskazówkę na ostatnim kroku Kreatora z zaleceniem późniejszego przejrzenia szczegółowych opcji i opisów w Ustawieniach.',
+        ],
+      },
+      {
         version: '1.3.7',
         bullets: [
           'Poprawka logiki odłożenia alarmu: opcja „Odłóż do kolejnego przekroczenia progu alarmu” pozostaje teraz niezawodnie odłożona nawet przy wahaniach lub powtórzeniu tej samej wartości za progiem i ostrzeże ponownie dopiero po powrocie do normy i kolejnym przekroczeniu progu (po utracie i wyszarzeniu danych odłożenie zostaje bezpiecznie wyczyszczone).',
@@ -1279,11 +1306,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStartTourBtn: 'Dopasuj wygląd (3 kroki)',
     wizFinishNowBtn: 'Zakończ teraz',
     wizStep4Title: 'Krok 1/3 · Właściwości widżetu',
+    wizStep4Sub: 'Zmiany widać od razu na pasku – porównaj rozmiar Kompaktowy i Standardowy.',
     wizStaleGrayNote: 'Wyszarzenie starych danych: jeśli z sensora nie nadejdzie nowy odczyt, tekst stanie się szary, aby nie polegać na nieaktualnej wartości. Domyślny czas to 15 min i można go później zmienić w Ustawieniach.',
     wizStep5Title: 'Krok 2/3 · Zakres docelowy i alarmy',
     wizStep5Sub: 'Zakres docelowy służy do obliczania TIR (% czasu w zakresie docelowym) i wizualnego wyróżnienia na wykresie; alarmy uruchamiają miganie widżetu na pasku.',
     wizStep6Title: 'Krok 3/3 · Wykres i odświeżanie',
     wizStep6Sub: 'Dopasuj długość wykresu, interwał odświeżania oraz pokazywanie imienia w nagłówku.',
+    wizFinalSettingsNote: 'Podstawowa konfiguracja jest już gotowa. Kreator pomógł ustawić najważniejsze elementy, ale aplikacja oferuje znacznie więcej. Zalecam więc późniejsze przejrzenie poszczególnych pozycji w Ustawieniach, gdzie znajdziesz dodatkowe opcje personalizacji wraz z ich dokładniejszym opisem.',
     wizNext: 'Dalej',
     wizFinishBtn: 'Zakończ kreator',
     wizMoreLanguages: 'Więcej języków',
@@ -1505,6 +1534,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.8',
+        bullets: [
+          'Unified font size for explanatory notes across the entire First-Run Wizard for improved readability.',
+          'Added a final tip card on the last step of the Wizard recommending that you explore detailed options and explanations in Settings later.',
+        ],
+      },
+      {
         version: '1.3.7',
         bullets: [
           'Fixed alarm snooze logic: "Snooze until next alarm threshold crossing" now stays reliably snoozed even during fluctuations or identical readings past the threshold and re-alerts only after returning to normal and crossing the threshold again (signal loss / stale grayout safely resets snooze state).',
@@ -1622,11 +1658,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStartTourBtn: 'Customize layout (3 steps)',
     wizFinishNowBtn: 'Finish now',
     wizStep4Title: 'Step 1/3 · Widget Properties',
+    wizStep4Sub: 'Changes apply live on the taskbar — compare Compact vs. Standard size.',
     wizStaleGrayNote: 'Stale-data grayout: if no new reading arrives from the sensor, the value turns gray so you never rely on outdated data. Default is 15 min and can be changed later in Settings.',
     wizStep5Title: 'Step 2/3 · Target Range & Alarms',
     wizStep5Sub: 'Target range is used to calculate TIR (% time in target range) and visual zones in the chart; alarms trigger widget flashing on the taskbar.',
     wizStep6Title: 'Step 3/3 · Chart & Refresh',
     wizStep6Sub: 'Adjust chart span, refresh interval, and showing patient name in the header.',
+    wizFinalSettingsNote: 'Your basic setup is now complete. The wizard helped configure the essentials, but the app offers much more. I recommend reviewing the individual items in Settings later, where you will find additional customization options along with a more detailed explanation of each setting.',
     wizNext: 'Next',
     wizFinishBtn: 'Finish wizard',
     wizMoreLanguages: 'More languages',
@@ -1848,6 +1886,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.8',
+        bullets: [
+          'Einheitliche Schriftgröße für erklärende Hinweise im gesamten Einrichtungsassistenten für bessere Lesbarkeit.',
+          'Abschließender Hinweis im letzten Schritt des Assistenten mit der Empfehlung, später auch die detaillierten Optionen und Erklärungen in den Einstellungen durchzugehen.',
+        ],
+      },
+      {
         version: '1.3.7',
         bullets: [
           'Korrigierte Schlummerlogik: „Schlummern bis zum nächsten Überschreiten der Alarmschwelle“ bleibt bei Schwankungen oder identischen Werten jenseits der Schwelle pausiert und warnt erst nach Rückkehr und erneutem Überschreiten wieder (bei Datenausfall/Ausgrauen wird die Pause sicher zurückgesetzt).',
@@ -1965,11 +2010,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStartTourBtn: 'Anzeige anpassen (3 Schritte)',
     wizFinishNowBtn: 'Sofort abschließen',
     wizStep4Title: 'Schritt 1/3 · Widget-Eigenschaften',
+    wizStep4Sub: 'Änderungen wirken sofort – vergleichen Sie Kompakt und Standard.',
     wizStaleGrayNote: 'Ausgrauen veralteter Werte: Trifft länger kein neuer Sensorwert ein, wird der Text grau, damit Sie sich nicht auf veraltete Daten verlassen. Standard sind 15 Min. (später in den Einstellungen änderbar).',
     wizStep5Title: 'Schritt 2/3 · Zielbereich & Alarme',
     wizStep5Sub: 'Der Zielbereich dient zur Berechnung von TIR (% Zeit im Zielbereich) und der optischen Hervorhebung im Diagramm; Alarme lösen das Blinken des Widgets in der Taskleiste aus.',
     wizStep6Title: 'Schritt 3/3 · Verlauf & Abruf',
     wizStep6Sub: 'Passen Sie Verlaufsdauer, Abrufintervall und die Anzeige des Namens in der Kopfzeile an.',
+    wizFinalSettingsNote: 'Damit ist die Grundeinrichtung abgeschlossen. Der Assistent hat das Wichtigste konfiguriert, doch die App bietet noch deutlich mehr. Ich empfehle daher, später auch die einzelnen Punkte in den Einstellungen durchzugehen – dort finden Sie weitere Anpassungsmöglichkeiten samt ausführlicherer Erklärung.',
     wizNext: 'Weiter',
     wizFinishBtn: 'Assistent abschließen',
     wizMoreLanguages: 'Weitere Sprachen',
@@ -2191,6 +2238,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.8',
+        bullets: [
+          'Tamaño de fuente unificado para las notas explicativas en todo el Asistente de inicio para mejorar la lectura.',
+          'Añadido un consejo final en el último paso del Asistente recomendando revisar más adelante las opciones detalladas y sus explicaciones en Ajustes.',
+        ],
+      },
+      {
         version: '1.3.7',
         bullets: [
           'Lógica de aplazamiento corregida: «Posponer hasta la próxima superación del umbral de alarma» ahora permanece pospuesta de forma fiable ante fluctuaciones o lecturas idénticas más allá del umbral y vuelve a avisar solo tras regresar a valores normales y cruzar de nuevo el umbral (al atenuarse por pérdida de señal se reinicia por seguridad).',
@@ -2308,11 +2362,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStartTourBtn: 'Ajustar diseño (3 pasos)',
     wizFinishNowBtn: 'Finalizar ahora',
     wizStep4Title: 'Paso 1/3 · Propiedades del widget',
+    wizStep4Sub: 'Los cambios se aplican al instante: prueba el tamaño Compacto o Estándar.',
     wizStaleGrayNote: 'Atenuación de datos antiguos: si no llegan lecturas nuevas del sensor, el texto se vuelve gris para no fiarse de un valor antiguo. El valor predeterminado es 15 min y puede cambiarse en Ajustes.',
     wizStep5Title: 'Paso 2/3 · Rango objetivo y alarmas',
     wizStep5Sub: 'El rango objetivo sirve para calcular el TIR (% de tiempo en rango objetivo) y la diferenciación visual en la gráfica; las alarmas activan el parpadeo del widget en la barra.',
     wizStep6Title: 'Paso 3/3 · Gráfica y actualización',
     wizStep6Sub: 'Ajusta la duración de la gráfica, el intervalo y si se muestra el nombre en la cabecera.',
+    wizFinalSettingsNote: 'Con esto queda lista la configuración básica. El asistente te ayudó a ajustar lo más importante, pero la aplicación ofrece mucho más. Por ello recomiendo revisar más adelante cada apartado en Ajustes, donde encontrarás más opciones de personalización junto con una explicación más detallada de cada una.',
     wizNext: 'Siguiente',
     wizFinishBtn: 'Finalizar asistente',
     wizMoreLanguages: 'Más idiomas',

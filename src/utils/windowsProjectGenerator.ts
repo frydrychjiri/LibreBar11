@@ -77,7 +77,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.7-beta</Version>
+    <Version>1.3.8-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -89,7 +89,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.7.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.8.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -1040,7 +1040,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.7-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.8-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -4488,7 +4488,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.7-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.8-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -5040,7 +5040,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.7-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.8-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -5210,7 +5210,7 @@ namespace LibreBar11.Views
                                     </Expander.Header>
                                     <WrapPanel x:Name="WizMoreLanguagesPanel" Margin="0,2,0,-6"/>
                                 </Expander>
-                                <TextBlock x:Name="WizAiLangDisclaimerText" Text="" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
+                                <TextBlock x:Name="WizAiLangDisclaimerText" Text="" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
 
                                 <Grid Margin="0,0,0,12">
                                     <Grid.ColumnDefinitions>
@@ -5381,10 +5381,10 @@ namespace LibreBar11.Views
                                 <CheckBox x:Name="WizShowUnitCheck" Content="Zobrazovat jednotku (mmol/l)" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizLiveWidgetChanged" Unchecked="OnWizLiveWidgetChanged" Margin="0,2,0,5"/>
                                 <CheckBox x:Name="WizShowAgeCheck" Content="Zobrazovat stáří hodnoty" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizLiveWidgetChanged" Unchecked="OnWizLiveWidgetChanged" Margin="0,0,0,5"/>
                                 <CheckBox x:Name="WizEnableStaleGrayCheck" Content="Zešednout text při staré hodnotě" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizLiveWidgetChanged" Unchecked="OnWizLiveWidgetChanged"/>
-                                <TextBlock x:Name="WizStaleGrayNoteText" Text="" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="20,4,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
+                                <TextBlock x:Name="WizStaleGrayNoteText" Text="" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="20,4,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
                                 <Border Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,10,0,0">
                                     <StackPanel>
-                                        <TextBlock x:Name="WizTaskbarAlignNoteText" Text="" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
+                                        <TextBlock x:Name="WizTaskbarAlignNoteText" Text="" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
                                         <Button x:Name="WizOpenTaskbarSettingsBtn" Content="Otevřít nastavení hlavního panelu Windows" Click="OnWizOpenTaskbarSettingsClick" Style="{StaticResource Win11Button}" Padding="10,5" Margin="0,7,0,0" HorizontalAlignment="Left"/>
                                     </StackPanel>
                                 </Border>
@@ -5535,6 +5535,9 @@ namespace LibreBar11.Views
 
                                 <CheckBox x:Name="WizShowNameHeaderCheck" Content="Zobrazovat jméno v horním panelu" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizShowNameHeaderChanged" Unchecked="OnWizShowNameHeaderChanged" Margin="0,0,0,6"/>
                                 <CheckBox x:Name="WizShowWhatsNewCheck" Content="Zobrazit přehled novinek po aktualizaci aplikace" Foreground="{DynamicResource TextCheckBrush}"/>
+                                <Border Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,12,0,0">
+                                    <TextBlock x:Name="WizFinalSettingsNoteText" Text="" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
+                                </Border>
                             </StackPanel>
                         </Border>
                         <Grid>
@@ -5593,7 +5596,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.7-beta";
+        public const string AppVersionLabel = "v1.3.8-beta";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion)
@@ -6725,6 +6728,7 @@ namespace LibreBar11.Views
                 WizLblPollMinText.Text = L.T("LblPollMin");
                 WizShowNameHeaderCheck.Content = L.T("ChkShowNameHeader");
                 WizShowWhatsNewCheck.Content = L.T("ChkShowWhatsNew");
+                WizFinalSettingsNoteText.Text = L.T("WizFinalSettingsNote");
                 WizBack6Btn.Content = L.T("WizBack");
                 WizFinishBtn.Content = L.T("WizFinish");
 
@@ -10731,7 +10735,8 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.7-beta)
+4. FUNKCE APLIKACE (v1.3.8-beta)
+   - Sjednocená velikost písma vysvětlivek napříč celým Průvodcem prvním spuštěním a nový závěrečný informační tip na posledním kroku Průvodce s doporučením projít později podrobné volby a vysvětlivky v Nastavení.
    - Opravené odložení alarmů „Odložit do dalšího překročení prahu alarmu“: po odložení zůstává alarm ztišený i při kolísání hodnot nebo při stejné hodnotě za prahem a znovu upozorní až po návratu do bezpečné oblasti a následném novém překročení prahu; při výpadku dat či zešednutí widgetu se odložení z bezpečnostních důvodů automaticky zruší.
    - Zpřehledněná sekce Nastavení „Alarmy“: volba blikání je nahoře a při jejím vypnutí se prahy alarmů automaticky zašedí, zatímco časové odložení zůstává aktivní; k nadpisu sekce přibyla kontextová nápověda (?) s vysvětlením rozdílu mezi Cílovým rozmezím, Prahy alarmů a logikou odložení.
    - Přehled novinek po aktualizaci zobrazuje výhradně změny z verzí novějších než předchozí nainstalovaná verze uživatele (rozčleněné podle čísla verze od nejnovější po nejstarší) a zůstává viditelný až do výslovného potvrzení tlačítkem přímo v panelu.

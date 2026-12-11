@@ -4,6 +4,12 @@
 
 ---
 
+## [1.3.8-beta] - 2026-12-11
+- **Sjednocená velikost písma vysvětlivek v Průvodci prvním spuštěním pro lepší čitelnost**
+  - Všech vysvětlujících popisků a tipů v `FlyoutWindow.xaml` (`WizAiLangDisclaimerText`, `WizStaleGrayNoteText` a `WizTaskbarAlignNoteText`) byla velikost písma sjednocena s podnadpisy jednotlivých kroků (`WizStep1SubText`–`WizStep6SubText`) z `FsLabel` (`11 pt`) + `LhBody` na `FsControl` (`12 pt`) + `LhControl` (`18 pt`), aby texty napříč celým průvodcem respektovaly jednotné měřítko zvoleného režimu písma.
+- **Přidán závěrečný tip na konci Průvodce s doporučením projít podrobné možnosti v Nastavení**
+  - Pod zaškrtávací volby v posledním kroku Průvodce (`WizStep6Panel` v `FlyoutWindow.xaml`) přibyl orámovaný informační box (`WizFinalSettingsNoteText`) lokalizovaný do všech 6 jazyků (`WizFinalSettingsNote` v `Services/LocalizationService.cs`), který uživatele upozorňuje na další volby přizpůsobení a kontextové nápovědy v Nastavení.
+
 ## [1.3.7-beta] - 2026-12-11
 - **Opraveno opětovné spouštění již odloženého alarmu při kolísání glykémie na stejné hranici**
   - V `App.xaml.cs` a `GlucoseHelper.GetAlarmDirection` jsou prahy alarmů porovnávány včetně (`mgdl <= LowThresholdMgDl` a `mgdl >= HighThresholdMgDl`) a stav odložení do dalšího překročení se sleduje odděleně pro dolní a horní mez (`_lowAlarmSnoozedUntilNextCross`, `_highAlarmSnoozedUntilNextCross`).
