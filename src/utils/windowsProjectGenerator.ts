@@ -8302,39 +8302,39 @@ namespace LibreBar11.Views
                     else
                     {
                         // 4. Steffen monotone cubic Hermite spline -> cubic Bézier segments (C1 smooth, zero overshoot)
-                        int n = clean.Count;
-                        var h = new double[n - 1];
-                        var d = new double[n - 1];
-                        for (int k = 0; k < n - 1; k++)
+                        int segPtCount = clean.Count;
+                        var dxSteps = new double[segPtCount - 1];
+                        var secantSlopes = new double[segPtCount - 1];
+                        for (int k = 0; k < segPtCount - 1; k++)
                         {
-                            h[k] = clean[k + 1].X - clean[k].X;
-                            d[k] = (clean[k + 1].Y - clean[k].Y) / h[k];
+                            dxSteps[k] = clean[k + 1].X - clean[k].X;
+                            secantSlopes[k] = (clean[k + 1].Y - clean[k].Y) / dxSteps[k];
                         }
 
-                        var m = new double[n];
-                        m[0] = d[0];
-                        m[n - 1] = d[n - 2];
-                        for (int k = 1; k < n - 1; k++)
+                        var tangents = new double[segPtCount];
+                        tangents[0] = secantSlopes[0];
+                        tangents[segPtCount - 1] = secantSlopes[segPtCount - 2];
+                        for (int k = 1; k < segPtCount - 1; k++)
                         {
-                            if (d[k - 1] * d[k] <= 0.0)
+                            if (secantSlopes[k - 1] * secantSlopes[k] <= 0.0)
                             {
-                                m[k] = 0.0;
+                                tangents[k] = 0.0;
                             }
                             else
                             {
-                                double p = (d[k - 1] * h[k] + d[k] * h[k - 1]) / (h[k - 1] + h[k]);
-                                double maxSlope = 2.0 * Math.Min(Math.Abs(d[k - 1]), Math.Abs(d[k]));
-                                m[k] = Math.Sign(d[k]) * Math.Min(Math.Abs(p), maxSlope);
+                                double blendSlope = (secantSlopes[k - 1] * dxSteps[k] + secantSlopes[k] * dxSteps[k - 1]) / (dxSteps[k - 1] + dxSteps[k]);
+                                double maxSlope = 2.0 * Math.Min(Math.Abs(secantSlopes[k - 1]), Math.Abs(secantSlopes[k]));
+                                tangents[k] = Math.Sign(secantSlopes[k]) * Math.Min(Math.Abs(blendSlope), maxSlope);
                             }
                         }
 
-                        for (int k = 0; k < n - 1; k++)
+                        for (int k = 0; k < segPtCount - 1; k++)
                         {
-                            double h3 = h[k] / 3.0;
-                            double c1x = clean[k].X + h3;
-                            double c1y = ClampChartY(clean[k].Y + h3 * m[k]);
-                            double c2x = clean[k + 1].X - h3;
-                            double c2y = ClampChartY(clean[k + 1].Y - h3 * m[k + 1]);
+                            double segThird = dxSteps[k] / 3.0;
+                            double c1x = clean[k].X + segThird;
+                            double c1y = ClampChartY(clean[k].Y + segThird * tangents[k]);
+                            double c2x = clean[k + 1].X - segThird;
+                            double c2y = ClampChartY(clean[k + 1].Y - segThird * tangents[k + 1]);
                             figure.Segments.Add(new BezierSegment(
                                 new Point(c1x, c1y),
                                 new Point(c2x, c2y),
