@@ -659,13 +659,22 @@ export default function App() {
             )}
 
             {/* Active Alarm Acknowledge / Snooze Banner */}
-            {activeAlarm !== 'none' && !suppressVisualAlarm && (
+            {activeAlarm !== 'none' && !suppressVisualAlarm && config.blinkOnAlarm && (
               <div
-                className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-4 ${glycemia.surfaceClass}`}
+                className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-4 ${
+                  isLowAlarm(activeAlarm)
+                    ? 'bg-rose-50 border-rose-200'
+                    : 'bg-amber-50 border-amber-200'
+                }`}
               >
                 <div className="text-sm">
-                  <span className={`font-semibold ${glycemia.textClass}`}>
-                    {glycemia.label} ({formatGlucoseValue(currentMgDl, config.unit)} {unitLabel(config.unit)})
+                  <span
+                    className={`font-semibold ${
+                      isLowAlarm(activeAlarm) ? 'text-rose-700' : 'text-amber-700'
+                    }`}
+                  >
+                    {isLowAlarm(activeAlarm) ? '▼ Alarm nízké glykémie' : '▲ Alarm vysoké glykémie'} (
+                    {formatGlucoseValue(currentMgDl, config.unit)} {unitLabel(config.unit)})
                   </span>
                   <span className="text-slate-600 ml-2">
                     {isAlarmAcknowledged

@@ -12,6 +12,7 @@ interface NumericStepperInputProps {
   dark?: boolean;
   heightClass?: string;
   fontSizeClass?: string;
+  commitOnType?: boolean;
   onCommit: (nextValue: number) => void;
 }
 
@@ -26,6 +27,7 @@ export const NumericStepperInput: React.FC<NumericStepperInputProps> = ({
   dark = false,
   heightClass = 'h-8.5',
   fontSizeClass = 'text-xs',
+  commitOnType = true,
   onCommit,
 }) => {
   const formatVal = (v: number) =>
@@ -89,7 +91,7 @@ export const NumericStepperInput: React.FC<NumericStepperInputProps> = ({
         onChange={(e) => {
           const nextRaw = e.target.value;
           setDraft(nextRaw);
-          if (!nextRaw.endsWith('.') && !nextRaw.endsWith(',')) {
+          if (commitOnType && !nextRaw.endsWith('.') && !nextRaw.endsWith(',')) {
             const parsed = parseFlexibleDecimal(nextRaw);
             if (parsed !== null && parsed >= min && parsed <= max) {
               onCommit(decimals > 0 ? Math.round(parsed * 10 ** decimals) / 10 ** decimals : Math.round(parsed));

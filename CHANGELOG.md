@@ -4,6 +4,30 @@
 
 ---
 
+## [1.3.9-beta] - 2026-12-12
+- **Správná barva widgetu, ikony u hodin a upozornění při hraničních hodnotách alarmu**
+  - Při aktivním a nepotvrzeném alarmu (`hasUnackAlarm`) má v `App.xaml.cs` (`UpdateWidgetDisplay` a `RenderTaskbarAndTrayOnly`) barva směru alarmu (`RoseAccent` pro dolní/kritický, `AmberAccent` pro horní) přednost před barvou cílového rozmezí, takže se při shodě prahu s cílovým rozmezím (např. `3,9` / `10,0 mmol/l`) nebo při včasném varování nezobrazuje zelená tečka či zelený banner.
+- **Úpravy nastavení již nechtěně neruší běžící odložení alarmu ani nerozhazují náhled před uložením**
+  - Přepisování prahů v Nastavení ani živé přepnutí jednotek (`mmol/l` ↔ `mg/dl`) před stisknutím tlačítka *Uložit* již nemění uložené prahy alarmů a neruší aktivní odložení; při opuštění políčka dolního prahu (`LostFocus`) se případný vyšší dolní práh ihned promítne do horního prahu (`SyncThresholdBoxesOnLostFocus`).
+  - Po uložení změněných prahů se v `ConfigSaved` (`ReevaluateAlarmAfterThresholdChange`) bezpečně vyhodnotí aktuální stav bez resetování platného minutového odložení nebo odložení na téže straně prahu.
+- **Důsledné zneaktivnění alarmů a souvisejících voleb při vypnutí blikání**
+  - Při vypnuté volbě *Blikat při překročení prahu alarmu* (`BlinkOnAlarm == false`) se v `FlyoutWindow.RenderReading` a `App.xaml.cs` nezobrazuje ani banner alarmu v hlavním okně, nezůstává dřívější barevné orámování widgetu a v Nastavení se zašedí a uzamkne celý blok zbývajících voleb sekce *Alarmy* (`AlarmOptionsPanel`) včetně minutového odložení a obou přepínačů.
+  - Text kontextové nápovědy `HelpAlarmsChecksB1` ve všech 6 jazycích nově výslovně zmiňuje skrytí banneru v hlavním okně i zneaktivnění závislých voleb sekce.
+- **Okamžité obnovení dat a přikotvení widgetu po probuzení počítače ze spánku**
+  - Událost `PowerModes.Resume` v `App.OnPowerModeChanged` okamžitě spustí kontrolu stáří poslední hodnoty (`OnOneSecondTick` pro případné zašednutí), resetuje interval stahování (`_pollTimer`), naplánuje brzké stažení čerstvých dat (`2,5 s` po probuzení) a vynutí přepočet pozice widgetu na liště (`UpdateTaskbarPosition(forceAnchor: true)`).
+- **Spolehlivější zobrazení okna, Průvodce a widgetu po restartu Průzkumníka či změně monitorů**
+  - Hák systémové zprávy `"TaskbarCreated"` v `Win32TaskbarHelper.EnsureTaskbarCreatedHook` je trvale ukotven na `FlyoutWindow`, takže spolehlivě přečká znovuvytvoření widgetu i režim *Pouze ikona u hodin*; v režimu zavírání okna pouze křížkem (`CloseWindowOnlyWithX`) se při opětovném přenesení do popředí hlídá výška nad pracovní plochou (`RepositionPopupTopAboveTaskbar`).
+  - Aktivní Průvodce prvním spuštěním již při změně monitorů ani při skrytí okna předčasně neztrácí svůj stav (`_isWizardActive`).
+- **Okamžitá reakce zobrazení widgetu přes celou obrazovku po odložení nebo vypršení alarmu**
+  - Metody `AcknowledgeUntilNormal`, `SnoozeForConfiguredMinutes` i vypršení časového odložení v `OnOneSecondTick` okamžitě volají `UpdateTaskbarPosition()`, aby widget bez čekání na další interval zmizel z celoobrazovkové aplikace (nebo se po vypršení odložení ihned vrátil do popředí při zapnuté volbě `ShowOverFullscreenOnAlarm`).
+- **Zachování dvojitých šipek trendu (↑↑ / ↓↓) u starých dat, tiché obnovení relace a přesný odpočet životnosti senzoru**
+  - Výpočet rozšířených trendových šipek `ComputeEffectiveTrendCode` již při zašednutí starých dat nebo skončení senzoru nedegraduje dvojité šipky (`↑↑` / `↓↓`) na jednoduchou šipku, ale zachovává skutečný trend posledního známého měření.
+  - Při odpovědi `401 Unauthorized` z `LibreLinkUP` provede `LibreLinkUpClient.FetchLatestAsync` nejprve jedno tiché obnovení tokenu (`AuthenticateAsync`) bez odhlášení uživatele; při síťovém výpadku zůstává v bublinové nápovědě ikony u hodin chybová hláška (`_lastFetchFailed`) zachována až do dalšího úspěšného stažení.
+  - Změna životnosti senzoru (`14` vs `15` dní) se okamžitě promítá do výpočtu zbývajících dnů, hodin i stavu vypršení přímo podle data aktivace senzoru.
+- **Hladší vykreslování křivky glykémie v grafu bez zubatých schodků**
+  - Lomená čára (`Polyline`) v metodě `FlyoutWindow.DrawChart` byla nahrazena plynulou cestou (`System.Windows.Shapes.Path` s `PathGeometry` a segmenty `BezierSegment`) počítanou pomocí Steffenovy monotónní kubické Hermiteovy interpolace, která garantuje hladkost $C^1$ bez přestřelování mimo lokální extrémy, přičemž plátno `TrendCanvas` i samotná křivka mají explicitně vypnuté přichytávání k pixelové mřížce (`SnapsToDevicePixels="False"`, `UseLayoutRounding="False"`, `EdgeMode.Unspecified`).
+  - Husté 1minutové živé shluky nasbírané z `glucoseMeasurement` v `_historyCache24h` se čistě pro vykreslení grafu seskupují do vodorovných košů (`max(6 px, plotW / 90)`) a na sousedních bodech s rozestupem pod `210 s` se zjemní kvantizační šum ±1–3 mg/dl filtrem `[0.2, 0.6, 0.2]`, aniž by se měnila surová data v `History` pro výpočet TIR nebo šipek `↑↑` / `↓↓`.
+
 ## [1.3.8-beta] - 2026-12-11
 - **Sjednocená velikost písma vysvětlivek v Průvodci prvním spuštěním pro lepší čitelnost**
   - Všech vysvětlujících popisků a tipů v `FlyoutWindow.xaml` (`WizAiLangDisclaimerText`, `WizStaleGrayNoteText` a `WizTaskbarAlignNoteText`) byla velikost písma sjednocena s podnadpisy jednotlivých kroků (`WizStep1SubText`–`WizStep6SubText`) z `FsLabel` (`11 pt`) + `LhBody` na `FsControl` (`12 pt`) + `LhControl` (`18 pt`), aby texty napříč celým průvodcem respektovaly jednotné měřítko zvoleného režimu písma.

@@ -144,8 +144,6 @@ export function computeEffectiveTrendCode(params: {
     raw === 1 || raw === 2 || raw === 3 || raw === 4 || raw === 5 ? raw : 3;
 
   if (params.mode !== 'extended') return official;
-  if (params.sensorExpired) return official;
-  if (params.ageMinutes >= Math.max(1, params.staleMinutes)) return official;
 
   let refElapsedMin: number | null = null;
   let refMgDl: number | null = null;
@@ -395,3 +393,134 @@ export function formatReadingAge(
     minutes: diffMin,
   };
 }
+
+export interface ChartCoordinatePoint {
+  x: number;
+  y: number;
+  timestampMs: number;
+}
+
+export function buildSmoothChartPath(
+  points: ChartCoordinatePoint[],
+  plotW: number,
+  padTop: number,
+  plotBottom: number,
+): string {
+  if (points.length === 0) return '';
+  if (points.length === 1) {
+    return `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
+  }
+
+  const clampY = (y: number): number => Math.max(padTop, Math.min(plotBottom, y));
+
+  // 1. Horizontal density clustering so 1-min live clusters don't compress into sub-pixel sawtooths
+  const minStepPx = Math.max(6.0, plotW / 90.0);
+  const first = points[0];
+  const last = points[points.length - 1];
+  let clustered: ChartCoordinatePoint[];
+
+  if (points.length > 2 && last.x - first.x > minStepPx * 1.1) {
+    const startInteriorX = first.x + minStepPx * 0.55;
+    const endInteriorX = last.x - minStepPx * 0.55;
+    const buckets = new Map<number, { sumX: number; sumY: number; sumTs: number; count: number }>();
+
+    for (let i = 1; i < points.length - 1; i++) {
+      const pt = points[i];
+      if (pt.x < startInteriorX || pt.x > endInteriorX) continue;
+      const bucketIdx = Math.floor((pt.x - startInteriorX) / minStepPx);
+      const existing = buckets.get(bucketIdx);
+      if (existing) {
+        existing.sumX += pt.x;
+        existing.sumY += pt.y;
+        existing.sumTs += pt.timestampMs;
+        existing.count += 1;
+      } else {
+        buckets.set(bucketIdx, { sumX: pt.x, sumY: pt.y, sumTs: pt.timestampMs, count: 1 });
+      }
+    }
+
+    clustered = [first];
+    const sortedKeys = Array.from(buckets.keys()).sort((a, b) => a - b);
+    for (const key of sortedKeys) {
+      const b = buckets.get(key)!;
+      clustered.push({
+        x: b.sumX / b.count,
+        y: b.sumY / b.count,
+        timestampMs: b.sumTs / b.count,
+      });
+    }
+    clustered.push(last);
+  } else {
+    clustered = points.map((p) => ({ ...p }));
+  }
+
+  // 2. Soften integer ±1-3 mg/dl quantization jitter strictly on dense (< 210s) 1-min live segments
+  const softened = clustered.map((p) => ({ ...p }));
+  if (clustered.length >= 3) {
+    for (let i = 1; i < clustered.length - 1; i++) {
+      const dtPrev = clustered[i].timestampMs - clustered[i - 1].timestampMs;
+      const dtNext = clustered[i + 1].timestampMs - clustered[i].timestampMs;
+      if (dtPrev > 0 && dtNext > 0 && dtPrev < 210_000 && dtNext < 210_000) {
+        softened[i].y = clampY(
+          0.2 * clustered[i - 1].y + 0.6 * clustered[i].y + 0.2 * clustered[i + 1].y,
+        );
+      }
+    }
+  }
+
+  // 3. Enforce strictly increasing X (>= 0.5 px) while keeping the final anchor point
+  const clean: ChartCoordinatePoint[] = [softened[0]];
+  for (let i = 1; i < softened.length; i++) {
+    const pt = softened[i];
+    const prev = clean[clean.length - 1];
+    if (pt.x - prev.x >= 0.5) {
+      clean.push(pt);
+    } else if (i === softened.length - 1 && clean.length >= 2 && pt.x - clean[clean.length - 2].x >= 0.5) {
+      clean[clean.length - 1] = pt;
+    }
+  }
+
+  if (clean.length < 2) {
+    return `M ${clean[0].x.toFixed(2)} ${clean[0].y.toFixed(2)}`;
+  }
+  if (clean.length === 2) {
+    return `M ${clean[0].x.toFixed(2)} ${clean[0].y.toFixed(2)} L ${clean[1].x.toFixed(2)} ${clean[1].y.toFixed(2)}`;
+  }
+
+  // 4. Steffen monotone cubic Hermite spline -> cubic Bézier segments (C1 smooth, zero overshoot)
+  const n = clean.length;
+  const h: number[] = new Array(n - 1);
+  const d: number[] = new Array(n - 1);
+  for (let k = 0; k < n - 1; k++) {
+    h[k] = clean[k + 1].x - clean[k].x;
+    d[k] = (clean[k + 1].y - clean[k].y) / h[k];
+  }
+
+  const m: number[] = new Array(n);
+  m[0] = d[0];
+  m[n - 1] = d[n - 2];
+  for (let k = 1; k < n - 1; k++) {
+    if (d[k - 1] * d[k] <= 0) {
+      m[k] = 0;
+    } else {
+      const p = (d[k - 1] * h[k] + d[k] * h[k - 1]) / (h[k - 1] + h[k]);
+      const maxSlope = 2 * Math.min(Math.abs(d[k - 1]), Math.abs(d[k]));
+      m[k] = Math.sign(d[k]) * Math.min(Math.abs(p), maxSlope);
+    }
+  }
+
+  const parts: string[] = [`M ${clean[0].x.toFixed(2)} ${clean[0].y.toFixed(2)}`];
+  for (let k = 0; k < n - 1; k++) {
+    const h3 = h[k] / 3;
+    const c1x = clean[k].x + h3;
+    const c1y = clampY(clean[k].y + h3 * m[k]);
+    const c2x = clean[k + 1].x - h3;
+    const c2y = clampY(clean[k + 1].y - h3 * m[k + 1]);
+    parts.push(
+      `C ${c1x.toFixed(2)} ${c1y.toFixed(2)} ${c2x.toFixed(2)} ${c2y.toFixed(2)} ${clean[k + 1].x.toFixed(2)} ${clean[k + 1].y.toFixed(2)}`,
+    );
+  }
+
+  return parts.join(' ');
+}
+

@@ -478,6 +478,16 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.9',
+        bullets: [
+          'Sjednocené zobrazení alarmů: widget i ikona u hodin vždy spolehlivě svítí barvou aktivního alarmu a při vypnutí blikání se kompletně skryje i alarmový banner v hlavním okně a zneaktivní další volby v sekci Alarmy.',
+          'Ochrana probíhajícího odložení alarmu: úprava polí v Nastavení před uložením ani přepnutí jednotek už samy nezruší aktivní odložení, při uložení prahů zůstává zachováno pro stejný směr alarmu a při odložení či vypršení se widget ihned správně skryje i u celoobrazovkových aplikací.',
+          'Spolehlivější provoz po probuzení počítače a při výpadcích: po probuzení ze spánku se ihned stáhnou čerstvá data a přepočítá poloha widgetu, ikona u hodin si uchovává hlášku chyby při výpadku sítě bez nutnosti nového přihlášení a Průvodce prvním spuštěním se nezruší při změně monitoru.',
+          'Přesnější chování hodnot a nastavení: změna délky senzoru (14 nebo 15 dní) se ihned promítne do zbývající platnosti aktuálního senzoru, dvojité trendové šipky (↑↑ / ↓↓) zůstávají konzistentní i u starší hodnoty a při ruční úpravě spodního prahu se ihned srovná i navazující horní práh.',
+          'Hladší vykreslování grafu glykémie: křivka na kartě Data se opět vykresluje jako plynulá vyhlazená čára bez zubatých lomů u minutových měření a bez přestřelování mimo skutečné hodnoty.',
+        ],
+      },
+      {
         version: '1.3.8',
         bullets: [
           'Sjednocená velikost písma vysvětlivek napříč celým Průvodcem prvním spuštěním pro lepší čitelnost.',
@@ -662,7 +672,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsSnoozeB2Mgdl: 'Odložit do dalšího překročení prahu alarmu: alarm zůstane ztlumený po celou dobu, co se hodnota pohybuje za prahem nebo kolísá těsně u něj (např. práh 171 mg/dl a hodnoty 171 → 184 → 171 neblikají). Znovu upozorní až poté, co glykémia klesne zpět pod práh (např. na 169 mg/dl) a později jej překročí znovu.',
     helpAlarmsSnoozeB3: 'Bezpečnostní reset po výpadku dat: pokud dojde ke ztrátě signálu a data zešednou (nebo skončí senzor), případné odložení alarmu se automaticky zruší, aby po obnovení spojení kritický stav znovu včas upozornil.',
     helpAlarmsChecksLead: 'Význam zaškrtávacích voleb',
-    helpAlarmsChecksB1: 'Blikat při překročení prahu alarmu — zapíná nebo vypíná vizuální blikání widgetu na liště i alarmový banner (při vypnutí se pole prahů nízké a vysoké glykémie zašedí).',
+    helpAlarmsChecksB1: 'Blikat při překročení prahu alarmu — zapíná nebo vypíná vizuální blikání widgetu na liště, alarmový rámeček i alarmový banner v hlavním okně (pokud tato volba není aktivní, nezobrazuje se ani banner v hlavním okně a všechny další volby v sekci Alarmy se zneaktivní).',
     helpAlarmsChecksB2: 'Zobrazit blikající widget s alarmem při spuštěné aplikaci přes celou obrazovku — umožňuje dočasně zobrazit widget i přes video nebo hru na celou obrazovku, pokud právě bliká aktivní alarm.',
     helpAlarmsChecksB3: 'Nechat widget orámovaný v případě časového odložení alarmu — ponechá kolem widgetu barevný alarmový rámeček i během minutového odložení, abyste viděli, že je alarm pouze dočasně pozastaven.',
     errNetworkConnection: 'Chyba připojení k serveru LibreLinkUP',
@@ -829,6 +839,16 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.9',
+        bullets: [
+          'Zjednotené zobrazenie alarmov: widget aj ikona pri hodinách vždy spoľahlivo svietia farbou aktívneho alarmu a pri vypnutí blikania sa úplne skryje aj alarmový banner v hlavnom okne a zneaktívnia sa ďalšie voľby v sekcii Alarmy.',
+          'Ochrana prebiehajúceho odloženia alarmu: úprava polí v Nastaveniach pred uložením ani prepnutie jednotiek už samy nezrušia aktívne odloženie, po uložení prahov zostáva zachované pre rovnaký smer alarmu a pri odložení či vypršaní sa widget ihneď správne skryje aj pri celoobrazovkových aplikáciách.',
+          'Spoľahlivejšia prevádzka po prebudení počítača a pri výpadkoch: po prebudení zo spánku sa ihneď stiahnu čerstvé dáta a prepočíta poloha widgetu, ikona pri hodinách si uchováva hlášku chyby pri výpadku siete bez nutnosti nového prihlásenia a Sprievodca prvým spustením sa nezruší pri zmene monitora.',
+          'Presnejšie správanie hodnôt a nastavení: zmena dĺžky senzora (14 alebo 15 dní) sa ihneď premietne do zostávajúcej platnosti aktuálneho senzora, dvojité trendové šípky (↑↑ / ↓↓) zostávajú konzistentné aj pri staršej hodnote a pri ručnej úprave spodného prahu sa ihneď zrovná aj nadväzujúci horný prah.',
+          'Hladšie vykresľovanie grafu glykémie: krivka na karte Dáta sa opäť vykresľuje ako plynulá vyhladená čiara bez zubatých lomov pri minútových meraniach a bez prestreľovania mimo skutočné hodnoty.',
+        ],
+      },
       {
         version: '1.3.8',
         bullets: [
@@ -1014,7 +1034,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsSnoozeB2Mgdl: 'Odložiť do ďalšieho prekročenia prahu alarmu: alarm zostane stlmený po celý čas, čo sa hodnota pohybuje za prahom alebo kolíše tesne pri ňom (napr. prah 171 mg/dl a hodnoty 171 → 184 → 171 neblikajú). Znova upozorní až potom, čo glykémia klesne späť pod práh (napr. na 169 mg/dl) a neskôr ho prekročí znova.',
     helpAlarmsSnoozeB3: 'Bezpečnostný reset po výpadku dát: ak dôjde k strate signálu a dáta zošednú (alebo skončí senzor), prípadné odloženie alarmu sa automaticky zruší, aby po obnovení spojenia kritický stav znova včas upozornil.',
     helpAlarmsChecksLead: 'Význam začiarkavacích volieb',
-    helpAlarmsChecksB1: 'Blikať pri prekročení prahu alarmu — zapína alebo vypína vizuálne blikanie widgetu na lište aj alarmový banner (pri vypnutí sa polia prahov nízkej a vysokej glykémie zošedia).',
+    helpAlarmsChecksB1: 'Blikať pri prekročení prahu alarmu — zapína alebo vypína vizuálne blikanie widgetu na lište, alarmový rámček aj alarmový banner v hlavnom okne (ak táto voľba nie je aktívna, nezobrazuje sa ani banner v hlavnom okne a všetky ďalšie voľby v sekcii Alarmy sa zneaktívnia).',
     helpAlarmsChecksB2: 'Zobraziť blikajúci widget s alarmom pri spustenej aplikácii cez celú obrazovku — umožňuje dočasne zobraziť widget aj cez video alebo hru na celú obrazovku, ak práve bliká aktívny alarm.',
     helpAlarmsChecksB3: 'Nechať widget orámovaný v prípade časového odloženia alarmu — ponechá okolo widgetu farebný alarmový rámček aj počas minútového odloženia, aby ste videli, že je alarm iba dočasne pozastavený.',
     errNetworkConnection: 'Chyba pripojenia k serveru LibreLinkUP',
@@ -1181,6 +1201,16 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.9',
+        bullets: [
+          'Ujednolicone wyświetlanie alarmów: widżet oraz ikona przy zegarze zawsze świecą kolorem aktywnego alarmu, a po wyłączeniu migania znika także baner alarmu w oknie głównym oraz dezaktywowane są pozostałe opcje w sekcji Alarmy.',
+          'Ochrona aktywnego odłożenia alarmu: edycja pól w Ustawieniach przed zapisaniem ani zmiana jednostek nie anulują już trwającego odłożenia, po zapisaniu progów zostaje ono zachowane dla tego samego kierunku alarmu, a po odłożeniu lub wygaśnięciu widżet natychmiast poprawnie chowa się także przy aplikacjach pełnoekranowych.',
+          'Stabilniejsze działanie po wybudzeniu komputera i przy utracie połączenia: po wybudzeniu z uśpienia od razu pobierane są świeże dane i przeliczana jest pozycja widżetu, ikona przy zegarze zachowuje komunikat błędu sieci bez konieczności ponownego logowania, a Kreator pierwszego uruchomienia nie zamyka się przy zmianie monitora.',
+          'Dokładniejsze obliczenia i obsługa progów: zmiana czasu działania sensora (14 lub 15 dni) od razu aktualizuje pozostały czas bieżącego sensora, podwójne strzałki trendu (↑↑ / ↓↓) pozostają spójne również przy starszym odczycie, a ręczna zmiana dolnego progu od razu koryguje powiązany próg górny.',
+          'Płynniejsze rysowanie wykresu glikemii: krzywa na karcie Dane znów rysuje się jako gładka linia bez poszarpanych załamań przy odczytach minutowych i bez wykraczania poza rzeczywiste wartości.',
+        ],
+      },
       {
         version: '1.3.8',
         bullets: [
@@ -1366,7 +1396,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsSnoozeB2Mgdl: 'Odłóż do kolejnego przekroczenia progu alarmu: alarm pozostaje wyciszony przez cały czas, gdy wartość utrzymuje się za progiem lub waha tuż przy nim (np. próg 171 mg/dl i odczyty 171 → 184 → 171 nie migają). Ponownie ostrzeże dopiero wtedy, gdy glikemia wróci poniżej progu (np. do 169 mg/dl) i później znów go przekroczy.',
     helpAlarmsSnoozeB3: 'Bezpieczny reset po utracie danych: jeśli nastąpi utrata sygnału i dane zostaną wyszarzone (lub skończy się sensor), odłożenie alarmu wyczyści się automatycznie, aby po odzyskaniu łączności stan krytyczny znów ostrzegł na czas.',
     helpAlarmsChecksLead: 'Znaczenie pól wyboru',
-    helpAlarmsChecksB1: 'Migaj po przekroczeniu progu alarmu — włącza lub wyłącza wizualne miganie widżetu na pasku oraz baner alarmu (po wyłączeniu pola progów niskiej i wysokiej glikemii zostaną wyszarzone).',
+    helpAlarmsChecksB1: 'Migaj po przekroczeniu progu alarmu — włącza lub wyłącza wizualne miganie widżetu na pasku, ramkę alarmu oraz baner alarmu w oknie głównym (gdy ta opcja jest wyłączona, nie wyświetla się również baner w oknie głównym, a wszystkie pozostałe opcje w sekcji Alarmy są nieaktywne).',
     helpAlarmsChecksB2: 'Pokaż migający widżet z alarmem przy uruchomionej aplikacji na pełnym ekranie — pozwala tymczasowo wyświetlić widżet także nad wideo lub grą pełnoekranową, gdy miga aktywny alarm.',
     helpAlarmsChecksB3: 'Pozostaw obramowanie widżetu przy czasowym odroczeniu alarmu — pozostawia kolorową ramkę wokół widżetu również podczas minutowego odłożenia, aby było widać, że alarm jest jedynie tymczasowo wstrzymany.',
     errNetworkConnection: 'Błąd połączenia z serwerem LibreLinkUP',
@@ -1533,6 +1563,16 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Update highlights',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.9',
+        bullets: [
+          'Unified alarm visuals: both the taskbar widget and tray icon always reflect the active alarm color, while turning off blinking now hides the main-window alarm banner as well and disables all dependent options in the Alarms section.',
+          'Reliable snooze preservation: editing Settings fields before saving or switching units no longer resets an active snooze; saving thresholds preserves an active snooze when staying on the same alarm side, and snoozing or expiry updates fullscreen visibility immediately.',
+          'Better wake-up and outage resilience: resuming from sleep triggers an immediate fresh fetch and re-anchors the taskbar widget, the tray icon keeps its network error status without forcing a re-login, and the First-Run Wizard stays intact across display changes.',
+          'More accurate sensor and threshold handling: switching sensor duration (14 or 15 days) updates the current sensor countdown immediately, double trend arrows (↑↑ / ↓↓) remain consistent on older readings, and manually editing a lower threshold immediately adjusts its companion upper threshold.',
+          'Smoother glucose chart curve: the chart on the Data tab once again renders as a smooth antialiased curve without jagged steps from 1-minute readings or overshooting beyond actual values.',
+        ],
+      },
       {
         version: '1.3.8',
         bullets: [
@@ -1718,7 +1758,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsSnoozeB2Mgdl: 'Snooze until next alarm threshold crossing: stays snoozed while glucose stays past or fluctuates at the threshold (e.g. threshold 171 mg/dl and readings 171 → 184 → 171 stay silent). It only re-alerts after returning below the threshold (e.g. 169 mg/dl) and crossing it again later.',
     helpAlarmsSnoozeB3: 'Safety reset on signal loss: if data turns stale and grays out (or the sensor expires), any active snooze is automatically cleared so a critical reading alerts promptly once fresh data returns.',
     helpAlarmsChecksLead: 'What each checkbox controls',
-    helpAlarmsChecksB1: 'Blink when alarm threshold is exceeded — turns taskbar flashing and the alarm banner on or off (dimming the low/high threshold inputs when unchecked).',
+    helpAlarmsChecksB1: 'Blink when alarm threshold is exceeded — turns taskbar flashing, the alarm border, and the alarm banner in the main window on or off (when unchecked, the main-window alarm banner is also hidden and all other options in the Alarms section are disabled).',
     helpAlarmsChecksB2: 'Show blinking widget with alarm when an app is running fullscreen — lets an actively blinking alarm appear temporarily even over fullscreen games or videos.',
     helpAlarmsChecksB3: 'Keep widget border during timed alarm snooze — keeps a colored outline around the widget while a timed snooze is counting down so you can tell an alarm is still pending.',
     errNetworkConnection: 'Connection error to LibreLinkUP server',
@@ -1885,6 +1925,16 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Übersicht der Neuerungen',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.9',
+        bullets: [
+          'Einheitliche Alarmanzeige: Taskleisten-Widget und Tray-Icon zeigen nun stets zuverlässig die aktive Alarmfarbe, und beim Deaktivieren des Blinkens werden auch das Alarmbanner im Hauptfenster ausgeblendet sowie alle zugehörigen Optionen im Bereich Alarme deaktiviert.',
+          'Zuverlässiger Schlummerschutz: Änderungen in den Einstellungen vor dem Speichern oder ein Einheitenwechsel beenden eine laufende Schlummerpause nicht mehr vorzeitig; beim Speichern bleibt die Pause auf derselben Alarmseite erhalten und beim Schlummern oder Ablauf wird die Vollbildsichtbarkeit sofort angepasst.',
+          'Bessere Stabilität nach Standby und Ausfällen: Nach dem Aufwachen aus dem Energiesparmodus werden sofort frische Daten geladen und die Taskleisten-Position neu verankert, das Tray-Icon behält bei Netzstörungen seinen Fehlerhinweis ohne erneute Anmeldung und der Einrichtungsassistent bleibt bei Monitorwechseln erhalten.',
+          'Präzisere Berechnung und Schwellenwerte: Der Wechsel der Sensorlaufzeit (14 oder 15 Tage) wirkt sich sofort auf die Restlaufzeit des laufenden Sensors aus, doppelte Trendpfeile (↑↑ / ↓↓) bleiben auch bei älteren Werten konsistent und beim Bearbeiten eines unteren Grenzwerts wird der obere sofort mitangepasst.',
+          'Glattere Blutzuckerkurve im Diagramm: Die Kurve auf dem Tab Daten wird wieder als ruhige, geglättete Linie ohne gezackte Stufen bei Minutenwerten und ohne Überschwinger über die Messwerte hinaus gezeichnet.',
+        ],
+      },
       {
         version: '1.3.8',
         bullets: [
@@ -2070,7 +2120,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsSnoozeB2Mgdl: 'Schlummern bis zum nächsten Überschreiten der Alarmschwelle: bleibt pausiert, solange der Wert jenseits der Schwelle bleibt oder daran schwankt (z. B. Schwelle 171 mg/dl bei Werten 171 → 184 → 171 blinkt nicht). Warnt erst wieder nach Rückkehr darunter (z. B. 169 mg/dl) und erneutem Überschreiten.',
     helpAlarmsSnoozeB3: 'Sicherheits-Reset bei Datenausfall: Grauen veraltete Daten aus (oder läuft der Sensor ab), wird jede Schlummerpause automatisch gelöscht, damit kritische Werte nach Wiederverbindung sofort warnen.',
     helpAlarmsChecksLead: 'Bedeutung der Kontrollkästchen',
-    helpAlarmsChecksB1: 'Bei Überschreiten der Alarmschwelle blinken — schaltet das Blinken in der Taskleiste und das Alarmbanner ein oder aus (graut bei Deaktivierung die Schwellenwerte aus).',
+    helpAlarmsChecksB1: 'Bei Überschreiten der Alarmschwelle blinken — schaltet das Blinken in der Taskleiste, den Alarmrahmen und das Alarmbanner im Hauptfenster ein oder aus (wenn deaktiviert, wird auch das Alarmbanner im Hauptfenster ausgeblendet und alle weiteren Optionen im Bereich Alarme werden deaktiviert).',
     helpAlarmsChecksB2: 'Blinkendes Widget mit Alarm anzeigen, wenn eine App im Vollbild läuft — blendet das aktiv blinkende Widget vorübergehend auch über Vollbildvideos oder Spielen ein.',
     helpAlarmsChecksB3: 'Widget-Rahmen bei zeitlich begrenzter Alarmschlummerfunktion behalten — behält während des laufenden Schlummer-Timers einen farbigen Rahmen um das Widget bei.',
     errNetworkConnection: 'Verbindungsfehler zum LibreLinkUP-Server',
@@ -2237,6 +2287,16 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.9',
+        bullets: [
+          'Visualización de alarmas unificada: tanto el widget en la barra como el icono de bandeja muestran siempre el color de la alarma activa, y al desactivar el parpadeo también se oculta el aviso de alarma de la ventana principal y se desactivan todas las opciones de la sección Alarmas.',
+          'Protección del aplazamiento activo: editar campos en Ajustes antes de guardar o cambiar de unidad ya no cancela un aplazamiento en curso; al guardar umbrales se mantiene si la alarma sigue en el mismo lado y al aplazar o caducar se actualiza al instante la visibilidad sobre pantalla completa.',
+          'Mayor fiabilidad al reanudar y ante cortes: al despertar el equipo se descargan datos nuevos de inmediato y se reancla la posición en la barra, el icono de bandeja mantiene su aviso de error de red sin pedir nuevo inicio de sesión y el Asistente inicial no se pierde al cambiar de monitor.',
+          'Cálculo y umbrales más precisos: cambiar la duración del sensor (14 o 15 días) actualiza al instante el tiempo restante del sensor actual, las flechas dobles de tendencia (↑↑ / ↓↓) siguen siendo coherentes en lecturas antiguas y al editar un umbral inferior se ajusta al instante su umbral superior asociado.',
+          'Curva de glucosa más suave en el gráfico: la línea de la pestaña Datos vuelve a dibujarse de forma fluida y suavizada, sin dientes de sierra en las lecturas por minuto ni sobreimpulsos fuera de los valores reales.',
+        ],
+      },
       {
         version: '1.3.8',
         bullets: [
@@ -2422,7 +2482,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsSnoozeB2Mgdl: 'Posponer hasta la próxima superación del umbral de alarma: permanece silenciada mientras el valor siga más allá o fluctúe junto al umbral (p. ej. umbral 171 mg/dl y lecturas 171 → 184 → 171 no parpadean). Solo vuelve a avisar tras bajar del umbral (p. ej. 169 mg/dl) y volver a superarlo.',
     helpAlarmsSnoozeB3: 'Reinicio de seguridad tras pérdida de señal: si los datos se atenúan por antigüedad (o finaliza el sensor), cualquier aplazamiento se borra automáticamente para avisar a tiempo al volver la señal.',
     helpAlarmsChecksLead: 'Qué controla cada casilla',
-    helpAlarmsChecksB1: 'Parpadear al superar el umbral de alarma — activa o desactiva el parpadeo en la barra y el aviso de alarma (atenúa los umbrales al desmarcarse).',
+    helpAlarmsChecksB1: 'Parpadear al superar el umbral de alarma — activa o desactiva el parpadeo en la barra, el borde de alarma y el aviso de alarma en la ventana principal (si no está activa, tampoco se muestra el aviso en la ventana principal y se desactivan todas las demás opciones de la sección Alarmas).',
     helpAlarmsChecksB2: 'Mostrar el widget parpadeante con alarma cuando una aplicación se ejecute a pantalla completa — permite mostrar temporalmente el widget incluso sobre vídeos o juegos a pantalla completa cuando hay una alarma parpadeando.',
     helpAlarmsChecksB3: 'Mantener el borde del widget durante el aplazamiento temporal de la alarma — conserva un contorno de color alrededor del widget mientras dura el aplazamiento por minutos.',
     errNetworkConnection: 'Error de conexión con el servidor LibreLinkUP',

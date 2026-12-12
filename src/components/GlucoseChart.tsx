@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { GlucosePoint, GlucoseUnit } from '../types/glucose';
-import { filterPointsByHours, formatGlucoseValue, unitLabel } from '../utils/glucoseHelpers';
+import { buildSmoothChartPath, filterPointsByHours, formatGlucoseValue, unitLabel } from '../utils/glucoseHelpers';
 
 interface GlucoseChartProps {
   points: GlucosePoint[];
@@ -114,8 +114,11 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
 
   const pathData = useMemo(() => {
     if (coords.length === 0) return '';
-    return coords.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' ');
-  }, [coords]);
+    const sorted = [...coords]
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .map((pt) => ({ x: pt.x, y: pt.y, timestampMs: pt.timestamp }));
+    return buildSmoothChartPath(sorted, plotW, padTop, padTop + plotH);
+  }, [coords, plotW, padTop, plotH]);
 
   const hourlyMarkers = useMemo(() => {
     const markers: Array<{ ts: number; x: number; label: string; showLabel: boolean }> = [];

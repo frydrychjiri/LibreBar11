@@ -77,7 +77,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.8-beta</Version>
+    <Version>1.3.9-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -89,7 +89,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.8.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.9.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -505,6 +505,7 @@ namespace LibreBar11.Models
   const lluClientCs = `using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -571,9 +572,6 @@ namespace LibreBar11.Services
         {
             int officialCode = Math.Clamp(TrendArrow, 1, 5);
             if (mode != TrendArrowMode.Extended)
-                return officialCode;
-
-            if (AgeMinutes >= Math.Max(1, staleMinutes) || IsSensorExpired(sensorDurationDays))
                 return officialCode;
 
             // 1. Reference point in 5..20 min window before current reading, closest to 10 min ago (xDrip+)
@@ -763,16 +761,24 @@ namespace LibreBar11.Services
             }
         }
 
-        private async Task<JsonDocument> SendForJsonAsync(Func<HttpRequestMessage> requestFactory)
+        private sealed class UnauthorizedSessionException : Exception { }
+
+        private async Task<JsonDocument> SendForJsonAsync(Func<HttpRequestMessage> requestFactory, bool throwOnUnauthorized = false)
         {
             try
             {
                 using var req = requestFactory();
                 using var res = await _http.SendAsync(req);
+                if (throwOnUnauthorized && res.StatusCode == HttpStatusCode.Unauthorized)
+                    throw new UnauthorizedSessionException();
                 string json = await res.Content.ReadAsStringAsync();
                 if (string.IsNullOrWhiteSpace(json))
                     throw new InvalidOperationException(L.T("ErrNetworkConnection"));
                 return JsonDocument.Parse(json);
+            }
+            catch (UnauthorizedSessionException)
+            {
+                throw;
             }
             catch (InvalidOperationException)
             {
@@ -824,39 +830,71 @@ namespace LibreBar11.Services
             _accountIdHash = ComputeSha256Hex(userId);
         }
 
-        public async Task<GlucoseReading> FetchLatestAsync(string email, string password, string region)
+        public async Task<GlucoseReading> FetchLatestAsync(string email, string password, string region, int sensorDurationDays = 15)
         {
-            long nowEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            if (string.IsNullOrEmpty(_token) || nowEpoch >= _tokenExpiresEpoch - 120)
+            int validDurationDays = sensorDurationDays == 14 ? 14 : 15;
+            JsonDocument? connDoc = null;
+            JsonDocument? graphDoc = null;
+            string patientName = "Libre 2+";
+            JsonElement first = default;
+
+            for (int attempt = 0; attempt < 2; attempt++)
             {
-                await AuthenticateAsync(email, password, region);
+                try
+                {
+                    long nowEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                    if (string.IsNullOrEmpty(_token) || nowEpoch >= _tokenExpiresEpoch - 120)
+                    {
+                        await AuthenticateAsync(email, password, region);
+                    }
+
+                    connDoc?.Dispose();
+                    connDoc = await SendForJsonAsync(() =>
+                    {
+                        var req = new HttpRequestMessage(HttpMethod.Get, $"{_baseUrl}/llu/connections");
+                        req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {_token}");
+                        req.Headers.TryAddWithoutValidation("Account-Id", _accountIdHash);
+                        return req;
+                    }, throwOnUnauthorized: true);
+
+                    var connArray = connDoc.RootElement.GetProperty("data");
+                    if (connArray.GetArrayLength() == 0)
+                        throw new InvalidOperationException(L.T("ErrNoConn"));
+
+                    first = connArray[0];
+                    string patientId = first.GetProperty("patientId").GetString() ?? string.Empty;
+                    patientName = first.TryGetProperty("firstName", out var fn) ? (fn.GetString() ?? "Libre 2+") : "Libre 2+";
+
+                    graphDoc?.Dispose();
+                    graphDoc = await SendForJsonAsync(() =>
+                    {
+                        var req = new HttpRequestMessage(HttpMethod.Get, $"{_baseUrl}/llu/connections/{Uri.EscapeDataString(patientId)}/graph");
+                        req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {_token}");
+                        req.Headers.TryAddWithoutValidation("Account-Id", _accountIdHash);
+                        return req;
+                    }, throwOnUnauthorized: true);
+
+                    break;
+                }
+                catch (UnauthorizedSessionException) when (attempt == 0)
+                {
+                    connDoc?.Dispose();
+                    connDoc = null;
+                    graphDoc?.Dispose();
+                    graphDoc = null;
+                    ResetSession();
+                }
+                catch (UnauthorizedSessionException)
+                {
+                    connDoc?.Dispose();
+                    graphDoc?.Dispose();
+                    throw new InvalidOperationException(L.T("ErrNetworkConnection"));
+                }
             }
 
-            using var connDoc = await SendForJsonAsync(() =>
+            try
             {
-                var req = new HttpRequestMessage(HttpMethod.Get, $"{_baseUrl}/llu/connections");
-                req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {_token}");
-                req.Headers.TryAddWithoutValidation("Account-Id", _accountIdHash);
-                return req;
-            });
-
-            var connArray = connDoc.RootElement.GetProperty("data");
-            if (connArray.GetArrayLength() == 0)
-                throw new InvalidOperationException(L.T("ErrNoConn"));
-
-            var first = connArray[0];
-            string patientId = first.GetProperty("patientId").GetString() ?? string.Empty;
-            string patientName = first.TryGetProperty("firstName", out var fn) ? (fn.GetString() ?? "Libre 2+") : "Libre 2+";
-
-            using var graphDoc = await SendForJsonAsync(() =>
-            {
-                var req = new HttpRequestMessage(HttpMethod.Get, $"{_baseUrl}/llu/connections/{Uri.EscapeDataString(patientId)}/graph");
-                req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {_token}");
-                req.Headers.TryAddWithoutValidation("Account-Id", _accountIdHash);
-                return req;
-            });
-
-            var dataEl = graphDoc.RootElement.GetProperty("data");
+            var dataEl = graphDoc!.RootElement.GetProperty("data");
             var connectionEl = dataEl.GetProperty("connection");
 
             JsonElement currentEl;
@@ -933,7 +971,7 @@ namespace LibreBar11.Services
                 {
                     actEpoch = bestMatchingEpoch.Value;
                 }
-                else if ((!actEpoch.HasValue || (nowSec - actEpoch.Value) >= 15L * 86400L) && newestValidEpoch.HasValue)
+                else if ((!actEpoch.HasValue || (nowSec - actEpoch.Value) >= (long)validDurationDays * 86400L) && newestValidEpoch.HasValue)
                 {
                     actEpoch = newestValidEpoch.Value;
                     if (!string.IsNullOrEmpty(newestSerial))
@@ -944,7 +982,7 @@ namespace LibreBar11.Services
             if (actEpoch.HasValue)
             {
                 long diffDays = Math.Max(0, nowSec - actEpoch.Value) / 86400;
-                sensorDay = (int)Math.Clamp(diffDays + 1, 1, 15);
+                sensorDay = (int)Math.Clamp(diffDays + 1, 1, validDurationDays);
             }
 
             var history = new List<(DateTimeOffset, int)>();
@@ -981,8 +1019,14 @@ namespace LibreBar11.Services
                 ActivationTimeUtc = actEpoch.HasValue ? DateTimeOffset.FromUnixTimeSeconds(actEpoch.Value) : (DateTimeOffset?)null,
                 History = history
             };
-            reading.UpdateEffectiveTrend(TrendArrowMode.Official, 15, 15);
+            reading.UpdateEffectiveTrend(TrendArrowMode.Official, 15, validDurationDays);
             return reading;
+            }
+            finally
+            {
+                connDoc?.Dispose();
+                graphDoc?.Dispose();
+            }
         }
 
         public void Dispose() => _http.Dispose();
@@ -1040,7 +1084,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.8-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.9-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -2249,7 +2293,7 @@ namespace LibreBar11.Services
         {
             var handle = new WindowInteropHelper(widget).Handle;
             if (handle == IntPtr.Zero) return;
-            if (_widgetHwndSource != null && !_widgetHwndSource.IsDisposed && _taskbarHookedHwnd == handle)
+            if (_widgetHwndSource != null && !_widgetHwndSource.IsDisposed)
                 return;
             if (_widgetHwndSource != null)
             {
@@ -4479,7 +4523,7 @@ namespace LibreBar11.Views
                 <!-- Dynamic Glucose Chart / Post-Update What's New View / Available Update Panel -->
                 <Border Grid.Row="2" Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="8,8,8,6">
                     <Grid>
-                        <Canvas x:Name="TrendCanvas" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ClipToBounds="True" SizeChanged="OnTrendCanvasSizeChanged"/>
+                        <Canvas x:Name="TrendCanvas" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ClipToBounds="True" SnapsToDevicePixels="False" UseLayoutRounding="False" SizeChanged="OnTrendCanvasSizeChanged"/>
                         <Grid x:Name="WhatsNewPanel" Visibility="Collapsed" Margin="8,6,8,6">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -4488,7 +4532,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.8-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.9-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -4864,6 +4908,7 @@ namespace LibreBar11.Views
                         </Expander.Header>
                         <StackPanel>
                             <CheckBox x:Name="BlinkAlarmCheck" Content="Blikat při překročení prahu alarmu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,10"/>
+                            <StackPanel x:Name="AlarmOptionsPanel">
                             <Grid x:Name="AlarmThresholdsPanel" Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -4925,6 +4970,7 @@ namespace LibreBar11.Views
                             </Grid>
                             <CheckBox x:Name="ShowOverFullscreenOnAlarmCheck" Content="Zobrazit blikající widget s alarmem při spuštěné aplikaci přes celou obrazovku" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,0"/>
                             <CheckBox x:Name="KeepBorderOnTimedSnoozeCheck" Content="Nechat widget orámovaný v případě časového odložení alarmu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,6,0,0"/>
+                            </StackPanel>
                         </StackPanel>
                     </Expander>
 
@@ -5040,7 +5086,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.8-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.9-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -5596,7 +5642,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.8-beta";
+        public const string AppVersionLabel = "v1.3.9-beta";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion)
@@ -6004,7 +6050,8 @@ namespace LibreBar11.Views
             e.Cancel = true;
             ExitConfirmOverlay.Visibility = Visibility.Collapsed;
             HandleWindowHideOrMinimizeCleanup();
-            SetWizardActive(false);
+            if (_config.HasCompletedOnboarding)
+                SetWizardActive(false);
             PrepareOffscreenHide();
             Hide();
             ClosedOrHidden?.Invoke();
@@ -6210,12 +6257,22 @@ namespace LibreBar11.Views
             OffsetBox.TextChanged += onVisualText;
             RightOffsetBox.TextChanged += onVisualText;
             StaleMinutesBox.TextChanged += onVisualText;
-            TargetLowBox.TextChanged += onVisualText;
-            TargetHighBox.TextChanged += onVisualText;
+            TargetLowBox.TextChanged += onNonVisualText;
+            TargetHighBox.TextChanged += onNonVisualText;
             ChartHoursBox.TextChanged += onVisualText;
-            LowAlarmBox.TextChanged += onVisualText;
-            HighAlarmBox.TextChanged += onVisualText;
+            LowAlarmBox.TextChanged += onNonVisualText;
+            HighAlarmBox.TextChanged += onNonVisualText;
             SnoozeMinutesBox.TextChanged += onVisualText;
+
+            TargetLowBox.LostFocus += (_, _) => SyncThresholdBoxesOnLostFocus(TargetLowBox, UnitCombo.SelectedIndex == 0, false, null, TargetHighBox, _config.TargetLowMgDl);
+            TargetHighBox.LostFocus += (_, _) => SyncThresholdBoxesOnLostFocus(TargetHighBox, UnitCombo.SelectedIndex == 0, true, TargetLowBox, null, _config.TargetHighMgDl);
+            LowAlarmBox.LostFocus += (_, _) => SyncThresholdBoxesOnLostFocus(LowAlarmBox, UnitCombo.SelectedIndex == 0, false, null, HighAlarmBox, _config.LowThresholdMgDl);
+            HighAlarmBox.LostFocus += (_, _) => SyncThresholdBoxesOnLostFocus(HighAlarmBox, UnitCombo.SelectedIndex == 0, true, LowAlarmBox, null, _config.HighThresholdMgDl);
+
+            WizTargetLowBox.LostFocus += (_, _) => SyncThresholdBoxesOnLostFocus(WizTargetLowBox, _config.Unit == GlucoseUnit.MmolL, false, null, WizTargetHighBox, _config.TargetLowMgDl);
+            WizTargetHighBox.LostFocus += (_, _) => SyncThresholdBoxesOnLostFocus(WizTargetHighBox, _config.Unit == GlucoseUnit.MmolL, true, WizTargetLowBox, null, _config.TargetHighMgDl);
+            WizLowAlarmBox.LostFocus += (_, _) => SyncThresholdBoxesOnLostFocus(WizLowAlarmBox, _config.Unit == GlucoseUnit.MmolL, false, null, WizHighAlarmBox, _config.LowThresholdMgDl);
+            WizHighAlarmBox.LostFocus += (_, _) => SyncThresholdBoxesOnLostFocus(WizHighAlarmBox, _config.Unit == GlucoseUnit.MmolL, true, WizLowAlarmBox, null, _config.HighThresholdMgDl);
 
             RegionCombo.SelectionChanged += onNonVisualCombo;
             WidgetSizeCombo.SelectionChanged += onVisualCombo;
@@ -6286,27 +6343,6 @@ namespace LibreBar11.Views
 
             bool useMmol = UnitCombo.SelectedIndex == 0;
             _config.Unit = useMmol ? GlucoseUnit.MmolL : GlucoseUnit.MgDl;
-
-            if (TryParseFlexibleDouble(TargetLowBox.Text, out double tLow))
-            {
-                int tLowMg = useMmol ? (int)Math.Round(tLow * 18.0182) : (int)Math.Round(tLow);
-                _config.TargetLowMgDl = ClampThresholdLowMg(tLowMg);
-            }
-            if (TryParseFlexibleDouble(TargetHighBox.Text, out double tHigh))
-            {
-                int tHighMg = useMmol ? (int)Math.Round(tHigh * 18.0182) : (int)Math.Round(tHigh);
-                _config.TargetHighMgDl = ClampThresholdHighMg(tHighMg, _config.TargetLowMgDl);
-            }
-            if (TryParseFlexibleDouble(LowAlarmBox.Text, out double lowVal))
-            {
-                int lowMg = useMmol ? (int)Math.Round(lowVal * 18.0182) : (int)Math.Round(lowVal);
-                _config.LowThresholdMgDl = ClampThresholdLowMg(lowMg);
-            }
-            if (TryParseFlexibleDouble(HighAlarmBox.Text, out double highVal))
-            {
-                int highMg = useMmol ? (int)Math.Round(highVal * 18.0182) : (int)Math.Round(highVal);
-                _config.HighThresholdMgDl = ClampThresholdHighMg(highMg, _config.LowThresholdMgDl);
-            }
 
             if (TryParseFlexibleInt(SnoozeMinutesBox.Text, out int snoozeMin))
                 _config.SnoozeMinutes = Math.Clamp(snoozeMin, 1, 240);
@@ -6949,6 +6985,11 @@ namespace LibreBar11.Views
                         _anchorAlignment,
                         _anchorTrayOnly);
                 }
+                else
+                {
+                    UpdateLayout();
+                    Win32TaskbarHelper.RepositionPopupTopAboveTaskbar(this, _anchorMonitorHandle, _anchorTaskbarHwnd);
+                }
                 BringToForeground();
                 return;
             }
@@ -7328,6 +7369,36 @@ namespace LibreBar11.Views
             targetBox.Text = FormatThreshold(nextMg, useMmol);
         }
 
+        private void SyncThresholdBoxesOnLostFocus(TextBox editedBox, bool useMmol, bool isHigh, TextBox? companionLowBox, TextBox? companionHighBox, int fallbackMg)
+        {
+            if (_isInitializing) return;
+            if (!TryParseFlexibleDouble(editedBox.Text, out double dispVal))
+                return;
+
+            int nextMg = useMmol ? (int)Math.Round(dispVal * 18.0182) : (int)Math.Round(dispVal);
+            if (isHigh)
+            {
+                int lowMg = fallbackMg;
+                if (companionLowBox != null && TryParseFlexibleDouble(companionLowBox.Text, out double lowDisp))
+                    lowMg = useMmol ? (int)Math.Round(lowDisp * 18.0182) : (int)Math.Round(lowDisp);
+                nextMg = ClampThresholdHighMg(nextMg, lowMg);
+            }
+            else
+            {
+                nextMg = ClampThresholdLowMg(nextMg);
+                if (companionHighBox != null && TryParseFlexibleDouble(companionHighBox.Text, out double highDisp))
+                {
+                    int highMg = useMmol ? (int)Math.Round(highDisp * 18.0182) : (int)Math.Round(highDisp);
+                    if (highMg < nextMg + 9)
+                        companionHighBox.Text = FormatThreshold(ClampThresholdHighMg(nextMg + 9, nextMg), useMmol);
+                }
+            }
+
+            string formatted = FormatThreshold(nextMg, useMmol);
+            if (!string.Equals(editedBox.Text.Trim(), formatted, StringComparison.Ordinal))
+                editedBox.Text = formatted;
+        }
+
         private void RefreshThresholdInputs(bool useMmol)
         {
             RefreshDynamicUnitLabels(useMmol);
@@ -7375,8 +7446,8 @@ namespace LibreBar11.Views
         private void UpdateAlarmThresholdControlsEnabled()
         {
             bool enabled = BlinkAlarmCheck.IsChecked == true;
-            AlarmThresholdsPanel.IsEnabled = enabled;
-            AlarmThresholdsPanel.Opacity = enabled ? 1.0 : 0.45;
+            AlarmOptionsPanel.IsEnabled = enabled;
+            AlarmOptionsPanel.Opacity = enabled ? 1.0 : 0.45;
         }
 
         private void UpdatePlacementDependentControls()
@@ -8131,19 +8202,165 @@ namespace LibreBar11.Views
 
             if (history.Count >= 2)
             {
-                var poly = new Polyline
+                var sortedHist = new List<(DateTimeOffset TimeUtc, int MgDl)>(history);
+                sortedHist.Sort((a, b) => a.TimeUtc.CompareTo(b.TimeUtc));
+
+                var rawPts = new List<(double X, double Y, double UnixSec)>(sortedHist.Count);
+                for (int i = 0; i < sortedHist.Count; i++)
                 {
-                    Stroke = polyStroke,
-                    StrokeThickness = 2.2,
-                    StrokeLineJoin = PenLineJoin.Round,
-                    StrokeStartLineCap = PenLineCap.Round,
-                    StrokeEndLineCap = PenLineCap.Round
-                };
-                for (int i = 0; i < history.Count; i++)
-                {
-                    poly.Points.Add(new Point(XForTime(history[i].TimeUtc), YForMg(history[i].MgDl)));
+                    rawPts.Add((XForTime(sortedHist[i].TimeUtc), YForMg(sortedHist[i].MgDl), (double)sortedHist[i].TimeUtc.ToUnixTimeSeconds()));
                 }
-                TrendCanvas.Children.Add(poly);
+
+                double ClampChartY(double y) => Math.Clamp(y, padTop, padTop + plotH);
+
+                // 1. Horizontal density clustering so 1-min live points don't compress into sub-pixel sawtooths
+                double minStepPx = Math.Max(6.0, plotW / 90.0);
+                var firstPt = rawPts[0];
+                var lastPt = rawPts[rawPts.Count - 1];
+                List<(double X, double Y, double UnixSec)> clustered;
+
+                if (rawPts.Count > 2 && lastPt.X - firstPt.X > minStepPx * 1.1)
+                {
+                    double startInteriorX = firstPt.X + minStepPx * 0.55;
+                    double endInteriorX = lastPt.X - minStepPx * 0.55;
+                    var buckets = new SortedDictionary<int, (double SumX, double SumY, double SumSec, int Count)>();
+
+                    for (int i = 1; i < rawPts.Count - 1; i++)
+                    {
+                        var pt = rawPts[i];
+                        if (pt.X < startInteriorX || pt.X > endInteriorX) continue;
+                        int bucketIdx = (int)Math.Floor((pt.X - startInteriorX) / minStepPx);
+                        if (buckets.TryGetValue(bucketIdx, out var acc))
+                        {
+                            buckets[bucketIdx] = (acc.SumX + pt.X, acc.SumY + pt.Y, acc.SumSec + pt.UnixSec, acc.Count + 1);
+                        }
+                        else
+                        {
+                            buckets[bucketIdx] = (pt.X, pt.Y, pt.UnixSec, 1);
+                        }
+                    }
+
+                    clustered = new List<(double X, double Y, double UnixSec)>(buckets.Count + 2) { firstPt };
+                    foreach (var kv in buckets)
+                    {
+                        var b = kv.Value;
+                        clustered.Add((b.SumX / b.Count, b.SumY / b.Count, b.SumSec / b.Count));
+                    }
+                    clustered.Add(lastPt);
+                }
+                else
+                {
+                    clustered = new List<(double X, double Y, double UnixSec)>(rawPts);
+                }
+
+                // 2. Soften ±1-3 mg/dl integer quantization jitter strictly on dense (< 210s) 1-min live segments
+                var softened = new List<(double X, double Y, double UnixSec)>(clustered);
+                if (clustered.Count >= 3)
+                {
+                    for (int i = 1; i < clustered.Count - 1; i++)
+                    {
+                        double dtPrev = clustered[i].UnixSec - clustered[i - 1].UnixSec;
+                        double dtNext = clustered[i + 1].UnixSec - clustered[i].UnixSec;
+                        if (dtPrev > 0.0 && dtNext > 0.0 && dtPrev < 210.0 && dtNext < 210.0)
+                        {
+                            double smoothY = ClampChartY(
+                                0.2 * clustered[i - 1].Y + 0.6 * clustered[i].Y + 0.2 * clustered[i + 1].Y);
+                            softened[i] = (clustered[i].X, smoothY, clustered[i].UnixSec);
+                        }
+                    }
+                }
+
+                // 3. Enforce strictly increasing X (>= 0.5 px) while keeping the final anchor point
+                var clean = new List<(double X, double Y)>(softened.Count) { (softened[0].X, softened[0].Y) };
+                for (int i = 1; i < softened.Count; i++)
+                {
+                    var pt = softened[i];
+                    var prev = clean[clean.Count - 1];
+                    if (pt.X - prev.X >= 0.5)
+                    {
+                        clean.Add((pt.X, pt.Y));
+                    }
+                    else if (i == softened.Count - 1 && clean.Count >= 2 && pt.X - clean[clean.Count - 2].X >= 0.5)
+                    {
+                        clean[clean.Count - 1] = (pt.X, pt.Y);
+                    }
+                }
+
+                if (clean.Count >= 2)
+                {
+                    var figure = new PathFigure
+                    {
+                        StartPoint = new Point(clean[0].X, clean[0].Y),
+                        IsClosed = false,
+                        IsFilled = false
+                    };
+
+                    if (clean.Count == 2)
+                    {
+                        figure.Segments.Add(new LineSegment(new Point(clean[1].X, clean[1].Y), true));
+                    }
+                    else
+                    {
+                        // 4. Steffen monotone cubic Hermite spline -> cubic Bézier segments (C1 smooth, zero overshoot)
+                        int n = clean.Count;
+                        var h = new double[n - 1];
+                        var d = new double[n - 1];
+                        for (int k = 0; k < n - 1; k++)
+                        {
+                            h[k] = clean[k + 1].X - clean[k].X;
+                            d[k] = (clean[k + 1].Y - clean[k].Y) / h[k];
+                        }
+
+                        var m = new double[n];
+                        m[0] = d[0];
+                        m[n - 1] = d[n - 2];
+                        for (int k = 1; k < n - 1; k++)
+                        {
+                            if (d[k - 1] * d[k] <= 0.0)
+                            {
+                                m[k] = 0.0;
+                            }
+                            else
+                            {
+                                double p = (d[k - 1] * h[k] + d[k] * h[k - 1]) / (h[k - 1] + h[k]);
+                                double maxSlope = 2.0 * Math.Min(Math.Abs(d[k - 1]), Math.Abs(d[k]));
+                                m[k] = Math.Sign(d[k]) * Math.Min(Math.Abs(p), maxSlope);
+                            }
+                        }
+
+                        for (int k = 0; k < n - 1; k++)
+                        {
+                            double h3 = h[k] / 3.0;
+                            double c1x = clean[k].X + h3;
+                            double c1y = ClampChartY(clean[k].Y + h3 * m[k]);
+                            double c2x = clean[k + 1].X - h3;
+                            double c2y = ClampChartY(clean[k + 1].Y - h3 * m[k + 1]);
+                            figure.Segments.Add(new BezierSegment(
+                                new Point(c1x, c1y),
+                                new Point(c2x, c2y),
+                                new Point(clean[k + 1].X, clean[k + 1].Y),
+                                true));
+                        }
+                    }
+
+                    var geom = new PathGeometry();
+                    geom.Figures.Add(figure);
+                    geom.Freeze();
+
+                    var curvePath = new System.Windows.Shapes.Path
+                    {
+                        Stroke = polyStroke,
+                        StrokeThickness = 2.2,
+                        StrokeLineJoin = PenLineJoin.Round,
+                        StrokeStartLineCap = PenLineCap.Round,
+                        StrokeEndLineCap = PenLineCap.Round,
+                        SnapsToDevicePixels = false,
+                        UseLayoutRounding = false,
+                        Data = geom
+                    };
+                    RenderOptions.SetEdgeMode(curvePath, EdgeMode.Unspecified);
+                    TrendCanvas.Children.Add(curvePath);
+                }
             }
         }
 
@@ -9059,7 +9276,8 @@ namespace LibreBar11.Views
         {
             ExitConfirmOverlay.Visibility = Visibility.Collapsed;
             HandleWindowHideOrMinimizeCleanup();
-            SetWizardActive(false);
+            if (_config.HasCompletedOnboarding)
+                SetWizardActive(false);
             PrepareOffscreenHide();
             Hide();
             Win32TaskbarHelper.RefreshForegroundLocationHook();
@@ -9071,7 +9289,8 @@ namespace LibreBar11.Views
             if (!IsVisible) return;
             ExitConfirmOverlay.Visibility = Visibility.Collapsed;
             HandleWindowHideOrMinimizeCleanup();
-            SetWizardActive(false);
+            if (_config.HasCompletedOnboarding)
+                SetWizardActive(false);
             LastDeactivatedUtc = DateTime.UtcNow;
             PrepareOffscreenHide();
             Hide();
@@ -9218,6 +9437,8 @@ namespace LibreBar11
         private GlucoseReading? _latestReading;
         private string _lastStatusNote = string.Empty;
         private AlarmKind _activeAlarmKind = AlarmKind.None;
+        private int _lastEvaluatedLowThresholdMgDl;
+        private int _lastEvaluatedHighThresholdMgDl;
         private bool _isLowAlarmSnoozedUntilNextCross;
         private bool _isHighAlarmSnoozedUntilNextCross;
         private DateTimeOffset? _snoozeUntilUtc;
@@ -9282,6 +9503,9 @@ namespace LibreBar11
 
         private void UpdateAlarmStateForLatestReading()
         {
+            _lastEvaluatedLowThresholdMgDl = _config.LowThresholdMgDl;
+            _lastEvaluatedHighThresholdMgDl = _config.HighThresholdMgDl;
+
             if (_latestReading == null)
             {
                 _activeAlarmKind = AlarmKind.None;
@@ -9304,6 +9528,36 @@ namespace LibreBar11
                 _isHighAlarmSnoozedUntilNextCross = false;
             if (newAlarm == AlarmKind.None)
                 _snoozeUntilUtc = null;
+            _activeAlarmKind = newAlarm;
+        }
+
+        private void ReevaluateAlarmAfterThresholdChange()
+        {
+            _lastEvaluatedLowThresholdMgDl = _config.LowThresholdMgDl;
+            _lastEvaluatedHighThresholdMgDl = _config.HighThresholdMgDl;
+
+            if (_latestReading == null || IsAlarmSuppressed(_latestReading))
+            {
+                _activeAlarmKind = AlarmKind.None;
+                ResetAllAlarmSnoozes();
+                return;
+            }
+
+            AlarmKind prevAlarm = _activeAlarmKind;
+            AlarmKind newAlarm = EvaluateAlarm(_latestReading.ValueMgDl);
+
+            bool sameDirection =
+                (IsLowAlarmKind(prevAlarm) && IsLowAlarmKind(newAlarm)) ||
+                (prevAlarm == AlarmKind.High && newAlarm == AlarmKind.High);
+
+            if (!sameDirection)
+                _snoozeUntilUtc = null;
+
+            if (!IsLowAlarmKind(newAlarm))
+                _isLowAlarmSnoozedUntilNextCross = false;
+            if (newAlarm != AlarmKind.High)
+                _isHighAlarmSnoozedUntilNextCross = false;
+
             _activeAlarmKind = newAlarm;
         }
 
@@ -9449,7 +9703,6 @@ namespace LibreBar11
                     changed = true;
                     try
                     {
-                        Win32TaskbarHelper.DetachTaskbarCreatedHook(obsolete);
                         obsolete.HidePrepared();
                         obsolete.Close();
                     }
@@ -9472,14 +9725,6 @@ namespace LibreBar11
                 UpdateWizardLockTooltips();
 
                 Win32TaskbarHelper.InstallForegroundZOrderHooks(_widgets);
-                foreach (var w in _widgets)
-                {
-                    if (w.IsVisible)
-                    {
-                        Win32TaskbarHelper.EnsureTaskbarCreatedHook(w);
-                        break;
-                    }
-                }
             }
             catch (Exception ex)
             {
@@ -9561,16 +9806,18 @@ namespace LibreBar11
             string valueStr = _latestReading.FormatValue(useMmol);
             var age = _latestReading.FormatAge(_config.AgeFormat);
             bool isGrayed = IsAlarmSuppressed(_latestReading);
-            bool isLow = _latestReading.ValueMgDl < _config.TargetLowMgDl;
-            bool isHigh = _latestReading.ValueMgDl > _config.TargetHighMgDl;
-            bool hasUnackAlarm = !isGrayed && _activeAlarmKind != AlarmKind.None && !IsCurrentAlarmSnoozedUntilNextCross();
+            bool hasUnackAlarm = !isGrayed && _config.BlinkOnAlarm && _activeAlarmKind != AlarmKind.None && !IsCurrentAlarmSnoozedUntilNextCross();
+            bool isAlarmLow = hasUnackAlarm && IsLowAlarmKind(_activeAlarmKind);
+            bool isAlarmHigh = hasUnackAlarm && _activeAlarmKind == AlarmKind.High;
+            bool showLowColor = isAlarmLow || (!isAlarmHigh && _latestReading.ValueMgDl < _config.TargetLowMgDl);
+            bool showHighColor = !isAlarmLow && (isAlarmHigh || _latestReading.ValueMgDl > _config.TargetHighMgDl);
             bool isTimedSnoozed = hasUnackAlarm && _snoozeUntilUtc.HasValue && _snoozeUntilUtc.Value > DateTimeOffset.UtcNow;
             bool showAlarmBorder = hasUnackAlarm && (!isTimedSnoozed || _config.KeepBorderOnTimedSnooze);
             bool flashInvert = IsActivelyBlinking && _blinkPhase;
 
-            Media.Color wpfColor = isLow
+            Media.Color wpfColor = showLowColor
                 ? Media.Color.FromRgb(244, 63, 94)
-                : isHigh
+                : showHighColor
                     ? Media.Color.FromRgb(245, 158, 11)
                     : Media.Color.FromRgb(16, 185, 129);
 
@@ -9679,6 +9926,10 @@ namespace LibreBar11
             _client = new LibreLinkUpClient();
 
             _flyout = new FlyoutWindow(_config);
+            new System.Windows.Interop.WindowInteropHelper(_flyout).EnsureHandle();
+            Win32TaskbarHelper.EnsureTaskbarCreatedHook(_flyout);
+            _lastEvaluatedLowThresholdMgDl = _config.LowThresholdMgDl;
+            _lastEvaluatedHighThresholdMgDl = _config.HighThresholdMgDl;
             _alarmMenu = new AlarmMenuWindow();
 
             _flyout.ConfigSaved += async (shouldReconnect) =>
@@ -9690,7 +9941,11 @@ namespace LibreBar11
                 _pollTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(_config.PollIntervalSeconds, 60, 300));
                 if (shouldReconnect)
                     _client.ResetSession();
-                UpdateAlarmStateForLatestReading();
+                bool alarmThresholdsChanged =
+                    _config.LowThresholdMgDl != _lastEvaluatedLowThresholdMgDl ||
+                    _config.HighThresholdMgDl != _lastEvaluatedHighThresholdMgDl;
+                if (alarmThresholdsChanged)
+                    ReevaluateAlarmAfterThresholdChange();
                 if (_latestReading != null && !_lastFetchFailed)
                 {
                     _lastStatusNote = L.F("DataFooterUpdated", FormatReadingTimeForFooter(_latestReading.TimestampUtc));
@@ -9710,7 +9965,6 @@ namespace LibreBar11
                 RefreshTrayContextMenuTexts();
                 SyncWidgetInstances();
                 RefreshAllWidgetTranslations();
-                UpdateAlarmStateForLatestReading();
                 _lastWidgetSignature = string.Empty;
                 _lastTraySignature = string.Empty;
                 UpdateAgeTimerInterval();
@@ -9740,7 +9994,7 @@ namespace LibreBar11
 
                 try
                 {
-                    var reading = await _client.FetchLatestAsync(_config.Email, password, _config.Region);
+                    var reading = await _client.FetchLatestAsync(_config.Email, password, _config.Region, _config.SensorDurationDays);
                     MergeHistory24h(reading);
                     _latestReading = reading;
                     _config.Save();
@@ -10012,7 +10266,6 @@ namespace LibreBar11
                         Win32TaskbarHelper.PrePositionForTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx);
                         w.Show();
                         w.UpdateLayout();
-                        Win32TaskbarHelper.EnsureTaskbarCreatedHook(w);
                         Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false);
                         w.RevealAfterAnchor();
                     }
@@ -10111,6 +10364,7 @@ namespace LibreBar11
             _lastTraySignature = string.Empty;
             UpdateAgeTimerInterval();
             RenderVisualState();
+            UpdateTaskbarPosition();
         }
 
         private void SnoozeForConfiguredMinutes()
@@ -10127,6 +10381,7 @@ namespace LibreBar11
             _lastTraySignature = string.Empty;
             UpdateAgeTimerInterval();
             RenderVisualState();
+            UpdateTaskbarPosition();
         }
 
         private async Task RefreshDataAsync(bool fromSettingsButton = false)
@@ -10145,7 +10400,7 @@ namespace LibreBar11
 
             try
             {
-                var reading = await _client.FetchLatestAsync(_config.Email, password, _config.Region);
+                var reading = await _client.FetchLatestAsync(_config.Email, password, _config.Region, _config.SensorDurationDays);
                 MergeHistory24h(reading);
                 _latestReading = reading;
                 _flyout.SetConnectionState(true);
@@ -10180,7 +10435,7 @@ namespace LibreBar11
                     ResetAllAlarmSnoozes();
                     _activeAlarmKind = AlarmKind.None;
                 }
-                bool hasAlarm = !IsAlarmSuppressed(_latestReading) && _activeAlarmKind != AlarmKind.None;
+                bool hasAlarm = _config.BlinkOnAlarm && !IsAlarmSuppressed(_latestReading) && _activeAlarmKind != AlarmKind.None;
                 bool isAck = hasAlarm && IsCurrentAlarmSnoozedUntilNextCross();
                 _flyout.RenderReading(_latestReading, _lastStatusNote, hasAlarm, isAck, _snoozeUntilUtc);
                 if (!_flyout.IsWizardActive)
@@ -10200,8 +10455,18 @@ namespace LibreBar11
             {
                 Dispatcher.BeginInvoke(() =>
                 {
+                    if (_isShuttingDown) return;
                     CloseOpenPopupsOnDisplayChange();
+                    OnOneSecondTick();
+                    UpdateTaskbarPosition(forceAnchor: true);
                     CheckDailyAutoUpdateDue();
+                    _pollTimer.Stop();
+                    _pollTimer.Start();
+                    _ = Task.Delay(2500).ContinueWith(_ =>
+                    {
+                        if (!_isShuttingDown)
+                            Dispatcher.BeginInvoke(() => { if (!_isShuttingDown) _ = RefreshDataAsync(); });
+                    });
                 });
             }
             else if (e.Mode == PowerModes.Suspend)
@@ -10405,6 +10670,7 @@ namespace LibreBar11
             {
                 _snoozeUntilUtc = null;
                 RenderVisualState();
+                UpdateTaskbarPosition();
                 return;
             }
 
@@ -10440,7 +10706,7 @@ namespace LibreBar11
                 ResetAllAlarmSnoozes();
                 _activeAlarmKind = AlarmKind.None;
             }
-            bool hasAlarm = _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed;
+            bool hasAlarm = _config.BlinkOnAlarm && _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed;
             bool isAck = hasAlarm && IsCurrentAlarmSnoozedUntilNextCross();
             bool shouldBlink = IsActivelyBlinking;
 
@@ -10466,10 +10732,11 @@ namespace LibreBar11
             string unitStr = useMmol ? "mmol/l" : "mg/dl";
             var age = _latestReading.FormatAge(_config.AgeFormat);
             bool isGrayed = IsAlarmSuppressed(_latestReading);
-
-            bool isLow = _latestReading.ValueMgDl < _config.TargetLowMgDl;
-            bool isHigh = _latestReading.ValueMgDl > _config.TargetHighMgDl;
-            bool hasUnackAlarm = !isGrayed && _activeAlarmKind != AlarmKind.None && !IsCurrentAlarmSnoozedUntilNextCross();
+            bool hasUnackAlarm = !isGrayed && _config.BlinkOnAlarm && _activeAlarmKind != AlarmKind.None && !IsCurrentAlarmSnoozedUntilNextCross();
+            bool isAlarmLow = hasUnackAlarm && IsLowAlarmKind(_activeAlarmKind);
+            bool isAlarmHigh = hasUnackAlarm && _activeAlarmKind == AlarmKind.High;
+            bool showLowColor = isAlarmLow || (!isAlarmHigh && _latestReading.ValueMgDl < _config.TargetLowMgDl);
+            bool showHighColor = !isAlarmLow && (isAlarmHigh || _latestReading.ValueMgDl > _config.TargetHighMgDl);
             if (_menuAckItem != null) _menuAckItem.Enabled = hasUnackAlarm;
             bool isTimedSnoozed = hasUnackAlarm && _snoozeUntilUtc.HasValue && _snoozeUntilUtc.Value > DateTimeOffset.UtcNow;
             bool showAlarmBorder = hasUnackAlarm && (!isTimedSnoozed || _config.KeepBorderOnTimedSnooze);
@@ -10479,16 +10746,17 @@ namespace LibreBar11
             int effectiveTrendCode = _latestReading.EffectiveTrendCode;
             string trendSymbol = GlucoseReading.GetTrendSymbol(effectiveTrendCode);
             string trayTrendSymbol = GlucoseReading.GetTrendSymbol(effectiveTrendCode);
+            char colorCode = showLowColor ? 'L' : showHighColor ? 'H' : 'N';
 
             if (_config.Placement != PlacementMode.TrayOnly && _widgets.Count > 0)
             {
-                string widgetSig = $"{valueStr}|{unitStr}|{effectiveTrendCode}|{trendSymbol}|{age.Compact}|{(isLow ? 'L' : isHigh ? 'H' : 'N')}|{_config.ShowUnitInTaskbar}|{_config.ShowAgeInTaskbar}|{_config.WidgetSize}|{_config.WidgetBorderWidth}|{darkTheme}|{isGrayed}|{flashInvert}|{hasUnackAlarm}|{showAlarmBorder}|{_widgets.Count}";
+                string widgetSig = $"{valueStr}|{unitStr}|{effectiveTrendCode}|{trendSymbol}|{age.Compact}|{colorCode}|{_config.ShowUnitInTaskbar}|{_config.ShowAgeInTaskbar}|{_config.WidgetSize}|{_config.WidgetBorderWidth}|{darkTheme}|{isGrayed}|{flashInvert}|{hasUnackAlarm}|{showAlarmBorder}|{_widgets.Count}";
                 if (widgetSig != _lastWidgetSignature)
                 {
                     _lastWidgetSignature = widgetSig;
-                    Media.Color wpfColor = isLow
+                    Media.Color wpfColor = showLowColor
                         ? Media.Color.FromRgb(244, 63, 94)
-                        : isHigh
+                        : showHighColor
                             ? Media.Color.FromRgb(245, 158, 11)
                             : Media.Color.FromRgb(16, 185, 129);
 
@@ -10520,13 +10788,13 @@ namespace LibreBar11
 
             if (_config.Placement != PlacementMode.TaskbarLeftOnly)
             {
-                string traySig = $"{valueStr}|{(isLow ? 'L' : isHigh ? 'H' : 'N')}|{_config.TrayStyle}|{darkTheme}|{isGrayed}|{flashInvert}";
+                string traySig = $"{valueStr}|{colorCode}|{_config.TrayStyle}|{darkTheme}|{isGrayed}|{flashInvert}";
                 if (traySig != _lastTraySignature)
                 {
                     _lastTraySignature = traySig;
-                    Drawing.Color trayColor = isLow
+                    Drawing.Color trayColor = showLowColor
                         ? Drawing.Color.FromArgb(244, 63, 94)
-                        : isHigh
+                        : showHighColor
                             ? Drawing.Color.FromArgb(245, 158, 11)
                             : Drawing.Color.FromArgb(16, 185, 129);
 
@@ -10537,7 +10805,9 @@ namespace LibreBar11
 
                 string tooltip = (_flyout != null && _flyout.IsWizardActive)
                     ? L.T("WizActiveTooltip")
-                    : $"{valueStr} {unitStr} {trayTrendSymbol} ({age.Long})";
+                    : _lastFetchFailed
+                        ? L.T("TrayError")
+                        : $"{valueStr} {unitStr} {trayTrendSymbol} ({age.Long})";
                 tooltip = Truncate63(tooltip);
                 if (tooltip != _lastTooltip)
                 {
@@ -10658,7 +10928,6 @@ namespace LibreBar11
             {
                 try
                 {
-                    Win32TaskbarHelper.DetachTaskbarCreatedHook(w);
                     w.Close();
                 }
                 catch { }
@@ -10735,7 +11004,9 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.8-beta)
+4. FUNKCE APLIKACE (v1.3.9-beta)
+   - Sjednocené barvy alarmů u widgetu i ikony u hodin, skrytí alarmového banneru v hlavním okně i zneaktivnění všech souvisejících voleb v sekci Alarmy při vypnutí blikání, okamžité přepočítání viditelnosti widgetu nad celoobrazovkovými aplikacemi při odložení/vypršení alarmu a ochrana aktivního odložení před neuloženými úpravami v Nastavení.
+   - Automatické stažení aktuální hodnoty a přepočet pozice po probuzení počítače ze spánku, zachování stavu Průvodce prvním spuštěním při změně monitoru, tiché obnovení vypršené relace LibreLinkUP bez výmazů uložených přihlašovacích údajů, uchování chybové hlášky tray ikony při výpadku sítě, respektování 14/15denního senzoru od začátku jeho aktivace a konzistentní dvojité šipky (↑↑ / ↓↓).
    - Sjednocená velikost písma vysvětlivek napříč celým Průvodcem prvním spuštěním a nový závěrečný informační tip na posledním kroku Průvodce s doporučením projít později podrobné volby a vysvětlivky v Nastavení.
    - Opravené odložení alarmů „Odložit do dalšího překročení prahu alarmu“: po odložení zůstává alarm ztišený i při kolísání hodnot nebo při stejné hodnotě za prahem a znovu upozorní až po návratu do bezpečné oblasti a následném novém překročení prahu; při výpadku dat či zešednutí widgetu se odložení z bezpečnostních důvodů automaticky zruší.
    - Zpřehledněná sekce Nastavení „Alarmy“: volba blikání je nahoře a při jejím vypnutí se prahy alarmů automaticky zašedí, zatímco časové odložení zůstává aktivní; k nadpisu sekce přibyla kontextová nápověda (?) s vysvětlením rozdílu mezi Cílovým rozmezím, Prahy alarmů a logikou odložení.

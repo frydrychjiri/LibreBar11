@@ -161,6 +161,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             <NumericStepperInput
               heightClass="h-10"
               ariaLabel={`Cílové rozmezí od (${unitStr})`}
+              commitOnType={false}
               value={config.unit === 'mmol' ? mgdlToMmol(config.targetLowMgDl) : config.targetLowMgDl}
               step={config.unit === 'mmol' ? 0.1 : 5}
               min={config.unit === 'mmol' ? 1.0 : 18}
@@ -180,6 +181,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             <NumericStepperInput
               heightClass="h-10"
               ariaLabel={`Cílové rozmezí do (${unitStr})`}
+              commitOnType={false}
               value={config.unit === 'mmol' ? mgdlToMmol(config.targetHighMgDl) : config.targetHighMgDl}
               step={config.unit === 'mmol' ? 0.1 : 5}
               min={config.unit === 'mmol' ? Math.max(1.5, Math.round((mgdlToMmol(config.targetLowMgDl) + 0.5) * 10) / 10) : Math.max(27, config.targetLowMgDl + 9)}
@@ -199,6 +201,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             <NumericStepperInput
               heightClass="h-10"
               disabled={!config.blinkOnAlarm}
+              commitOnType={false}
               ariaLabel={`Alarm nízké glykémie (${unitStr})`}
               value={config.unit === 'mmol' ? mgdlToMmol(config.lowThresholdMgDl) : config.lowThresholdMgDl}
               step={config.unit === 'mmol' ? 0.1 : 5}
@@ -219,6 +222,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             <NumericStepperInput
               heightClass="h-10"
               disabled={!config.blinkOnAlarm}
+              commitOnType={false}
               ariaLabel={`Alarm vysoké glykémie (${unitStr})`}
               value={config.unit === 'mmol' ? mgdlToMmol(config.highThresholdMgDl) : config.highThresholdMgDl}
               step={config.unit === 'mmol' ? 0.1 : 5}
@@ -251,10 +255,11 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             />
           </div>
 
-          <div>
+          <div className={!config.blinkOnAlarm ? 'opacity-45 pointer-events-none' : ''}>
             <label className="block text-xs font-medium text-slate-600 mb-1">Odložení alarmu (min)</label>
             <NumericStepperInput
               heightClass="h-10"
+              disabled={!config.blinkOnAlarm}
               ariaLabel="Odložení alarmu (min)"
               value={config.snoozeMinutes}
               step={1}
@@ -493,18 +498,20 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
               />
               <span>Blikat při překročení prahu alarmu</span>
             </label>
-            <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
+            <label className={`flex items-center gap-2.5 text-sm text-slate-700 ${config.blinkOnAlarm ? 'cursor-pointer' : 'opacity-45 pointer-events-none cursor-not-allowed'}`}>
               <input
                 type="checkbox"
+                disabled={!config.blinkOnAlarm}
                 checked={config.showOverFullscreenOnAlarm}
                 onChange={(e) => onConfigChange({ showOverFullscreenOnAlarm: e.target.checked })}
                 className="rounded border-slate-300 accent-[#2D5F8B]"
               />
               <span>Zobrazit widget přes celou obrazovku při blikajícím alarmu</span>
             </label>
-            <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
+            <label className={`flex items-center gap-2.5 text-sm text-slate-700 ${config.blinkOnAlarm ? 'cursor-pointer' : 'opacity-45 pointer-events-none cursor-not-allowed'}`}>
               <input
                 type="checkbox"
+                disabled={!config.blinkOnAlarm}
                 checked={config.keepBorderOnTimedSnooze}
                 onChange={(e) => onConfigChange({ keepBorderOnTimedSnooze: e.target.checked })}
                 className="rounded border-slate-300 accent-[#2D5F8B]"
