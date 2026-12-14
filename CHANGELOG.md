@@ -4,6 +4,17 @@
 
 ---
 
+## [1.3.14-beta] - 2026-12-14
+- **Jednotná ikona na hlavním panelu Windows 11 bez duplikátů po aktualizaci a otevření běžícího okna při dalším spuštění**
+  - `App.OnStartup` nastavuje před vytvořením jakéhokoli okna jednotný identifikátor procesu `SetCurrentProcessExplicitAppUserModelID("LibreBar11.App")` ze `shell32.dll` (chráněný blokem `try/catch`), takže připnutá ikona na hlavním panelu Windows 11 zůstává společná napříč verzemi.
+  - Sjednocený zámek jedné instance `Local\LibreBar11_SingleInstance` a pojmenovaná událost `Local\LibreBar11_ActivateEvent` registrovaná přes `EventWaitHandle` + `ThreadPool.RegisterWaitForSingleObject` bez pollingové smyčky a bez spouštění pomocných procesů při opětovném spuštění přenesou do popředí nebo otevřou stávající okno (`FlyoutWindow` včetně případně rozpracovaného Průvodce či přehledu novinek, případně úvodní upozornění před prvním použitím); při ukončení v `ShutdownApp` a `OnExit` jsou oba prostředky korektně odregistrovány a uvolněny.
+- **Rychlá aktualizace přenosného programu jedním kliknutím s ověřením staženého souboru a automatickým restartem**
+  - V informačním panelu o nové verzi na kartě *Data* (po kontrole ve `14:00`) i v záložce *O aplikaci* bylo tlačítko přejmenováno na **Stáhnout a nainstalovat** (`UpdatePanelDownloadBtn`, `AboutDownloadUpdateBtn`) a celý proces se spouští výhradně ručně kliknutím uživatele.
+  - `UpdateCheckerService.DownloadAndVerifyExeUpdateAsync` (přes samostatný `HttpClient` s 10minutovým timeoutem) stáhne `.exe` asset z GitHub Releases API do dočasného souboru `<cesta>.new` ve složce běžícího programu za průběžného zobrazování stavu *Stahuji aktualizaci ({0} %)*, ověří nenulovou velikost, shodu velikosti se `size`, SHA-256 otisk vůči `digest` (`sha256:<hex>`) a PE hlavičku `0x4D 0x5A` (`MZ`), smaže případný starý `<cesta>.old`, přejmenuje běžící soubor na `<cesta>.old`, přesune `<cesta>.new` na původní cestu, zobrazí *Restartuji aplikaci*, spustí novou verzi s argumentem `--after-update` a ukončí původní proces.
+  - Při jakékoli chybě sítě, oprávnění zápisu, kontroly integrity nebo přesunu `HandleDownloadUpdateAsync` uklidí dočasný soubor `.new`, případně vrátí `.old` zpět na původní název, ponechá stávající verzi v běhu a zobrazí lokalizovanou chybovou hlášku bez použití `.bat` či PowerShell skriptů.
+- **Automatické otevření hlavního okna po dokončení aktualizace a úklid dočasného záložního souboru**
+  - Nová instance spuštěná s `--after-update` vyčká na uvolnění `Mutex`u předchozího procesu (až `10 s` včetně bezpečného převzetí při `AbandonedMutexException`), po převzetí smaže zbytek `<cesta>.old` (s jednorázovým odloženým pokusem při dočasném zámku souboru) a po startu ihned otevře hlavní okno `FlyoutWindow`.
+
 ## [1.3.13-beta] - 2026-12-14
 - **Rychlejší načtení čerstvých hodnot po probuzení počítače ze spánku nebo hibernace**
   - `App.OnPowerModeChanged` (`PowerModes.Resume`) nově spouští sekvenci až tří navazujících pokusů o stažení (`RunResumeRefreshRetriesAsync` ve `2,5 s`, `+3,5 s` a `+5,0 s`, chráněnou sekvenčním tokenem `_resumeRetrySequence` proti souběhu s dalším uspáním či odhlášením), která se okamžitě ukončí po prvním úspěšném načtení nebo chybě přihlášení, aby aplikace nečekala celý další interval při pomalejším naběhnutí Wi-Fi.

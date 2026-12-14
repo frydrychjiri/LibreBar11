@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, ChevronDown, ChevronUp, ExternalLink, Monitor, Search, Volume2, Wifi } from 'lucide-react';
 import type { AlarmDirection, AppFontSizeMode, AppLanguage, GlucosePoint, PredictiveDirection, TrendArrowMode, TrendCode, WidgetBorderWidthMode, WidgetSizeMode, WidgetTaskbarSide, WindowsAppConfig } from '../types/glucose';
 import {
@@ -163,8 +163,12 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [aboutUpdateChecked, setAboutUpdateChecked] = useState(false);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.3.3' | '1.0.0'>('1.3.12');
+  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.3.3' | '1.0.0'>('1.3.13');
   const [simUpdateAvailable, setSimUpdateAvailable] = useState(false);
+  const [simUpdateStage, setSimUpdateStage] = useState<'idle' | 'downloading' | 'restarting'>('idle');
+  const [simDownloadPct, setSimDownloadPct] = useState(0);
+  const simDownloadTimerRef = useRef<number | null>(null);
+  const simRestartTimerRef = useRef<number | null>(null);
   const [wizTaskbarToastOpen, setWizTaskbarToastOpen] = useState(false);
   const [supportRevealed, setSupportRevealed] = useState(false);
   const [supportMethod, setSupportMethod] = useState<'czk' | 'eur' | 'revolut' | null>(null);
@@ -172,6 +176,50 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const copyTimerRef = useRef<number | null>(null);
   const resumeTabOnNextOpenRef = useRef(false);
   const prevFlyoutOpenRef = useRef(flyoutOpen);
+
+  useEffect(() => {
+    return () => {
+      if (simDownloadTimerRef.current != null) window.clearInterval(simDownloadTimerRef.current);
+      if (simRestartTimerRef.current != null) window.clearTimeout(simRestartTimerRef.current);
+    };
+  }, []);
+
+  const startSimUpdateInstall = useCallback(() => {
+    if (simUpdateStage !== 'idle') return;
+    if (simDownloadTimerRef.current != null) {
+      window.clearInterval(simDownloadTimerRef.current);
+      simDownloadTimerRef.current = null;
+    }
+    if (simRestartTimerRef.current != null) {
+      window.clearTimeout(simRestartTimerRef.current);
+      simRestartTimerRef.current = null;
+    }
+    setSimUpdateStage('downloading');
+    setSimDownloadPct(0);
+    let pct = 0;
+    simDownloadTimerRef.current = window.setInterval(() => {
+      pct += 20;
+      if (pct < 100) {
+        setSimDownloadPct(pct);
+      } else {
+        setSimDownloadPct(100);
+        if (simDownloadTimerRef.current != null) {
+          window.clearInterval(simDownloadTimerRef.current);
+          simDownloadTimerRef.current = null;
+        }
+        setSimUpdateStage('restarting');
+        simRestartTimerRef.current = window.setTimeout(() => {
+          simRestartTimerRef.current = null;
+          setSimUpdateStage('idle');
+          setSimDownloadPct(0);
+          setSimUpdateAvailable(false);
+          setAboutUpdateChecked(false);
+          setFlyoutTab('data');
+          setWhatsNewOpen(true);
+        }, 700);
+      }
+    }, 180);
+  }, [simUpdateStage]);
   const [dpiScale, setDpiScale] = useState<'100' | '125' | '150'>('100');
   const [simMonitorCount, setSimMonitorCount] = useState<1 | 2>(2);
   const [blinkPhase, setBlinkPhase] = useState(false);
@@ -854,7 +902,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.3.13-beta')}
+              {s.whatsNewBadge('v1.3.14-beta')}
             </button>
             <button
               type="button"
@@ -2255,7 +2303,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         {simUpdateAvailable ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.13-beta' : '1.4.0')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.15-beta' : '1.4.0')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -2270,25 +2318,32 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 <span>{s.updatePanelFallbackNote}</span>
                               </li>
                             </ul>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSimUpdateAvailable(false);
-                                setAboutUpdateChecked(false);
-                              }}
-                              className={`px-3 py-1.5 rounded-md ${fs.control} font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 cursor-pointer`}
-                            >
-                              {s.btnDownloadNewVersion}
-                            </button>
+                            <div className="space-y-1.5">
+                              <button
+                                type="button"
+                                disabled={simUpdateStage !== 'idle'}
+                                onClick={startSimUpdateInstall}
+                                className={`px-3 py-1.5 rounded-md ${fs.control} font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer`}
+                              >
+                                {s.btnDownloadNewVersion}
+                              </button>
+                              {simUpdateStage !== 'idle' && (
+                                <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                                  {simUpdateStage === 'downloading'
+                                    ? s.updateStatusDownloading(simDownloadPct)
+                                    : s.updateStatusRestarting}
+                                </div>
+                              )}
+                            </div>
                           </div>
                         ) : whatsNewOpen ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                                {s.whatsNewBadge('v1.3.13-beta')}
+                                {s.whatsNewBadge('v1.3.14-beta')}
                               </span>
                               <div className="flex items-center gap-1 text-[10px]">
-                                {(['1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.3.3', '1.0.0'] as const).map((ver) => (
+                                {(['1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.3.3', '1.0.0'] as const).map((ver) => (
                                   <button
                                     key={ver}
                                     type="button"
@@ -2313,7 +2368,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'
                               }`}
                             >
-                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.13').map((entry) => (
+                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.14').map((entry) => (
                                 <div key={entry.version} className="space-y-1">
                                   <div className={`font-semibold ${isDarkTaskbar ? 'text-[#60A5FA]' : 'text-[#2D5F8B]'}`}>
                                     {s.whatsNewVersionHeader(entry.version)}
@@ -3739,12 +3794,13 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.3.13-beta <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.3.14-beta <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
+                              disabled={simUpdateStage !== 'idle'}
                               onClick={() => setAboutUpdateChecked(true)}
-                              className={`px-2.5 py-1 rounded-md border ${fs.body} font-semibold transition-colors cursor-pointer ${
+                              className={`px-2.5 py-1 rounded-md border ${fs.body} font-semibold transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer ${
                                 isDarkTaskbar
                                   ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
                                   : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
@@ -3761,23 +3817,25 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           <div className={`${fs.body} space-y-1`}>
                             {simUpdateAvailable ? (
                               <div className="flex items-center justify-between gap-2">
-                                <div className="text-emerald-500 font-medium">
-                                  {s.updateAvailable(config.includeBetaUpdates ? 'v1.3.14-beta' : 'v1.4.0')}
+                                <div className={simUpdateStage === 'idle' ? 'text-emerald-500 font-medium' : (isDarkTaskbar ? 'text-slate-300' : 'text-slate-700')}>
+                                  {simUpdateStage === 'downloading'
+                                    ? s.updateStatusDownloading(simDownloadPct)
+                                    : simUpdateStage === 'restarting'
+                                      ? s.updateStatusRestarting
+                                      : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.15-beta' : 'v1.4.0')}
                                 </div>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setSimUpdateAvailable(false);
-                                    setAboutUpdateChecked(false);
-                                  }}
-                                  className={`px-2.5 py-1 rounded-md shrink-0 ${fs.body} font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 cursor-pointer`}
+                                  disabled={simUpdateStage !== 'idle'}
+                                  onClick={startSimUpdateInstall}
+                                  className={`px-2.5 py-1 rounded-md shrink-0 ${fs.body} font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer`}
                                 >
                                   {s.btnDownloadNewVersion}
                                 </button>
                               </div>
                             ) : config.includeBetaUpdates ? (
                               <div className="text-emerald-500 font-medium">
-                                {s.updateUpToDate('v1.3.13-beta')}
+                                {s.updateUpToDate('v1.3.14-beta')}
                               </div>
                             ) : (
                               <>
@@ -3785,7 +3843,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   {s.updateUpToDateMainOnly('v1.3.0')}
                                 </div>
                                 <div className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}>
-                                  {s.updateBetaAvailableHint('v1.3.13-beta')}
+                                  {s.updateBetaAvailableHint('v1.3.14-beta')}
                                 </div>
                               </>
                             )}

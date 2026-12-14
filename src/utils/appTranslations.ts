@@ -219,6 +219,9 @@ export interface AppStrings {
   whatsNewDismissBtn: string;
   checkUpdatesBtn: string;
   btnDownloadNewVersion: string;
+  updateStatusDownloading: (pct: number) => string;
+  updateStatusRestarting: string;
+  updateInstallError: string;
   updatePanelHeadline: (ver: string) => string;
   updatePanelChangesIntro: string;
   updatePanelFallbackNote: string;
@@ -502,6 +505,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.14',
+        bullets: [
+          'Jednotná ikona na hlavním panelu Windows 11: připnutá ikona aplikace zůstává společná i po aktualizacích a při dalším spuštění už běžící aplikace se místo duplicity otevře stávající okno.',
+          'Rychlá aktualizace jedním kliknutím: v přehledu dostupné nové verze i na kartě O aplikaci přibylo tlačítko Stáhnout a nainstalovat, které novou verzi ověří, nahradí původní soubor a aplikaci automaticky znovu spustí.',
+          'Automatické otevření po aktualizaci: po dokončení aktualizace se ihned otevře hlavní okno s přehledem novinek.',
+        ],
+      },
+      {
         version: '1.3.13',
         bullets: [
           'Rychlejší načtení dat po probuzení počítače: po návratu ze spánku nebo hibernace aplikace zkusí stáhnout čerstvou hodnotu až třikrát během prvních vteřin, aby nečekala na celý další interval.',
@@ -629,7 +640,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     ],
     whatsNewDismissBtn: 'Rozumím, zobrazit graf',
     checkUpdatesBtn: 'Zkontrolovat aktualizace',
-    btnDownloadNewVersion: 'Stáhnout novou verzi',
+    btnDownloadNewVersion: 'Stáhnout a nainstalovat',
+    updateStatusDownloading: (pct) => `Stahuji aktualizaci (${pct} %)`,
+    updateStatusRestarting: 'Restartuji aplikaci',
+    updateInstallError: 'Aktualizaci se nepodařilo dokončit. Novou verzi si prosím stáhněte a nainstalujte ručně ze stránky projektu na GitHubu.',
     updatePanelHeadline: (ver) => `Je dostupná aktualizace na verzi ${ver}.`,
     updatePanelChangesIntro: 'Tato verze obsahuje následující změny:',
     updatePanelFallbackNote: 'Obsahuje nová vylepšení, optimalizace a opravy chyb.',
@@ -911,6 +925,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.14',
+        bullets: [
+          'Jednotná ikona na paneli úloh Windows 11: pripnutá ikona aplikácie zostáva spoločná aj po aktualizáciách a pri ďalšom spustení už bežiacej aplikácie sa namiesto duplicity otvorí existujúce okno.',
+          'Rýchla aktualizácia jedným kliknutím: v prehľade dostupnej novej verzie aj na karte O aplikácii pribudlo tlačidlo Stiahnuť a nainštalovať, ktoré novú verziu overí, nahradí pôvodný súbor a aplikáciu automaticky znova spustí.',
+          'Automatické otvorenie po aktualizácii: po dokončení aktualizácie sa ihneď otvorí hlavné okno s prehľadom noviniek.',
+        ],
+      },
+      {
         version: '1.3.13',
         bullets: [
           'Rýchlejšie načítanie dát po prebudení počítača: po návrate zo spánku alebo hibernácie sa aplikácia pokúsi stiahnuť čerstvú hodnotu až trikrát počas prvých sekúnd, aby nečakala na celý ďalší interval.',
@@ -1038,7 +1060,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     ],
     whatsNewDismissBtn: 'Rozumiem, zobraziť graf',
     checkUpdatesBtn: 'Skontrolovať aktualizácie',
-    btnDownloadNewVersion: 'Stiahnuť novú verziu',
+    btnDownloadNewVersion: 'Stiahnuť a nainštalovať',
+    updateStatusDownloading: (pct) => `Sťahujem aktualizáciu (${pct} %)`,
+    updateStatusRestarting: 'Reštartujem aplikáciu',
+    updateInstallError: 'Aktualizáciu sa nepodarilo dokončiť. Novú verziu si prosím stiahnite a nainštalujte ručne zo stránky projektu na GitHube.',
     updatePanelHeadline: (ver) => `Je dostupná aktualizácia na verziu ${ver}.`,
     updatePanelChangesIntro: 'Táto verzia obsahuje nasledujúce zmeny:',
     updatePanelFallbackNote: 'Obsahuje nové vylepšenia, optimalizácie a opravy chýb.',
@@ -1320,6 +1345,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.14',
+        bullets: [
+          'Jednolita ikona na pasku zadań Windows 11: przypięta ikona aplikacji pozostaje wspólna także po aktualizacjach, a przy ponownym uruchomieniu działającej już aplikacji zamiast duplikatu otwiera się istniejące okno.',
+          'Szybka aktualizacja jednym kliknięciem: w panelu nowej wersji oraz w zakładce O aplikacji dodano przycisk Pobierz i zainstaluj, który weryfikuje nową wersję, zastępuje poprzedni plik i automatycznie uruchamia aplikację ponownie.',
+          'Automatyczne otwarcie po aktualizacji: po zakończeniu aktualizacji od razu otwiera się główne okno z podsumowaniem nowości.',
+        ],
+      },
+      {
         version: '1.3.13',
         bullets: [
           'Szybsze pobieranie danych po wybudzeniu komputera: po powrocie ze snu lub hibernacji aplikacja próbuje pobrać świeży odczyt do trzech razy w pierwszych sekundach, aby nie czekać do kolejnego cyklu.',
@@ -1447,7 +1480,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     ],
     whatsNewDismissBtn: 'Rozumiem, pokaż wykres',
     checkUpdatesBtn: 'Sprawdź aktualizacje',
-    btnDownloadNewVersion: 'Pobierz nową wersję',
+    btnDownloadNewVersion: 'Pobierz i zainstaluj',
+    updateStatusDownloading: (pct) => `Pobieranie aktualizacji (${pct} %)`,
+    updateStatusRestarting: 'Ponowne uruchamianie aplikacji',
+    updateInstallError: 'Nie udało się ukończyć aktualizacji. Pobierz i zainstaluj nową wersję ręcznie ze strony projektu na GitHubie.',
     updatePanelHeadline: (ver) => `Dostępna jest aktualizacja do wersji ${ver}.`,
     updatePanelChangesIntro: 'Ta wersja zawiera następujące zmiany:',
     updatePanelFallbackNote: 'Zawiera nowe ulepszenia, optymalizacje i poprawki błędów.',
@@ -1729,6 +1765,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.14',
+        bullets: [
+          'Unified Windows 11 taskbar icon: your pinned taskbar icon remains consistent across updates, and launching the app while it is already running activates the existing window instead of creating a duplicate.',
+          'One-click in-place update: both the new-version banner and the About tab now feature a Download and install button that verifies the downloaded file, replaces the executable, and restarts the app automatically.',
+          'Automatic open after update: once an update completes, the main window opens immediately to show the latest changes.',
+        ],
+      },
+      {
         version: '1.3.13',
         bullets: [
           'Faster data recovery after wake: after resuming from sleep or hibernation, the app retries fetching a fresh reading up to three times in the first few seconds instead of waiting for the next timer cycle.',
@@ -1856,7 +1900,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     ],
     whatsNewDismissBtn: 'Got it, show chart',
     checkUpdatesBtn: 'Check for updates',
-    btnDownloadNewVersion: 'Download new version',
+    btnDownloadNewVersion: 'Download and install',
+    updateStatusDownloading: (pct) => `Downloading update (${pct}%)`,
+    updateStatusRestarting: 'Restarting application',
+    updateInstallError: 'The update could not be completed. Please download and install the new version manually from the project page on GitHub.',
     updatePanelHeadline: (ver) => `An update to version ${ver} is available.`,
     updatePanelChangesIntro: 'This version includes the following changes:',
     updatePanelFallbackNote: 'Includes new improvements, optimizations, and bug fixes.',
@@ -2138,6 +2185,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.14',
+        bullets: [
+          'Einheitliches Symbol in der Windows-11-Taskleiste: Das angeheftete App-Symbol bleibt auch nach Updates erhalten, und ein erneuter Start bei bereits laufender App holt das vorhandene Fenster in den Vordergrund.',
+          'Schnelles Direkt-Update per Klick: Sowohl im Hinweis auf eine neue Version als auch im Tab „Über“ steht nun die Schaltfläche Herunterladen und installieren bereit, die das Update prüft, die Datei ersetzt und die App automatisch neu startet.',
+          'Automatisches Öffnen nach dem Update: Nach Abschluss der Aktualisierung öffnet sich sofort das Hauptfenster mit den Neuerungen.',
+        ],
+      },
+      {
         version: '1.3.13',
         bullets: [
           'Schnellere Datenaktualisierung nach dem Aufwachen: Nach Ruhezustand oder Standby versucht die App in den ersten Sekunden bis zu dreimal, einen neuen Messwert abzurufen, statt auf das nächste Intervall zu warten.',
@@ -2265,7 +2320,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     ],
     whatsNewDismissBtn: 'Verstanden, Diagramm zeigen',
     checkUpdatesBtn: 'Nach Updates suchen',
-    btnDownloadNewVersion: 'Neue Version herunterladen',
+    btnDownloadNewVersion: 'Herunterladen und installieren',
+    updateStatusDownloading: (pct) => `Update wird heruntergeladen (${pct} %)`,
+    updateStatusRestarting: 'Anwendung wird neu gestartet',
+    updateInstallError: 'Das Update konnte nicht abgeschlossen werden. Bitte laden Sie die neue Version manuell von der Projektseite auf GitHub herunter und installieren Sie sie.',
     updatePanelHeadline: (ver) => `Ein Update auf Version ${ver} ist verfügbar.`,
     updatePanelChangesIntro: 'Diese Version enthält folgende Änderungen:',
     updatePanelFallbackNote: 'Enthält neue Verbesserungen, Optimierungen und Fehlerbehebungen.',
@@ -2547,6 +2605,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.14',
+        bullets: [
+          'Icono unificado en la barra de tareas de Windows 11: el icono anclado se mantiene coherente entre actualizaciones y, al abrir la aplicación mientras ya está en ejecución, se activa la ventana existente.',
+          'Actualización rápida en un clic: tanto el aviso de nueva versión como la pestaña Acerca de incluyen ahora el botón Descargar e instalar, que verifica el archivo, sustituye el ejecutable y reinicia la aplicación automáticamente.',
+          'Apertura automática tras actualizar: al completarse la actualización, la ventana principal se abre de inmediato con el resumen de novedades.',
+        ],
+      },
+      {
         version: '1.3.13',
         bullets: [
           'Recuperación más rápida al reanudar Windows: tras salir de suspensión o hibernación, la aplicación reintenta obtener una lectura nueva hasta tres veces en los primeros segundos sin esperar al siguiente ciclo.',
@@ -2674,7 +2740,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     ],
     whatsNewDismissBtn: 'Entendido, ver gráfico',
     checkUpdatesBtn: 'Buscar actualizaciones',
-    btnDownloadNewVersion: 'Descargar nueva versión',
+    btnDownloadNewVersion: 'Descargar e instalar',
+    updateStatusDownloading: (pct) => `Descargando actualización (${pct}%)`,
+    updateStatusRestarting: 'Reiniciando la aplicación',
+    updateInstallError: 'No se pudo completar la actualización. Descarga e instala la nueva versión manualmente desde la página del proyecto en GitHub.',
     updatePanelHeadline: (ver) => `Hay una actualización disponible a la versión ${ver}.`,
     updatePanelChangesIntro: 'Esta versión incluye los siguientes cambios:',
     updatePanelFallbackNote: 'Incluye nuevas mejoras, optimizaciones y correcciones de errores.',

@@ -77,7 +77,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.13-beta</Version>
+    <Version>1.3.14-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -89,7 +89,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.13.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.14.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -1137,8 +1137,10 @@ namespace LibreBar11.Services
 
   const updateCheckerCs = `using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -1164,6 +1166,9 @@ namespace LibreBar11.Services
         public string? NewerPrereleaseVersionDisplay { get; init; }
         public string? ReleaseUrl { get; init; }
         public string? DownloadUrl { get; init; }
+        public string? ExeAssetUrl { get; init; }
+        public long ExeAssetSize { get; init; }
+        public string? ExeAssetDigest { get; init; }
         public List<string> ChangeNotes { get; init; } = new();
         public string? ErrorDetail { get; init; }
     }
@@ -1181,12 +1186,20 @@ namespace LibreBar11.Services
             RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         private static readonly HttpClient Http = CreateHttpClient();
+        private static readonly HttpClient DownloadHttp = CreateDownloadHttpClient();
 
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.13-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.14-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
+            return client;
+        }
+
+        private static HttpClient CreateDownloadHttpClient()
+        {
+            var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.14-beta");
             return client;
         }
 
@@ -1399,6 +1412,8 @@ namespace LibreBar11.Services
                 string? bestTag = null;
                 string? bestHtmlUrl = null;
                 string? bestExeUrl = null;
+                long bestExeSize = 0;
+                string? bestExeDigest = null;
                 string? bestBody = null;
 
                 ParsedSemVer? bestAnyVer = null;
@@ -1435,6 +1450,8 @@ namespace LibreBar11.Services
                         bestHtmlUrl = rel.TryGetProperty("html_url", out var htmlEl) ? htmlEl.GetString() : null;
                         bestBody = rel.TryGetProperty("body", out var bodyEl) ? bodyEl.GetString() : null;
                         bestExeUrl = null;
+                        bestExeSize = 0;
+                        bestExeDigest = null;
 
                         if (rel.TryGetProperty("assets", out var assetsEl) && assetsEl.ValueKind == JsonValueKind.Array)
                         {
@@ -1447,6 +1464,10 @@ namespace LibreBar11.Services
                                     IsAllowedGitHubUrl(dl))
                                 {
                                     bestExeUrl = dl;
+                                    bestExeSize = asset.TryGetProperty("size", out var sizeEl) && sizeEl.TryGetInt64(out long sz) && sz > 0 ? sz : 0;
+                                    bestExeDigest = asset.TryGetProperty("digest", out var digestEl) && digestEl.ValueKind == JsonValueKind.String
+                                        ? digestEl.GetString()
+                                        : null;
                                     if (string.Equals(name, "LibreBar11.exe", StringComparison.OrdinalIgnoreCase))
                                         break;
                                 }
@@ -1484,7 +1505,8 @@ namespace LibreBar11.Services
                 if (CompareSemVer(bestVer.Value, bestIsPre, currentVer, currentIsPre) > 0)
                 {
                     string? safeReleaseUrl = IsAllowedGitHubUrl(bestHtmlUrl) ? bestHtmlUrl : $"https://github.com/{RepoOwner}/{RepoName}/releases";
-                    string? safeDownloadUrl = IsAllowedGitHubUrl(bestExeUrl) ? bestExeUrl : safeReleaseUrl;
+                    string? safeExeUrl = IsAllowedGitHubUrl(bestExeUrl) ? bestExeUrl : null;
+                    string? safeDownloadUrl = safeExeUrl ?? safeReleaseUrl;
                     return new UpdateCheckResult
                     {
                         Status = UpdateCheckStatus.UpdateAvailable,
@@ -1493,6 +1515,9 @@ namespace LibreBar11.Services
                         IsPrerelease = bestIsPre,
                         ReleaseUrl = safeReleaseUrl,
                         DownloadUrl = safeDownloadUrl,
+                        ExeAssetUrl = safeExeUrl,
+                        ExeAssetSize = safeExeUrl != null ? bestExeSize : 0,
+                        ExeAssetDigest = safeExeUrl != null ? bestExeDigest : null,
                         ChangeNotes = ExtractReleaseChangeBullets(bestBody)
                     };
                 }
@@ -1514,6 +1539,98 @@ namespace LibreBar11.Services
                     Status = UpdateCheckStatus.NetworkError,
                     ErrorDetail = ex.Message
                 };
+            }
+        }
+
+        public static async Task<bool> DownloadAndVerifyExeUpdateAsync(
+            string exeUrl,
+            string targetTempPath,
+            long expectedSize,
+            string? expectedDigest,
+            Action<int>? onProgressPercent,
+            CancellationToken cancellationToken = default)
+        {
+            if (!IsAllowedGitHubUrl(exeUrl) || string.IsNullOrWhiteSpace(targetTempPath))
+                return false;
+
+            try
+            {
+                onProgressPercent?.Invoke(0);
+                using var request = new HttpRequestMessage(HttpMethod.Get, exeUrl);
+                using var response = await DownloadHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                    return false;
+
+                var finalUri = response.RequestMessage?.RequestUri;
+                if (finalUri != null && !string.Equals(finalUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                long totalBytes = response.Content.Headers.ContentLength ?? (expectedSize > 0 ? expectedSize : 0);
+                long downloadedBytes = 0;
+                int lastReportedPct = 0;
+
+                await using (var remoteStream = await response.Content.ReadAsStreamAsync(cancellationToken))
+                await using (var fileStream = new FileStream(targetTempPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+                {
+                    byte[] buffer = new byte[81920];
+                    int read;
+                    while ((read = await remoteStream.ReadAsync(buffer, 0, buffer.Length, cancellationToken)) > 0)
+                    {
+                        await fileStream.WriteAsync(buffer, 0, read, cancellationToken);
+                        downloadedBytes += read;
+                        if (totalBytes > 0)
+                        {
+                            int pct = (int)Math.Clamp((downloadedBytes * 100L) / totalBytes, 0L, 100L);
+                            if (pct != lastReportedPct)
+                            {
+                                lastReportedPct = pct;
+                                onProgressPercent?.Invoke(pct);
+                            }
+                        }
+                    }
+                    await fileStream.FlushAsync(cancellationToken);
+                }
+
+                var info = new FileInfo(targetTempPath);
+                if (!info.Exists || info.Length <= 0)
+                    return false;
+
+                if (expectedSize > 0 && info.Length != expectedSize)
+                    return false;
+
+                await using (var verifyStream = new FileStream(targetTempPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true))
+                {
+                    int b0 = verifyStream.ReadByte();
+                    int b1 = verifyStream.ReadByte();
+                    if (b0 != 0x4D || b1 != 0x5A)
+                        return false;
+
+                    if (!string.IsNullOrWhiteSpace(expectedDigest))
+                    {
+                        string trimmedDigest = expectedDigest.Trim();
+                        const string shaPrefix = "sha256:";
+                        if (trimmedDigest.StartsWith(shaPrefix, StringComparison.OrdinalIgnoreCase))
+                        {
+                            string expectedHex = trimmedDigest.Substring(shaPrefix.Length).Trim();
+                            if (expectedHex.Length == 64)
+                            {
+                                verifyStream.Position = 0;
+                                byte[] hash = await SHA256.HashDataAsync(verifyStream, cancellationToken);
+                                string actualHex = Convert.ToHexString(hash);
+                                if (!string.Equals(actualHex, expectedHex, StringComparison.OrdinalIgnoreCase))
+                                    return false;
+                            }
+                        }
+                    }
+                }
+
+                if (lastReportedPct < 100)
+                    onProgressPercent?.Invoke(100);
+                return true;
+            }
+            catch
+            {
+                return false;
             }
         }
     }
@@ -4721,7 +4838,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.13-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.14-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -4778,7 +4895,10 @@ namespace LibreBar11.Views
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </ScrollViewer>
-                            <Button x:Name="UpdatePanelDownloadBtn" Grid.Row="2" Content="Stáhnout novou verzi" Click="OnDownloadUpdateClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,7" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                            <StackPanel Grid.Row="2" Margin="0,8,0,0">
+                                <Button x:Name="UpdatePanelDownloadBtn" Content="Stáhnout a nainstalovat" Click="OnDownloadUpdateClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,7" HorizontalAlignment="Left"/>
+                                <TextBlock x:Name="UpdatePanelInstallStatusText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}" Margin="0,6,0,0" Visibility="Collapsed"/>
+                            </StackPanel>
                         </Grid>
                     </Grid>
                 </Border>
@@ -5302,7 +5422,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.13-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.14-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -5314,7 +5434,7 @@ namespace LibreBar11.Views
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock x:Name="AboutUpdateStatusText" Grid.Column="0" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
-                                    <Button x:Name="AboutDownloadUpdateBtn" Grid.Column="1" Content="Stáhnout novou verzi" Click="OnDownloadUpdateClick" Style="{StaticResource Win11PrimaryButton}" Padding="10,5" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                    <Button x:Name="AboutDownloadUpdateBtn" Grid.Column="1" Content="Stáhnout a nainstalovat" Click="OnDownloadUpdateClick" Style="{StaticResource Win11PrimaryButton}" Padding="10,5" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
                                 </Grid>
                                 <TextBlock x:Name="AboutUpdateBetaHintText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}" Visibility="Collapsed"/>
                             </StackPanel>
@@ -5858,7 +5978,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.13-beta";
+        public const string AppVersionLabel = "v1.3.14-beta";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion)
@@ -5934,6 +6054,8 @@ namespace LibreBar11.Views
         private bool _isWizardConnecting;
         private bool _isCheckingUpdates;
         private bool _isDownloadingUpdate;
+        private string _updateInstallStatusMessage = string.Empty;
+        private bool _updateInstallStatusIsError;
         private UpdateCheckResult? _pendingUpdateDownload;
         private UpdateCheckResult? _lastManualCheckResult;
         private int _activeTabIndex = 0; // 0=Data, 1=Settings, 2=About
@@ -5974,6 +6096,7 @@ namespace LibreBar11.Views
         public bool IsDataTabVisible => _activeTabIndex == 0 && !_isWizardActive;
         public bool IsWizardActive => _isWizardActive;
         public bool IsUpdateBannerPending => _isUpdateBannerPending;
+        public bool IsDownloadingUpdate => _isDownloadingUpdate;
         public bool CurrentIncludeBetaPreference => IncludeBetaUpdatesCheck.IsChecked == true;
 
         public event Action<bool>? ConfigSaved;
@@ -6898,6 +7021,8 @@ namespace LibreBar11.Views
                     WhatsNewBodyList.ItemsSource = L.GetWhatsNewEntriesSince(sinceVer, AppVersionLabel);
                 }
                 WhatsNewDismissBtn.Content = L.T("WhatsNewDismissBtn");
+                if (_updateInstallStatusIsError)
+                    _updateInstallStatusMessage = L.T("UpdateInstallError");
                 RenderUpdatePanelTexts();
                 ExitConfirmTitleText.Text = L.T("ExitConfirmTitle");
                 ExitConfirmBodyText.Text = L.T("ExitConfirmBody");
@@ -9341,16 +9466,38 @@ namespace LibreBar11.Views
             RenderUpdateStatus();
         }
 
-        public void SetUpdateDownloadBusy(bool busy)
+        public void SetUpdateDownloadProgress(int percent)
         {
-            _isDownloadingUpdate = busy;
-            UpdatePanelDownloadBtn.IsEnabled = !busy;
+            _isDownloadingUpdate = true;
+            _updateInstallStatusMessage = L.F("UpdateStatusDownloading", Math.Clamp(percent, 0, 100));
+            _updateInstallStatusIsError = false;
+            RenderUpdatePanelTexts();
+            RenderUpdateStatus();
+        }
+
+        public void SetUpdateRestartingStatus()
+        {
+            _isDownloadingUpdate = true;
+            _updateInstallStatusMessage = L.T("UpdateStatusRestarting");
+            _updateInstallStatusIsError = false;
+            RenderUpdatePanelTexts();
+            RenderUpdateStatus();
+        }
+
+        public void SetUpdateInstallError()
+        {
+            _isDownloadingUpdate = false;
+            _updateInstallStatusMessage = L.T("UpdateInstallError");
+            _updateInstallStatusIsError = true;
+            RenderUpdatePanelTexts();
             RenderUpdateStatus();
         }
 
         public void ApplyUpdateNotification(UpdateCheckResult? result, bool showDataPanel, bool showStatusLine)
         {
             _isCheckingUpdates = false;
+            _updateInstallStatusMessage = string.Empty;
+            _updateInstallStatusIsError = false;
             if (result != null && result.Status == UpdateCheckStatus.UpdateAvailable)
             {
                 _pendingUpdateDownload = result;
@@ -9379,6 +9526,22 @@ namespace LibreBar11.Views
         private void RenderUpdatePanelTexts()
         {
             UpdatePanelDownloadBtn.Content = L.T("BtnDownloadNewVersion");
+            UpdatePanelDownloadBtn.IsEnabled = !_isDownloadingUpdate && !_isCheckingUpdates;
+
+            if (!string.IsNullOrWhiteSpace(_updateInstallStatusMessage))
+            {
+                UpdatePanelInstallStatusText.Text = _updateInstallStatusMessage;
+                UpdatePanelInstallStatusText.Foreground = _updateInstallStatusIsError
+                    ? RoseAccent
+                    : (Brush)Resources["TextSecondaryBrush"];
+                UpdatePanelInstallStatusText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                UpdatePanelInstallStatusText.Text = string.Empty;
+                UpdatePanelInstallStatusText.Visibility = Visibility.Collapsed;
+            }
+
             if (_pendingUpdateDownload == null)
             {
                 UpdatePanelTitleText.Text = string.Empty;
@@ -9413,9 +9576,20 @@ namespace LibreBar11.Views
 
             if (_lastManualCheckResult == null)
             {
-                AboutUpdateStatusRow.Visibility = Visibility.Collapsed;
-                AboutUpdateStatusText.Text = string.Empty;
-                AboutUpdateStatusText.Foreground = (Brush)Resources["TextSecondaryBrush"];
+                if (!string.IsNullOrWhiteSpace(_updateInstallStatusMessage) && (_isDownloadingUpdate || _updateInstallStatusIsError))
+                {
+                    AboutUpdateStatusRow.Visibility = Visibility.Visible;
+                    AboutUpdateStatusText.Text = _updateInstallStatusMessage;
+                    AboutUpdateStatusText.Foreground = _updateInstallStatusIsError
+                        ? RoseAccent
+                        : (Brush)Resources["TextSecondaryBrush"];
+                }
+                else
+                {
+                    AboutUpdateStatusRow.Visibility = Visibility.Collapsed;
+                    AboutUpdateStatusText.Text = string.Empty;
+                    AboutUpdateStatusText.Foreground = (Brush)Resources["TextSecondaryBrush"];
+                }
                 return;
             }
 
@@ -9424,9 +9598,19 @@ namespace LibreBar11.Views
             {
                 case UpdateCheckStatus.UpdateAvailable:
                 {
-                    string tag = _lastManualCheckResult.LatestTag ?? AppVersionLabel;
-                    AboutUpdateStatusText.Text = L.F("UpdateAvailable", tag);
-                    AboutUpdateStatusText.Foreground = GreenAccent;
+                    if (!string.IsNullOrWhiteSpace(_updateInstallStatusMessage))
+                    {
+                        AboutUpdateStatusText.Text = _updateInstallStatusMessage;
+                        AboutUpdateStatusText.Foreground = _updateInstallStatusIsError
+                            ? RoseAccent
+                            : (Brush)Resources["TextSecondaryBrush"];
+                    }
+                    else
+                    {
+                        string tag = _lastManualCheckResult.LatestTag ?? AppVersionLabel;
+                        AboutUpdateStatusText.Text = L.F("UpdateAvailable", tag);
+                        AboutUpdateStatusText.Foreground = GreenAccent;
+                    }
                     AboutDownloadUpdateBtn.Visibility = Visibility.Visible;
                     break;
                 }
@@ -9693,14 +9877,26 @@ namespace LibreBar11.Views
 
         public void ResetAboutUpdateStatusState()
         {
+            if (_isDownloadingUpdate) return;
             bool hasManualState = _lastManualCheckResult != null ||
                                   AboutUpdateStatusRow.Visibility == Visibility.Visible ||
-                                  AboutDownloadUpdateBtn.Visibility == Visibility.Visible;
+                                  AboutDownloadUpdateBtn.Visibility == Visibility.Visible ||
+                                  !string.IsNullOrWhiteSpace(_updateInstallStatusMessage);
             if (!hasManualState && (_isUpdateBannerPending || _pendingUpdateDownload == null))
                 return;
             _lastManualCheckResult = null;
             if (!_isUpdateBannerPending)
+            {
                 _pendingUpdateDownload = null;
+                _updateInstallStatusMessage = string.Empty;
+                _updateInstallStatusIsError = false;
+            }
+            else if (_updateInstallStatusIsError)
+            {
+                _updateInstallStatusMessage = string.Empty;
+                _updateInstallStatusIsError = false;
+            }
+            RenderUpdatePanelTexts();
             RenderUpdateStatus();
         }
 
@@ -9822,8 +10018,10 @@ namespace LibreBar11.Views
 
   const appCs = `using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9844,12 +10042,18 @@ namespace LibreBar11
         private enum AlarmKind { None, Low, CriticalLow, High }
         private enum PredictiveDirection { None = 0, Low = -1, High = 1 }
 
-        private const string SingleInstanceMutexName = "Local\\\\LibreBar11_SingleInstance_Mutex";
-        private const string ShowExistingInstanceEventName = "Local\\\\LibreBar11_ShowFlyout_Event";
+        private const string AppUserModelId = "LibreBar11.App";
+        private const string SingleInstanceMutexName = "Local\\\\LibreBar11_SingleInstance";
+        private const string ActivateInstanceEventName = "Local\\\\LibreBar11_ActivateEvent";
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern int SetCurrentProcessExplicitAppUserModelID([MarshalAs(UnmanagedType.LPWStr)] string appID);
 
         private Mutex? _singleInstanceMutex;
-        private EventWaitHandle? _showInstanceEvent;
-        private RegisteredWaitHandle? _showInstanceWaitHandle;
+        private bool _ownsSingleInstanceMutex;
+        private EventWaitHandle? _activateInstanceEvent;
+        private RegisteredWaitHandle? _activateInstanceWaitHandle;
+        private DisclaimerDialogWindow? _activeDisclaimerDialog;
         private AppConfig _config = null!;
         private LibreLinkUpClient _client = null!;
         private readonly List<TaskbarWidgetWindow> _widgets = new();
@@ -9887,6 +10091,7 @@ namespace LibreBar11
         private int _resumeRetrySequence;
         private Task<bool>? _inFlightRefreshTask;
         private bool _updateCheckInFlight;
+        private bool _updateInstallInFlight;
         private int _betaCheckSequence;
         private UpdateCheckResult? _pendingUpdateResult;
 
@@ -10394,8 +10599,42 @@ namespace LibreBar11
             UpdateTaskbarPosition(forceAnchor: true);
         }
 
+        private void TryCleanupOldExecutable(bool scheduleRetryIfLocked)
+        {
+            try
+            {
+                string? currentExe = Environment.ProcessPath;
+                if (string.IsNullOrWhiteSpace(currentExe)) return;
+                string oldExePath = currentExe + ".old";
+                if (!File.Exists(oldExePath)) return;
+                try
+                {
+                    File.Delete(oldExePath);
+                }
+                catch (Exception) when (scheduleRetryIfLocked)
+                {
+                    _ = Task.Delay(1500).ContinueWith(_ =>
+                    {
+                        try
+                        {
+                            if (File.Exists(oldExePath))
+                                File.Delete(oldExePath);
+                        }
+                        catch { }
+                    });
+                }
+            }
+            catch { }
+        }
+
         protected override void OnStartup(StartupEventArgs e)
         {
+            try
+            {
+                SetCurrentProcessExplicitAppUserModelID(AppUserModelId);
+            }
+            catch { }
+
             base.OnStartup(e);
 
             DispatcherUnhandledException += (_, args) =>
@@ -10412,36 +10651,70 @@ namespace LibreBar11
                 args.SetObserved();
             };
 
-            _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out bool createdNew);
-            if (!createdNew)
+            bool afterUpdate = e.Args != null &&
+                Array.Exists(e.Args, a => string.Equals(a, "--after-update", StringComparison.OrdinalIgnoreCase));
+
+            _singleInstanceMutex = new Mutex(false, SingleInstanceMutexName, out _);
+            bool acquiredMutex;
+            try
             {
-                try
+                acquiredMutex = afterUpdate
+                    ? _singleInstanceMutex.WaitOne(TimeSpan.FromSeconds(10), false)
+                    : _singleInstanceMutex.WaitOne(0, false);
+            }
+            catch (AbandonedMutexException)
+            {
+                acquiredMutex = true;
+            }
+
+            if (!acquiredMutex)
+            {
+                if (!afterUpdate)
                 {
-                    if (EventWaitHandle.TryOpenExisting(ShowExistingInstanceEventName, out var existingEvt))
+                    try
                     {
-                        using (existingEvt)
+                        if (EventWaitHandle.TryOpenExisting(ActivateInstanceEventName, out var existingEvt))
                         {
-                            existingEvt.Set();
+                            using (existingEvt)
+                            {
+                                existingEvt.Set();
+                            }
                         }
                     }
+                    catch { }
                 }
-                catch { }
                 _singleInstanceMutex.Dispose();
                 _singleInstanceMutex = null;
                 Shutdown();
                 return;
             }
 
-            _showInstanceEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowExistingInstanceEventName);
-            _showInstanceWaitHandle = ThreadPool.RegisterWaitForSingleObject(
-                _showInstanceEvent,
+            _ownsSingleInstanceMutex = true;
+            TryCleanupOldExecutable(afterUpdate);
+
+            _activateInstanceEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateInstanceEventName);
+            _activateInstanceWaitHandle = ThreadPool.RegisterWaitForSingleObject(
+                _activateInstanceEvent,
                 (_, timedOut) =>
                 {
                     if (timedOut) return;
                     Dispatcher.BeginInvoke(() =>
                     {
-                        if (_flyout == null || _isShuttingDown) return;
-                        ShowFlyout(sourceWidget: null, targetTab: "default");
+                        if (_isShuttingDown) return;
+                        if (_activeDisclaimerDialog != null && _activeDisclaimerDialog.IsVisible)
+                        {
+                            if (_activeDisclaimerDialog.WindowState == WindowState.Minimized)
+                                _activeDisclaimerDialog.WindowState = WindowState.Normal;
+                            _activeDisclaimerDialog.Activate();
+                            return;
+                        }
+                        if (_flyout == null) return;
+                        if (_flyout.IsVisible && _flyout.Opacity >= 0.99 && _flyout.Left > -5000 && _flyout.Top > -5000)
+                        {
+                            _flyout.BringToForeground();
+                            return;
+                        }
+                        ShowFlyout(sourceWidget: null, targetTab: _flyout.IsWizardActive ? null : "default");
                     });
                 },
                 null,
@@ -10454,7 +10727,9 @@ namespace LibreBar11
             if (!_config.DisclaimerAccepted)
             {
                 var disclaimerDialog = new DisclaimerDialogWindow(ResolveIsDarkTheme());
+                _activeDisclaimerDialog = disclaimerDialog;
                 bool? accepted = disclaimerDialog.ShowDialog();
+                _activeDisclaimerDialog = null;
                 if (accepted != true)
                 {
                     Shutdown();
@@ -10602,7 +10877,7 @@ namespace LibreBar11
             _flyout.WizardStateChanged += UpdateWizardLockTooltips;
             _flyout.ClosedOrHidden += () =>
             {
-                if (!_flyout.IsUpdateBannerPending)
+                if (!_flyout.IsUpdateBannerPending && !_flyout.IsDownloadingUpdate)
                     _pendingUpdateResult = null;
                 UpdateAgeTimerInterval();
                 EnsureAllWidgetsAboveTaskbar();
@@ -10730,10 +11005,14 @@ namespace LibreBar11
                     _config.Save();
                     _flyout.SyncSavedSnapshotFromConfig();
                 }
-                else if (_config.ShowWhatsNewAfterUpdate &&
-                    FlyoutWindow.ShouldShowWhatsNew(_config.LastSeenWhatsNewVersion))
-                {
+
+                bool shouldOpenWhatsNew = _config.ShowWhatsNewAfterUpdate &&
+                    FlyoutWindow.ShouldShowWhatsNew(_config.LastSeenWhatsNewVersion);
+                if (shouldOpenWhatsNew)
                     _flyout.SetWhatsNewPending(true, _config.LastSeenWhatsNewVersion);
+
+                if (shouldOpenWhatsNew || afterUpdate)
+                {
                     _flyout.ShowDataTab();
                     var activeWidget = _widgets.Find(w => w.IsVisible);
                     if (activeWidget != null)
@@ -11270,9 +11549,26 @@ namespace LibreBar11
 
         private async Task HandleDownloadUpdateAsync()
         {
-            if (_isShuttingDown) return;
+            if (_isShuttingDown || _updateInstallInFlight) return;
+            _updateInstallInFlight = true;
             var fallbackResult = _pendingUpdateResult;
-            _flyout.SetUpdateDownloadBusy(true);
+            _flyout.SetUpdateDownloadProgress(0);
+
+            string? currentExePath = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(currentExePath) ||
+                !File.Exists(currentExePath) ||
+                !currentExePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                _flyout.SetUpdateInstallError();
+                _updateInstallInFlight = false;
+                return;
+            }
+
+            string newExePath = currentExePath + ".new";
+            string oldExePath = currentExePath + ".old";
+            bool renamedCurrentToOld = false;
+            bool startedNewProcess = false;
+
             try
             {
                 UpdateCheckResult liveResult;
@@ -11281,7 +11577,7 @@ namespace LibreBar11
                     liveResult = await UpdateCheckerService.CheckForUpdateAsync(
                         FlyoutWindow.AppVersionLabel,
                         _flyout.CurrentIncludeBetaPreference,
-                        timeoutSeconds: 3);
+                        timeoutSeconds: 8);
                 }
                 catch
                 {
@@ -11289,37 +11585,100 @@ namespace LibreBar11
                 }
 
                 UpdateCheckResult? chosen = (liveResult.Status == UpdateCheckStatus.UpdateAvailable &&
-                                             !string.IsNullOrWhiteSpace(liveResult.DownloadUrl ?? liveResult.ReleaseUrl))
+                                             !string.IsNullOrWhiteSpace(liveResult.ExeAssetUrl))
                     ? liveResult
                     : fallbackResult;
 
-                string targetUrl = chosen?.DownloadUrl
-                    ?? chosen?.ReleaseUrl
-                    ?? $"https://github.com/{UpdateCheckerService.RepoOwner}/{UpdateCheckerService.RepoName}/releases";
-
-                string versionToDismiss = !string.IsNullOrWhiteSpace(chosen?.LatestVersionDisplay)
-                    ? chosen.LatestVersionDisplay
-                    : UpdateCheckerService.CleanVersionDisplay(chosen?.LatestTag);
-
-                if (!string.IsNullOrWhiteSpace(versionToDismiss))
+                string? exeAssetUrl = chosen?.ExeAssetUrl;
+                if (chosen == null ||
+                    chosen.Status != UpdateCheckStatus.UpdateAvailable ||
+                    string.IsNullOrWhiteSpace(exeAssetUrl) ||
+                    !UpdateCheckerService.IsAllowedGitHubUrl(exeAssetUrl))
                 {
-                    var diskCfg = AppConfig.Load();
-                    diskCfg.DismissedUpdateVersion = versionToDismiss;
-                    diskCfg.Save();
-                    _flyout.UpdateSavedDismissedUpdateVersion(versionToDismiss);
+                    _flyout.SetUpdateInstallError();
+                    return;
                 }
 
-                _pendingUpdateResult = null;
-                _flyout.ApplyUpdateNotification(null, showDataPanel: false, showStatusLine: false);
-                _flyout.LaunchUpdateUrl(targetUrl);
+                if (File.Exists(newExePath))
+                    File.Delete(newExePath);
+
+                bool verified = await UpdateCheckerService.DownloadAndVerifyExeUpdateAsync(
+                    exeAssetUrl,
+                    newExePath,
+                    chosen.ExeAssetSize,
+                    chosen.ExeAssetDigest,
+                    pct => Dispatcher.BeginInvoke(() =>
+                    {
+                        if (!_isShuttingDown)
+                            _flyout.SetUpdateDownloadProgress(pct);
+                    }));
+
+                if (!verified || _isShuttingDown)
+                {
+                    try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
+                    if (!_isShuttingDown)
+                        _flyout.SetUpdateInstallError();
+                    return;
+                }
+
+                if (File.Exists(oldExePath))
+                    File.Delete(oldExePath);
+
+                File.Move(currentExePath, oldExePath);
+                renamedCurrentToOld = true;
+
+                File.Move(newExePath, currentExePath);
+
+                _flyout.SetUpdateRestartingStatus();
+
+                string versionToDismiss = !string.IsNullOrWhiteSpace(chosen.LatestVersionDisplay)
+                    ? chosen.LatestVersionDisplay
+                    : UpdateCheckerService.CleanVersionDisplay(chosen.LatestTag);
+                if (!string.IsNullOrWhiteSpace(versionToDismiss))
+                {
+                    try
+                    {
+                        var diskCfg = AppConfig.Load();
+                        diskCfg.DismissedUpdateVersion = versionToDismiss;
+                        diskCfg.Save();
+                        _flyout.UpdateSavedDismissedUpdateVersion(versionToDismiss);
+                    }
+                    catch { }
+                }
+
+                var psi = new ProcessStartInfo
+                {
+                    FileName = currentExePath,
+                    Arguments = "--after-update",
+                    WorkingDirectory = Path.GetDirectoryName(currentExePath) ?? string.Empty,
+                    UseShellExecute = false
+                };
+                Process.Start(psi);
+                startedNewProcess = true;
+                ShutdownApp();
             }
             catch
             {
-                _flyout.LaunchUpdateUrl($"https://github.com/{UpdateCheckerService.RepoOwner}/{UpdateCheckerService.RepoName}/releases");
+                if (!startedNewProcess)
+                {
+                    try
+                    {
+                        if (renamedCurrentToOld && File.Exists(oldExePath))
+                        {
+                            if (File.Exists(currentExePath))
+                                File.Delete(currentExePath);
+                            File.Move(oldExePath, currentExePath);
+                        }
+                    }
+                    catch { }
+                    try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
+                    if (!_isShuttingDown)
+                        _flyout.SetUpdateInstallError();
+                }
             }
             finally
             {
-                _flyout.SetUpdateDownloadBusy(false);
+                _updateInstallInFlight = false;
             }
         }
 
@@ -11634,6 +11993,42 @@ namespace LibreBar11
             UpdateAgeTimerInterval();
         }
 
+        private void ReleaseSingleInstanceResources()
+        {
+            try
+            {
+                _activateInstanceWaitHandle?.Unregister(null);
+            }
+            catch { }
+            _activateInstanceWaitHandle = null;
+
+            try
+            {
+                _activateInstanceEvent?.Dispose();
+            }
+            catch { }
+            _activateInstanceEvent = null;
+
+            if (_singleInstanceMutex != null)
+            {
+                if (_ownsSingleInstanceMutex)
+                {
+                    try
+                    {
+                        _singleInstanceMutex.ReleaseMutex();
+                    }
+                    catch { }
+                    _ownsSingleInstanceMutex = false;
+                }
+                try
+                {
+                    _singleInstanceMutex.Dispose();
+                }
+                catch { }
+                _singleInstanceMutex = null;
+            }
+        }
+
         private void ShutdownApp()
         {
             _isShuttingDown = true;
@@ -11652,12 +12047,7 @@ namespace LibreBar11
                 catch { }
             }
             _widgets.Clear();
-            _showInstanceWaitHandle?.Unregister(null);
-            _showInstanceWaitHandle = null;
-            _showInstanceEvent?.Dispose();
-            _showInstanceEvent = null;
-            _singleInstanceMutex?.Dispose();
-            _singleInstanceMutex = null;
+            ReleaseSingleInstanceResources();
             if (_trayIcon != null)
             {
                 _trayIcon.Visible = false;
@@ -11665,6 +12055,12 @@ namespace LibreBar11
             }
             _client?.Dispose();
             Shutdown();
+        }
+
+        protected override void OnExit(ExitEventArgs e)
+        {
+            ReleaseSingleInstanceResources();
+            base.OnExit(e);
         }
     }
 }
@@ -11723,7 +12119,8 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.13-beta)
+4. FUNKCE APLIKACE (v1.3.14-beta)
+   - Jednotné AppUserModelID při startu procesu (připnutá ikona na hlavním panelu Windows 11 zůstává společná napříč aktualizacemi), aktivace existujícího hlavního okna při opakovaném spuštění, ručně spouštěná aktualizace portable EXE jedním kliknutím s ověřením velikosti, SHA-256 a MZ hlavičky a automatické otevření hlavního okna po dokončení aktualizace.
    - Rychlejší načtení čerstvých dat po probuzení ze spánku či hibernace (až 3 pokusy během prvních vteřin), postupný backoff při opakovaných výpadcích sítě nebo HTTP 429, spolehlivé odlišení dočasného výpadku připojení od chyby přihlášení se zachováním uloženého účtu a ochrana aktivního odložení alarmu či potvrzené predikce při procházení Nastavení před uložením.
    - Odolnější ukládání konfigurace, automatická kontrola cesty pro spouštění s Windows po přesunu souboru, přesné zaokrouhlení procent v pásmu (součet 100 %), spolehlivější obnova po zavření přes Alt+F4 a okamžité přepnutí vzhledu i před prvním měřením nebo při změně motivu Windows.
    - Volitelné zobrazení delty (změny glykémie) přímo ve widgetu na hlavním panelu bez navýšení výšky pilulky a nová kontextová nápověda (?) v záhlaví sekce Vlastnosti widgetu.
