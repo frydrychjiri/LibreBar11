@@ -4,6 +4,7 @@ import type {
   AlarmDirection,
   GlucosePoint,
   LibreSession,
+  PredictiveDirection,
   SensorMeta,
   SimulationPreset,
   TrendCode,
@@ -11,11 +12,13 @@ import type {
 } from './types/glucose';
 import {
   clampPollMinutes,
+  clampPredictiveHorizonMinutes,
   clampStaleMinutes,
   clampThresholdHighMgDl,
   clampThresholdLowMgDl,
   classifyGlycemia,
   computeEffectiveTrendCode,
+  computeGlucosePrediction,
   computeTimeInRange,
   filterPointsByHours,
   formatDeltaValue,
@@ -28,7 +31,7 @@ import {
   parseLluTimestamp,
   unitLabel,
 } from './utils/glucoseHelpers';
-import { formatSensorStatus } from './utils/appTranslations';
+import { formatSensorStatus, getAppStrings } from './utils/appTranslations';
 import { GlucoseChart } from './components/GlucoseChart';
 import { Win11TaskbarSimulator } from './components/Win11TaskbarSimulator';
 import { FeasibilityView } from './components/FeasibilityView';
@@ -93,9 +96,12 @@ export default function App() {
     leftOffsetPx: 64,
     rightOffsetPx: 8,
     showUnitInTaskbar: true,
+    showDeltaInTaskbar: false,
     showAgeInTaskbar: true,
     showPatientNameInHeader: true,
     blinkOnAlarm: true,
+    enablePredictiveAlarms: true,
+    predictiveHorizonMinutes: 20,
     showOverFullscreenOnAlarm: false,
     keepBorderOnTimedSnooze: false,
     startWithWindows: true,
@@ -130,6 +136,8 @@ export default function App() {
   const [lowAlarmSnoozedUntilNextCross, setLowAlarmSnoozedUntilNextCross] = useState(false);
   const [highAlarmSnoozedUntilNextCross, setHighAlarmSnoozedUntilNextCross] = useState(false);
   const [snoozeUntilMs, setSnoozeUntilMs] = useState<number | null>(null);
+  const [lowPredictiveAck, setLowPredictiveAck] = useState(false);
+  const [highPredictiveAck, setHighPredictiveAck] = useState(false);
 
   const [liveSession, setLiveSession] = useState<LibreSession | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -148,6 +156,8 @@ export default function App() {
       next.chartHours = Math.max(1, Math.min(24, Math.round(next.chartHours)));
       next.staleMinutes = clampStaleMinutes(next.staleMinutes, pollMin);
       next.snoozeMinutes = Math.max(1, Math.min(240, Math.round(next.snoozeMinutes)));
+      next.enablePredictiveAlarms = next.enablePredictiveAlarms !== false;
+      next.predictiveHorizonMinutes = clampPredictiveHorizonMinutes(next.predictiveHorizonMinutes);
       next.leftOffsetPx = Math.max(0, Math.min(7680, Math.round(next.leftOffsetPx)));
       next.rightOffsetPx = Math.max(0, Math.min(7680, Math.round(next.rightOffsetPx)));
       const rawTarget = (next.taskbarMonitorTarget ?? 'display:1').trim().toLowerCase();
@@ -273,6 +283,15 @@ export default function App() {
       sourceLabel: `LibreLinkUP · ${data.patientName}`,
     });
 
+    const switchedPatient = Boolean(existingSession?.patientId && existingSession.patientId !== data.patientId);
+    if (!existingSession || switchedPatient) {
+      setLowAlarmSnoozedUntilNextCross(false);
+      setHighAlarmSnoozedUntilNextCross(false);
+      setSnoozeUntilMs(null);
+      setLowPredictiveAck(false);
+      setHighPredictiveAck(false);
+    }
+
     if (data.session) {
       setLiveSession({
         ...data.session,
@@ -342,6 +361,8 @@ export default function App() {
     setLowAlarmSnoozedUntilNextCross(false);
     setHighAlarmSnoozedUntilNextCross(false);
     setSnoozeUntilMs(null);
+    setLowPredictiveAck(false);
+    setHighPredictiveAck(false);
   }, []);
 
   const handleDisconnectLlu = useCallback(() => {
@@ -372,6 +393,7 @@ export default function App() {
   const currentPoint = points[points.length - 1];
   const prevPoint = points[points.length - 2];
   const currentMgDl = currentPoint ? currentPoint.mgdl : 104;
+  const hasDelta = Boolean(currentPoint && prevPoint);
   const deltaMgDl = currentPoint && prevPoint ? currentPoint.mgdl - prevPoint.mgdl : 0;
 
   const activeAlarm = getAlarmDirection(
@@ -448,6 +470,94 @@ export default function App() {
       setSnoozeUntilMs(Date.now() + Math.max(1, config.snoozeMinutes) * 60_000);
     }
   }, [activeAlarm, config.snoozeMinutes]);
+  const prediction = useMemo(
+    () =>
+      computeGlucosePrediction({
+        currentMgDl,
+        currentTimestampMs: currentPoint ? currentPoint.timestamp : sensorMeta.lastUpdatedAt,
+        history: points,
+        horizonMinutes: config.predictiveHorizonMinutes,
+        lowThresholdMgDl: config.lowThresholdMgDl,
+        highThresholdMgDl: config.highThresholdMgDl,
+        enablePredictiveAlarms: config.enablePredictiveAlarms,
+        isSuppressed: suppressVisualAlarm,
+      }),
+    [
+      currentMgDl,
+      currentPoint,
+      sensorMeta.lastUpdatedAt,
+      points,
+      config.predictiveHorizonMinutes,
+      config.lowThresholdMgDl,
+      config.highThresholdMgDl,
+      config.enablePredictiveAlarms,
+      suppressVisualAlarm,
+    ],
+  );
+
+  // Reset per-direction predictive acknowledgment on stale/expired, threshold cross, disabled, or condition cleared
+  useEffect(() => {
+    if (suppressVisualAlarm) {
+      if (lowPredictiveAck) setLowPredictiveAck(false);
+      if (highPredictiveAck) setHighPredictiveAck(false);
+      return;
+    }
+    if (activeAlarm !== 'none') {
+      if (currentMgDl <= config.lowThresholdMgDl && lowPredictiveAck) {
+        setLowPredictiveAck(false);
+      }
+      if (currentMgDl >= config.highThresholdMgDl && highPredictiveAck) {
+        setHighPredictiveAck(false);
+      }
+      return;
+    }
+    if (!config.enablePredictiveAlarms || !prediction.available) {
+      if (lowPredictiveAck) setLowPredictiveAck(false);
+      if (highPredictiveAck) setHighPredictiveAck(false);
+      return;
+    }
+    if (prediction.direction !== 'low' && lowPredictiveAck) {
+      setLowPredictiveAck(false);
+    }
+    if (prediction.direction !== 'high' && highPredictiveAck) {
+      setHighPredictiveAck(false);
+    }
+  }, [
+    suppressVisualAlarm,
+    activeAlarm,
+    currentMgDl,
+    config.lowThresholdMgDl,
+    config.highThresholdMgDl,
+    config.enablePredictiveAlarms,
+    prediction.available,
+    prediction.direction,
+    lowPredictiveAck,
+    highPredictiveAck,
+  ]);
+
+  const activePredictiveDirection: PredictiveDirection =
+    !suppressVisualAlarm &&
+    activeAlarm === 'none' &&
+    config.enablePredictiveAlarms &&
+    ((prediction.direction === 'low' && !lowPredictiveAck) ||
+      (prediction.direction === 'high' && !highPredictiveAck))
+      ? prediction.direction
+      : 'none';
+
+  const handleAcknowledgePredictive = useCallback(
+    (dir?: PredictiveDirection) => {
+      const target = dir ?? activePredictiveDirection;
+      if (target === 'low') {
+        setLowPredictiveAck(true);
+      } else if (target === 'high') {
+        setHighPredictiveAck(true);
+      }
+    },
+    [activePredictiveDirection],
+  );
+
+  const s = useMemo(() => getAppStrings(config.language), [config.language]);
+
   const effectiveTrendCode = computeEffectiveTrendCode({
     officialTrend: trendCode,
     currentMgDl,
@@ -705,6 +815,32 @@ export default function App() {
               </div>
             )}
 
+            {/* Predictive Alarm Banner (Overview) */}
+            {activeAlarm === 'none' && !suppressVisualAlarm && activePredictiveDirection !== 'none' && (
+              <div className="p-4 rounded-xl border border-[#4782B5] bg-[#2D5F8B]/10 flex flex-wrap items-center justify-between gap-4">
+                <div className="text-sm font-semibold text-[#2D5F8B]">
+                  {activePredictiveDirection === 'low'
+                    ? s.predictiveBannerLow(
+                        formatGlucoseValue(prediction.predictedMgDl, config.unit),
+                        unitLabel(config.unit),
+                        clampPredictiveHorizonMinutes(config.predictiveHorizonMinutes),
+                      )
+                    : s.predictiveBannerHigh(
+                        formatGlucoseValue(prediction.predictedMgDl, config.unit),
+                        unitLabel(config.unit),
+                        clampPredictiveHorizonMinutes(config.predictiveHorizonMinutes),
+                      )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleAcknowledgePredictive(activePredictiveDirection)}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {s.confirmBtn}
+                </button>
+              </div>
+            )}
+
             {/* 4-Column Clinical KPI Strip */}
             <section
               aria-label="Aktuální telemetrie glukózy"
@@ -785,6 +921,8 @@ export default function App() {
                 chartHours={config.chartHours}
                 lowThresholdMgDl={config.lowThresholdMgDl}
                 highThresholdMgDl={config.highThresholdMgDl}
+                horizonMinutes={config.predictiveHorizonMinutes}
+                prediction={suppressVisualAlarm ? undefined : prediction}
               />
             </section>
 
@@ -858,6 +996,7 @@ export default function App() {
             currentMgDl={currentMgDl}
             trendCode={trendCode}
             deltaMgDl={deltaMgDl}
+            hasDelta={hasDelta}
             lastUpdatedAt={sensorMeta.lastUpdatedAt}
             sensorDaysActive={sensorMeta.daysActive}
             sensorDaysTotal={config.sensorDurationDays}
@@ -870,6 +1009,9 @@ export default function App() {
             activeAlarm={activeAlarm}
             isAlarmAcknowledged={isAlarmAcknowledged}
             snoozeUntilMs={snoozeUntilMs}
+            lowPredictiveAck={lowPredictiveAck}
+            highPredictiveAck={highPredictiveAck}
+            onAcknowledgePredictive={handleAcknowledgePredictive}
             onAcknowledgeAlarm={handleAcknowledgeAlarm}
             onSnoozeForMinutes={handleSnoozeForMinutes}
             onResetAlarmSnoozeOnStale={handleResetAlarmSnoozeOnStale}

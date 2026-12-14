@@ -177,7 +177,7 @@ export const FeasibilityView: React.FC<FeasibilityViewProps> = ({
             <li className="flex gap-3">
               <span className="font-mono text-xs font-semibold text-cyan-700 mt-0.5">03</span>
               <span>
-                <strong>Windows .EXE → LibreLinkUP API v4.17.0:</strong> Aplikace se jednou přihlásí na{' '}
+                <strong>Windows .EXE → LibreLinkUP API v5.2.0:</strong> Aplikace se jednou přihlásí na{' '}
                 <span className="font-mono text-xs">api-eu.libreview.io</span>, spočítá povinnou hlavičku{' '}
                 <span className="font-mono text-xs">Account-Id</span> (SHA-256 hash ID uživatele) a každých 60 sekund
                 stahuje aktuální glykémii, trendovou šipku i 12hodinovou historii.

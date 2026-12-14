@@ -85,6 +85,9 @@ export interface AppStrings {
   alarmSnoozedUntilNormalBanner: string;
   alarmSnoozedTimedBanner: (until: string, rem: number) => string;
   alarmBlinkingBanner: string;
+  predictiveBannerLow: (val: string, unit: string, min: number) => string;
+  predictiveBannerHigh: (val: string, unit: string, min: number) => string;
+  confirmBtn: string;
   secConnectionTitle: string;
   connected: string;
   disconnected: string;
@@ -111,6 +114,7 @@ export interface AppStrings {
   leftOffsetPx: string;
   rightOffsetPx: string;
   showUnitLabel: (unit: string) => string;
+  showDeltaLabel: string;
   showAgeLabel: (sample: string) => string;
   ageFormatLabel: string;
   ageMin: (sample: string) => string;
@@ -128,6 +132,8 @@ export interface AppStrings {
   alarmHighLabel: (unit: string) => string;
   snoozeMinutesLabel: string;
   blinkOnAlarmLabel: string;
+  predictiveAlarmsLabel: string;
+  predictiveHorizonLabel: string;
   showOverFullscreenOnAlarmLabel: string;
   keepBorderOnTimedSnoozeLabel: string;
   secGeneral: string;
@@ -311,6 +317,18 @@ export interface AppStrings {
   helpAlarmsChecksB1: string;
   helpAlarmsChecksB2: string;
   helpAlarmsChecksB3: string;
+  helpAlarmsChecksB4: string;
+  helpAlarmsChecksB5: string;
+  helpWidgetTitle: string;
+  helpWidgetDisplayLead: string;
+  helpWidgetB1: string;
+  helpWidgetB2: string;
+  helpWidgetB3: string;
+  helpWidgetContentLead: string;
+  helpWidgetB4: string;
+  helpWidgetB5: string;
+  helpWidgetB6: string;
+  helpWidgetB7: string;
   errNetworkConnection: string;
   wizActiveTooltip: string;
 }
@@ -352,6 +370,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmSnoozedUntilNormalBanner: 'Alarm je odložený do dalšího překročení prahu alarmu.',
     alarmSnoozedTimedBanner: (u, r) => `Alarm je aktuálně odložen do ${u} (znovu upozorní za cca ${r} min).`,
     alarmBlinkingBanner: 'Blikání je aktivní. Vyberte režim odložení nebo klikněte na widget.',
+    predictiveBannerLow: (val, unit, min) => `Predikce nízké glykémie (cca ${val} ${unit} za ${min} min)`,
+    predictiveBannerHigh: (val, unit, min) => `Predikce vysoké glykémie (cca ${val} ${unit} za ${min} min)`,
+    confirmBtn: 'Potvrdit',
     secConnectionTitle: 'Připojení LibreLinkUP (účet sledujícího)',
     connected: 'Připojeno',
     disconnected: 'Nepřipojeno',
@@ -378,6 +399,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     leftOffsetPx: 'Odsazení zleva (px)',
     rightOffsetPx: 'Odsazení zprava (px)',
     showUnitLabel: (u) => `Zobrazovat jednotku (${u})`,
+    showDeltaLabel: 'Zobrazovat deltu (změnu glykémie)',
     showAgeLabel: (s) => `Zobrazovat stáří hodnoty (${s})`,
     ageFormatLabel: 'Formát stáří hodnoty',
     ageMin: (s) => `Po minutách (${s})`,
@@ -395,6 +417,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmHighLabel: (u) => `Alarm vysoké (${u})`,
     snoozeMinutesLabel: 'Odložení (min)',
     blinkOnAlarmLabel: 'Blikat při překročení prahu alarmu',
+    predictiveAlarmsLabel: 'Prediktivní alarmy',
+    predictiveHorizonLabel: 'Predikční horizont (min)',
     showOverFullscreenOnAlarmLabel: 'Zobrazit blikající widget s alarmem při spuštěné aplikaci přes celou obrazovku',
     keepBorderOnTimedSnoozeLabel: 'Nechat widget orámovaný v případě časového odložení alarmu',
     secGeneral: 'Obecné, motiv a jazyk',
@@ -477,6 +501,27 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Přehled změn po aktualizaci',
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.12',
+        bullets: [
+          'Spolehlivější nastavení a spouštění: ukládání konfigurace je nově chráněné proti poškození při výpadku a při přesunutí programu do jiné složky se automaticky aktualizuje cesta pro spouštění s Windows.',
+          'Přesnější statistika a okamžité přepínání vzhledu: součet procent v pásmu vždy dává přesně 100 %, vzhled ikony i widgetu se ihned přizpůsobuje ještě před prvním měřením i při automatické změně motivu Windows a zavření okna přes Alt+F4 spolehlivě obnovuje sledování celoobrazovkového režimu.',
+        ],
+      },
+      {
+        version: '1.3.11',
+        bullets: [
+          'Zobrazení delty na liště: v sekci Vlastnosti widgetu přibyla volba Zobrazovat deltu (změnu glykémie), která vedle hodnoty na hlavním panelu zobrazí číselnou změnu oproti předchozímu měření bez navýšení výšky widgetu.',
+          'Kontextová nápověda (?): u nadpisu sekce Vlastnosti widgetu nyní najdete přehlednou nápovědu ke všem volbám zobrazení a rozvržení widgetu.',
+        ],
+      },
+      {
+        version: '1.3.10',
+        bullets: [
+          'Prediktivní alarmy: aplikace nově sleduje aktuální sklon křivky a včas upozorní modrým podbarvením widgetu na liště i bannerem v hlavní kartě Data s tlačítkem Potvrdit, pokud glykémie směřuje k překročení nastaveného prahu nízké nebo vysoké glykémie během zvoleného predikčního horizontu (5–30 min).',
+          'Přerušovaná predikční křivka v grafu: při čerstvých datech se za posledním bodem v grafu vykresluje modrá přerušovaná predikční linie s dutým koncovým kolečkem podle nastaveného horizontu.',
+        ],
+      },
       {
         version: '1.3.9',
         bullets: [
@@ -672,9 +717,21 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsSnoozeB2Mgdl: 'Odložit do dalšího překročení prahu alarmu: alarm zůstane ztlumený po celou dobu, co se hodnota pohybuje za prahem nebo kolísá těsně u něj (např. práh 171 mg/dl a hodnoty 171 → 184 → 171 neblikají). Znovu upozorní až poté, co glykémia klesne zpět pod práh (např. na 169 mg/dl) a později jej překročí znovu.',
     helpAlarmsSnoozeB3: 'Bezpečnostní reset po výpadku dat: pokud dojde ke ztrátě signálu a data zešednou (nebo skončí senzor), případné odložení alarmu se automaticky zruší, aby po obnovení spojení kritický stav znovu včas upozornil.',
     helpAlarmsChecksLead: 'Význam zaškrtávacích voleb',
-    helpAlarmsChecksB1: 'Blikat při překročení prahu alarmu — zapíná nebo vypíná vizuální blikání widgetu na liště, alarmový rámeček i alarmový banner v hlavním okně (pokud tato volba není aktivní, nezobrazuje se ani banner v hlavním okně a všechny další volby v sekci Alarmy se zneaktivní).',
+    helpAlarmsChecksB1: 'Blikat při překročení prahu alarmu — zapíná nebo vypíná vizuální blikání widgetu na liště, alarmový rámeček i alarmový banner v hlavním okně (pokud tato volba není aktivní, nezobrazuje se ani banner překročení prahu v hlavním okně a zneaktivní se volby odložení a chování blikajícího alarmu; prediktivní alarmy zůstávají nezávislé).',
     helpAlarmsChecksB2: 'Zobrazit blikající widget s alarmem při spuštěné aplikaci přes celou obrazovku — umožňuje dočasně zobrazit widget i přes video nebo hru na celou obrazovku, pokud právě bliká aktivní alarm.',
     helpAlarmsChecksB3: 'Nechat widget orámovaný v případě časového odložení alarmu — ponechá kolem widgetu barevný alarmový rámeček i během minutového odložení, abyste viděli, že je alarm pouze dočasně pozastaven.',
+    helpAlarmsChecksB4: 'Prediktivní alarmy – sledují aktuální rychlost změny glykémie. Pokud křivka při současném trendu směřuje k překročení nastaveného prahu nízké nebo vysoké glykémie během zvoleného predikčního horizontu, widget se podbarví modře a v hlavní kartě se zobrazí upozornění. Predikce nebliká, při skutečném překročení prahu alarmu ji automaticky nahradí standardní blikající alarm (je-li zapnutý).',
+    helpAlarmsChecksB5: 'Predikční horizont – určuje, na kolik minut dopředu aplikace odhaduje další vývoj glykémie a vykresluje přerušovanou predikční křivku v grafu.',
+    helpWidgetTitle: 'Vlastnosti widgetu',
+    helpWidgetDisplayLead: 'Umístění a vzhled na hlavním panelu',
+    helpWidgetB1: 'Zobrazení widgetu a obrazovka – určuje, zda se glykémie zobrazuje na hlavním panelu, v oznamovací oblasti u hodin, nebo na obou místech současně, a na kterém monitoru.',
+    helpWidgetB2: 'Zarovnání a odsazení – připne widget k levému okraji lišty nebo těsně nalevo od oznamovací oblasti s jemným posunem v pixelech.',
+    helpWidgetB3: 'Velikost a okraje – volí standardní či kompaktní výšku pilulky a tloušťku jejího ohraničení.',
+    helpWidgetContentLead: 'Zobrazované údaje ve widgetu',
+    helpWidgetB4: 'Zobrazovat jednotku – přidá vedle hodnoty glykémie štítek jednotky (mmol/l nebo mg/dl).',
+    helpWidgetB5: 'Zobrazovat deltu (změnu glykémie) – zobrazí ve widgetu na hlavním panelu číselný rozdíl oproti předchozímu měření (např. +0,2 nebo −0,3).',
+    helpWidgetB6: 'Zobrazovat stáří hodnoty a formát – ukáže za trendovou šipkou dobu od posledního měření po minutách nebo po vteřinách.',
+    helpWidgetB7: 'Zešednout text při staré hodnotě – při výpadku nových měření po zvoleném limitu widget zašedí a dočasně potlačí alarmy.',
     errNetworkConnection: 'Chyba připojení k serveru LibreLinkUP',
     wizActiveTooltip: 'Pro používání aplikace dokončete průvodce prvním spuštěním',
   },
@@ -714,6 +771,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmSnoozedUntilNormalBanner: 'Alarm je odložený do ďalšieho prekročenia prahu alarmu.',
     alarmSnoozedTimedBanner: (u, r) => `Alarm je odložený do ${u} (znova upozorní o cca ${r} min).`,
     alarmBlinkingBanner: 'Blikanie je aktívne. Vyberte režim odloženia alebo kliknite na widget.',
+    predictiveBannerLow: (val, unit, min) => `Predikcia nízkej glykémie (cca ${val} ${unit} za ${min} min)`,
+    predictiveBannerHigh: (val, unit, min) => `Predikcia vysokej glykémie (cca ${val} ${unit} za ${min} min)`,
+    confirmBtn: 'Potvrdiť',
     secConnectionTitle: 'Pripojenie LibreLinkUP (účet sledujúceho)',
     connected: 'Pripojené',
     disconnected: 'Nepripojené',
@@ -740,6 +800,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     leftOffsetPx: 'Odsadenie zľava (px)',
     rightOffsetPx: 'Odsadenie sprava (px)',
     showUnitLabel: (u) => `Zobrazovať jednotku (${u})`,
+    showDeltaLabel: 'Zobrazovať deltu (zmenu glykémie)',
     showAgeLabel: (s) => `Zobrazovať vek hodnoty (${s})`,
     ageFormatLabel: 'Formát veku hodnoty',
     ageMin: (s) => `Po minútach (${s})`,
@@ -757,6 +818,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmHighLabel: (u) => `Alarm vysokej (${u})`,
     snoozeMinutesLabel: 'Odloženie (min)',
     blinkOnAlarmLabel: 'Blikať pri prekročení prahu alarmu',
+    predictiveAlarmsLabel: 'Prediktívne alarmy',
+    predictiveHorizonLabel: 'Predikčný horizont (min)',
     showOverFullscreenOnAlarmLabel: 'Zobraziť blikajúci widget s alarmom pri spustenej aplikácii cez celú obrazovku',
     keepBorderOnTimedSnoozeLabel: 'Nechať widget orámovaný v prípade časového odloženia alarmu',
     secGeneral: 'Všeobecné, motív a jazyk',
@@ -839,6 +902,27 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.12',
+        bullets: [
+          'Spoľahlivejšie nastavenia a spúšťanie: ukladanie konfigurácie je teraz chránené proti poškodeniu pri výpadku a pri presunutí programu do iného priečinka sa automaticky aktualizuje cesta pre spúšťanie s Windows.',
+          'Presnejšia štatistika a okamžité prepínanie vzhľadu: súčet percent v pásme vždy dáva presne 100 %, vzhľad ikony aj widgetu sa ihneď prispôsobuje ešte pred prvým meraním aj pri automatickej zmene motívu Windows a zatvorenie okna cez Alt+F4 spoľahlivo obnovuje sledovanie celoobrazovkového režimu.',
+        ],
+      },
+      {
+        version: '1.3.11',
+        bullets: [
+          'Zobrazenie delty na lište: v sekcii Vlastnosti widgetu pribudla voľba Zobrazovať deltu (zmenu glykémie), ktorá vedľa hodnoty na hlavnom paneli zobrazí číselnú zmenu oproti predchádzajúcemu meraniu bez zvýšenia výšky widgetu.',
+          'Kontextová pomoc (?): pri nadpise sekcie Vlastnosti widgetu teraz nájdete prehľadnú nápovedu ku všetkým voľbám zobrazenia a rozloženia widgetu.',
+        ],
+      },
+      {
+        version: '1.3.10',
+        bullets: [
+          'Prediktívne alarmy: aplikácia po novom sleduje aktuálny sklon krivky a včas upozorní modrým podfarbením widgetu na lište aj bannerom v hlavnej karte Dáta s tlačidlom Potvrdiť, ak glykémia smeruje k prekročeniu nastaveného prahu nízkej alebo vysokej glykémie počas zvoleného predikčného horizontu (5–30 min).',
+          'Prerušovaná predikčná krivka v grafe: pri čerstvých dátach sa za posledným bodom v grafe vykresľuje modrá prerušovaná predikčná línia s dutým koncovým kolieskom podľa nastaveného horizontu.',
+        ],
+      },
       {
         version: '1.3.9',
         bullets: [
@@ -1034,9 +1118,21 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsSnoozeB2Mgdl: 'Odložiť do ďalšieho prekročenia prahu alarmu: alarm zostane stlmený po celý čas, čo sa hodnota pohybuje za prahom alebo kolíše tesne pri ňom (napr. prah 171 mg/dl a hodnoty 171 → 184 → 171 neblikajú). Znova upozorní až potom, čo glykémia klesne späť pod práh (napr. na 169 mg/dl) a neskôr ho prekročí znova.',
     helpAlarmsSnoozeB3: 'Bezpečnostný reset po výpadku dát: ak dôjde k strate signálu a dáta zošednú (alebo skončí senzor), prípadné odloženie alarmu sa automaticky zruší, aby po obnovení spojenia kritický stav znova včas upozornil.',
     helpAlarmsChecksLead: 'Význam začiarkavacích volieb',
-    helpAlarmsChecksB1: 'Blikať pri prekročení prahu alarmu — zapína alebo vypína vizuálne blikanie widgetu na lište, alarmový rámček aj alarmový banner v hlavnom okne (ak táto voľba nie je aktívna, nezobrazuje sa ani banner v hlavnom okne a všetky ďalšie voľby v sekcii Alarmy sa zneaktívnia).',
+    helpAlarmsChecksB1: 'Blikať pri prekročení prahu alarmu — zapína alebo vypína vizuálne blikanie widgetu na lište, alarmový rámček aj alarmový banner v hlavnom okne (ak táto voľba nie je aktívna, nezobrazuje sa ani banner prekročenia prahu v hlavnom okne a zneaktívnia sa voľby odloženia a správania blikajúceho alarmu; prediktívne alarmy zostávajú nezávislé).',
     helpAlarmsChecksB2: 'Zobraziť blikajúci widget s alarmom pri spustenej aplikácii cez celú obrazovku — umožňuje dočasne zobraziť widget aj cez video alebo hru na celú obrazovku, ak práve bliká aktívny alarm.',
     helpAlarmsChecksB3: 'Nechať widget orámovaný v prípade časového odloženia alarmu — ponechá okolo widgetu farebný alarmový rámček aj počas minútového odloženia, aby ste videli, že je alarm iba dočasne pozastavený.',
+    helpAlarmsChecksB4: 'Prediktívne alarmy – sledujú aktuálnu rýchlosť zmeny glykémie. Ak krivka pri súčasnom trende smeruje k prekročeniu nastaveného prahu nízkej alebo vysokej glykémie počas zvoleného predikčného horizontu, widget sa podfarbí namodro a v hlavnej karte sa zobrazí upozornenie. Predikcia nebliká, pri skutočnom prekročení prahu alarmu ju automaticky nahradí štandardný blikajúci alarm (ak je zapnutý).',
+    helpAlarmsChecksB5: 'Predikčný horizont – určuje, na koľko minút dopredu aplikácia odhaduje ďalší vývoj glykémie a vykresľuje prerušovanú predikčnú krivku v grafe.',
+    helpWidgetTitle: 'Vlastnosti widgetu',
+    helpWidgetDisplayLead: 'Umiestnenie a vzhľad na hlavnom paneli',
+    helpWidgetB1: 'Zobrazenie widgetu a obrazovka – určuje, či sa glykémia zobrazuje na hlavnom paneli, v oznamovacej oblasti pri hodinách alebo na oboch miestach súčasne, a na ktorom monitore.',
+    helpWidgetB2: 'Zarovnanie a odsadenie – pripne widget k ľavému okraju lišty alebo tesne naľavo od oznamovacej oblasti s jemným posunom v pixeloch.',
+    helpWidgetB3: 'Veľkosť a okraje – volí štandardnú alebo kompaktnú výšku pilulky a hrúbku jej orámovania.',
+    helpWidgetContentLead: 'Zobrazované údaje vo widgete',
+    helpWidgetB4: 'Zobrazovať jednotku – pridá vedľa hodnoty glykémie štítok jednotky (mmol/l alebo mg/dl).',
+    helpWidgetB5: 'Zobrazovať deltu (zmenu glykémie) – zobrazí vo widgete na hlavnom paneli číselný rozdiel oproti predchádzajúcemu meraniu (napr. +0,2 alebo −0,3).',
+    helpWidgetB6: 'Zobrazovať vek hodnoty a formát – ukáže za trendovou šípkou čas od posledného merania po minútach alebo po sekundách.',
+    helpWidgetB7: 'Zošednúť text pri starej hodnote – pri výpadku nových meraní po zvolenom limite widget zošedne a dočasne potlačí alarmy.',
     errNetworkConnection: 'Chyba pripojenia k serveru LibreLinkUP',
     wizActiveTooltip: 'Pre používanie aplikácie dokončite sprievodcu prvým spustením',
   },
@@ -1076,6 +1172,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmSnoozedUntilNormalBanner: 'Alarm jest odłożony do kolejnego przekroczenia progu alarmu.',
     alarmSnoozedTimedBanner: (u, r) => `Alarm wyciszony do ${u} (przypomnienie za ok. ${r} min).`,
     alarmBlinkingBanner: 'Miganie jest aktywne. Wybierz tryb wyciszenia lub kliknij widżet.',
+    predictiveBannerLow: (val, unit, min) => `Prognoza niskiej glikemii (ok. ${val} ${unit} za ${min} min)`,
+    predictiveBannerHigh: (val, unit, min) => `Prognoza wysokiej glikemii (ok. ${val} ${unit} za ${min} min)`,
+    confirmBtn: 'Potwierdź',
     secConnectionTitle: 'Połączenie LibreLinkUP (konto obserwującego)',
     connected: 'Połączono',
     disconnected: 'Rozłączono',
@@ -1102,6 +1201,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     leftOffsetPx: 'Przesunięcie z lewej (px)',
     rightOffsetPx: 'Przesunięcie z prawej (px)',
     showUnitLabel: (u) => `Pokaż jednostkę (${u})`,
+    showDeltaLabel: 'Pokazuj deltę (zmianę glikemii)',
     showAgeLabel: (s) => `Pokaż wiek odczytu (${s})`,
     ageFormatLabel: 'Format wieku odczytu',
     ageMin: (s) => `Co minutę (${s})`,
@@ -1119,6 +1219,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmHighLabel: (u) => `Alarm wysoki (${u})`,
     snoozeMinutesLabel: 'Drzemka (min)',
     blinkOnAlarmLabel: 'Migaj po przekroczeniu progu alarmu',
+    predictiveAlarmsLabel: 'Alarmy predykcyjne',
+    predictiveHorizonLabel: 'Horyzont predykcji (min)',
     showOverFullscreenOnAlarmLabel: 'Pokaż migający widżet z alarmem przy uruchomionej aplikacji na pełnym ekranie',
     keepBorderOnTimedSnoozeLabel: 'Pozostaw obramowanie widżetu przy czasowym odroczeniu alarmu',
     secGeneral: 'Ogólne, motyw i język',
@@ -1201,6 +1303,27 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.12',
+        bullets: [
+          'Bardziej niezawodne ustawienia i uruchamianie: zapis konfiguracji jest teraz chroniony przed uszkodzeniem przy awarii, a po przeniesieniu programu do innego folderu ścieżka autostartu z systemem Windows aktualizuje się automatycznie.',
+          'Dokładniejsze statystyki i natychmiastowa zmiana wyglądu: suma procentów w zakresie zawsze wynosi dokładnie 100 %, wygląd ikony i widżetu aktualizuje się od razu jeszcze przed pierwszym pomiarem oraz przy automatycznej zmianie motywu Windows, a zamknięcie okna przez Alt+F4 niezawodnie przywraca wykrywanie pełnego ekranu.',
+        ],
+      },
+      {
+        version: '1.3.11',
+        bullets: [
+          'Wyświetlanie delty na pasku: w sekcji Właściwości widżetu dodano opcję Pokazuj deltę (zmianę glikemii), która obok wartości na pasku zadań pokazuje liczbową różnicę względem poprzedniego pomiaru bez zwiększania wysokości widżetu.',
+          'Pomoc kontekstowa (?): przy nagłówku sekcji Właściwości widżetu znajdziesz teraz przejrzystą pomoc dla wszystkich opcji wyglądu i rozmieszczenia widżetu.',
+        ],
+      },
+      {
+        version: '1.3.10',
+        bullets: [
+          'Alarmy predykcyjne: aplikacja analizuje bieżące nachylenie krzywej i z wyprzedzeniem ostrzega niebieskim tłem widżetu na pasku oraz banerem na karcie Dane z przyciskiem Potwierdź, jeśli glikemia zmierza do przekroczenia progu niskiego lub wysokiego w wybranym horyzoncie predykcji (5–30 min).',
+          'Przerywana linia predykcji na wykresie: przy świeżych danych za ostatnim punktem na wykresie rysuje się niebieska przerywana linia prognozy z pustym kółkiem na końcu zgodnie z ustawionym horyzontem.',
+        ],
+      },
       {
         version: '1.3.9',
         bullets: [
@@ -1396,9 +1519,21 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsSnoozeB2Mgdl: 'Odłóż do kolejnego przekroczenia progu alarmu: alarm pozostaje wyciszony przez cały czas, gdy wartość utrzymuje się za progiem lub waha tuż przy nim (np. próg 171 mg/dl i odczyty 171 → 184 → 171 nie migają). Ponownie ostrzeże dopiero wtedy, gdy glikemia wróci poniżej progu (np. do 169 mg/dl) i później znów go przekroczy.',
     helpAlarmsSnoozeB3: 'Bezpieczny reset po utracie danych: jeśli nastąpi utrata sygnału i dane zostaną wyszarzone (lub skończy się sensor), odłożenie alarmu wyczyści się automatycznie, aby po odzyskaniu łączności stan krytyczny znów ostrzegł na czas.',
     helpAlarmsChecksLead: 'Znaczenie pól wyboru',
-    helpAlarmsChecksB1: 'Migaj po przekroczeniu progu alarmu — włącza lub wyłącza wizualne miganie widżetu na pasku, ramkę alarmu oraz baner alarmu w oknie głównym (gdy ta opcja jest wyłączona, nie wyświetla się również baner w oknie głównym, a wszystkie pozostałe opcje w sekcji Alarmy są nieaktywne).',
+    helpAlarmsChecksB1: 'Migaj po przekroczeniu progu alarmu — włącza lub wyłącza wizualne miganie widżetu na pasku, ramkę alarmu oraz baner alarmu w oknie głównym (gdy ta opcja jest wyłączona, nie wyświetla się również baner przekroczenia progu w oknie głównym i dezaktywowane są opcje drzemki oraz zachowania migającego alarmu; alarmy predykcyjne pozostają niezależne).',
     helpAlarmsChecksB2: 'Pokaż migający widżet z alarmem przy uruchomionej aplikacji na pełnym ekranie — pozwala tymczasowo wyświetlić widżet także nad wideo lub grą pełnoekranową, gdy miga aktywny alarm.',
     helpAlarmsChecksB3: 'Pozostaw obramowanie widżetu przy czasowym odroczeniu alarmu — pozostawia kolorową ramkę wokół widżetu również podczas minutowego odłożenia, aby było widać, że alarm jest jedynie tymczasowo wstrzymany.',
+    helpAlarmsChecksB4: 'Alarmy predykcyjne – monitorują bieżące tempo zmian glikemii. Jeśli krzywa przy obecnym trendzie zmierza do przekroczenia progu niskiej lub wysokiej glikemii w wybranym horyzoncie predykcji, widżet podświetli się na niebiesko, a w głównym oknie pojawi się powiadomienie. Predykcja nie miga; po faktycznym przekroczeniu progu automatycznie zastępuje ją standardowy migający alarm (jeśli jest włączony).',
+    helpAlarmsChecksB5: 'Horyzont predykcji – określa, na ile minut naprzód aplikacja szacuje dalszy przebieg glikemii i rysuje przerywaną linię predykcji na wykresie.',
+    helpWidgetTitle: 'Właściwości widżetu',
+    helpWidgetDisplayLead: 'Położenie i wygląd na pasku zadań',
+    helpWidgetB1: 'Wyświetlanie widżetu i ekran – określa, czy glikemia ma być pokazywana na pasku zadań, przy zegarze, czy w obu miejscach jednocześnie, oraz na którym monitorze.',
+    helpWidgetB2: 'Wyrównanie i przesunięcie – przypina widżet do lewej krawędzi paska lub tuż na lewo od obszaru powiadomień z precyzyjnym odstępem w pikselach.',
+    helpWidgetB3: 'Rozmiar i obramowanie – wybiera standardową lub kompaktową wysokość kapsułki oraz grubość jej ramki.',
+    helpWidgetContentLead: 'Dane wyświetlane w widżecie',
+    helpWidgetB4: 'Pokaż jednostkę – dodaje obok wartości glikemii etykietę jednostki (mmol/l lub mg/dl).',
+    helpWidgetB5: 'Pokazuj deltę (zmianę glikemii) – wyświetla w widżecie na pasku zadań liczbową różnicę względem poprzedniego pomiaru (np. +0,2 lub −0,3).',
+    helpWidgetB6: 'Pokaż wiek odczytu i format – pokazuje za strzałką trendu czas od ostatniego pomiaru w minutach lub sekundach.',
+    helpWidgetB7: 'Wyszarzaj tekst przy starym odczycie – po przekroczeniu limitu braku nowych danych wyszarza widżet i tymczasowo wycisza alarmy.',
     errNetworkConnection: 'Błąd połączenia z serwerem LibreLinkUP',
     wizActiveTooltip: 'Aby używać aplikacji, ukończ kreator pierwszego uruchomienia',
   },
@@ -1438,6 +1573,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmSnoozedUntilNormalBanner: 'Alarm is snoozed until the next alarm threshold crossing.',
     alarmSnoozedTimedBanner: (u, r) => `Alarm snoozed until ${u} (alerts again in ~${r} min).`,
     alarmBlinkingBanner: 'Flashing is active. Choose a snooze mode or click the widget.',
+    predictiveBannerLow: (val, unit, min) => `Low glucose prediction (approx. ${val} ${unit} in ${min} min)`,
+    predictiveBannerHigh: (val, unit, min) => `High glucose prediction (approx. ${val} ${unit} in ${min} min)`,
+    confirmBtn: 'Confirm',
     secConnectionTitle: 'LibreLinkUP Connection (follower account)',
     connected: 'Connected',
     disconnected: 'Disconnected',
@@ -1464,6 +1602,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     leftOffsetPx: 'Left offset (px)',
     rightOffsetPx: 'Right offset (px)',
     showUnitLabel: (u) => `Show unit (${u})`,
+    showDeltaLabel: 'Show delta (glucose change)',
     showAgeLabel: (s) => `Show reading age (${s})`,
     ageFormatLabel: 'Reading age format',
     ageMin: (s) => `Minutes (${s})`,
@@ -1481,6 +1620,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmHighLabel: (u) => `High alarm (${u})`,
     snoozeMinutesLabel: 'Snooze (min)',
     blinkOnAlarmLabel: 'Blink when alarm threshold is exceeded',
+    predictiveAlarmsLabel: 'Predictive alarms',
+    predictiveHorizonLabel: 'Prediction horizon (min)',
     showOverFullscreenOnAlarmLabel: 'Show blinking widget with alarm when an app is running fullscreen',
     keepBorderOnTimedSnoozeLabel: 'Keep widget border during timed alarm snooze',
     secGeneral: 'General, Theme & Language',
@@ -1563,6 +1704,27 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Update highlights',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.12',
+        bullets: [
+          'More reliable settings and startup: configuration saving is now protected against write interruption, and moving the app to another folder automatically updates the Windows startup path.',
+          'Accurate statistics and instant theme updates: time-in-range percentages now always add up to exactly 100 %, taskbar and tray icons immediately reflect theme or style changes even before the first reading arrives, and closing the window with Alt+F4 reliably restores fullscreen detection.',
+        ],
+      },
+      {
+        version: '1.3.11',
+        bullets: [
+          'Taskbar delta display: Widget properties now includes Show delta (glucose change), displaying the numeric change from the previous reading right next to your glucose value without increasing the taskbar pill height.',
+          'Contextual help (?): the Widget properties header now provides a quick help guide explaining all widget layout, placement, and display options.',
+        ],
+      },
+      {
+        version: '1.3.10',
+        bullets: [
+          'Predictive alarms: the app now tracks the current glucose slope and alerts early with a solid blue taskbar widget fill and a Data-tab banner with a Confirm button whenever levels are projected to cross your low or high alarm threshold within the chosen prediction horizon (5–30 min).',
+          'Dashed prediction curve in the chart: when fresh data is available, a dashed blue prediction line ending in a hollow circle is drawn from the latest reading according to the selected horizon.',
+        ],
+      },
       {
         version: '1.3.9',
         bullets: [
@@ -1758,9 +1920,21 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsSnoozeB2Mgdl: 'Snooze until next alarm threshold crossing: stays snoozed while glucose stays past or fluctuates at the threshold (e.g. threshold 171 mg/dl and readings 171 → 184 → 171 stay silent). It only re-alerts after returning below the threshold (e.g. 169 mg/dl) and crossing it again later.',
     helpAlarmsSnoozeB3: 'Safety reset on signal loss: if data turns stale and grays out (or the sensor expires), any active snooze is automatically cleared so a critical reading alerts promptly once fresh data returns.',
     helpAlarmsChecksLead: 'What each checkbox controls',
-    helpAlarmsChecksB1: 'Blink when alarm threshold is exceeded — turns taskbar flashing, the alarm border, and the alarm banner in the main window on or off (when unchecked, the main-window alarm banner is also hidden and all other options in the Alarms section are disabled).',
+    helpAlarmsChecksB1: 'Blink when alarm threshold is exceeded — turns taskbar flashing, the alarm border, and the threshold alarm banner in the main window on or off (when unchecked, the threshold alarm banner is also hidden and snooze/blinking alarm options are disabled; predictive alarms remain independent).',
     helpAlarmsChecksB2: 'Show blinking widget with alarm when an app is running fullscreen — lets an actively blinking alarm appear temporarily even over fullscreen games or videos.',
     helpAlarmsChecksB3: 'Keep widget border during timed alarm snooze — keeps a colored outline around the widget while a timed snooze is counting down so you can tell an alarm is still pending.',
+    helpAlarmsChecksB4: 'Predictive alarms – monitor the current rate of glucose change. If the trend points toward crossing your low or high alarm threshold within the chosen prediction horizon, the taskbar widget turns solid blue and an alert banner appears on the Data tab. Predictions do not blink and are automatically replaced by the standard blinking alarm (if enabled) once a threshold is actually crossed.',
+    helpAlarmsChecksB5: 'Prediction horizon – sets how many minutes ahead the app estimates future glucose levels and draws the dashed prediction line on the chart.',
+    helpWidgetTitle: 'Widget properties',
+    helpWidgetDisplayLead: 'Taskbar placement and appearance',
+    helpWidgetB1: 'Widget placement and display – chooses whether glucose appears on the taskbar, in the system tray, or both, and selects the target monitor.',
+    helpWidgetB2: 'Alignment and offset – anchors the widget to the left edge of the taskbar or immediately to the left of the system tray with pixel-level offset.',
+    helpWidgetB3: 'Widget size and border – selects standard or compact pill height and border thickness.',
+    helpWidgetContentLead: 'Values shown inside the widget',
+    helpWidgetB4: 'Show unit – adds the unit label (mmol/l or mg/dl) next to the glucose value.',
+    helpWidgetB5: 'Show delta (glucose change) – displays the numeric difference from the previous reading directly inside the taskbar widget (e.g. +0,2 or −0,3).',
+    helpWidgetB6: 'Show reading age and format – shows the time since the last reading after the trend arrow in minutes or seconds.',
+    helpWidgetB7: 'Gray out stale text – dims the widget into gray and temporarily suppresses alarms once readings exceed the stale age limit.',
     errNetworkConnection: 'Connection error to LibreLinkUP server',
     wizActiveTooltip: 'Complete the First-Run Setup Wizard to use the app',
   },
@@ -1800,6 +1974,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmSnoozedUntilNormalBanner: 'Alarm ist bis zum nächsten Überschreiten der Alarmschwelle pausiert.',
     alarmSnoozedTimedBanner: (u, r) => `Alarm pausiert bis ${u} (erneut in ca. ${r} Min.).`,
     alarmBlinkingBanner: 'Blinken ist aktiv. Schlummermodus wählen oder Widget anklicken.',
+    predictiveBannerLow: (val, unit, min) => `Vorhersage niedriger Glukose (ca. ${val} ${unit} in ${min} Min.)`,
+    predictiveBannerHigh: (val, unit, min) => `Vorhersage hoher Glukose (ca. ${val} ${unit} in ${min} Min.)`,
+    confirmBtn: 'Bestätigen',
     secConnectionTitle: 'LibreLinkUP-Verbindung (Follower-Konto)',
     connected: 'Verbunden',
     disconnected: 'Getrennt',
@@ -1826,6 +2003,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     leftOffsetPx: 'Abstand links (px)',
     rightOffsetPx: 'Abstand rechts (px)',
     showUnitLabel: (u) => `Einheit anzeigen (${u})`,
+    showDeltaLabel: 'Delta (Glukoseänderung) anzeigen',
     showAgeLabel: (s) => `Messwert-Alter anzeigen (${s})`,
     ageFormatLabel: 'Altersformat',
     ageMin: (s) => `Minuten (${s})`,
@@ -1843,6 +2021,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmHighLabel: (u) => `Hoch-Alarm (${u})`,
     snoozeMinutesLabel: 'Schlummern (Min.)',
     blinkOnAlarmLabel: 'Bei Überschreiten der Alarmschwelle blinken',
+    predictiveAlarmsLabel: 'Prädiktive Alarme',
+    predictiveHorizonLabel: 'Vorhersagehorizont (Min.)',
     showOverFullscreenOnAlarmLabel: 'Blinkendes Widget mit Alarm anzeigen, wenn eine App im Vollbild läuft',
     keepBorderOnTimedSnoozeLabel: 'Widget-Rahmen bei zeitlich begrenzter Alarmschlummerfunktion behalten',
     secGeneral: 'Allgemein, Design & Sprache',
@@ -1925,6 +2105,27 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Übersicht der Neuerungen',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.12',
+        bullets: [
+          'Zuverlässigere Einstellungen und Autostart: Das Speichern der Konfiguration ist nun gegen Unterbrechungen geschützt, und beim Verschieben der App in einen anderen Ordner wird der Windows-Autostartpfad automatisch aktualisiert.',
+          'Genauere Statistik und sofortige Designanpassung: Die Prozentwerte im Zielbereich ergeben nun immer genau 100 %, das Erscheinungsbild von Taskleistensymbol und Widget passt sich noch vor dem ersten Messwert sowie bei automatischem Windows-Designwechsel sofort an, und das Schließen per Alt+F4 stellt die Vollbilderkennung zuverlässig wieder her.',
+        ],
+      },
+      {
+        version: '1.3.11',
+        bullets: [
+          'Delta-Anzeige in der Taskleiste: In den Widget-Eigenschaften gibt es jetzt die Option Delta (Glukoseänderung) anzeigen, die den Zahlenunterschied zur vorherigen Messung direkt neben dem Glukosewert darstellt, ohne die Widget-Höhe zu vergrößern.',
+          'Kontexthilfe (?): Neben der Überschrift Widget-Eigenschaften finden Sie nun eine übersichtliche Hilfe zu allen Darstellungs- und Positionierungsoptionen.',
+        ],
+      },
+      {
+        version: '1.3.10',
+        bullets: [
+          'Prädiktive Alarme: Die App analysiert nun die aktuelle Kurvensteigung und warnt rechtzeitig mit blau hinterlegtem Taskleisten-Widget sowie einem Hinweisbanner mit der Schaltfläche Bestätigen auf dem Tab Daten, falls der Verlauf innerhalb des gewählten Vorhersagehorizonts (5–30 Min.) die Niedrig- oder Hoch-Alarmschwelle voraussichtlich überschreitet.',
+          'Gestrichelte Vorhersagekurve im Diagramm: Bei aktuellen Daten wird ab dem letzten Messpunkt eine gestrichelte blaue Vorhersagelinie mit hohlem Endkreis entsprechend dem eingestellten Horizont gezeichnet.',
+        ],
+      },
       {
         version: '1.3.9',
         bullets: [
@@ -2120,9 +2321,21 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsSnoozeB2Mgdl: 'Schlummern bis zum nächsten Überschreiten der Alarmschwelle: bleibt pausiert, solange der Wert jenseits der Schwelle bleibt oder daran schwankt (z. B. Schwelle 171 mg/dl bei Werten 171 → 184 → 171 blinkt nicht). Warnt erst wieder nach Rückkehr darunter (z. B. 169 mg/dl) und erneutem Überschreiten.',
     helpAlarmsSnoozeB3: 'Sicherheits-Reset bei Datenausfall: Grauen veraltete Daten aus (oder läuft der Sensor ab), wird jede Schlummerpause automatisch gelöscht, damit kritische Werte nach Wiederverbindung sofort warnen.',
     helpAlarmsChecksLead: 'Bedeutung der Kontrollkästchen',
-    helpAlarmsChecksB1: 'Bei Überschreiten der Alarmschwelle blinken — schaltet das Blinken in der Taskleiste, den Alarmrahmen und das Alarmbanner im Hauptfenster ein oder aus (wenn deaktiviert, wird auch das Alarmbanner im Hauptfenster ausgeblendet und alle weiteren Optionen im Bereich Alarme werden deaktiviert).',
+    helpAlarmsChecksB1: 'Bei Überschreiten der Alarmschwelle blinken — schaltet das Blinken in der Taskleiste, den Alarmrahmen und das Schwellen-Alarmbanner im Hauptfenster ein oder aus (wenn deaktiviert, wird auch das Schwellen-Alarmbanner ausgeblendet und die Schlummer-/Blink-Optionen im Bereich Alarme werden deaktiviert; prädiktive Alarme bleiben unabhängig).',
     helpAlarmsChecksB2: 'Blinkendes Widget mit Alarm anzeigen, wenn eine App im Vollbild läuft — blendet das aktiv blinkende Widget vorübergehend auch über Vollbildvideos oder Spielen ein.',
     helpAlarmsChecksB3: 'Widget-Rahmen bei zeitlich begrenzter Alarmschlummerfunktion behalten — behält während des laufenden Schlummer-Timers einen farbigen Rahmen um das Widget bei.',
+    helpAlarmsChecksB4: 'Prädiktive Alarme – überwachen die aktuelle Änderungsrate der Glukose. Steuert die Kurve beim aktuellen Trend innerhalb des gewählten Vorhersagehorizonts auf die eingestellte Niedrig- oder Hoch-Alarmschwelle zu, färbt sich das Taskleisten-Widget blau und im Hauptfenster erscheint ein Hinweis. Die Vorhersage blinkt nicht und wird beim tatsächlichen Überschreiten automatisch durch den regulären blinkenden Alarm ersetzt (falls aktiviert).',
+    helpAlarmsChecksB5: 'Vorhersagehorizont – legt fest, für wie viele Minuten im Voraus die App den weiteren Glukoseverlauf abschätzt und die gestrichelte Vorhersagelinie im Diagramm zeichnet.',
+    helpWidgetTitle: 'Widget-Eigenschaften',
+    helpWidgetDisplayLead: 'Position und Aussehen in der Taskleiste',
+    helpWidgetB1: 'Widget-Anzeige und Bildschirm – legt fest, ob der Wert in der Taskleiste, im Infobereich oder an beiden Orten erscheint, und auf welchem Monitor.',
+    helpWidgetB2: 'Ausrichtung und Abstand – verankert das Widget links in der Taskleiste oder direkt links neben dem Infobereich mit pixelgenauem Abstand.',
+    helpWidgetB3: 'Größe und Rahmen – wählt zwischen Standard- und Kompakt-Höhe sowie der Rahmenstärke.',
+    helpWidgetContentLead: 'Angezeigte Angaben im Widget',
+    helpWidgetB4: 'Einheit anzeigen – fügt neben dem Glukosewert die Einheit (mmol/l oder mg/dl) hinzu.',
+    helpWidgetB5: 'Delta (Glukoseänderung) anzeigen – zeigt im Taskleisten-Widget den Zahlenunterschied zur vorherigen Messung an (z. B. +0,2 oder −0,3).',
+    helpWidgetB6: 'Alter des Werts und Format – zeigt hinter dem Trendpfeil die Zeit seit dem letzten Messwert in Minuten oder Sekunden an.',
+    helpWidgetB7: 'Bei veraltetem Wert ausgrauen – färbt das Widget nach dem eingestellten Zeitlimit grau und pausiert vorübergehend Alarme.',
     errNetworkConnection: 'Verbindungsfehler zum LibreLinkUP-Server',
     wizActiveTooltip: 'Zum Nutzen der App den Einrichtungsassistenten abschließen',
   },
@@ -2162,6 +2375,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmSnoozedUntilNormalBanner: 'Alarma pospuesta hasta la próxima superación del umbral de alarma.',
     alarmSnoozedTimedBanner: (u, r) => `Alarma pospuesta hasta las ${u} (aviso en ~${r} min).`,
     alarmBlinkingBanner: 'Parpadeo activo. Elige cómo posponer o pulsa el widget.',
+    predictiveBannerLow: (val, unit, min) => `Predicción de glucosa baja (aprox. ${val} ${unit} en ${min} min)`,
+    predictiveBannerHigh: (val, unit, min) => `Predicción de glucosa alta (aprox. ${val} ${unit} en ${min} min)`,
+    confirmBtn: 'Confirmar',
     secConnectionTitle: 'Conexión LibreLinkUP (cuenta de seguidor)',
     connected: 'Conectado',
     disconnected: 'Desconectado',
@@ -2188,6 +2404,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     leftOffsetPx: 'Desplazamiento izq. (px)',
     rightOffsetPx: 'Desplazamiento der. (px)',
     showUnitLabel: (u) => `Mostrar unidad (${u})`,
+    showDeltaLabel: 'Mostrar delta (cambio de glucosa)',
     showAgeLabel: (s) => `Mostrar antigüedad (${s})`,
     ageFormatLabel: 'Formato de antigüedad',
     ageMin: (s) => `Por minutos (${s})`,
@@ -2205,6 +2422,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmHighLabel: (u) => `Alarma alta (${u})`,
     snoozeMinutesLabel: 'Posponer (min)',
     blinkOnAlarmLabel: 'Parpadear al superar el umbral de alarma',
+    predictiveAlarmsLabel: 'Alarmas predictivas',
+    predictiveHorizonLabel: 'Horizonte de predicción (min)',
     showOverFullscreenOnAlarmLabel: 'Mostrar el widget parpadeante con alarma cuando una aplicación se ejecute a pantalla completa',
     keepBorderOnTimedSnoozeLabel: 'Mantener el borde del widget durante el aplazamiento temporal de la alarma',
     secGeneral: 'General, tema e idioma',
@@ -2287,6 +2506,27 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.12',
+        bullets: [
+          'Configuración e inicio más fiables: el guardado de la configuración ahora está protegido frente a interrupciones y, al mover la aplicación a otra carpeta, se actualiza automáticamente la ruta de inicio con Windows.',
+          'Estadísticas más precisas y actualización visual inmediata: los porcentajes en rango ahora suman siempre exactamente 100 %, el icono y el widget se adaptan al instante incluso antes de la primera lectura y al cambiar el tema de Windows, y cerrar la ventana con Alt+F4 restablece de forma fiable la detección de pantalla completa.',
+        ],
+      },
+      {
+        version: '1.3.11',
+        bullets: [
+          'Delta en la barra de tareas: en Propiedades del widget se ha añadido la opción Mostrar delta (cambio de glucosa), que muestra la diferencia numérica respecto a la lectura anterior junto al valor de glucosa sin aumentar la altura del widget.',
+          'Ayuda contextual (?): junto al título Propiedades del widget ahora hay una guía rápida con todas las opciones de visualización y posición.',
+        ],
+      },
+      {
+        version: '1.3.10',
+        bullets: [
+          'Alarmas predictivas: la aplicación ahora analiza la pendiente actual de la curva y avisa con antelación tiñendo de azul el widget en la barra y mostrando un aviso con el botón Confirmar en la pestaña Datos si la glucosa apunta a cruzar el umbral bajo o alto dentro del horizonte elegido (5–30 min).',
+          'Línea discontinua de predicción en la gráfica: cuando hay datos recientes, se dibuja desde el último punto una línea azul discontinua con un círculo hueco al final según el horizonte configurado.',
+        ],
+      },
       {
         version: '1.3.9',
         bullets: [
@@ -2482,9 +2722,21 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsSnoozeB2Mgdl: 'Posponer hasta la próxima superación del umbral de alarma: permanece silenciada mientras el valor siga más allá o fluctúe junto al umbral (p. ej. umbral 171 mg/dl y lecturas 171 → 184 → 171 no parpadean). Solo vuelve a avisar tras bajar del umbral (p. ej. 169 mg/dl) y volver a superarlo.',
     helpAlarmsSnoozeB3: 'Reinicio de seguridad tras pérdida de señal: si los datos se atenúan por antigüedad (o finaliza el sensor), cualquier aplazamiento se borra automáticamente para avisar a tiempo al volver la señal.',
     helpAlarmsChecksLead: 'Qué controla cada casilla',
-    helpAlarmsChecksB1: 'Parpadear al superar el umbral de alarma — activa o desactiva el parpadeo en la barra, el borde de alarma y el aviso de alarma en la ventana principal (si no está activa, tampoco se muestra el aviso en la ventana principal y se desactivan todas las demás opciones de la sección Alarmas).',
+    helpAlarmsChecksB1: 'Parpadear al superar el umbral de alarma — activa o desactiva el parpadeo en la barra, el borde de alarma y el aviso de umbral en la ventana principal (si no está activa, tampoco se muestra el aviso de umbral y se desactivan las opciones de aplazamiento y parpadeo; las alarmas predictivas siguen siendo independientes).',
     helpAlarmsChecksB2: 'Mostrar el widget parpadeante con alarma cuando una aplicación se ejecute a pantalla completa — permite mostrar temporalmente el widget incluso sobre vídeos o juegos a pantalla completa cuando hay una alarma parpadeando.',
     helpAlarmsChecksB3: 'Mantener el borde del widget durante el aplazamiento temporal de la alarma — conserva un contorno de color alrededor del widget mientras dura el aplazamiento por minutos.',
+    helpAlarmsChecksB4: 'Alarmas predictivas – supervisan la velocidad actual de cambio de la glucosa. Si la tendencia se dirige a superar el umbral de alarma baja o alta dentro del horizonte de predicción elegido, el widget se tiñe de azul y se muestra un aviso en la pestaña Datos. La predicción no parpadea y, al superarse realmente el umbral, es reemplazada automáticamente por la alarma parpadeante estándar (si está activada).',
+    helpAlarmsChecksB5: 'Horizonte de predicción – define con cuántos minutos de antelación estima la aplicación la evolución de la glucosa y dibuja la línea discontinua de predicción en la gráfica.',
+    helpWidgetTitle: 'Propiedades del widget',
+    helpWidgetDisplayLead: 'Ubicación y aspecto en la barra de tareas',
+    helpWidgetB1: 'Ubicación del widget y pantalla – define si la glucosa se muestra en la barra de tareas, junto al reloj o en ambos sitios, y en qué monitor.',
+    helpWidgetB2: 'Alineación y margen – fija el widget al borde izquierdo de la barra o justo a la izquierda del área de notificación con ajuste fino en píxeles.',
+    helpWidgetB3: 'Tamaño y bordes – elige altura estándar o compacta y el grosor del borde.',
+    helpWidgetContentLead: 'Datos mostrados en el widget',
+    helpWidgetB4: 'Mostrar unidad – añade la etiqueta de unidad (mmol/l o mg/dl) junto al valor de glucosa.',
+    helpWidgetB5: 'Mostrar delta (cambio de glucosa) – muestra en el widget de la barra de tareas la diferencia numérica respecto a la lectura anterior (p. ej., +0,2 o −0,3).',
+    helpWidgetB6: 'Mostrar antigüedad del valor y formato – indica tras la flecha de tendencia el tiempo desde la última lectura en minutos o segundos.',
+    helpWidgetB7: 'Atenuar texto cuando el valor sea antiguo – vuelve gris el widget tras el límite configurado y silencia temporalmente las alarmas.',
     errNetworkConnection: 'Error de conexión con el servidor LibreLinkUP',
     wizActiveTooltip: 'Completa el asistente inicial para usar la aplicación',
   },

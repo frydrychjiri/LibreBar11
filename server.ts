@@ -12,7 +12,7 @@ const LLU_HEADERS_BASE: Record<string, string> = {
   Accept: 'application/json',
   'Content-Type': 'application/json',
   product: 'llu.android',
-  version: '4.17.0',
+  version: '5.2.0',
   'Cache-Control': 'no-cache',
   Pragma: 'no-cache',
   'User-Agent':

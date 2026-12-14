@@ -4,6 +4,37 @@
 
 ---
 
+## [1.3.12-beta] - 2026-12-13
+- **Spolehlivější ukládání nastavení a automatická oprava cesty pro spouštění s Windows po přesunutí programu**
+  - `AppConfig.Save` zapisuje konfiguraci nejprve do dočasného souboru `config.json.tmp` přes `FileStream` s příznakem `FileOptions.WriteThrough` a `Flush(true)` a poté jej atomicky přesune přes `File.Move(..., overwrite: true)`, aby při výpadku proudu nebo pádu systému nedošlo ke ztrátě přihlášení ani nastavení.
+  - Při startu se zapnutou volbou `StartWithWindows` volá `App.OnStartup` kontrolu `Win32TaskbarHelper.SetAutoStart(true)`, která idempotentně ověří a případně aktualizuje zapsanou cestu v registru `Run` podle aktuálního umístění `LibreBar11.exe`.
+- **Přesnější statistika času v pásmu se součtem vždy přesně 100 %**
+  - Výpočet procent *Pod cílem*, *V cíli* a *Nad cílem* v metodě `FlyoutWindow.RenderReading` nahrazuje nezávislé zaokrouhlení metodou největšího zbytku, takže součet všech tří hodnot nikdy nevychází `99 %` ani `101 %`.
+- **Okamžité přepnutí vzhledu i před prvním měřením a spolehlivější chování oken při zavření přes Alt+F4 nebo změně motivu Windows**
+  - `App.RenderTaskbarAndTrayOnly` nyní i při `_latestReading == null` aktualizuje widgety a ikonu `--` v oznamovací oblasti při změně motivu, stylu ikony či rozvržení widgetu, přičemž ikona `--` při spuštění sjednoceně používá neutrální šedé zbarvení.
+  - `App.OnOneSecondTick` kontroluje `ResolveIsDarkTheme()` proti otevřenému `FlyoutWindow.ApplyTheme` (nově vrací `bool`) pro okamžité přepnutí otevřeného okna při změně systémového motivu v režimu `Auto`, a `FlyoutWindow.OnClosing` po skrytí volá `Win32TaskbarHelper.RefreshForegroundLocationHook()` stejně jako `HideSafely()`.
+- **Aktualizována kompatibilita připojení ke službě LibreLinkUP**
+  - Klientská HTTP hlavička `version` v `LibreLinkUpClient` byla zvýšena ze `4.17.0` na aktuální `5.2.0` pro dlouhodobou kompatibilitu se servery Abbott.
+
+## [1.3.11-beta] - 2026-12-13
+- **Přidána možnost zobrazovat aktuální změnu glykémie (deltu) přímo ve widgetu na hlavním panelu bez zvětšení jeho výšky**
+  - V sekci *Vlastnosti widgetu* v Nastavení přibylo zaškrtávací pole *Zobrazovat deltu (změnu glykémie)* (`AppConfig.ShowDeltaInTaskbar`, výchozí `false`).
+  - `GlucoseReading.FormatDeltaWidget` sdílí výpočet `DeltaMgDl` z posledních dvou měření v historii (`LibreLinkUpClient`), formátuje rozdíl bez jednotky s desetinnou čárkou pro `mmol/l` (`+0,2`, `−0,3`, `±0,0`) a celočíselně pro `mg/dl` (`+4`, `−5`, `±0`).
+  - `TaskbarWidgetWindow.UpdateDisplay` skládá při současném zobrazení jednotky a dostupné čerstvé delty oba údaje do dvousložkové svislé mřížky `UnitDeltaSlot` (`DeltaText` nahoře, `UnitText` dole) při zachování původní výšky lištového widgetu (`40 px` / `34 px`), při vypnuté jednotce vycentruje samotnou deltu svisle a při nedostupné deltě nebo zastaralých datech či skončeném senzoru (`!HasDelta || isGrayed`) deltu automaticky skryje a jednotku vrátí na střed.
+- **Doplněna nápověda (?) pro celou sekci Vlastnosti widgetu**
+  - Záhlaví sekce *Vlastnosti widgetu* (`WidgetPropsExpander`) nově obsahuje kulaté tlačítko `?` (`OnHelpWidgetPropsClick` s `e.Handled = true`), které otevírá kartu `SettingsHelpTopic.WidgetProps` v integrovaném panelu `SettingsHelpOverlay` s vysvětlením umístění, velikosti, ohraničení, jednotek, delty, stáří hodnoty i zašednutí starých dat ve všech 6 jazycích (`cs`, `sk`, `pl`, `en`, `de`, `es`), a zároveň byl doplněn přehled novinek `WhatsNew_1_3_11`.
+
+## [1.3.10-beta] - 2026-12-13
+- **Přidány prediktivní alarmy s modrým zvýrazněním widgetu na liště a upozorněním s potvrzením na kartě Data**
+  - V sekci *Alarmy* v Nastavení přibylo zaškrtávací pole *Prediktivní alarmy* (`AppConfig.EnablePredictiveAlarms`, výchozí `true`) a krokové pole *Predikční horizont (min)* (`AppConfig.PredictiveHorizonMinutes`, `5–30 min`, krok `5 min`, výchozí `20 min`), které se zablokuje a zašedí pouze při odškrtnutí *Prediktivní alarmy*.
+  - Vypnutí *Blikat při překročení prahu alarmu* již nezablokuje prediktivní alarmy ani prahy alarmů (`AlarmThresholdsPanel` se zašedí pouze tehdy, jsou-li vypnuty obě volby současně, zatímco `BlinkAlarmOptionsPanel` s minutovým odložením a volbami nad fullscreenem se řídí výhradně volbou blikání).
+  - `GlucoseReading.TryComputePrediction` vybere z `History` referenční bod v okně `5–20 min` nejblíže `10 min`, vypočte směrnici `slope` a lineární predikci na nastavený horizont; prediktivní varování se aktivuje výhradně při čerstvých datech, platném senzoru a před dosažením skutečného prahu alarmu (`_activeAlarmKind == AlarmKind.None`).
+  - Nepotvrzený prediktivní alarm přepne pozadí widgetu na hlavní liště na ocelově modrou (`#2D5F8B` s okrajem `#4782B5` a světlým písmem `#F8FAFC`/`#E2E8F0`), nebliká, nevynucuje zobrazení nad celoobrazovkovou aplikací, po kliknutí otevře kartu *Data*, zachovává běžnou sémantickou barvu ikony u hodin a v kartě *Data* zobrazí modrý banner s jediným tlačítkem *Potvrdit* (`AckPredictiveBtn`), které drží potvrzení pro daný směr až do odeznění predikce, výpadku/zastaralosti dat, skončení senzoru či přepnutí pacienta.
+- **V grafu na kartě Data se nově vykresluje přerušovaná predikční křivka vývoje glykémie**
+  - Při čerstvých datech a dostupném výpočtu trendu z nejméně dvou bodů vykresluje `FlyoutWindow.DrawChart` (nezávisle na zapnutí samotných prediktivních alarmů) přímou přerušovanou čáru (`#60A5FA` v tmavém / `#2D5F8B` ve světlém motivu) z posledního měření do bodu predikovaného za nastavený horizont s dutým koncovým kroužkem a plynule rozšiřuje časovou osu X o daný horizont.
+- **Doplněna nápověda sekce Alarmy o vysvětlení prediktivních alarmů a nezávislého chování při vypnutém blikání**
+  - Kontextová nápověda `?` v sekci *Alarmy* i lokalizovaný přehled novinek `WhatsNew_1_3_10` byly rozšířeny ve všech 6 jazycích (`cs`, `sk`, `pl`, `en`, `de`, `es`) pomocí nových klíčů `HelpAlarmsChecksB4` a `HelpAlarmsChecksB5`.
+
 ## [1.3.9-beta] - 2026-12-12
 - **Správná barva widgetu, ikony u hodin a upozornění při hraničních hodnotách alarmu**
   - Při aktivním a nepotvrzeném alarmu (`hasUnackAlarm`) má v `App.xaml.cs` (`UpdateWidgetDisplay` a `RenderTaskbarAndTrayOnly`) barva směru alarmu (`RoseAccent` pro dolní/kritický, `AmberAccent` pro horní) přednost před barvou cílového rozmezí, takže se při shodě prahu s cílovým rozmezím (např. `3,9` / `10,0 mmol/l`) nebo při včasném varování nezobrazuje zelená tečka či zelený banner.

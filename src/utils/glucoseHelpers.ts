@@ -5,6 +5,7 @@ import type {
   GlucosePoint,
   GlucoseUnit,
   GlycemicStatus,
+  PredictiveDirection,
   SimulationPreset,
   TrendArrowMode,
   TrendCode,
@@ -39,6 +40,11 @@ export function clampStaleMinutes(staleMinutes: number, pollMinutes: number): nu
   const minStale = clampPollMinutes(pollMinutes) + 1;
   if (!Number.isFinite(staleMinutes)) return Math.max(15, minStale);
   return Math.max(minStale, Math.min(180, Math.round(staleMinutes)));
+}
+
+export function clampPredictiveHorizonMinutes(minutes: number): number {
+  if (!Number.isFinite(minutes)) return 20;
+  return Math.max(5, Math.min(30, Math.round(minutes / 5) * 5));
 }
 
 export function getSensorRemainingMs(
@@ -85,6 +91,16 @@ export function formatDeltaValue(deltaMgdl: number, unit: GlucoseUnit): string {
     return `${sign}${val} mmol/l`;
   }
   return `${sign}${Math.round(abs)} mg/dl`;
+}
+
+export function formatWidgetDeltaValue(deltaMgdl: number, unit: GlucoseUnit): string {
+  const sign = deltaMgdl > 0 ? '+' : deltaMgdl < 0 ? '−' : '±';
+  const abs = Math.abs(deltaMgdl);
+  if (unit === 'mmol') {
+    const val = (abs / 18.0182).toFixed(1).replace('.', ',');
+    return `${sign}${val}`;
+  }
+  return `${sign}${Math.round(abs)}`;
 }
 
 export function unitLabel(unit: GlucoseUnit): string {
@@ -196,6 +212,89 @@ export function getAlarmDirection(
   return 'none';
 }
 
+export interface GlucosePredictionResult {
+  available: boolean;
+  slopeMgDlPerMin: number;
+  predictedMgDl: number;
+  direction: PredictiveDirection;
+}
+
+export function computeGlucosePrediction(params: {
+  currentMgDl: number;
+  currentTimestampMs: number;
+  history: GlucosePoint[];
+  horizonMinutes: number;
+  lowThresholdMgDl: number;
+  highThresholdMgDl: number;
+  enablePredictiveAlarms: boolean;
+  isSuppressed?: boolean;
+}): GlucosePredictionResult {
+  const horizon = clampPredictiveHorizonMinutes(params.horizonMinutes);
+  if (
+    params.isSuppressed ||
+    !Number.isFinite(params.currentMgDl) ||
+    params.currentMgDl <= 0 ||
+    !Number.isFinite(params.currentTimestampMs)
+  ) {
+    return { available: false, slopeMgDlPerMin: 0, predictedMgDl: params.currentMgDl, direction: 'none' };
+  }
+
+  let refElapsedMin: number | null = null;
+  let refMgDl: number | null = null;
+  let bestDistFromTarget = Number.POSITIVE_INFINITY;
+
+  for (const pt of params.history) {
+    if (!Number.isFinite(pt.mgdl) || pt.mgdl <= 0) continue;
+    const elapsedMin = (params.currentTimestampMs - pt.timestamp) / 60_000;
+    if (elapsedMin >= 5.0 && elapsedMin <= 20.0) {
+      const dist = Math.abs(elapsedMin - 10.0);
+      if (dist < bestDistFromTarget) {
+        bestDistFromTarget = dist;
+        refElapsedMin = elapsedMin;
+        refMgDl = pt.mgdl;
+      }
+    }
+  }
+
+  if (refElapsedMin === null || refMgDl === null || refElapsedMin < 5.0) {
+    return { available: false, slopeMgDlPerMin: 0, predictedMgDl: params.currentMgDl, direction: 'none' };
+  }
+
+  const slopeMgDlPerMin = (params.currentMgDl - refMgDl) / refElapsedMin;
+  const rawPredictedMgDl = params.currentMgDl + slopeMgDlPerMin * horizon;
+  const displayPredictedMgDl = Math.max(18, rawPredictedMgDl);
+
+  const actualAlarm = getAlarmDirection(
+    params.currentMgDl,
+    params.lowThresholdMgDl,
+    params.highThresholdMgDl,
+  );
+
+  let direction: PredictiveDirection = 'none';
+  if (params.enablePredictiveAlarms && actualAlarm === 'none') {
+    if (
+      slopeMgDlPerMin < 0 &&
+      params.currentMgDl > params.lowThresholdMgDl &&
+      rawPredictedMgDl <= params.lowThresholdMgDl
+    ) {
+      direction = 'low';
+    } else if (
+      slopeMgDlPerMin > 0 &&
+      params.currentMgDl < params.highThresholdMgDl &&
+      rawPredictedMgDl >= params.highThresholdMgDl
+    ) {
+      direction = 'high';
+    }
+  }
+
+  return {
+    available: true,
+    slopeMgDlPerMin,
+    predictedMgDl: displayPredictedMgDl,
+    direction,
+  };
+}
+
 export function classifyGlycemia(
   mgdl: number,
   lowThresholdMgDl: number,
@@ -275,11 +374,29 @@ export function computeTimeInRange(
     else inRange += 1;
   }
   const total = points.length;
-  return {
-    inRangePct: Math.round((inRange / total) * 100),
-    lowPct: Math.round((low / total) * 100),
-    highPct: Math.round((high / total) * 100),
-  };
+  const inRangeExact = (inRange / total) * 100;
+  const lowExact = (low / total) * 100;
+  const highExact = (high / total) * 100;
+  let inRangePct = Math.floor(inRangeExact);
+  let lowPct = Math.floor(lowExact);
+  let highPct = Math.floor(highExact);
+  const remainder = 100 - (inRangePct + lowPct + highPct);
+  let inRangeFrac = inRangeExact - inRangePct;
+  let lowFrac = lowExact - lowPct;
+  let highFrac = highExact - highPct;
+  for (let step = 0; step < remainder; step += 1) {
+    if (inRangeFrac >= lowFrac && inRangeFrac >= highFrac) {
+      inRangePct += 1;
+      inRangeFrac = -1;
+    } else if (lowFrac >= highFrac) {
+      lowPct += 1;
+      lowFrac = -1;
+    } else {
+      highPct += 1;
+      highFrac = -1;
+    }
+  }
+  return { inRangePct, lowPct, highPct };
 }
 
 export function filterPointsByHours(

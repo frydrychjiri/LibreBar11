@@ -1,6 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import type { GlucosePoint, GlucoseUnit } from '../types/glucose';
-import { buildSmoothChartPath, filterPointsByHours, formatGlucoseValue, unitLabel } from '../utils/glucoseHelpers';
+import {
+  buildSmoothChartPath,
+  clampPredictiveHorizonMinutes,
+  filterPointsByHours,
+  formatGlucoseValue,
+  type GlucosePredictionResult,
+  unitLabel,
+} from '../utils/glucoseHelpers';
 
 interface GlucoseChartProps {
   points: GlucosePoint[];
@@ -10,6 +17,8 @@ interface GlucoseChartProps {
   chartHours: number;
   lowThresholdMgDl?: number;
   highThresholdMgDl?: number;
+  horizonMinutes?: number;
+  prediction?: GlucosePredictionResult;
 }
 
 export const GlucoseChart: React.FC<GlucoseChartProps> = ({
@@ -20,6 +29,8 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
   chartHours,
   lowThresholdMgDl,
   highThresholdMgDl,
+  horizonMinutes = 20,
+  prediction,
 }) => {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 
@@ -37,9 +48,19 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
     [points, chartHours],
   );
 
+  const predHorizonMin = clampPredictiveHorizonMinutes(horizonMinutes);
+  const predAvailable = Boolean(visiblePoints.length >= 2 && prediction?.available);
+
   const { minMg, maxMg, yTicks } = useMemo(() => {
     const values = visiblePoints.map((p) => p.mgdl);
     values.push(targetLowMgDl, targetHighMgDl);
+    if (predAvailable && prediction) {
+      const boundedPredAxis = Math.max(
+        18,
+        Math.min(Math.max(...values, highThresholdMgDl ?? targetHighMgDl) + 54, prediction.predictedMgDl),
+      );
+      values.push(boundedPredAxis);
+    }
 
     const rawMin = Math.min(...values);
     const rawMax = Math.max(...values);
@@ -83,16 +104,16 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
       ticks.push({ mg: v, label: String(v) });
     }
     return { minMg: minRound, maxMg: adjustedMaxMg, yTicks: ticks };
-  }, [visiblePoints, unit, targetLowMgDl, targetHighMgDl]);
+  }, [visiblePoints, unit, targetLowMgDl, targetHighMgDl, highThresholdMgDl, predAvailable, prediction]);
 
-  const { windowStart, windowEnd } = useMemo(() => {
+  const { windowStart, plotWindowEnd } = useMemo(() => {
     const lastTs = visiblePoints.length > 0 ? visiblePoints[visiblePoints.length - 1].timestamp : Date.now();
     const end = Math.max(Date.now(), lastTs);
     return {
       windowStart: end - Math.max(1, Math.min(24, chartHours)) * 3600_000,
-      windowEnd: end,
+      plotWindowEnd: predAvailable ? end + predHorizonMin * 60_000 : end,
     };
-  }, [visiblePoints, chartHours]);
+  }, [visiblePoints, chartHours, predAvailable, predHorizonMin]);
 
   const yForMg = (mg: number) => {
     const clamped = Math.max(minMg, Math.min(maxMg, mg));
@@ -100,7 +121,7 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
   };
 
   const xForTs = (ts: number) => {
-    const ratio = (ts - windowStart) / Math.max(1, windowEnd - windowStart);
+    const ratio = (ts - windowStart) / Math.max(1, plotWindowEnd - windowStart);
     return padLeft + Math.max(0, Math.min(1, ratio)) * plotW;
   };
 
@@ -110,7 +131,7 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
       x: xForTs(p.timestamp),
       y: yForMg(p.mgdl),
     }));
-  }, [visiblePoints, windowStart, windowEnd, minMg, maxMg]);
+  }, [visiblePoints, windowStart, plotWindowEnd, minMg, maxMg]);
 
   const pathData = useMemo(() => {
     if (coords.length === 0) return '';
@@ -119,6 +140,18 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
       .map((pt) => ({ x: pt.x, y: pt.y, timestampMs: pt.timestamp }));
     return buildSmoothChartPath(sorted, plotW, padTop, padTop + plotH);
   }, [coords, plotW, padTop, plotH]);
+
+  const predictionCoord = useMemo(() => {
+    if (!predAvailable || !prediction || coords.length === 0) return null;
+    const sorted = [...coords].sort((a, b) => a.timestamp - b.timestamp);
+    const last = sorted[sorted.length - 1];
+    return {
+      x1: last.x,
+      y1: last.y,
+      x2: xForTs(last.timestamp + predHorizonMin * 60_000),
+      y2: yForMg(prediction.predictedMgDl),
+    };
+  }, [predAvailable, prediction, coords, predHorizonMin, windowStart, plotWindowEnd, minMg, maxMg]);
 
   const hourlyMarkers = useMemo(() => {
     const markers: Array<{ ts: number; x: number; label: string; showLabel: boolean }> = [];
@@ -131,7 +164,7 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
     const labelStepHours = chartHours <= 7 ? 1 : chartHours <= 14 ? 2 : 3;
     let cur = startDate.getTime();
     let idx = 0;
-    while (cur <= windowEnd) {
+    while (cur <= plotWindowEnd) {
       const d = new Date(cur);
       markers.push({
         ts: cur,
@@ -143,7 +176,7 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
       idx += 1;
     }
     return markers;
-  }, [windowStart, windowEnd, chartHours]);
+  }, [windowStart, plotWindowEnd, chartHours]);
 
   const targetLowY = yForMg(targetLowMgDl);
   const targetHighY = yForMg(targetHighMgDl);
@@ -293,6 +326,30 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
           strokeLinecap="round"
           strokeLinejoin="round"
         />
+
+        {/* Dashed prediction curve */}
+        {predictionCoord && (
+          <g pointerEvents="none">
+            <line
+              x1={predictionCoord.x1}
+              y1={predictionCoord.y1}
+              x2={predictionCoord.x2}
+              y2={predictionCoord.y2}
+              stroke="#2D5F8B"
+              strokeWidth={1.8}
+              strokeDasharray="3 3"
+              strokeLinecap="round"
+            />
+            <circle
+              cx={predictionCoord.x2}
+              cy={predictionCoord.y2}
+              r={3.5}
+              fill="#FFFFFF"
+              stroke="#2D5F8B"
+              strokeWidth={1.8}
+            />
+          </g>
+        )}
 
         {/* Active crosshair dot */}
         {activePoint && (

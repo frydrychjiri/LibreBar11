@@ -10,6 +10,8 @@ export type GlycemicStatus = 'critical_low' | 'low' | 'in_range' | 'high' | 'cri
 
 export type AlarmDirection = 'none' | 'low' | 'critical_low' | 'high';
 
+export type PredictiveDirection = 'none' | 'low' | 'high';
+
 export type SimulationPreset = 'stable' | 'rising' | 'dropping' | 'high';
 
 export type PlacementMode = 'both' | 'taskbar_left' | 'tray_only';
@@ -80,9 +82,12 @@ export interface WindowsAppConfig {
   leftOffsetPx: number;
   rightOffsetPx: number;
   showUnitInTaskbar: boolean;
+  showDeltaInTaskbar: boolean;
   showAgeInTaskbar: boolean;
   showPatientNameInHeader: boolean;
   blinkOnAlarm: boolean;
+  enablePredictiveAlarms: boolean;
+  predictiveHorizonMinutes: number;
   showOverFullscreenOnAlarm: boolean;
   keepBorderOnTimedSnooze: boolean;
   startWithWindows: boolean;
