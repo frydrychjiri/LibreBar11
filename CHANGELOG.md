@@ -4,6 +4,14 @@
 
 ---
 
+## [1.3.15-beta] - 2026-12-14
+- **Plynulejší přechod po aktualizaci a jasná zpráva při spouštění aplikace**
+  - Po spuštění aktualizace zůstává dosavadní okno s textem *„Spouštím aktualizovanou aplikaci.“* (`UpdateStatusRestarting`) zobrazené až do chvíle, než nová verze spuštěná s `--after-update` dokončí start a signalizuje připravenost přes pojmenovanou událost `Local\LibreBar11_UpdateReadyEvent` (s bezpečnostním časovým limitem `45 s`), přičemž starý proces předá nové instanci oprávnění popředí přes `AllowSetForegroundWindowForProcess` a po uvolnění `Mutex`u dočasný soubor `<cesta>.old` spolehlivě uklidí ve 3 postupných pokusech (`600 / 1800 / 4000 ms`).
+  - Při běžném spuštění mimo aktualizaci se ihned na začátku `App.OnStartup` (před vytvořením hlavního widgetu) zobrazí lehké neaktivující startovací okénko `StartupSplashWindow` (`WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`, ve zvoleném tmavém/světlém motivu) s lokalizovaným textem *„Spouštím aplikaci“* (`StartupSplashText`), které se automaticky zavře při vykreslení widgetu nebo okna (nejpozději za `2,5 s`).
+- **Spolehlivé zavření okna s přehledem novinek po kliknutí mimo něj i bez počátečního fokusu**
+  - Pokud `FlyoutWindow.BringToForeground()` při `CloseWindowOnlyWithX == false` nezíská aktivní fokus OS (`!IsActive`, typicky bezprostředně po startu s `--after-update`), okno se místo trvalého uzamčení nad ostatními aplikacemi přesune přes `Win32TaskbarHelper.BringWindowToNormalTopNoActivate` (`HWND_TOP` bez `Topmost = true`) a zapne sledování vnější interakce přes událost `Win32TaskbarHelper.ExternalInteractionDetected` napojenou na již existující Win32 `SetWinEventHook` události (bez `OpenProcess`, bez `WH_MOUSE_LL` a bez pollingového časovače).
+  - Kliknutí na cizí okno, nabídku či hlavní panel tak okno spolehlivě zavře stejně jako standardní `Deactivated`, a kliknutí na ikonu widgetu či u hodin nejprve přes `IsWindowCoveredByForeignWindow` ověří, zda okno jen neleží pod cizím oknem, než ho případně skryje.
+
 ## [1.3.14-beta] - 2026-12-14
 - **Jednotná ikona na hlavním panelu Windows 11 bez duplikátů po aktualizaci a otevření běžícího okna při dalším spuštění**
   - `App.OnStartup` nastavuje před vytvořením jakéhokoli okna jednotný identifikátor procesu `SetCurrentProcessExplicitAppUserModelID("LibreBar11.App")` ze `shell32.dll` (chráněný blokem `try/catch`), takže připnutá ikona na hlavním panelu Windows 11 zůstává společná napříč verzemi.

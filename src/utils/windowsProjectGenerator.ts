@@ -77,7 +77,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.14-beta</Version>
+    <Version>1.3.15-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -89,7 +89,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.14.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.15.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -1191,7 +1191,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.14-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.15-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -1199,7 +1199,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateDownloadHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.14-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.15-beta");
             return client;
         }
 
@@ -1767,6 +1767,7 @@ namespace LibreBar11.Services
         private const int WS_EX_NOACTIVATE = 0x08000000;
 
         private static readonly IntPtr HWND_TOPMOST = new(-1);
+        private static readonly IntPtr HWND_TOP = IntPtr.Zero;
         private const uint SWP_NOSIZE = 0x0001;
         private const uint SWP_NOMOVE = 0x0002;
         private const uint SWP_NOZORDER = 0x0004;
@@ -1801,6 +1802,7 @@ namespace LibreBar11.Services
         public static event Action<bool>? FullscreenOrGeometryChanged;
         public static event Action? DisplayTopologyChanged;
         public static event Action? DisplaySettingsChangedImmediate;
+        public static event Action<IntPtr>? ExternalInteractionDetected;
 
         [StructLayout(LayoutKind.Sequential)]
         public struct RECT
@@ -1925,6 +1927,9 @@ namespace LibreBar11.Services
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern bool AllowSetForegroundWindow(int dwProcessId);
 
         [DllImport("user32.dll")]
         private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
@@ -2657,6 +2662,20 @@ namespace LibreBar11.Services
                         return;
                     }
 
+                    if (ExternalInteractionDetected != null &&
+                        hwnd != IntPtr.Zero &&
+                        (eventType == EVENT_SYSTEM_FOREGROUND ||
+                         eventType == EVENT_SYSTEM_MENUSTART ||
+                         eventType == EVENT_SYSTEM_CAPTURESTART ||
+                         (eventType == EVENT_OBJECT_FOCUS && idObject == 0 && idChild == 0)))
+                    {
+                        GetWindowThreadProcessId(hwnd, out uint extPid);
+                        if (extPid != 0 && extPid != (uint)Environment.ProcessId)
+                        {
+                            ExternalInteractionDetected.Invoke(hwnd);
+                        }
+                    }
+
                     if (eventType == EVENT_SYSTEM_FOREGROUND)
                     {
                         RefreshForegroundLocationHook();
@@ -2758,6 +2777,7 @@ namespace LibreBar11.Services
             FullscreenOrGeometryChanged = null;
             DisplayTopologyChanged = null;
             DisplaySettingsChangedImmediate = null;
+            ExternalInteractionDetected = null;
             if (_hookFg != IntPtr.Zero) { UnhookWinEvent(_hookFg); _hookFg = IntPtr.Zero; }
             if (_hookMenuStart != IntPtr.Zero) { UnhookWinEvent(_hookMenuStart); _hookMenuStart = IntPtr.Zero; }
             if (_hookMenu != IntPtr.Zero) { UnhookWinEvent(_hookMenu); _hookMenu = IntPtr.Zero; }
@@ -2890,6 +2910,71 @@ namespace LibreBar11.Services
             var handle = new WindowInteropHelper(window).Handle;
             if (handle == IntPtr.Zero) return;
             SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
+        }
+
+        public static void AllowSetForegroundWindowForProcess(int processId)
+        {
+            try
+            {
+                if (processId > 0)
+                    AllowSetForegroundWindow(processId);
+            }
+            catch
+            {
+                // Ignore foreground allowance failures
+            }
+        }
+
+        public static void BringWindowToNormalTopNoActivate(Window window)
+        {
+            try
+            {
+                var handle = new WindowInteropHelper(window).Handle;
+                if (handle == IntPtr.Zero) return;
+                SetWindowPos(handle, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            }
+            catch
+            {
+                // Ignore transient Z-order failures
+            }
+        }
+
+        public static bool IsWindowCoveredByForeignWindow(Window window)
+        {
+            try
+            {
+                var handle = new WindowInteropHelper(window).Handle;
+                if (handle == IntPtr.Zero || !GetWindowRect(handle, out RECT winRect))
+                    return false;
+
+                IntPtr cur = handle;
+                int guard = 0;
+                while (cur != IntPtr.Zero && guard++ < 4096)
+                {
+                    cur = GetWindow(cur, GW_HWNDPREV);
+                    if (cur == IntPtr.Zero || !IsWindowVisible(cur) || IsIconic(cur) || IsWindowCloaked(cur))
+                        continue;
+
+                    GetWindowThreadProcessId(cur, out uint pid);
+                    if (pid == (uint)Environment.ProcessId)
+                        continue;
+                    if (_cachedTaskbarHwnds.Contains(cur) || IsTaskbarOrChild(cur))
+                        continue;
+                    if (!GetWindowRect(cur, out RECT r) || r.Right <= r.Left || r.Bottom <= r.Top)
+                        continue;
+
+                    if (r.Left < winRect.Right && r.Right > winRect.Left &&
+                        r.Top < winRect.Bottom && r.Bottom > winRect.Top)
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore transient inspection errors
+            }
+            return false;
         }
 
         public static bool IsFullscreenAppActive(IntPtr targetMonitorHandle)
@@ -4286,6 +4371,107 @@ namespace LibreBar11.Views
 }
 `;
 
+  const startupSplashXaml = `<Window x:Class="LibreBar11.Views.StartupSplashWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LibreBar 11"
+        SizeToContent="WidthAndHeight"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        IsHitTestVisible="False">
+    <Window.Resources>
+        <SolidColorBrush x:Key="SplashBgBrush" Color="#181C24"/>
+        <SolidColorBrush x:Key="SplashBorderBrush" Color="#30FFFFFF"/>
+        <SolidColorBrush x:Key="SplashTextBrush" Color="#F8FAFC"/>
+        <SolidColorBrush x:Key="SplashSubBrush" Color="#94A3B8"/>
+    </Window.Resources>
+
+    <Grid>
+        <Border IsHitTestVisible="False" Margin="9,10,9,8" CornerRadius="15" Background="#08000000"/>
+        <Border IsHitTestVisible="False" Margin="10,11,10,9" CornerRadius="14" Background="#0E000000"/>
+        <Border IsHitTestVisible="False" Margin="11,12,11,10" CornerRadius="13" Background="#16000000"/>
+        <Border Background="{DynamicResource SplashBgBrush}"
+                BorderBrush="{DynamicResource SplashBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="11"
+                Margin="12"
+                Padding="16,11">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Image Source="pack://application:,,,/app.ico"
+                       Width="22" Height="22"
+                       RenderOptions.BitmapScalingMode="HighQuality"
+                       VerticalAlignment="Center"
+                       Margin="0,0,10,0"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="LibreBar 11"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource SplashTextBrush}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0" VerticalAlignment="Center">
+                        <Ellipse Width="6" Height="6" Fill="#2D5F8B" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="StatusText"
+                                   Text="Spouštím aplikaci"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource SplashSubBrush}"/>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
+`;
+
+  const startupSplashCs = `using System;
+using System.Windows;
+using System.Windows.Media;
+using LibreBar11.Services;
+
+namespace LibreBar11.Views
+{
+    public partial class StartupSplashWindow : Window
+    {
+        public StartupSplashWindow(bool isDark)
+        {
+            InitializeComponent();
+            ApplyTheme(isDark);
+            StatusText.Text = L.T("StartupSplashText");
+            SourceInitialized += (_, _) => Win32TaskbarHelper.ConfigureTaskbarOverlayStyles(this);
+        }
+
+        private static Brush Freeze(Color c)
+        {
+            var b = new SolidColorBrush(c);
+            b.Freeze();
+            return b;
+        }
+
+        private void ApplyTheme(bool isDark)
+        {
+            if (isDark)
+            {
+                Resources["SplashBgBrush"] = Freeze(Color.FromRgb(24, 28, 36));
+                Resources["SplashBorderBrush"] = Freeze(Color.FromArgb(48, 255, 255, 255));
+                Resources["SplashTextBrush"] = Freeze(Color.FromRgb(248, 250, 252));
+                Resources["SplashSubBrush"] = Freeze(Color.FromRgb(148, 163, 184));
+            }
+            else
+            {
+                Resources["SplashBgBrush"] = Freeze(Color.FromRgb(255, 255, 255));
+                Resources["SplashBorderBrush"] = Freeze(Color.FromRgb(203, 213, 225));
+                Resources["SplashTextBrush"] = Freeze(Color.FromRgb(15, 23, 42));
+                Resources["SplashSubBrush"] = Freeze(Color.FromRgb(100, 116, 139));
+            }
+        }
+    }
+}
+`;
+
   const flyoutXaml = `<Window x:Class="LibreBar11.Views.FlyoutWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -4838,7 +5024,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.14-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.15-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -5422,7 +5608,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.14-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.15-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -5978,7 +6164,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.14-beta";
+        public const string AppVersionLabel = "v1.3.15-beta";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion)
@@ -6091,6 +6277,9 @@ namespace LibreBar11.Views
         private enum SettingsHelpTopic { None, WidgetProps, TrendArrowMode, PollInterval, StaleMinutes, Alarms }
         private SettingsHelpTopic _activeHelpTopic = SettingsHelpTopic.None;
 
+        private bool _dismissOnExternalInteraction;
+        private DateTime _shownWithoutActivationUtc = DateTime.MinValue;
+
         public DateTime LastDeactivatedUtc { get; private set; } = DateTime.MinValue;
 
         public bool IsDataTabVisible => _activeTabIndex == 0 && !_isWizardActive;
@@ -6158,7 +6347,12 @@ namespace LibreBar11.Views
                     HandleWindowHideOrMinimizeCleanup();
             };
 
-            Activated += (_, _) => Win32TaskbarHelper.RefreshForegroundLocationHook();
+            Activated += (_, _) =>
+            {
+                SetExternalDismissWatch(false);
+                SyncWindowTopmost();
+                Win32TaskbarHelper.RefreshForegroundLocationHook();
+            };
 
             SourceInitialized += (_, _) => AttachFlyoutHwndHook();
 
@@ -6166,8 +6360,9 @@ namespace LibreBar11.Views
 
             Deactivated += (_, _) =>
             {
-                if (_isWizardActive || _config.CloseWindowOnlyWithX)
-                    return; // Keep wizard or X-close-only window open on focus loss
+                SetExternalDismissWatch(false);
+                if (_isWizardActive || _isDownloadingUpdate || _config.CloseWindowOnlyWithX)
+                    return; // Keep wizard, update handoff, or X-close-only window open on focus loss
                 ExitConfirmOverlay.Visibility = Visibility.Collapsed;
                 HandleWindowHideOrMinimizeCleanup();
                 LastDeactivatedUtc = DateTime.UtcNow;
@@ -6176,6 +6371,40 @@ namespace LibreBar11.Views
                 Win32TaskbarHelper.RefreshForegroundLocationHook();
                 ClosedOrHidden?.Invoke();
             };
+        }
+
+        private void SetExternalDismissWatch(bool enabled)
+        {
+            if (_dismissOnExternalInteraction == enabled)
+                return;
+
+            _dismissOnExternalInteraction = enabled;
+            if (enabled)
+            {
+                _shownWithoutActivationUtc = DateTime.UtcNow;
+                Win32TaskbarHelper.ExternalInteractionDetected += OnExternalInteractionDetected;
+            }
+            else
+            {
+                Win32TaskbarHelper.ExternalInteractionDetected -= OnExternalInteractionDetected;
+            }
+        }
+
+        private void OnExternalInteractionDetected(IntPtr _)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(() => OnExternalInteractionDetected(IntPtr.Zero));
+                return;
+            }
+            if (!_dismissOnExternalInteraction) return;
+            if (!IsVisible || Opacity < 0.99 || IsActive || _isWizardActive || _isDownloadingUpdate || _config.CloseWindowOnlyWithX)
+                return;
+            if ((DateTime.UtcNow - _shownWithoutActivationUtc).TotalMilliseconds < 300)
+                return;
+
+            LastDeactivatedUtc = DateTime.UtcNow;
+            HideSafely();
         }
 
         private HwndSource? _flyoutHwndSource;
@@ -6210,6 +6439,7 @@ namespace LibreBar11.Views
                 WindowState = WindowState.Normal;
             if (_config.CloseWindowOnlyWithX)
             {
+                SetExternalDismissWatch(false);
                 Topmost = true;
                 Activate();
                 Topmost = false;
@@ -6218,11 +6448,22 @@ namespace LibreBar11.Views
             {
                 Topmost = true;
                 Activate();
+                if (!IsActive && !_isWizardActive && !_isDownloadingUpdate)
+                {
+                    Topmost = false;
+                    Win32TaskbarHelper.BringWindowToNormalTopNoActivate(this);
+                    SetExternalDismissWatch(true);
+                }
+                else
+                {
+                    SetExternalDismissWatch(false);
+                }
             }
         }
 
         private void PrepareOffscreenHide()
         {
+            SetExternalDismissWatch(false);
             _showSequence++;
             Opacity = 0;
             Left = -10000;
@@ -10045,6 +10286,7 @@ namespace LibreBar11
         private const string AppUserModelId = "LibreBar11.App";
         private const string SingleInstanceMutexName = "Local\\\\LibreBar11_SingleInstance";
         private const string ActivateInstanceEventName = "Local\\\\LibreBar11_ActivateEvent";
+        private const string UpdateHandoffReadyEventName = "Local\\\\LibreBar11_UpdateReadyEvent";
 
         [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern int SetCurrentProcessExplicitAppUserModelID([MarshalAs(UnmanagedType.LPWStr)] string appID);
@@ -10053,6 +10295,8 @@ namespace LibreBar11
         private bool _ownsSingleInstanceMutex;
         private EventWaitHandle? _activateInstanceEvent;
         private RegisteredWaitHandle? _activateInstanceWaitHandle;
+        private EventWaitHandle? _updateHandoffWaitEvent;
+        private StartupSplashWindow? _startupSplash;
         private DisclaimerDialogWindow? _activeDisclaimerDialog;
         private AppConfig _config = null!;
         private LibreLinkUpClient _client = null!;
@@ -10613,18 +10857,113 @@ namespace LibreBar11
                 }
                 catch (Exception) when (scheduleRetryIfLocked)
                 {
-                    _ = Task.Delay(1500).ContinueWith(_ =>
+                    _ = Task.Run(async () =>
                     {
-                        try
+                        int[] delaysMs = { 600, 1800, 4000 };
+                        foreach (int delay in delaysMs)
                         {
-                            if (File.Exists(oldExePath))
+                            await Task.Delay(delay);
+                            try
+                            {
+                                if (!File.Exists(oldExePath))
+                                    return;
                                 File.Delete(oldExePath);
+                                return;
+                            }
+                            catch { }
                         }
-                        catch { }
                     });
                 }
             }
             catch { }
+        }
+
+        private void CloseStartupSplash()
+        {
+            if (_startupSplash == null) return;
+            try
+            {
+                _startupSplash.Close();
+            }
+            catch { }
+            _startupSplash = null;
+        }
+
+        private void RegisterActivateInstanceEvent()
+        {
+            if (_activateInstanceEvent != null) return;
+            _activateInstanceEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateInstanceEventName);
+            _activateInstanceWaitHandle = ThreadPool.RegisterWaitForSingleObject(
+                _activateInstanceEvent,
+                (_, timedOut) =>
+                {
+                    if (timedOut) return;
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        if (_isShuttingDown) return;
+                        if (_activeDisclaimerDialog != null && _activeDisclaimerDialog.IsVisible)
+                        {
+                            if (_activeDisclaimerDialog.WindowState == WindowState.Minimized)
+                                _activeDisclaimerDialog.WindowState = WindowState.Normal;
+                            _activeDisclaimerDialog.Activate();
+                            return;
+                        }
+                        if (_flyout == null) return;
+                        if (_flyout.IsVisible && _flyout.Opacity >= 0.99 && _flyout.Left > -5000 && _flyout.Top > -5000)
+                        {
+                            _flyout.BringToForeground();
+                            return;
+                        }
+                        ShowFlyout(sourceWidget: null, targetTab: _flyout.IsWizardActive ? null : "default");
+                    });
+                },
+                null,
+                Timeout.Infinite,
+                false);
+        }
+
+        private bool CompleteUpdateHandoffIfNeeded()
+        {
+            if (_ownsSingleInstanceMutex)
+                return true;
+
+            try
+            {
+                if (EventWaitHandle.TryOpenExisting(UpdateHandoffReadyEventName, out var readyEvt))
+                {
+                    using (readyEvt)
+                    {
+                        readyEvt.Set();
+                    }
+                }
+            }
+            catch { }
+
+            if (_singleInstanceMutex == null)
+                return false;
+
+            bool acquired;
+            try
+            {
+                acquired = _singleInstanceMutex.WaitOne(TimeSpan.FromSeconds(10), false);
+            }
+            catch (AbandonedMutexException)
+            {
+                acquired = true;
+            }
+
+            if (!acquired)
+            {
+                ShutdownApp();
+                return false;
+            }
+
+            _ownsSingleInstanceMutex = true;
+            if (_trayIcon != null)
+                _trayIcon.Visible = true;
+            RegisterActivateInstanceEvent();
+            TryCleanupOldExecutable(true);
+            return true;
         }
 
         protected override void OnStartup(StartupEventArgs e)
@@ -10655,77 +10994,68 @@ namespace LibreBar11
                 Array.Exists(e.Args, a => string.Equals(a, "--after-update", StringComparison.OrdinalIgnoreCase));
 
             _singleInstanceMutex = new Mutex(false, SingleInstanceMutexName, out _);
-            bool acquiredMutex;
-            try
+            bool hasUpdateHandoff = false;
+            if (afterUpdate)
             {
-                acquiredMutex = afterUpdate
-                    ? _singleInstanceMutex.WaitOne(TimeSpan.FromSeconds(10), false)
-                    : _singleInstanceMutex.WaitOne(0, false);
-            }
-            catch (AbandonedMutexException)
-            {
-                acquiredMutex = true;
+                try
+                {
+                    if (EventWaitHandle.TryOpenExisting(UpdateHandoffReadyEventName, out var existingReady))
+                    {
+                        existingReady.Dispose();
+                        hasUpdateHandoff = true;
+                    }
+                }
+                catch { }
             }
 
-            if (!acquiredMutex)
+            if (!hasUpdateHandoff)
             {
-                if (!afterUpdate)
+                bool acquiredMutex;
+                try
                 {
-                    try
+                    acquiredMutex = afterUpdate
+                        ? _singleInstanceMutex.WaitOne(TimeSpan.FromSeconds(10), false)
+                        : _singleInstanceMutex.WaitOne(0, false);
+                }
+                catch (AbandonedMutexException)
+                {
+                    acquiredMutex = true;
+                }
+
+                if (!acquiredMutex)
+                {
+                    if (!afterUpdate)
                     {
-                        if (EventWaitHandle.TryOpenExisting(ActivateInstanceEventName, out var existingEvt))
+                        try
                         {
-                            using (existingEvt)
+                            if (EventWaitHandle.TryOpenExisting(ActivateInstanceEventName, out var existingEvt))
                             {
-                                existingEvt.Set();
+                                using (existingEvt)
+                                {
+                                    existingEvt.Set();
+                                }
                             }
                         }
+                        catch { }
                     }
-                    catch { }
+                    _singleInstanceMutex.Dispose();
+                    _singleInstanceMutex = null;
+                    Shutdown();
+                    return;
                 }
-                _singleInstanceMutex.Dispose();
-                _singleInstanceMutex = null;
-                Shutdown();
-                return;
+
+                _ownsSingleInstanceMutex = true;
+                TryCleanupOldExecutable(afterUpdate);
+                RegisterActivateInstanceEvent();
             }
-
-            _ownsSingleInstanceMutex = true;
-            TryCleanupOldExecutable(afterUpdate);
-
-            _activateInstanceEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateInstanceEventName);
-            _activateInstanceWaitHandle = ThreadPool.RegisterWaitForSingleObject(
-                _activateInstanceEvent,
-                (_, timedOut) =>
-                {
-                    if (timedOut) return;
-                    Dispatcher.BeginInvoke(() =>
-                    {
-                        if (_isShuttingDown) return;
-                        if (_activeDisclaimerDialog != null && _activeDisclaimerDialog.IsVisible)
-                        {
-                            if (_activeDisclaimerDialog.WindowState == WindowState.Minimized)
-                                _activeDisclaimerDialog.WindowState = WindowState.Normal;
-                            _activeDisclaimerDialog.Activate();
-                            return;
-                        }
-                        if (_flyout == null) return;
-                        if (_flyout.IsVisible && _flyout.Opacity >= 0.99 && _flyout.Left > -5000 && _flyout.Top > -5000)
-                        {
-                            _flyout.BringToForeground();
-                            return;
-                        }
-                        ShowFlyout(sourceWidget: null, targetTab: _flyout.IsWizardActive ? null : "default");
-                    });
-                },
-                null,
-                Timeout.Infinite,
-                false);
 
             _config = AppConfig.Load();
             L.SetLanguage(_config.Language);
 
             if (!_config.DisclaimerAccepted)
             {
+                if (!CompleteUpdateHandoffIfNeeded())
+                    return;
                 var disclaimerDialog = new DisclaimerDialogWindow(ResolveIsDarkTheme());
                 _activeDisclaimerDialog = disclaimerDialog;
                 bool? accepted = disclaimerDialog.ShowDialog();
@@ -10739,6 +11069,20 @@ namespace LibreBar11
                 _config.DisclaimerVersion = "1.0";
                 _config.DisclaimerAcceptedAtUtc = DateTimeOffset.UtcNow.ToString("O");
                 _config.Save();
+            }
+
+            if (!afterUpdate)
+            {
+                try
+                {
+                    _startupSplash = new StartupSplashWindow(ResolveIsDarkTheme());
+                    _startupSplash.Show();
+                    Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+                }
+                catch
+                {
+                    CloseStartupSplash();
+                }
             }
 
             if (_config.StartWithWindows)
@@ -10892,7 +11236,7 @@ namespace LibreBar11
             _lastTraySignature = $"--|--|{_config.TrayStyle}|{startupDarkTheme}";
             _trayIcon = new Forms.NotifyIcon
             {
-                Visible = true,
+                Visible = _ownsSingleInstanceMutex,
                 Text = Truncate63(L.T("TrayWaiting")),
                 Icon = TrayIconRenderer.RenderGlucoseIcon("--", Drawing.Color.SlateGray, _config.TrayStyle, startupDarkTheme, true, false)
             };
@@ -10978,6 +11322,8 @@ namespace LibreBar11
             Action openStartupFlyout = () =>
             {
                 if (_isShuttingDown || _flyout == null) return;
+                CloseStartupSplash();
+                if (!CompleteUpdateHandoffIfNeeded()) return;
                 var activeWidget = _widgets.Find(w => w.IsVisible) ?? (_widgets.Count > 0 ? _widgets[0] : null);
                 ShowFlyout(activeWidget, preferTrayIfNull: false);
             };
@@ -11020,7 +11366,28 @@ namespace LibreBar11
                     else
                         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, openStartupFlyout);
                 }
+                else
+                {
+                    CompleteUpdateHandoffIfNeeded();
+                    if (_startupSplash != null)
+                    {
+                        var activeWidget = _widgets.Find(w => w.IsVisible);
+                        if (activeWidget != null)
+                            activeWidget.RunWhenRevealed(CloseStartupSplash);
+                        else
+                            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, CloseStartupSplash);
+                    }
+                }
                 _ = RefreshDataAsync();
+            }
+
+            if (_startupSplash != null)
+            {
+                _ = Task.Delay(2500).ContinueWith(_ =>
+                {
+                    if (!_isShuttingDown)
+                        Dispatcher.BeginInvoke(CloseStartupSplash);
+                });
             }
         }
 
@@ -11646,6 +12013,25 @@ namespace LibreBar11
                     catch { }
                 }
 
+                EventWaitHandle? readyEvent = null;
+                try
+                {
+                    readyEvent = new EventWaitHandle(false, EventResetMode.ManualReset, UpdateHandoffReadyEventName);
+                    readyEvent.Reset();
+                }
+                catch
+                {
+                    readyEvent?.Dispose();
+                    readyEvent = null;
+                }
+                try { _updateHandoffWaitEvent?.Dispose(); } catch { }
+                _updateHandoffWaitEvent = readyEvent;
+
+                _pollTimer?.Stop();
+                _ageTimer?.Stop();
+                _blinkTimer?.Stop();
+                _dailyUpdateTimer?.Stop();
+
                 var psi = new ProcessStartInfo
                 {
                     FileName = currentExePath,
@@ -11653,9 +12039,39 @@ namespace LibreBar11
                     WorkingDirectory = Path.GetDirectoryName(currentExePath) ?? string.Empty,
                     UseShellExecute = false
                 };
-                Process.Start(psi);
+                using var startedProc = Process.Start(psi);
+                if (startedProc != null)
+                    Win32TaskbarHelper.AllowSetForegroundWindowForProcess(startedProc.Id);
                 startedNewProcess = true;
-                ShutdownApp();
+
+                if (readyEvent != null)
+                {
+                    _ = Task.Run(() =>
+                    {
+                        try
+                        {
+                            readyEvent.WaitOne(TimeSpan.FromSeconds(45));
+                        }
+                        catch { }
+
+                        if (!_isShuttingDown)
+                        {
+                            try
+                            {
+                                Dispatcher.BeginInvoke(() =>
+                                {
+                                    if (!_isShuttingDown)
+                                        ShutdownApp();
+                                });
+                            }
+                            catch { }
+                        }
+                    });
+                }
+                else
+                {
+                    ShutdownApp();
+                }
             }
             catch
             {
@@ -11937,7 +12353,8 @@ namespace LibreBar11
 
             if (_flyout.IsVisible)
             {
-                if (_config.CloseWindowOnlyWithX)
+                if (_config.CloseWindowOnlyWithX ||
+                    (!_flyout.IsActive && Win32TaskbarHelper.IsWindowCoveredByForeignWindow(_flyout)))
                     _flyout.BringToForeground();
                 else
                     _flyout.HideSafely();
@@ -12032,12 +12449,15 @@ namespace LibreBar11
         private void ShutdownApp()
         {
             _isShuttingDown = true;
+            CloseStartupSplash();
             _pollTimer?.Stop();
             _ageTimer?.Stop();
             _blinkTimer?.Stop();
             _dailyUpdateTimer?.Stop();
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             Win32TaskbarHelper.UninstallHooks();
+            try { _updateHandoffWaitEvent?.Dispose(); } catch { }
+            _updateHandoffWaitEvent = null;
             foreach (var w in _widgets.ToArray())
             {
                 try
@@ -12059,6 +12479,9 @@ namespace LibreBar11
 
         protected override void OnExit(ExitEventArgs e)
         {
+            CloseStartupSplash();
+            try { _updateHandoffWaitEvent?.Dispose(); } catch { }
+            _updateHandoffWaitEvent = null;
             ReleaseSingleInstanceResources();
             base.OnExit(e);
         }
@@ -12119,7 +12542,8 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.14-beta)
+4. FUNKCE APLIKACE (v1.3.15-beta)
+   - Plynulé předání okna po aktualizaci (okno se zprávou „Spouštím aktualizovanou aplikaci.“ zůstává viditelné až do otevření nové verze), lehký mini-splash „Spouštím aplikaci“ při běžném spuštění a spolehlivé zavření okna novinek klikem mimo něj i bez aktivního fokusu po spuštění.
    - Jednotné AppUserModelID při startu procesu (připnutá ikona na hlavním panelu Windows 11 zůstává společná napříč aktualizacemi), aktivace existujícího hlavního okna při opakovaném spuštění, ručně spouštěná aktualizace portable EXE jedním kliknutím s ověřením velikosti, SHA-256 a MZ hlavičky a automatické otevření hlavního okna po dokončení aktualizace.
    - Rychlejší načtení čerstvých dat po probuzení ze spánku či hibernace (až 3 pokusy během prvních vteřin), postupný backoff při opakovaných výpadcích sítě nebo HTTP 429, spolehlivé odlišení dočasného výpadku připojení od chyby přihlášení se zachováním uloženého účtu a ochrana aktivního odložení alarmu či potvrzené predikce při procházení Nastavení před uložením.
    - Odolnější ukládání konfigurace, automatická kontrola cesty pro spouštění s Windows po přesunu souboru, přesné zaokrouhlení procent v pásmu (součet 100 %), spolehlivější obnova po zavření přes Alt+F4 a okamžité přepnutí vzhledu i před prvním měřením nebo při změně motivu Windows.
@@ -12270,6 +12694,18 @@ pause
       language: 'csharp',
       description: 'Kód na pozadí modálního dialogu prvního spuštění s blokováním zavření bez souhlasu a podporou světlého/tmavého motivu',
       content: disclaimerDialogCs,
+    },
+    {
+      path: 'Views/StartupSplashWindow.xaml',
+      language: 'xml',
+      description: 'Kompaktní úvodní štítek při startu aplikace bez krádeže fokusu',
+      content: startupSplashXaml,
+    },
+    {
+      path: 'Views/StartupSplashWindow.xaml.cs',
+      language: 'csharp',
+      description: 'Kód na pozadí úvodního štítku s podporou 6 jazyků i světlého/tmavého motivu',
+      content: startupSplashCs,
     },
     {
       path: 'Views/FlyoutWindow.xaml',

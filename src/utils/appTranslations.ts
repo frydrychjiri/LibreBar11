@@ -505,6 +505,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.15',
+        bullets: [
+          'Plynulejší přechod po aktualizaci a indikace spouštění: po instalaci nové verze zůstává okno se zprávou „Spouštím aktualizovanou aplikaci.“ zobrazené až do otevření nové verze a při běžném spuštění se co nejdříve ukáže krátký štítek „Spouštím aplikaci“.',
+          'Spolehlivé zavření okna novinek klikem mimo: okno s přehledem novinek (a obecně hlavní okno při vypnuté volbě zavírání pouze křížkem) se nyní vždy bezpečně zavře po kliknutí kamkoli mimo něj, i když se po spuštění otevřelo bez aktivního fokusu.',
+        ],
+      },
+      {
         version: '1.3.14',
         bullets: [
           'Jednotná ikona na hlavním panelu Windows 11: připnutá ikona aplikace zůstává společná i po aktualizacích a při dalším spuštění už běžící aplikace se místo duplicity otevře stávající okno.',
@@ -642,7 +649,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     checkUpdatesBtn: 'Zkontrolovat aktualizace',
     btnDownloadNewVersion: 'Stáhnout a nainstalovat',
     updateStatusDownloading: (pct) => `Stahuji aktualizaci (${pct} %)`,
-    updateStatusRestarting: 'Restartuji aplikaci',
+    updateStatusRestarting: 'Spouštím aktualizovanou aplikaci.',
     updateInstallError: 'Aktualizaci se nepodařilo dokončit. Novou verzi si prosím stáhněte a nainstalujte ručně ze stránky projektu na GitHubu.',
     updatePanelHeadline: (ver) => `Je dostupná aktualizace na verzi ${ver}.`,
     updatePanelChangesIntro: 'Tato verze obsahuje následující změny:',
@@ -925,6 +932,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.15',
+        bullets: [
+          'Plynulejší prechod po aktualizácii a indikácia spúšťania: po inštalácii novej verzie zostáva okno so správou „Spúšťam aktualizovanú aplikáciu.“ zobrazené až do otvorenia novej verzie a pri bežnom spustení sa čo najskôr zobrazí krátky štítok „Spúšťam aplikáciu“.',
+          'Spoľahlivé zatvorenie okna noviniek kliknutím mimo: okno s prehľadom noviniek (a všeobecne hlavné okno pri vypnutej voľbe zatvárania iba krížikom) sa teraz vždy bezpečne zavrie po kliknutí kamkoľvek mimo neho, aj keď sa po spustení otvorilo bez aktívneho fokusu.',
+        ],
+      },
+      {
         version: '1.3.14',
         bullets: [
           'Jednotná ikona na paneli úloh Windows 11: pripnutá ikona aplikácie zostáva spoločná aj po aktualizáciách a pri ďalšom spustení už bežiacej aplikácie sa namiesto duplicity otvorí existujúce okno.',
@@ -1062,7 +1076,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     checkUpdatesBtn: 'Skontrolovať aktualizácie',
     btnDownloadNewVersion: 'Stiahnuť a nainštalovať',
     updateStatusDownloading: (pct) => `Sťahujem aktualizáciu (${pct} %)`,
-    updateStatusRestarting: 'Reštartujem aplikáciu',
+    updateStatusRestarting: 'Spúšťam aktualizovanú aplikáciu.',
     updateInstallError: 'Aktualizáciu sa nepodarilo dokončiť. Novú verziu si prosím stiahnite a nainštalujte ručne zo stránky projektu na GitHube.',
     updatePanelHeadline: (ver) => `Je dostupná aktualizácia na verziu ${ver}.`,
     updatePanelChangesIntro: 'Táto verzia obsahuje nasledujúce zmeny:',
@@ -1345,6 +1359,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.15',
+        bullets: [
+          'Płynniejsze przejście po aktualizacji i wskaźnik uruchamiania: po instalacji nowej wersji okno z komunikatem „Uruchamiam zaktualizowaną aplikację.” pozostaje widoczne aż do otwarcia nowej wersji, a przy zwykłym starcie jak najszybciej pojawia się krótka etykieta „Uruchamiam aplikację”.',
+          'Niezawodne zamykanie okna nowości kliknięciem poza nim: okno z podsumowaniem nowości (oraz okno główne przy wyłączonej opcji zamykania tylko krzyżykiem) zawsze bezpiecznie się zamyka po kliknięciu poza nim, nawet jeśli otworzyło się po starcie bez aktywnego fokusu.',
+        ],
+      },
+      {
         version: '1.3.14',
         bullets: [
           'Jednolita ikona na pasku zadań Windows 11: przypięta ikona aplikacji pozostaje wspólna także po aktualizacjach, a przy ponownym uruchomieniu działającej już aplikacji zamiast duplikatu otwiera się istniejące okno.',
@@ -1482,7 +1503,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     checkUpdatesBtn: 'Sprawdź aktualizacje',
     btnDownloadNewVersion: 'Pobierz i zainstaluj',
     updateStatusDownloading: (pct) => `Pobieranie aktualizacji (${pct} %)`,
-    updateStatusRestarting: 'Ponowne uruchamianie aplikacji',
+    updateStatusRestarting: 'Uruchamiam zaktualizowaną aplikację.',
     updateInstallError: 'Nie udało się ukończyć aktualizacji. Pobierz i zainstaluj nową wersję ręcznie ze strony projektu na GitHubie.',
     updatePanelHeadline: (ver) => `Dostępna jest aktualizacja do wersji ${ver}.`,
     updatePanelChangesIntro: 'Ta wersja zawiera następujące zmiany:',
@@ -1765,6 +1786,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.15',
+        bullets: [
+          'Smoother post-update handoff and startup indicator: after installing a new version, the window showing "Starting the updated app." stays visible until the new version opens, and regular startups display a lightweight "Starting the app" banner as early as possible.',
+          'Reliable click-outside dismissal: the What\'s New view (and the main window whenever close-only-with-X is off) now always closes when clicking anywhere outside, even if it opened after startup without foreground focus.',
+        ],
+      },
+      {
         version: '1.3.14',
         bullets: [
           'Unified Windows 11 taskbar icon: your pinned taskbar icon remains consistent across updates, and launching the app while it is already running activates the existing window instead of creating a duplicate.',
@@ -1902,7 +1930,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     checkUpdatesBtn: 'Check for updates',
     btnDownloadNewVersion: 'Download and install',
     updateStatusDownloading: (pct) => `Downloading update (${pct}%)`,
-    updateStatusRestarting: 'Restarting application',
+    updateStatusRestarting: 'Starting the updated app.',
     updateInstallError: 'The update could not be completed. Please download and install the new version manually from the project page on GitHub.',
     updatePanelHeadline: (ver) => `An update to version ${ver} is available.`,
     updatePanelChangesIntro: 'This version includes the following changes:',
@@ -2185,6 +2213,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.15',
+        bullets: [
+          'Nahtloserer Übergang nach Updates und Startanzeige: Nach der Installation einer neuen Version bleibt das Fenster mit „Aktualisierte App wird gestartet.“ sichtbar, bis die neue Version öffnet, und bei normalen Starts erscheint frühestmöglich ein kompaktes Hinweis-Banner „App wird gestartet“.',
+          'Zuverlässiges Schließen beim Klick außerhalb: Das Fenster mit den Neuerungen (sowie das Hauptfenster bei deaktivierter Nur-mit-X-schließen-Option) schließt sich nun immer zuverlässig beim Klick außerhalb, auch wenn es nach dem Start ohne aktiven Fokus geöffnet wurde.',
+        ],
+      },
+      {
         version: '1.3.14',
         bullets: [
           'Einheitliches Symbol in der Windows-11-Taskleiste: Das angeheftete App-Symbol bleibt auch nach Updates erhalten, und ein erneuter Start bei bereits laufender App holt das vorhandene Fenster in den Vordergrund.',
@@ -2322,7 +2357,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     checkUpdatesBtn: 'Nach Updates suchen',
     btnDownloadNewVersion: 'Herunterladen und installieren',
     updateStatusDownloading: (pct) => `Update wird heruntergeladen (${pct} %)`,
-    updateStatusRestarting: 'Anwendung wird neu gestartet',
+    updateStatusRestarting: 'Aktualisierte App wird gestartet.',
     updateInstallError: 'Das Update konnte nicht abgeschlossen werden. Bitte laden Sie die neue Version manuell von der Projektseite auf GitHub herunter und installieren Sie sie.',
     updatePanelHeadline: (ver) => `Ein Update auf Version ${ver} ist verfügbar.`,
     updatePanelChangesIntro: 'Diese Version enthält folgende Änderungen:',
@@ -2605,6 +2640,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.15',
+        bullets: [
+          'Transición más fluida tras actualizar e indicador de inicio: tras instalar una nueva versión, el mensaje «Iniciando la aplicación actualizada.» permanece visible hasta que abre la nueva versión, y en inicios normales se muestra lo antes posible un pequeño aviso «Iniciando la aplicación».',
+          'Cierre fiable al hacer clic fuera: la ventana de novedades (y la ventana principal cuando está desactivado cerrar solo con la X) ahora se cierra siempre al hacer clic fuera, incluso si se abrió sin foco inicial.',
+        ],
+      },
+      {
         version: '1.3.14',
         bullets: [
           'Icono unificado en la barra de tareas de Windows 11: el icono anclado se mantiene coherente entre actualizaciones y, al abrir la aplicación mientras ya está en ejecución, se activa la ventana existente.',
@@ -2742,7 +2784,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     checkUpdatesBtn: 'Buscar actualizaciones',
     btnDownloadNewVersion: 'Descargar e instalar',
     updateStatusDownloading: (pct) => `Descargando actualización (${pct}%)`,
-    updateStatusRestarting: 'Reiniciando la aplicación',
+    updateStatusRestarting: 'Iniciando la aplicación actualizada.',
     updateInstallError: 'No se pudo completar la actualización. Descarga e instala la nueva versión manualmente desde la página del proyecto en GitHub.',
     updatePanelHeadline: (ver) => `Hay una actualización disponible a la versión ${ver}.`,
     updatePanelChangesIntro: 'Esta versión incluye los siguientes cambios:',
