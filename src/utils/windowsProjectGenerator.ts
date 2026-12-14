@@ -8282,10 +8282,12 @@ namespace LibreBar11.Views
             }
 
             int predHorizonMin = ClampPredictiveHorizon(_config.PredictiveHorizonMinutes);
+            double predMgDl = 0;
             bool predAvailable = !suppressVisual &&
                                  filtered.Count >= 2 &&
-                                 reading.TryComputePrediction(predHorizonMin, out _, out double rawPredMgDl);
-            double predMgDl = predAvailable ? rawPredMgDl : 0;
+                                 reading.TryComputePrediction(predHorizonMin, out _, out predMgDl);
+            if (!predAvailable)
+                predMgDl = 0;
 
             _lastChartHistory = filtered;
             _lastChartWindowStart = windowStart;
