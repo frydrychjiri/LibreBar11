@@ -4,6 +4,17 @@
 
 ---
 
+## [1.3.13-beta] - 2026-12-14
+- **Rychlejší načtení čerstvých hodnot po probuzení počítače ze spánku nebo hibernace**
+  - `App.OnPowerModeChanged` (`PowerModes.Resume`) nově spouští sekvenci až tří navazujících pokusů o stažení (`RunResumeRefreshRetriesAsync` ve `2,5 s`, `+3,5 s` a `+5,0 s`, chráněnou sekvenčním tokenem `_resumeRetrySequence` proti souběhu s dalším uspáním či odhlášením), která se okamžitě ukončí po prvním úspěšném načtení nebo chybě přihlášení, aby aplikace nečekala celý další interval při pomalejším naběhnutí Wi-Fi.
+- **Odolnější komunikace se službou LibreLinkUP a zachování uloženého účtu při výpadku internetu**
+  - `App.RefreshDataAsync` / `RefreshDataCoreAsync` sjednocuje souběžné požadavky přes `_inFlightRefreshTask` a při opakovaných chybách sítě nebo omezení požadavků ze serveru prodlužuje interval `_pollTimer` krokovým exponenciálním backoffem (`ComputePollInterval`: `2×–8×` až do `600 s`, resp. `300–900 s` při `429`), přičemž první úspěch nebo změna nastavení backoff ihned vynuluje.
+  - `LibreLinkUpClient.SendForJsonAsync` a `FetchLatestAsync` explicitně detekují HTTP `429` (`LibreLinkUpRateLimitException`) i JSON pole `status` na `/llu/connections` a `/llu/connections/{id}/graph` (`ValidateApiStatus`) a oddělují chyby přihlášení (`LibreLinkUpAuthException` pro neplatné údaje či nepotvrzené podmínky použití) od dočasných výpadků sítě/API.
+  - Při dočasné chybě připojení (`SetConnectionState(..., isTransientError: true)`) zůstává účet v Nastavení označen jako připojený se zachovaným tlačítkem *Odhlásit se*, bez nuceného rozbalení přihlašovacích údajů a s oranžovým odlišením od skutečné chyby přihlášení (`ConnAuthErrShort` červeně), stejně jako v patičce karty *Data*.
+- **Ochrana aktivního odložení alarmu a potvrzené predikce při úpravách v Nastavení před uložením**
+  - `FlyoutWindow.ApplySettingsPreviewToConfig` a `HookSettingsDirtyTracking` omezují živý náhled výhradně na vizuální vlastnosti widgetu a okna; změny prahů, doby zešednutí (`StaleMinutes`, `EnableStaleGrayout`), životnosti senzoru (`SensorDurationDays`), predikce (`EnablePredictiveAlarms`, `PredictiveHorizonMinutes`) i voleb alarmu se zapisují do živé konfigurace až po kliknutí na *Uložit* (`OnSaveClick` → `App.ConfigSaved`), takže zahození rozpracovaných úprav nikdy nezruší aktivní odložení ani potvrzení predikce.
+  - `App.ConfigSaved` po uložení vždy bezpečně přehodnotí prahy i potlačení alarmů přes `ReevaluateAlarmAfterThresholdChange()` a `UpdatePredictiveAlarmState()`.
+
 ## [1.3.12-beta] - 2026-12-13
 - **Spolehlivější ukládání nastavení a automatická oprava cesty pro spouštění s Windows po přesunutí programu**
   - `AppConfig.Save` zapisuje konfiguraci nejprve do dočasného souboru `config.json.tmp` přes `FileStream` s příznakem `FileOptions.WriteThrough` a `Flush(true)` a poté jej atomicky přesune přes `File.Move(..., overwrite: true)`, aby při výpadku proudu nebo pádu systému nedošlo ke ztrátě přihlášení ani nastavení.

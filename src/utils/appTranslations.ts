@@ -502,6 +502,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.13',
+        bullets: [
+          'Rychlejší načtení dat po probuzení počítače: po návratu ze spánku nebo hibernace aplikace zkusí stáhnout čerstvou hodnotu až třikrát během prvních vteřin, aby nečekala na celý další interval.',
+          'Odolnější komunikace s LibreLinkUP: při opakovaných výpadcích sítě nebo omezení požadavků ze serveru se interval dotazů postupně prodlužuje a dočasný výpadek připojení již neskrývá uložený účet ani tlačítko pro odhlášení.',
+          'Ochrana odložených alarmů a potvrzených predikcí v Nastavení: úpravy prahů, predikce či doby zešednutí se do vyhodnocení alarmů promítnou až po kliknutí na Uložit, takže při zahození změn o aktivní odložení nepřijdete.',
+        ],
+      },
+      {
         version: '1.3.12',
         bullets: [
           'Spolehlivější nastavení a spouštění: ukládání konfigurace je nově chráněné proti poškození při výpadku a při přesunutí programu do jiné složky se automaticky aktualizuje cesta pro spouštění s Windows.',
@@ -902,6 +910,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.13',
+        bullets: [
+          'Rýchlejšie načítanie dát po prebudení počítača: po návrate zo spánku alebo hibernácie sa aplikácia pokúsi stiahnuť čerstvú hodnotu až trikrát počas prvých sekúnd, aby nečakala na celý ďalší interval.',
+          'Odolnejšia komunikácia s LibreLinkUP: pri opakovaných výpadkoch siete alebo obmedzení požiadaviek zo servera sa interval dopytov postupne predlžuje a dočasný výpadok pripojenia už neskrýva uložený účet ani tlačidlo pre odhlásenie.',
+          'Ochrana odložených alarmov a potvrdených predikcií v Nastaveniach: úpravy prahov, predikcie či doby zošednutia sa do vyhodnotenia alarmov premietnu až po kliknutí na Uložiť, takže pri zahodení zmien o aktívne odloženie neprídete.',
+        ],
+      },
       {
         version: '1.3.12',
         bullets: [
@@ -1304,6 +1320,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.13',
+        bullets: [
+          'Szybsze pobieranie danych po wybudzeniu komputera: po powrocie ze snu lub hibernacji aplikacja próbuje pobrać świeży odczyt do trzech razy w pierwszych sekundach, aby nie czekać do kolejnego cyklu.',
+          'Bardziej odporna komunikacja z LibreLinkUP: przy powtarzających się błędach sieci lub ograniczeniu zapytań przez serwer odstęp między próbami stopniowo się wydłuża, a chwilowa awaria połączenia nie ukrywa już zapisanego konta ani przycisku wylogowania.',
+          'Ochrona odłożonych alarmów i potwierdzonych predykcji w Ustawieniach: zmiany progów, predykcji lub czasu wyszarzenia wpływają na ocenę alarmów dopiero po kliknięciu Zapisz, więc odrzucenie zmian nie kasuje aktywnego odłożenia.',
+        ],
+      },
+      {
         version: '1.3.12',
         bullets: [
           'Bardziej niezawodne ustawienia i uruchamianie: zapis konfiguracji jest teraz chroniony przed uszkodzeniem przy awarii, a po przeniesieniu programu do innego folderu ścieżka autostartu z systemem Windows aktualizuje się automatycznie.',
@@ -1704,6 +1728,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Update highlights',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.13',
+        bullets: [
+          'Faster data recovery after wake: after resuming from sleep or hibernation, the app retries fetching a fresh reading up to three times in the first few seconds instead of waiting for the next timer cycle.',
+          'More resilient LibreLinkUP communication: during repeated network failures or server rate limits, the polling interval automatically backs off, and temporary connection errors no longer mark the saved account as disconnected or hide the sign-out button.',
+          'Protection of active snoozes and acknowledged predictions in Settings: changes to thresholds, prediction settings, or stale limits only affect alarm evaluation once you click Save, so discarding changes never clears an active snooze.',
+        ],
+      },
       {
         version: '1.3.12',
         bullets: [
@@ -2106,6 +2138,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.13',
+        bullets: [
+          'Schnellere Datenaktualisierung nach dem Aufwachen: Nach Ruhezustand oder Standby versucht die App in den ersten Sekunden bis zu dreimal, einen neuen Messwert abzurufen, statt auf das nächste Intervall zu warten.',
+          'Robustere Kommunikation mit LibreLinkUP: Bei wiederholten Netzwerkfehlern oder Server-Ratenbegrenzungen verlängert sich das Abfrageintervall schrittweise, und vorübergehende Verbindungsfehler blenden weder das gespeicherte Konto noch die Abmelden-Schaltfläche aus.',
+          'Schutz aktiver Schlummerzustände und bestätigter Prognosen in den Einstellungen: Änderungen an Schwellenwerten, Prognosen oder Veraltungszeiten wirken sich erst nach Klick auf Speichern auf Alarme aus, sodass beim Verwerfen kein aktiver Schlummerzustand verloren geht.',
+        ],
+      },
+      {
         version: '1.3.12',
         bullets: [
           'Zuverlässigere Einstellungen und Autostart: Das Speichern der Konfiguration ist nun gegen Unterbrechungen geschützt, und beim Verschieben der App in einen anderen Ordner wird der Windows-Autostartpfad automatisch aktualisiert.',
@@ -2506,6 +2546,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.13',
+        bullets: [
+          'Recuperación más rápida al reanudar Windows: tras salir de suspensión o hibernación, la aplicación reintenta obtener una lectura nueva hasta tres veces en los primeros segundos sin esperar al siguiente ciclo.',
+          'Comunicación más resistente con LibreLinkUP: ante fallos repetidos de red o límites del servidor, el intervalo de consulta se amplía progresivamente y los errores temporales de conexión ya no marcan la cuenta como desconectada ni ocultan el botón de cerrar sesión.',
+          'Protección de posposiciones y predicciones confirmadas en Ajustes: los cambios en umbrales, predicción o tiempo de datos obsoletos solo afectan a la evaluación de alarmas al pulsar Guardar, evitando pérdidas si descartas los cambios.',
+        ],
+      },
       {
         version: '1.3.12',
         bullets: [

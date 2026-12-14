@@ -77,7 +77,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.12-beta</Version>
+    <Version>1.3.13-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -89,7 +89,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.12.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.13.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -832,6 +832,16 @@ namespace LibreBar11.Services
 
         private sealed class UnauthorizedSessionException : Exception { }
 
+        public sealed class LibreLinkUpAuthException : InvalidOperationException
+        {
+            public LibreLinkUpAuthException(string message) : base(message) { }
+        }
+
+        public sealed class LibreLinkUpRateLimitException : InvalidOperationException
+        {
+            public LibreLinkUpRateLimitException(string message) : base(message) { }
+        }
+
         private async Task<JsonDocument> SendForJsonAsync(Func<HttpRequestMessage> requestFactory, bool throwOnUnauthorized = false)
         {
             try
@@ -840,9 +850,15 @@ namespace LibreBar11.Services
                 using var res = await _http.SendAsync(req);
                 if (throwOnUnauthorized && res.StatusCode == HttpStatusCode.Unauthorized)
                     throw new UnauthorizedSessionException();
+                if (res.StatusCode == HttpStatusCode.TooManyRequests)
+                    throw new LibreLinkUpRateLimitException(L.T("Err429"));
                 string json = await res.Content.ReadAsStringAsync();
                 if (string.IsNullOrWhiteSpace(json))
+                {
+                    if (res.StatusCode == HttpStatusCode.Unauthorized)
+                        throw new LibreLinkUpAuthException(L.T("Err2"));
                     throw new InvalidOperationException(L.T("ErrNetworkConnection"));
+                }
                 return JsonDocument.Parse(json);
             }
             catch (UnauthorizedSessionException)
@@ -880,17 +896,28 @@ namespace LibreBar11.Services
             });
         }
 
-        private void ExtractSession(JsonElement root)
+        private static void ValidateApiStatus(JsonElement root, bool requireStatusProperty)
         {
-            int status = root.TryGetProperty("status", out var s) ? s.GetInt32() : -1;
+            if (!root.TryGetProperty("status", out var s) || s.ValueKind != JsonValueKind.Number)
+            {
+                if (requireStatusProperty)
+                    throw new InvalidOperationException(L.F("ErrStatus", -1));
+                return;
+            }
+            int status = s.GetInt32();
             if (status == 429)
-                throw new InvalidOperationException(L.T("Err429"));
+                throw new LibreLinkUpRateLimitException(L.T("Err429"));
             if (status == 4)
-                throw new InvalidOperationException(L.T("Err4"));
+                throw new LibreLinkUpAuthException(L.T("Err4"));
             if (status == 2)
-                throw new InvalidOperationException(L.T("Err2"));
+                throw new LibreLinkUpAuthException(L.T("Err2"));
             if (status != 0)
                 throw new InvalidOperationException(L.F("ErrStatus", status));
+        }
+
+        private void ExtractSession(JsonElement root)
+        {
+            ValidateApiStatus(root, requireStatusProperty: true);
 
             var data = root.GetProperty("data");
             _token = data.GetProperty("authTicket").GetProperty("token").GetString() ?? string.Empty;
@@ -925,9 +952,11 @@ namespace LibreBar11.Services
                         req.Headers.TryAddWithoutValidation("Account-Id", _accountIdHash);
                         return req;
                     }, throwOnUnauthorized: true);
+                    ValidateApiStatus(connDoc.RootElement, requireStatusProperty: false);
 
-                    var connArray = connDoc.RootElement.GetProperty("data");
-                    if (connArray.GetArrayLength() == 0)
+                    if (!connDoc.RootElement.TryGetProperty("data", out var connArray) ||
+                        connArray.ValueKind != JsonValueKind.Array ||
+                        connArray.GetArrayLength() == 0)
                         throw new InvalidOperationException(L.T("ErrNoConn"));
 
                     first = connArray[0];
@@ -942,6 +971,7 @@ namespace LibreBar11.Services
                         req.Headers.TryAddWithoutValidation("Account-Id", _accountIdHash);
                         return req;
                     }, throwOnUnauthorized: true);
+                    ValidateApiStatus(graphDoc.RootElement, requireStatusProperty: false);
 
                     break;
                 }
@@ -1155,7 +1185,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.12-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.13-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -4691,7 +4721,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.12-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.13-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -5272,7 +5302,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.12-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.13-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -5828,7 +5858,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.12-beta";
+        public const string AppVersionLabel = "v1.3.13-beta";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion)
@@ -6258,15 +6288,20 @@ namespace LibreBar11.Views
             ClosedOrHidden?.Invoke();
         }
 
-        public void SetConnectionState(bool connected, string? statusText = null)
+        public void SetConnectionState(bool connected, string? statusText = null, bool isTransientError = false)
         {
-            _isAccountConnected = connected;
-            LogoutBtn.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+            _isAccountConnected = connected || isTransientError;
+            LogoutBtn.Visibility = _isAccountConnected ? Visibility.Visible : Visibility.Collapsed;
             UpdateSaveButtonText();
             if (connected)
             {
                 ConnectionStatusBadge.Text = L.T("BadgeConnected");
                 ConnectionStatusBadge.Foreground = GreenAccent;
+            }
+            else if (isTransientError)
+            {
+                ConnectionStatusBadge.Text = string.IsNullOrWhiteSpace(statusText) ? L.T("ConnErrShort") : $"· {statusText}";
+                ConnectionStatusBadge.Foreground = AmberAccent;
             }
             else
             {
@@ -6443,28 +6478,26 @@ namespace LibreBar11.Views
             {
                 if (_isInitializing) return;
                 int minStale = GetMinStaleMinutes();
-                bool bumped = false;
                 if (TryParseFlexibleInt(StaleMinutesBox.Text, out int curStale) && curStale < minStale)
                 {
                     bool prevInit = _isInitializing;
                     _isInitializing = true;
                     StaleMinutesBox.Text = minStale.ToString(CultureInfo.InvariantCulture);
                     _isInitializing = prevInit;
-                    bumped = true;
                 }
-                OnSettingsInputEdited(affectsVisuals: bumped);
+                OnSettingsInputEdited(affectsVisuals: false);
             };
 
             OffsetBox.TextChanged += onVisualText;
             RightOffsetBox.TextChanged += onVisualText;
-            StaleMinutesBox.TextChanged += onVisualText;
+            StaleMinutesBox.TextChanged += onNonVisualText;
             TargetLowBox.TextChanged += onNonVisualText;
             TargetHighBox.TextChanged += onNonVisualText;
             ChartHoursBox.TextChanged += onVisualText;
             LowAlarmBox.TextChanged += onNonVisualText;
             HighAlarmBox.TextChanged += onNonVisualText;
-            PredictiveHorizonBox.TextChanged += onVisualText;
-            SnoozeMinutesBox.TextChanged += onVisualText;
+            PredictiveHorizonBox.TextChanged += onNonVisualText;
+            SnoozeMinutesBox.TextChanged += onNonVisualText;
 
             PredictiveHorizonBox.LostFocus += (_, _) =>
             {
@@ -6505,7 +6538,7 @@ namespace LibreBar11.Views
             TrendArrowModeCombo.SelectionChanged += onVisualCombo;
             ThemeCombo.SelectionChanged += onVisualCombo;
             FontSizeCombo.SelectionChanged += onVisualCombo;
-            SensorDurationCombo.SelectionChanged += onVisualCombo;
+            SensorDurationCombo.SelectionChanged += onNonVisualCombo;
 
             ShowNameHeaderCheck.Checked += onVisualCheck;
             ShowNameHeaderCheck.Unchecked += onVisualCheck;
@@ -6515,26 +6548,26 @@ namespace LibreBar11.Views
             ShowDeltaCheck.Unchecked += onVisualCheck;
             ShowAgeCheck.Checked += onVisualCheck;
             ShowAgeCheck.Unchecked += onVisualCheck;
-            EnableStaleGrayCheck.Checked += onVisualCheck;
-            EnableStaleGrayCheck.Unchecked += onVisualCheck;
+            EnableStaleGrayCheck.Checked += onNonVisualCheck;
+            EnableStaleGrayCheck.Unchecked += onNonVisualCheck;
             RoutedEventHandler onBlinkAlarmCheck = (_, _) =>
             {
                 UpdateAlarmThresholdControlsEnabled();
-                OnSettingsInputEdited(affectsVisuals: true);
+                OnSettingsInputEdited(affectsVisuals: false);
             };
             BlinkAlarmCheck.Checked += onBlinkAlarmCheck;
             BlinkAlarmCheck.Unchecked += onBlinkAlarmCheck;
             RoutedEventHandler onPredictiveCheck = (_, _) =>
             {
                 UpdateAlarmThresholdControlsEnabled();
-                OnSettingsInputEdited(affectsVisuals: true);
+                OnSettingsInputEdited(affectsVisuals: false);
             };
             PredictiveAlarmsCheck.Checked += onPredictiveCheck;
             PredictiveAlarmsCheck.Unchecked += onPredictiveCheck;
-            ShowOverFullscreenOnAlarmCheck.Checked += onVisualCheck;
-            ShowOverFullscreenOnAlarmCheck.Unchecked += onVisualCheck;
-            KeepBorderOnTimedSnoozeCheck.Checked += onVisualCheck;
-            KeepBorderOnTimedSnoozeCheck.Unchecked += onVisualCheck;
+            ShowOverFullscreenOnAlarmCheck.Checked += onNonVisualCheck;
+            ShowOverFullscreenOnAlarmCheck.Unchecked += onNonVisualCheck;
+            KeepBorderOnTimedSnoozeCheck.Checked += onNonVisualCheck;
+            KeepBorderOnTimedSnoozeCheck.Unchecked += onNonVisualCheck;
 
             AutoStartCheck.Checked += onNonVisualCheck;
             AutoStartCheck.Unchecked += onNonVisualCheck;
@@ -6566,12 +6599,6 @@ namespace LibreBar11.Views
             bool useMmol = UnitCombo.SelectedIndex == 0;
             _config.Unit = useMmol ? GlucoseUnit.MmolL : GlucoseUnit.MgDl;
 
-            if (TryParseFlexibleInt(SnoozeMinutesBox.Text, out int snoozeMin))
-                _config.SnoozeMinutes = Math.Clamp(snoozeMin, 1, 240);
-            if (TryParseFlexibleInt(PredictiveHorizonBox.Text, out int predHorizonMin))
-                _config.PredictiveHorizonMinutes = ClampPredictiveHorizon(predHorizonMin);
-            if (TryParseFlexibleInt(StaleMinutesBox.Text, out int staleMin))
-                _config.StaleMinutes = Math.Clamp(staleMin, GetMinStaleMinutes(), 180);
             if (TryParseFlexibleInt(ChartHoursBox.Text, out int chartHrs))
                 _config.ChartHours = Math.Clamp(chartHrs, 1, 24);
             if (TryParseFlexibleInt(OffsetBox.Text, out int offset))
@@ -6579,7 +6606,6 @@ namespace LibreBar11.Views
             if (TryParseFlexibleInt(RightOffsetBox.Text, out int rightOffset))
                 _config.RightOffsetPx = Math.Clamp(rightOffset, 0, 7680);
 
-            _config.EnableStaleGrayout = EnableStaleGrayCheck.IsChecked == true;
             _config.AgeFormat = AgeFormatCombo.SelectedIndex == 1 ? AgeDisplayMode.Seconds : AgeDisplayMode.Minutes;
             _config.TrendArrowMode = TrendArrowModeCombo.SelectedIndex == 1 ? TrendArrowMode.Extended : TrendArrowMode.Official;
             _config.WidgetSize = WidgetSizeCombo.SelectedIndex == 1 ? WidgetSizeMode.Compact : WidgetSizeMode.Standard;
@@ -6607,13 +6633,8 @@ namespace LibreBar11.Views
                 2 => AppFontSize.Largest,
                 _ => AppFontSize.Minimalist
             };
-            _config.SensorDurationDays = SensorDurationCombo.SelectedIndex == 1 ? 14 : 15;
             _config.Language = L.GetSelectedLanguage(LanguageCombo);
 
-            _config.BlinkOnAlarm = BlinkAlarmCheck.IsChecked == true;
-            _config.EnablePredictiveAlarms = PredictiveAlarmsCheck.IsChecked == true;
-            _config.ShowOverFullscreenOnAlarm = ShowOverFullscreenOnAlarmCheck.IsChecked == true;
-            _config.KeepBorderOnTimedSnooze = KeepBorderOnTimedSnoozeCheck.IsChecked == true;
             _config.ShowPatientNameInHeader = ShowNameHeaderCheck.IsChecked == true;
             _config.ShowUnitInTaskbar = ShowUnitCheck.IsChecked == true;
             _config.ShowDeltaInTaskbar = ShowDeltaCheck.IsChecked == true;
@@ -6621,7 +6642,6 @@ namespace LibreBar11.Views
             _config.CloseWindowOnlyWithX = CloseWindowOnlyWithXCheck.IsChecked == true;
             SyncWindowTopmost();
 
-            SnoozeMinBtn.Content = L.F("BtnSnoozeMinutesShort", _config.SnoozeMinutes);
             UpdateHeaderPatientVisibility();
             ApplyTheme(ResolveIsDarkTheme());
             ApplyFontScale(_config.FontSize);
@@ -8071,7 +8091,9 @@ namespace LibreBar11.Views
             bool isAlarmAcknowledged,
             DateTimeOffset? snoozeUntilUtc,
             int predictiveAlarmDirection = 0,
-            double predictiveAlarmMgDl = 0)
+            double predictiveAlarmMgDl = 0,
+            bool isFetchError = false,
+            bool isAuthError = false)
         {
             _lastReading = reading;
             _lastStatusNote = statusNote;
@@ -8083,6 +8105,10 @@ namespace LibreBar11.Views
 
             ApplyTheme(ResolveIsDarkTheme());
             DataStatusFooter.Text = string.IsNullOrEmpty(statusNote) ? L.T("DataFooterReady") : statusNote;
+            if (isFetchError)
+                DataStatusFooter.Foreground = isAuthError ? RoseAccent : AmberAccent;
+            else
+                DataStatusFooter.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
             UpdateHeaderPatientVisibility();
 
             if (reading == null)
@@ -9854,6 +9880,10 @@ namespace LibreBar11
         private bool _isHighPredictiveAcknowledged;
         private bool _blinkPhase;
         private bool _lastFetchFailed;
+        private bool _lastFetchAuthError;
+        private int _consecutiveFetchFailures;
+        private int _resumeRetrySequence;
+        private Task<bool>? _inFlightRefreshTask;
         private bool _updateCheckInFlight;
         private int _betaCheckSequence;
         private UpdateCheckResult? _pendingUpdateResult;
@@ -10462,14 +10492,11 @@ namespace LibreBar11
                 RefreshTrayContextMenuTexts();
                 SyncWidgetInstances();
                 RefreshAllWidgetTranslations();
+                _consecutiveFetchFailures = 0;
                 _pollTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(_config.PollIntervalSeconds, 60, 300));
                 if (shouldReconnect)
                     _client.ResetSession();
-                bool alarmThresholdsChanged =
-                    _config.LowThresholdMgDl != _lastEvaluatedLowThresholdMgDl ||
-                    _config.HighThresholdMgDl != _lastEvaluatedHighThresholdMgDl;
-                if (alarmThresholdsChanged)
-                    ReevaluateAlarmAfterThresholdChange();
+                ReevaluateAlarmAfterThresholdChange();
                 UpdatePredictiveAlarmState();
                 if (_latestReading != null && !_lastFetchFailed)
                 {
@@ -10481,7 +10508,7 @@ namespace LibreBar11
                 RenderVisualState();
                 UpdateTaskbarPosition(forceAnchor: true);
                 if (shouldReconnect)
-                    await RefreshDataAsync();
+                    await RefreshDataAsync(fromSettingsButton: false, allowCoalesce: false);
             };
 
             _flyout.SettingsLivePreviewRequested += () =>
@@ -10490,7 +10517,6 @@ namespace LibreBar11
                 RefreshTrayContextMenuTexts();
                 SyncWidgetInstances();
                 RefreshAllWidgetTranslations();
-                UpdatePredictiveAlarmState();
                 _lastWidgetSignature = string.Empty;
                 _lastTraySignature = string.Empty;
                 UpdateAgeTimerInterval();
@@ -10536,6 +10562,9 @@ namespace LibreBar11
                     UpdateAlarmStateForLatestReading();
                     UpdatePredictiveAlarmState();
                     _lastFetchFailed = false;
+                    _lastFetchAuthError = false;
+                    _consecutiveFetchFailures = 0;
+                    _pollTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(_config.PollIntervalSeconds, 60, 300));
                     _lastStatusNote = L.F("DataFooterUpdated", FormatReadingTimeForFooter(_latestReading.TimestampUtc));
                     _lastWidgetSignature = string.Empty;
                     _lastTraySignature = string.Empty;
@@ -10550,7 +10579,10 @@ namespace LibreBar11
                 }
                 catch (Exception ex)
                 {
-                    _flyout.SetConnectionState(false, L.T("ConnErrShort"));
+                    string badgeErr = ex is LibreLinkUpClient.LibreLinkUpAuthException
+                        ? L.T("ConnAuthErrShort")
+                        : L.T("ConnErrShort");
+                    _flyout.SetConnectionState(false, badgeErr);
                     _flyout.NotifyWizardConnectResult(false, ex.Message, null);
                 }
             };
@@ -10721,6 +10753,11 @@ namespace LibreBar11
             _config.SetPassword(string.Empty);
             _flyout.ClearSavedCredentialsSnapshot();
             _client.ResetSession();
+            _resumeRetrySequence++;
+            _consecutiveFetchFailures = 0;
+            _lastFetchFailed = false;
+            _lastFetchAuthError = false;
+            _pollTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(_config.PollIntervalSeconds, 60, 300));
             _historyCache24h.Clear();
             _latestReading = null;
             _activeAlarmKind = AlarmKind.None;
@@ -10923,18 +10960,57 @@ namespace LibreBar11
             UpdateTaskbarPosition();
         }
 
-        private async Task RefreshDataAsync(bool fromSettingsButton = false)
+        private TimeSpan ComputePollInterval(int baseSeconds, bool isRateLimited)
         {
-            _pollTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(_config.PollIntervalSeconds, 60, 300));
+            if (_consecutiveFetchFailures <= 0)
+                return TimeSpan.FromSeconds(baseSeconds);
+            if (isRateLimited)
+            {
+                int rateLimitSec = Math.Clamp(300 * (1 << Math.Min(_consecutiveFetchFailures - 1, 2)), 300, 900);
+                return TimeSpan.FromSeconds(rateLimitSec);
+            }
+            int backoffSec = Math.Clamp(baseSeconds * (1 << Math.Min(_consecutiveFetchFailures, 3)), baseSeconds, 600);
+            return TimeSpan.FromSeconds(backoffSec);
+        }
+
+        private async Task<bool> RefreshDataAsync(bool fromSettingsButton = false, bool allowCoalesce = true)
+        {
+            if (_inFlightRefreshTask != null)
+            {
+                if (allowCoalesce && !fromSettingsButton)
+                    return await _inFlightRefreshTask;
+                try { await _inFlightRefreshTask; } catch { }
+            }
+
+            var task = RefreshDataCoreAsync(fromSettingsButton);
+            _inFlightRefreshTask = task;
+            try
+            {
+                return await task;
+            }
+            finally
+            {
+                if (ReferenceEquals(_inFlightRefreshTask, task))
+                    _inFlightRefreshTask = null;
+            }
+        }
+
+        private async Task<bool> RefreshDataCoreAsync(bool fromSettingsButton)
+        {
+            int baseSeconds = Math.Clamp(_config.PollIntervalSeconds, 60, 300);
             string password = _config.GetPassword();
             if (string.IsNullOrWhiteSpace(_config.Email) || string.IsNullOrWhiteSpace(password))
             {
+                _consecutiveFetchFailures = 0;
+                _lastFetchFailed = false;
+                _lastFetchAuthError = false;
+                _pollTimer.Interval = TimeSpan.FromSeconds(baseSeconds);
                 _flyout.SetConnectionState(false);
                 _lastStatusNote = L.T("DataFooterFillCreds");
                 _flyout.RenderReading(null, _lastStatusNote, false, false, null, 0, 0);
                 if (fromSettingsButton)
                     _flyout.NotifyConnectionRefreshResult(false, _lastStatusNote);
-                return;
+                return false;
             }
 
             try
@@ -10948,6 +11024,8 @@ namespace LibreBar11
                 if (patientChanged)
                     ResetAllPredictiveAcks();
                 _latestReading = reading;
+                _consecutiveFetchFailures = 0;
+                _pollTimer.Interval = TimeSpan.FromSeconds(baseSeconds);
                 _flyout.SetConnectionState(true);
 
                 UpdateAlarmStateForLatestReading();
@@ -10956,6 +11034,7 @@ namespace LibreBar11
                 string readingTimeStr = FormatReadingTimeForFooter(_latestReading.TimestampUtc);
                 string syncTimeStr = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
                 _lastFetchFailed = false;
+                _lastFetchAuthError = false;
                 _lastStatusNote = L.F("DataFooterUpdated", readingTimeStr);
                 _lastWidgetSignature = string.Empty;
                 _lastTraySignature = string.Empty;
@@ -10970,11 +11049,20 @@ namespace LibreBar11
                         : L.F("MsgRefreshedTime", syncTimeStr);
                     _flyout.NotifyConnectionRefreshResult(true, refreshMsg);
                 }
+                return true;
             }
             catch (Exception ex)
             {
+                bool isAuthError = ex is LibreLinkUpClient.LibreLinkUpAuthException;
+                bool isRateLimited = ex is LibreLinkUpClient.LibreLinkUpRateLimitException;
                 _lastFetchFailed = true;
-                _flyout.SetConnectionState(false, L.T("ConnErrShort"));
+                _lastFetchAuthError = isAuthError;
+                _consecutiveFetchFailures = Math.Min(_consecutiveFetchFailures + 1, 10);
+                _pollTimer.Interval = ComputePollInterval(baseSeconds, isRateLimited);
+                if (isAuthError)
+                    _flyout.SetConnectionState(false, L.T("ConnAuthErrShort"), isTransientError: false);
+                else
+                    _flyout.SetConnectionState(false, L.T("ConnErrShort"), isTransientError: true);
                 _lastStatusNote = L.F("DataFooterError", ex.Message);
                 if (_latestReading != null && IsAlarmSuppressed(_latestReading))
                 {
@@ -10987,7 +11075,7 @@ namespace LibreBar11
                 bool hasAlarm = _config.BlinkOnAlarm && !IsAlarmSuppressed(_latestReading) && _activeAlarmKind != AlarmKind.None;
                 bool isAck = hasAlarm && IsCurrentAlarmSnoozedUntilNextCross();
                 int predDir = IsPredictiveAlarmActive ? (int)_activePredictiveDirection : 0;
-                _flyout.RenderReading(_latestReading, _lastStatusNote, hasAlarm, isAck, _snoozeUntilUtc, predDir, _activePredictiveMgDl);
+                _flyout.RenderReading(_latestReading, _lastStatusNote, hasAlarm, isAck, _snoozeUntilUtc, predDir, _activePredictiveMgDl, isFetchError: true, isAuthError: isAuthError);
                 if (!_flyout.IsWizardActive)
                 {
                     _lastTooltip = Truncate63(L.T("TrayError"));
@@ -10995,6 +11083,22 @@ namespace LibreBar11
                 }
                 if (fromSettingsButton)
                     _flyout.NotifyConnectionRefreshResult(false, ex.Message);
+                return false;
+            }
+        }
+
+        private async Task RunResumeRefreshRetriesAsync(int seq)
+        {
+            int[] retryDelaysMs = { 2500, 3500, 5000 };
+            for (int i = 0; i < retryDelaysMs.Length; i++)
+            {
+                await Task.Delay(retryDelaysMs[i]);
+                if (_isShuttingDown || seq != _resumeRetrySequence) return;
+                if (string.IsNullOrWhiteSpace(_config.Email) || string.IsNullOrWhiteSpace(_config.GetPassword()))
+                    return;
+                bool ok = await RefreshDataAsync(fromSettingsButton: false, allowCoalesce: true);
+                if (ok || _isShuttingDown || seq != _resumeRetrySequence || _lastFetchAuthError)
+                    return;
             }
         }
 
@@ -11006,22 +11110,25 @@ namespace LibreBar11
                 Dispatcher.BeginInvoke(() =>
                 {
                     if (_isShuttingDown) return;
+                    int seq = ++_resumeRetrySequence;
+                    _consecutiveFetchFailures = 0;
+                    _pollTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(_config.PollIntervalSeconds, 60, 300));
                     CloseOpenPopupsOnDisplayChange();
                     OnOneSecondTick();
                     UpdateTaskbarPosition(forceAnchor: true);
                     CheckDailyAutoUpdateDue();
                     _pollTimer.Stop();
                     _pollTimer.Start();
-                    _ = Task.Delay(2500).ContinueWith(_ =>
-                    {
-                        if (!_isShuttingDown)
-                            Dispatcher.BeginInvoke(() => { if (!_isShuttingDown) _ = RefreshDataAsync(); });
-                    });
+                    _ = RunResumeRefreshRetriesAsync(seq);
                 });
             }
             else if (e.Mode == PowerModes.Suspend)
             {
-                Dispatcher.BeginInvoke(CloseOpenPopupsOnDisplayChange);
+                Dispatcher.BeginInvoke(() =>
+                {
+                    _resumeRetrySequence++;
+                    CloseOpenPopupsOnDisplayChange();
+                });
             }
         }
 
@@ -11290,7 +11397,7 @@ namespace LibreBar11
 
             UpdateAgeTimerInterval();
             int predDir = IsPredictiveAlarmActive ? (int)_activePredictiveDirection : 0;
-            _flyout.RenderReading(_latestReading, _lastStatusNote, hasAlarm, isAck, _snoozeUntilUtc, predDir, _activePredictiveMgDl);
+            _flyout.RenderReading(_latestReading, _lastStatusNote, hasAlarm, isAck, _snoozeUntilUtc, predDir, _activePredictiveMgDl, isFetchError: _lastFetchFailed, isAuthError: _lastFetchAuthError);
             RenderTaskbarAndTrayOnly();
         }
 
@@ -11614,7 +11721,8 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.12-beta)
+4. FUNKCE APLIKACE (v1.3.13-beta)
+   - Rychlejší načtení čerstvých dat po probuzení ze spánku či hibernace (až 3 pokusy během prvních vteřin), postupný backoff při opakovaných výpadcích sítě nebo HTTP 429, spolehlivé odlišení dočasného výpadku připojení od chyby přihlášení se zachováním uloženého účtu a ochrana aktivního odložení alarmu či potvrzené predikce při procházení Nastavení před uložením.
    - Odolnější ukládání konfigurace, automatická kontrola cesty pro spouštění s Windows po přesunu souboru, přesné zaokrouhlení procent v pásmu (součet 100 %), spolehlivější obnova po zavření přes Alt+F4 a okamžité přepnutí vzhledu i před prvním měřením nebo při změně motivu Windows.
    - Volitelné zobrazení delty (změny glykémie) přímo ve widgetu na hlavním panelu bez navýšení výšky pilulky a nová kontextová nápověda (?) v záhlaví sekce Vlastnosti widgetu.
    - Prediktivní alarmy v předstihu před překročením prahu alarmu (výchozí horizont 20 min, rozsah 5–30 min po 5 min): akcentní modré podbarvení widgetu na liště a modrý banner v okně Data s tlačítkem Potvrdit, které upozornění utlumí do pominutí predikce, plus přerušovaná predikční křivka v grafu s dutým kroužkem.
