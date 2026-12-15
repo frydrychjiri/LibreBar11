@@ -108,6 +108,9 @@ export interface AppStrings {
   monitorTargetLabel: string;
   monitorDisplayFmt: (n: number) => string;
   monitorDisplayDisconnectedFmt: (n: number) => string;
+  monitorModelWithNumberFmt: (model: string, n: number) => string;
+  monitorModelDisconnectedFmt: (model: string) => string;
+  monitorInternalDefaultName: string;
   taskbarAlignmentLabel: string;
   alignLeft: string;
   alignRight: string;
@@ -396,6 +399,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     monitorTargetLabel: 'Obrazovka',
     monitorDisplayFmt: (n) => `Obrazovka ${n}`,
     monitorDisplayDisconnectedFmt: (n) => `Obrazovka ${n} (odpojeno)`,
+    monitorModelWithNumberFmt: (model, n) => `${model} (${n})`,
+    monitorModelDisconnectedFmt: (model) => `${model} (odpojeno)`,
+    monitorInternalDefaultName: 'Vestavěný displej',
     taskbarAlignmentLabel: 'Zarovnání widgetu na liště',
     alignLeft: 'Vlevo',
     alignRight: 'Vpravo',
@@ -504,6 +510,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Přehled změn po aktualizaci',
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.16',
+        bullets: [
+          'Přesné čáry alarmů v grafu: horní oranžová a dolní červená přerušovaná čára v grafu na kartě Data nyní odpovídají skutečně nastaveným prahům alarmů místo hranic zeleného cílového rozmezí.',
+          'Spolehlivé rozpoznávání konkrétních monitorů: výběr obrazovky nyní pozná připojené displeje podle modelu a hardwarové identity místo pořadového čísla, takže widget spolehlivě zůstane na vašem externím monitoru i v režimu Pouze druhá obrazovka a při jeho odpojení nepřeskočí na jiný připojený displej (například televizi).',
+        ],
+      },
       {
         version: '1.3.15',
         bullets: [
@@ -823,6 +836,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     monitorTargetLabel: 'Obrazovka',
     monitorDisplayFmt: (n) => `Obrazovka ${n}`,
     monitorDisplayDisconnectedFmt: (n) => `Obrazovka ${n} (odpojená)`,
+    monitorModelWithNumberFmt: (model, n) => `${model} (${n})`,
+    monitorModelDisconnectedFmt: (model) => `${model} (odpojená)`,
+    monitorInternalDefaultName: 'Vstavaný displej',
     taskbarAlignmentLabel: 'Zarovnanie widgetu na lište',
     alignLeft: 'Vľavo',
     alignRight: 'Vpravo',
@@ -931,6 +947,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.16',
+        bullets: [
+          'Presné čiary alarmov v grafe: horná oranžová a dolná červená prerušovaná čiara v grafe na karte Dáta teraz zodpovedajú skutočne nastaveným prahom alarmov namiesto hraníc zeleného cieľového rozmedzia.',
+          'Spoľahlivé rozpoznávanie konkrétnych monitorov: výber obrazovky teraz rozozná pripojené displeje podľa modelu a hardvérovej identity namiesto poradového čísla, takže widget spoľahlivo zostane na vašom externom monitore aj v režime Iba druhá obrazovka a pri jeho odpojení nepreskočí na iný pripojený displej (napríklad televízor).',
+        ],
+      },
       {
         version: '1.3.15',
         bullets: [
@@ -1250,6 +1273,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     monitorTargetLabel: 'Ekran',
     monitorDisplayFmt: (n) => `Ekran ${n}`,
     monitorDisplayDisconnectedFmt: (n) => `Ekran ${n} (odłączony)`,
+    monitorModelWithNumberFmt: (model, n) => `${model} (${n})`,
+    monitorModelDisconnectedFmt: (model) => `${model} (odłączony)`,
+    monitorInternalDefaultName: 'Wbudowany wyświetlacz',
     taskbarAlignmentLabel: 'Wyrównanie widżetu na pasku',
     alignLeft: 'Po lewej',
     alignRight: 'Po prawej',
@@ -1358,6 +1384,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.16',
+        bullets: [
+          'Dokładne linie alarmów na wykresie: górna pomarańczowa i dolna czerwona linia przerywana na karcie Dane odpowiadają teraz rzeczywistym progom alarmów zamiast granic zielonego zakresu docelowego.',
+          'Niezawodne rozpoznawanie monitorów: wybór ekranu identyfikuje podłączone wyświetlacze po modelu i danych sprzętowych zamiast po numerze porządkowym, dzięki czemu widżet zostaje na preferowanym monitorze zewnętrznym także w trybie Tylko drugi ekran i po jego odłączeniu nie przeskakuje na inny podłączony ekran (np. telewizor).',
+        ],
+      },
       {
         version: '1.3.15',
         bullets: [
@@ -1677,6 +1710,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     monitorTargetLabel: 'Display',
     monitorDisplayFmt: (n) => `Display ${n}`,
     monitorDisplayDisconnectedFmt: (n) => `Display ${n} (disconnected)`,
+    monitorModelWithNumberFmt: (model, n) => `${model} (${n})`,
+    monitorModelDisconnectedFmt: (model) => `${model} (disconnected)`,
+    monitorInternalDefaultName: 'Internal display',
     taskbarAlignmentLabel: 'Taskbar alignment',
     alignLeft: 'Left',
     alignRight: 'Right',
@@ -1785,6 +1821,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Update highlights',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.16',
+        bullets: [
+          'Accurate alarm threshold lines in the chart: the top orange and bottom red dashed lines on the Data tab now follow your actual high and low alarm thresholds rather than the edges of the green target range.',
+          'Reliable hardware display recognition: monitor selection now identifies displays by model and hardware identity instead of screen number, keeping the widget on your preferred external monitor even in Second screen only mode and preventing it from jumping onto another plugged-in screen (such as a TV) when disconnected.',
+        ],
+      },
       {
         version: '1.3.15',
         bullets: [
@@ -2104,6 +2147,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     monitorTargetLabel: 'Bildschirm',
     monitorDisplayFmt: (n) => `Bildschirm ${n}`,
     monitorDisplayDisconnectedFmt: (n) => `Bildschirm ${n} (getrennt)`,
+    monitorModelWithNumberFmt: (model, n) => `${model} (${n})`,
+    monitorModelDisconnectedFmt: (model) => `${model} (getrennt)`,
+    monitorInternalDefaultName: 'Integriertes Display',
     taskbarAlignmentLabel: 'Taskleisten-Ausrichtung',
     alignLeft: 'Links',
     alignRight: 'Rechts',
@@ -2212,6 +2258,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Übersicht der Neuerungen',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.16',
+        bullets: [
+          'Präzise Alarmschwellenlinien im Diagramm: Die obere orangefarbene und die untere rote gestrichelte Linie auf dem Tab Daten entsprechen nun Ihren tatsächlichen Alarmschwellen statt den Grenzen des grünen Zielbereichs.',
+          'Zuverlässige Hardware-Erkennung von Monitoren: Die Bildschirmauswahl erkennt angeschlossene Displays anhand von Modell und Hardware-ID statt der Anzeigenummer, sodass das Widget auch im Modus „Nur zweiter Bildschirm“ auf Ihrem bevorzugten externen Monitor bleibt und beim Trennen nicht auf ein anderes Gerät (z. B. einen Fernseher) springt.',
+        ],
+      },
       {
         version: '1.3.15',
         bullets: [
@@ -2531,6 +2584,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     monitorTargetLabel: 'Pantalla',
     monitorDisplayFmt: (n) => `Pantalla ${n}`,
     monitorDisplayDisconnectedFmt: (n) => `Pantalla ${n} (desconectada)`,
+    monitorModelWithNumberFmt: (model, n) => `${model} (${n})`,
+    monitorModelDisconnectedFmt: (model) => `${model} (desconectada)`,
+    monitorInternalDefaultName: 'Pantalla integrada',
     taskbarAlignmentLabel: 'Alineación en la barra',
     alignLeft: 'Izquierda',
     alignRight: 'Derecha',
@@ -2639,6 +2695,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.16',
+        bullets: [
+          'Líneas de alarma precisas en la gráfica: las líneas discontinuas naranja superior y roja inferior en la pestaña Datos ahora siguen los umbrales reales de alarma en lugar de los bordes del rango objetivo verde.',
+          'Reconocimiento fiable del monitor por hardware: el selector de pantalla identifica ahora los monitores por su modelo e identidad de hardware en lugar del número de orden, manteniendo el widget en tu monitor externo preferido incluso en el modo Solo segunda pantalla y evitando que salte a otro dispositivo conectado (como un televisor) al desconectarlo.',
+        ],
+      },
       {
         version: '1.3.15',
         bullets: [

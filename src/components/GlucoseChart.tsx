@@ -178,8 +178,20 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
     return markers;
   }, [windowStart, plotWindowEnd, chartHours]);
 
+  const unclampedYForMg = (mg: number) => {
+    return padTop + plotH - ((mg - minMg) / Math.max(1, maxMg - minMg)) * plotH;
+  };
+
   const targetLowY = yForMg(targetLowMgDl);
   const targetHighY = yForMg(targetHighMgDl);
+  const highAlarmY =
+    highThresholdMgDl !== undefined && highThresholdMgDl >= minMg && highThresholdMgDl <= maxMg
+      ? Math.max(padTop, Math.min(padTop + plotH, unclampedYForMg(highThresholdMgDl)))
+      : null;
+  const lowAlarmY =
+    lowThresholdMgDl !== undefined && lowThresholdMgDl >= minMg && lowThresholdMgDl <= maxMg
+      ? Math.max(padTop, Math.min(padTop + plotH, unclampedYForMg(lowThresholdMgDl)))
+      : null;
 
   const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
     if (coords.length === 0) return;
@@ -295,27 +307,31 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
           </g>
         ))}
 
-        {/* Target range dashed boundary lines */}
-        <line
-          x1={padLeft}
-          y1={targetHighY}
-          x2={width - padRight}
-          y2={targetHighY}
-          stroke="#D97706"
-          strokeWidth={1}
-          strokeDasharray="4 4"
-          strokeOpacity={0.65}
-        />
-        <line
-          x1={padLeft}
-          y1={targetLowY}
-          x2={width - padRight}
-          y2={targetLowY}
-          stroke="#E11D48"
-          strokeWidth={1}
-          strokeDasharray="4 4"
-          strokeOpacity={0.65}
-        />
+        {/* Alarm threshold dashed lines */}
+        {highAlarmY !== null && (
+          <line
+            x1={padLeft}
+            y1={highAlarmY}
+            x2={width - padRight}
+            y2={highAlarmY}
+            stroke="#D97706"
+            strokeWidth={1}
+            strokeDasharray="4 4"
+            strokeOpacity={0.65}
+          />
+        )}
+        {lowAlarmY !== null && (
+          <line
+            x1={padLeft}
+            y1={lowAlarmY}
+            x2={width - padRight}
+            y2={lowAlarmY}
+            stroke="#E11D48"
+            strokeWidth={1}
+            strokeDasharray="4 4"
+            strokeOpacity={0.65}
+          />
+        )}
 
         {/* Glucose line */}
         <path

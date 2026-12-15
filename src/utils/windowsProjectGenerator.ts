@@ -77,7 +77,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.15-beta</Version>
+    <Version>1.3.16-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -89,7 +89,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.15.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.16.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -120,7 +120,10 @@ namespace LibreBar11.Models
         public string Region { get; set; } = "${config.region}";
         public GlucoseUnit Unit { get; set; } = GlucoseUnit.${unitEnum};
         public PlacementMode Placement { get; set; } = PlacementMode.${placementEnum};
-        public string TaskbarMonitorTarget { get; set; } = ${monitorTargetSafe ? `"${monitorTargetSafe}"` : 'DetectPrimaryDisplayTarget()'};
+        public string PreferredDisplayId { get; set; } = string.Empty;
+        public string PreferredDisplayLabel { get; set; } = string.Empty;
+        public bool TemporaryFallbackToPrimary { get; set; } = false;
+        public string TaskbarMonitorTarget { get; set; } = ${monitorTargetSafe ? `"${monitorTargetSafe}"` : 'string.Empty'};
         public TaskbarAlignment TaskbarAlignment { get; set; } = TaskbarAlignment.${taskbarAlignmentEnum};
         public TrayIconStyle TrayStyle { get; set; } = TrayIconStyle.${trayStyleEnum};
         public WidgetSizeMode WidgetSize { get; set; } = WidgetSizeMode.${widgetSizeEnum};
@@ -198,7 +201,10 @@ namespace LibreBar11.Models
             Region = src.Region;
             Unit = src.Unit;
             Placement = src.Placement;
-            TaskbarMonitorTarget = NormalizeMonitorTarget(src.TaskbarMonitorTarget);
+            PreferredDisplayId = (src.PreferredDisplayId ?? string.Empty).Trim();
+            PreferredDisplayLabel = (src.PreferredDisplayLabel ?? string.Empty).Trim();
+            TemporaryFallbackToPrimary = src.TemporaryFallbackToPrimary;
+            TaskbarMonitorTarget = (src.TaskbarMonitorTarget ?? string.Empty).Trim();
             TaskbarAlignment = src.TaskbarAlignment;
             TrayStyle = src.TrayStyle;
             WidgetSize = src.WidgetSize;
@@ -293,46 +299,28 @@ namespace LibreBar11.Models
             }
         }
 
-        public static string DetectPrimaryDisplayTarget()
-        {
-            try
-            {
-                string? deviceName = System.Windows.Forms.Screen.PrimaryScreen?.DeviceName;
-                if (!string.IsNullOrWhiteSpace(deviceName))
-                {
-                    int end = deviceName.Length - 1;
-                    while (end >= 0 && char.IsDigit(deviceName[end]))
-                        end--;
-                    int start = end + 1;
-                    if (start < deviceName.Length &&
-                        int.TryParse(deviceName.AsSpan(start), out int parsed) &&
-                        parsed >= 1 && parsed <= 99)
-                    {
-                        return $"display:{parsed}";
-                    }
-                }
-            }
-            catch
-            {
-                // Fallback to Display 1 if Screen API is unavailable
-            }
-            return "display:1";
-        }
-
-        public static string NormalizeMonitorTarget(string? raw)
+        public static int? ParseLegacyMonitorTargetNumber(string? raw)
         {
             string s = (raw ?? string.Empty).Trim().ToLowerInvariant();
             if (s.StartsWith("display:", StringComparison.Ordinal) &&
                 int.TryParse(s.AsSpan(8), out int n) && n >= 1 && n <= 99)
             {
-                return $"display:{n}";
+                return n;
             }
-            return DetectPrimaryDisplayTarget();
+            int end = s.Length - 1;
+            while (end >= 0 && char.IsDigit(s[end]))
+                end--;
+            int start = end + 1;
+            if (start < s.Length && int.TryParse(s.AsSpan(start), out int gdiNum) && gdiNum >= 1 && gdiNum <= 99)
+                return gdiNum;
+            return null;
         }
 
         public void ClampValues()
         {
-            TaskbarMonitorTarget = NormalizeMonitorTarget(TaskbarMonitorTarget);
+            PreferredDisplayId = (PreferredDisplayId ?? string.Empty).Trim();
+            PreferredDisplayLabel = (PreferredDisplayLabel ?? string.Empty).Trim();
+            TaskbarMonitorTarget = (TaskbarMonitorTarget ?? string.Empty).Trim();
             if (!Enum.IsDefined(typeof(TaskbarAlignment), TaskbarAlignment))
                 TaskbarAlignment = TaskbarAlignment.Left;
             if (!Enum.IsDefined(typeof(TrendArrowMode), TrendArrowMode))
@@ -1191,7 +1179,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.15-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.16-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -1199,7 +1187,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateDownloadHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.15-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.16-beta");
             return client;
         }
 
@@ -1755,6 +1743,9 @@ namespace LibreBar11.Services
     public sealed record MonitorDisplayInfo(
         int DisplayNumber,
         string DeviceName,
+        string HardwareId,
+        string ModelLabel,
+        bool IsInternal,
         bool IsPrimary,
         IntPtr MonitorHandle,
         IntPtr TaskbarHwnd);
@@ -1780,6 +1771,15 @@ namespace LibreBar11.Services
         private const uint MONITOR_DEFAULTTONEAREST = 2;
         private const int DWMWA_CLOAKED = 14;
         private const int MDT_EFFECTIVE_DPI = 0;
+
+        private const int ERROR_SUCCESS = 0;
+        private const int ERROR_INSUFFICIENT_BUFFER = 122;
+        private const uint QDC_ONLY_ACTIVE_PATHS = 0x00000002;
+        private const int DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME = 1;
+        private const int DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME = 2;
+        private const uint DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS = 6;
+        private const uint DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED = 11;
+        private const uint DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL = 0x80000000u;
 
         private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
         private const uint EVENT_SYSTEM_MENUSTART = 0x0004;
@@ -1827,6 +1827,92 @@ namespace LibreBar11.Services
             public RECT rcMonitor;
             public RECT rcWork;
             public uint dwFlags;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LUID
+        {
+            public uint LowPart;
+            public int HighPart;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct DISPLAYCONFIG_RATIONAL
+        {
+            public uint Numerator;
+            public uint Denominator;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct DISPLAYCONFIG_PATH_SOURCE_INFO
+        {
+            public LUID adapterId;
+            public uint id;
+            public uint modeInfoIdx;
+            public uint statusFlags;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct DISPLAYCONFIG_PATH_TARGET_INFO
+        {
+            public LUID adapterId;
+            public uint id;
+            public uint modeInfoIdx;
+            public uint outputTechnology;
+            public uint rotation;
+            public uint scaling;
+            public DISPLAYCONFIG_RATIONAL refreshRate;
+            public uint scanLineOrdering;
+            [MarshalAs(UnmanagedType.Bool)]
+            public bool targetAvailable;
+            public uint statusFlags;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct DISPLAYCONFIG_PATH_INFO
+        {
+            public DISPLAYCONFIG_PATH_SOURCE_INFO sourceInfo;
+            public DISPLAYCONFIG_PATH_TARGET_INFO targetInfo;
+            public uint flags;
+        }
+
+        [StructLayout(LayoutKind.Explicit, Size = 64)]
+        private struct DISPLAYCONFIG_MODE_INFO
+        {
+            [FieldOffset(0)]
+            public uint infoType;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct DISPLAYCONFIG_DEVICE_INFO_HEADER
+        {
+            public int type;
+            public uint size;
+            public LUID adapterId;
+            public uint id;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct DISPLAYCONFIG_SOURCE_DEVICE_NAME
+        {
+            public DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string viewGdiDeviceName;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct DISPLAYCONFIG_TARGET_DEVICE_NAME
+        {
+            public DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+            public uint flags;
+            public uint outputTechnology;
+            public ushort edidManufactureId;
+            public ushort edidProductCodeId;
+            public uint connectorInstance;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+            public string monitorFriendlyDeviceName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+            public string monitorDevicePath;
         }
 
         private enum QUERY_USER_NOTIFICATION_STATE
@@ -1963,6 +2049,18 @@ namespace LibreBar11.Services
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
+
+        [DllImport("user32.dll")]
+        private static extern int GetDisplayConfigBufferSizes(uint flags, out uint numPathArrayElements, out uint numModeInfoArrayElements);
+
+        [DllImport("user32.dll")]
+        private static extern int QueryDisplayConfig(uint flags, ref uint numPathArrayElements, [Out] DISPLAYCONFIG_PATH_INFO[] pathArray, ref uint numModeInfoArrayElements, [Out] DISPLAYCONFIG_MODE_INFO[] modeInfoArray, IntPtr currentTopologyId);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int DisplayConfigGetDeviceInfo(ref DISPLAYCONFIG_SOURCE_DEVICE_NAME deviceName);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int DisplayConfigGetDeviceInfo(ref DISPLAYCONFIG_TARGET_DEVICE_NAME deviceName);
 
         public static void ConfigureTaskbarOverlayStyles(Window window)
         {
@@ -2234,10 +2332,174 @@ namespace LibreBar11.Services
                 WINEVENT_HOOK_FLAGS);
         }
 
+        private sealed record ActiveDisplayConfigTarget(
+            string HardwareId,
+            string ModelLabel,
+            bool IsInternal);
+
+        private static bool IsInternalOutputTechnology(uint outputTechnology) =>
+            outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL ||
+            outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED ||
+            outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS;
+
+        private static string ExtractPnpCodeFromDevicePath(string? devicePath)
+        {
+            if (string.IsNullOrWhiteSpace(devicePath)) return string.Empty;
+            string[] parts = devicePath.Split('#', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 2)
+            {
+                string candidate = parts[1].Trim();
+                if (!string.IsNullOrEmpty(candidate) &&
+                    !string.Equals(candidate, "Default_Monitor", StringComparison.OrdinalIgnoreCase))
+                {
+                    return candidate;
+                }
+            }
+            return string.Empty;
+        }
+
+        private static string ExtractInstancePartFromDevicePath(string? devicePath)
+        {
+            if (string.IsNullOrWhiteSpace(devicePath)) return string.Empty;
+            string[] parts = devicePath.Split('#', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 3)
+                return parts[2].Trim().ToLowerInvariant();
+            return string.Empty;
+        }
+
+        private static Dictionary<string, List<ActiveDisplayConfigTarget>> QueryActiveDisplayConfigTargetsByGdi()
+        {
+            var map = new Dictionary<string, List<ActiveDisplayConfigTarget>>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                DISPLAYCONFIG_PATH_INFO[]? paths = null;
+                uint pathCount = 0;
+                for (int attempt = 0; attempt < 3; attempt++)
+                {
+                    int sizeRes = GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out pathCount, out uint modeCount);
+                    if (sizeRes != ERROR_SUCCESS || pathCount == 0)
+                    {
+                        paths = null;
+                        break;
+                    }
+                    paths = new DISPLAYCONFIG_PATH_INFO[pathCount];
+                    var modes = new DISPLAYCONFIG_MODE_INFO[Math.Max(1u, modeCount)];
+                    uint qPaths = pathCount;
+                    uint qModes = modeCount;
+                    int queryRes = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref qPaths, paths, ref qModes, modes, IntPtr.Zero);
+                    if (queryRes == ERROR_SUCCESS)
+                    {
+                        pathCount = qPaths;
+                        break;
+                    }
+                    if (queryRes != ERROR_INSUFFICIENT_BUFFER)
+                    {
+                        paths = null;
+                        break;
+                    }
+                }
+
+                if (paths == null || pathCount == 0)
+                    return map;
+
+                var usedHardwareIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                uint sourceStructSize = (uint)Marshal.SizeOf<DISPLAYCONFIG_SOURCE_DEVICE_NAME>();
+                uint targetStructSize = (uint)Marshal.SizeOf<DISPLAYCONFIG_TARGET_DEVICE_NAME>();
+
+                for (int i = 0; i < pathCount; i++)
+                {
+                    var path = paths[i];
+                    var srcName = new DISPLAYCONFIG_SOURCE_DEVICE_NAME
+                    {
+                        header = new DISPLAYCONFIG_DEVICE_INFO_HEADER
+                        {
+                            type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+                            size = sourceStructSize,
+                            adapterId = path.sourceInfo.adapterId,
+                            id = path.sourceInfo.id
+                        },
+                        viewGdiDeviceName = string.Empty
+                    };
+                    if (DisplayConfigGetDeviceInfo(ref srcName) != ERROR_SUCCESS ||
+                        string.IsNullOrWhiteSpace(srcName.viewGdiDeviceName))
+                    {
+                        continue;
+                    }
+
+                    var tgtName = new DISPLAYCONFIG_TARGET_DEVICE_NAME
+                    {
+                        header = new DISPLAYCONFIG_DEVICE_INFO_HEADER
+                        {
+                            type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+                            size = targetStructSize,
+                            adapterId = path.targetInfo.adapterId,
+                            id = path.targetInfo.id
+                        },
+                        monitorFriendlyDeviceName = string.Empty,
+                        monitorDevicePath = string.Empty
+                    };
+                    if (DisplayConfigGetDeviceInfo(ref tgtName) != ERROR_SUCCESS)
+                        continue;
+
+                    uint outTech = tgtName.outputTechnology != 0 ? tgtName.outputTechnology : path.targetInfo.outputTechnology;
+                    bool isInternal = IsInternalOutputTechnology(outTech);
+                    bool edidValid = (tgtName.flags & 0x4u) != 0;
+
+                    string pnpCode = ExtractPnpCodeFromDevicePath(tgtName.monitorDevicePath);
+                    string instPart = ExtractInstancePartFromDevicePath(tgtName.monitorDevicePath);
+                    string friendly = (tgtName.monitorFriendlyDeviceName ?? string.Empty).Trim();
+
+                    string modelLabel;
+                    if (!string.IsNullOrEmpty(friendly))
+                        modelLabel = friendly;
+                    else if (!string.IsNullOrEmpty(pnpCode))
+                        modelLabel = pnpCode.ToUpperInvariant();
+                    else if (edidValid)
+                        modelLabel = $"{tgtName.edidManufactureId:X4}-{tgtName.edidProductCodeId:X4}";
+                    else
+                        modelLabel = isInternal ? L.T("MonitorInternalDefaultName") : L.T("MonitorGenericDefaultName");
+
+                    string edidToken = edidValid
+                        ? $"{tgtName.edidManufactureId:X4}-{tgtName.edidProductCodeId:X4}"
+                        : "NOEDID";
+                    string pathToken = !string.IsNullOrEmpty(instPart)
+                        ? instPart
+                        : (!string.IsNullOrEmpty(pnpCode)
+                            ? pnpCode.ToLowerInvariant()
+                            : (!string.IsNullOrWhiteSpace(tgtName.monitorDevicePath)
+                                ? tgtName.monitorDevicePath.Trim().ToLowerInvariant()
+                                : $"tech{outTech}_conn{tgtName.connectorInstance}"));
+
+                    string baseHwId = $"disp:{edidToken}:{pathToken}";
+                    string hwId = baseHwId;
+                    if (!usedHardwareIds.Add(hwId))
+                    {
+                        hwId = $"{baseHwId}:conn{tgtName.connectorInstance}";
+                        if (!usedHardwareIds.Add(hwId))
+                            hwId = $"{baseHwId}:path{i}";
+                    }
+
+                    string gdiKey = srcName.viewGdiDeviceName.Trim();
+                    if (!map.TryGetValue(gdiKey, out var list))
+                    {
+                        list = new List<ActiveDisplayConfigTarget>();
+                        map[gdiKey] = list;
+                    }
+                    list.Add(new ActiveDisplayConfigTarget(hwId, modelLabel, isInternal));
+                }
+            }
+            catch
+            {
+                // Fallback gracefully to Screen enumeration when QueryDisplayConfig is unavailable
+            }
+            return map;
+        }
+
         public static List<MonitorDisplayInfo> GetConnectedDisplays()
         {
             var screens = Forms.Screen.AllScreens;
             var taskbars = EnumerateTaskbarHandles();
+            var cfgByGdi = QueryActiveDisplayConfigTargetsByGdi();
             IntPtr primaryTb = FindWindow("Shell_TrayWnd", null);
 
             var tbByMonitor = new Dictionary<IntPtr, IntPtr>();
@@ -2290,7 +2552,25 @@ namespace LibreBar11.Services
                     }
                 }
 
-                displays.Add(new MonitorDisplayInfo(displayNum, scr.DeviceName, scr.Primary, monHandle, tbHwnd));
+                string hwId;
+                string modelLabel;
+                bool isInternal;
+                if (cfgByGdi.TryGetValue(scr.DeviceName.Trim(), out var targets) && targets.Count > 0)
+                {
+                    var chosen = targets[0];
+                    hwId = chosen.HardwareId;
+                    modelLabel = chosen.ModelLabel;
+                    isInternal = chosen.IsInternal;
+                }
+                else
+                {
+                    string gdiNorm = scr.DeviceName.Trim().ToLowerInvariant();
+                    hwId = $"virtual:{gdiNorm}";
+                    isInternal = false;
+                    modelLabel = L.T("MonitorGenericDefaultName");
+                }
+
+                displays.Add(new MonitorDisplayInfo(displayNum, scr.DeviceName, hwId, modelLabel, isInternal, scr.Primary, monHandle, tbHwnd));
             }
 
             displays.Sort((a, b) => a.DisplayNumber.CompareTo(b.DisplayNumber));
@@ -2324,9 +2604,54 @@ namespace LibreBar11.Services
             return sysDpi > 0 ? sysDpi : 96;
         }
 
-        public static List<MonitorDisplayInfo> GetTargetDisplays(string? monitorTarget)
+        public static bool IsDisplayConnected(string? hardwareId)
         {
-            string normalized = AppConfig.NormalizeMonitorTarget(monitorTarget);
+            if (string.IsNullOrWhiteSpace(hardwareId)) return false;
+            string needle = hardwareId.Trim();
+            foreach (var d in GetConnectedDisplays())
+            {
+                if (string.Equals(d.HardwareId, needle, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        public static void MigrateLegacyMonitorTarget(AppConfig config)
+        {
+            if (string.IsNullOrWhiteSpace(config.TaskbarMonitorTarget))
+                return;
+
+            string legacyRaw = config.TaskbarMonitorTarget;
+            config.TaskbarMonitorTarget = string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(config.PreferredDisplayId))
+            {
+                try { config.Save(); } catch { }
+                return;
+            }
+
+            int? legacyNum = AppConfig.ParseLegacyMonitorTargetNumber(legacyRaw);
+            if (legacyNum.HasValue)
+            {
+                var displays = GetConnectedDisplays();
+                foreach (var d in displays)
+                {
+                    if (d.DisplayNumber == legacyNum.Value)
+                    {
+                        config.PreferredDisplayId = d.HardwareId;
+                        config.PreferredDisplayLabel = d.ModelLabel;
+                        config.TemporaryFallbackToPrimary = false;
+                        break;
+                    }
+                }
+            }
+
+            try { config.Save(); } catch { }
+        }
+
+        public static List<MonitorDisplayInfo> ResolveTargetDisplays(AppConfig config, out bool clearedTemporaryFallback)
+        {
+            clearedTemporaryFallback = false;
             var displays = GetConnectedDisplays();
             var withTaskbar = new List<MonitorDisplayInfo>();
             foreach (var d in displays)
@@ -2337,19 +2662,49 @@ namespace LibreBar11.Services
             if (withTaskbar.Count == 0)
                 return withTaskbar;
 
-            if (normalized.StartsWith("display:", StringComparison.Ordinal) &&
-                int.TryParse(normalized.AsSpan(8), out int wantedNum))
+            string prefId = (config.PreferredDisplayId ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(prefId))
             {
                 foreach (var d in withTaskbar)
                 {
-                    if (d.DisplayNumber == wantedNum)
+                    if (string.Equals(d.HardwareId, prefId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!string.IsNullOrWhiteSpace(d.ModelLabel) &&
+                            !string.Equals(config.PreferredDisplayLabel, d.ModelLabel, StringComparison.Ordinal))
+                        {
+                            config.PreferredDisplayLabel = d.ModelLabel;
+                        }
+                        if (config.TemporaryFallbackToPrimary)
+                        {
+                            config.TemporaryFallbackToPrimary = false;
+                            clearedTemporaryFallback = true;
+                        }
+                        return new List<MonitorDisplayInfo> { d };
+                    }
+                }
+
+                // Preferred external monitor is disconnected: fallback strictly to internal laptop display (or primary), never to a foreign external display
+                foreach (var d in withTaskbar)
+                {
+                    if (d.IsInternal)
                         return new List<MonitorDisplayInfo> { d };
                 }
+                foreach (var d in withTaskbar)
+                {
+                    if (d.IsPrimary)
+                        return new List<MonitorDisplayInfo> { d };
+                }
+                return new List<MonitorDisplayInfo> { withTaskbar[0] };
             }
 
             foreach (var d in withTaskbar)
             {
                 if (d.IsPrimary)
+                    return new List<MonitorDisplayInfo> { d };
+            }
+            foreach (var d in withTaskbar)
+            {
+                if (d.IsInternal)
                     return new List<MonitorDisplayInfo> { d };
             }
             return new List<MonitorDisplayInfo> { withTaskbar[0] };
@@ -3557,6 +3912,7 @@ namespace LibreBar11.Views
         public IntPtr TargetTaskbarHwnd { get; set; }
         public IntPtr TargetMonitorHandle { get; set; }
         public int TargetDisplayNumber { get; set; }
+        public string TargetHardwareId { get; set; } = string.Empty;
         public uint TargetMonitorDpi { get; set; } = 96;
         public bool IsSecondaryTaskbar { get; set; }
         public double AnchoredLeftDip { get; set; }
@@ -5024,7 +5380,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.15-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.16-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -5608,7 +5964,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.15-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.16-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -6164,7 +6520,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.15-beta";
+        public const string AppVersionLabel = "v1.3.16-beta";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion)
@@ -6242,6 +6598,7 @@ namespace LibreBar11.Views
         private bool _isDownloadingUpdate;
         private string _updateInstallStatusMessage = string.Empty;
         private bool _updateInstallStatusIsError;
+        private string _initialDefaultMonitorHardwareId = string.Empty;
         private UpdateCheckResult? _pendingUpdateDownload;
         private UpdateCheckResult? _lastManualCheckResult;
         private int _activeTabIndex = 0; // 0=Data, 1=Settings, 2=About
@@ -6981,7 +7338,14 @@ namespace LibreBar11.Views
                 1 => PlacementMode.TaskbarLeftOnly,
                 _ => PlacementMode.TrayOnly
             };
-            _config.TaskbarMonitorTarget = AppConfig.NormalizeMonitorTarget(GetSelectedMonitorTarget(MonitorCombo));
+            ResolveSettingsMonitorSelection(
+                GetSelectedMonitorChoice(MonitorCombo),
+                out string previewPrefId,
+                out string previewPrefLabel,
+                out bool previewTempFallback);
+            _config.PreferredDisplayId = previewPrefId;
+            _config.PreferredDisplayLabel = previewPrefLabel;
+            _config.TemporaryFallbackToPrimary = previewTempFallback;
             _config.TaskbarAlignment = TaskbarAlignmentCombo.SelectedIndex == 1
                 ? TaskbarAlignment.Right
                 : TaskbarAlignment.Left;
@@ -7050,7 +7414,17 @@ namespace LibreBar11.Views
                 _ => PlacementMode.TrayOnly
             };
             if (selPlacement != _savedSnapshot.Placement) return true;
-            if (!string.Equals(GetSelectedMonitorTarget(MonitorCombo), AppConfig.NormalizeMonitorTarget(_savedSnapshot.TaskbarMonitorTarget), StringComparison.Ordinal)) return true;
+            ResolveSettingsMonitorSelection(
+                GetSelectedMonitorChoice(MonitorCombo),
+                out string selPrefId,
+                out string selPrefLabel,
+                out bool selTempFallback);
+            if (!string.Equals(selPrefId, (_savedSnapshot.PreferredDisplayId ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(selPrefLabel, (_savedSnapshot.PreferredDisplayLabel ?? string.Empty).Trim(), StringComparison.Ordinal) ||
+                selTempFallback != _savedSnapshot.TemporaryFallbackToPrimary)
+            {
+                return true;
+            }
             var selAlignment = TaskbarAlignmentCombo.SelectedIndex == 1 ? TaskbarAlignment.Right : TaskbarAlignment.Left;
             if (selAlignment != _savedSnapshot.TaskbarAlignment) return true;
             if (!TryParseFlexibleInt(OffsetBox.Text, out int off) || Math.Clamp(off, 0, 7680) != _savedSnapshot.LeftOffsetPx) return true;
@@ -7190,7 +7564,18 @@ namespace LibreBar11.Views
                 SetComboItemText(PlacementCombo, 1, L.T("PlaceLeft"));
                 SetComboItemText(PlacementCombo, 2, L.T("PlaceTray"));
                 LblMonitorText.Text = L.T("LblMonitorTarget");
-                PopulateMonitorCombo(MonitorCombo, MonitorCombo.Items.Count > 0 ? GetSelectedMonitorTarget(MonitorCombo) : _config.TaskbarMonitorTarget);
+                {
+                    var curSetChoice = MonitorCombo.Items.Count > 0 ? GetSelectedMonitorChoice(MonitorCombo) : null;
+                    if (curSetChoice != null)
+                    {
+                        ResolveSettingsMonitorSelection(curSetChoice, out string setId, out string setLbl, out bool setFb);
+                        PopulateMonitorCombo(MonitorCombo, setId, setLbl, setFb);
+                    }
+                    else
+                    {
+                        PopulateMonitorCombo(MonitorCombo, _config.PreferredDisplayId, _config.PreferredDisplayLabel, _config.TemporaryFallbackToPrimary);
+                    }
+                }
                 LblAlignmentText.Text = L.T("LblTaskbarAlignment");
                 SetComboItemText(TaskbarAlignmentCombo, 0, L.T("AlignLeft"));
                 SetComboItemText(TaskbarAlignmentCombo, 1, L.T("AlignRight"));
@@ -7357,7 +7742,18 @@ namespace LibreBar11.Views
                 SetComboItemText(WizPlacementCombo, 1, L.T("PlaceLeft"));
                 SetComboItemText(WizPlacementCombo, 2, L.T("PlaceTray"));
                 WizLblMonitorText.Text = L.T("LblMonitorTarget");
-                PopulateMonitorCombo(WizMonitorCombo, WizMonitorCombo.Items.Count > 0 ? GetSelectedMonitorTarget(WizMonitorCombo) : _config.TaskbarMonitorTarget);
+                {
+                    var curWizChoice = WizMonitorCombo.Items.Count > 0 ? GetSelectedMonitorChoice(WizMonitorCombo) : null;
+                    if (curWizChoice != null)
+                    {
+                        ResolveMonitorSelection(curWizChoice, _config.PreferredDisplayId, _config.PreferredDisplayLabel, out string wizId, out string wizLbl, out bool wizFb);
+                        PopulateMonitorCombo(WizMonitorCombo, wizId, wizLbl, wizFb);
+                    }
+                    else
+                    {
+                        PopulateMonitorCombo(WizMonitorCombo, _config.PreferredDisplayId, _config.PreferredDisplayLabel, _config.TemporaryFallbackToPrimary);
+                    }
+                }
                 UpdateWizardMonitorVisibility();
                 WizLblAlignmentText.Text = L.T("LblTaskbarAlignment");
                 SetComboItemText(WizTaskbarAlignmentCombo, 0, L.T("AlignLeft"));
@@ -7426,54 +7822,169 @@ namespace LibreBar11.Views
                 item.Content = text;
         }
 
-        private void PopulateMonitorCombo(ComboBox combo, string? selectedTarget)
+        private sealed record MonitorComboChoice(string HardwareId, string ModelLabel, bool IsInternal, bool IsConnected);
+
+        private void PopulateMonitorCombo(ComboBox combo, string? preferredId, string? preferredLabel, bool temporaryFallbackToPrimary)
         {
-            string normalized = AppConfig.NormalizeMonitorTarget(selectedTarget);
+            string normPrefId = (preferredId ?? string.Empty).Trim();
+            string normPrefLabel = (preferredLabel ?? string.Empty).Trim();
             var displays = Win32TaskbarHelper.GetConnectedDisplays();
 
             combo.Items.Clear();
 
-            var addedDisplays = new HashSet<int>();
+            var connectedChoices = new List<(MonitorDisplayInfo Display, MonitorComboChoice Choice)>();
+            bool foundPreferredConnected = false;
             foreach (var d in displays)
             {
-                addedDisplays.Add(d.DisplayNumber);
+                var choice = new MonitorComboChoice(d.HardwareId, d.ModelLabel, d.IsInternal, true);
+                connectedChoices.Add((d, choice));
+                if (!string.IsNullOrEmpty(normPrefId) &&
+                    string.Equals(d.HardwareId, normPrefId, StringComparison.OrdinalIgnoreCase))
+                {
+                    foundPreferredConnected = true;
+                }
                 combo.Items.Add(new ComboBoxItem
                 {
-                    Content = L.F("MonitorDisplayFmt", d.DisplayNumber),
-                    Tag = $"display:{d.DisplayNumber}"
+                    Content = L.F("MonitorModelWithNumberFmt", d.ModelLabel, d.DisplayNumber),
+                    Tag = choice
                 });
             }
 
-            if (normalized.StartsWith("display:", StringComparison.Ordinal) &&
-                int.TryParse(normalized.AsSpan(8), out int savedNum) &&
-                !addedDisplays.Contains(savedNum))
+            if (!string.IsNullOrEmpty(normPrefId) && !foundPreferredConnected)
             {
+                string discLabel = !string.IsNullOrEmpty(normPrefLabel)
+                    ? normPrefLabel
+                    : L.T("MonitorGenericDefaultName");
                 combo.Items.Add(new ComboBoxItem
                 {
-                    Content = L.F("MonitorDisplayDisconnectedFmt", savedNum),
-                    Tag = normalized
+                    Content = L.F("MonitorModelDisconnectedFmt", discLabel),
+                    Tag = new MonitorComboChoice(normPrefId, discLabel, false, false)
                 });
             }
 
             int selectedIdx = 0;
-            for (int i = 0; i < combo.Items.Count; i++)
+            if (temporaryFallbackToPrimary && !foundPreferredConnected)
             {
-                if (combo.Items[i] is ComboBoxItem item &&
-                    string.Equals(item.Tag as string, normalized, StringComparison.Ordinal))
+                int internalIdx = -1;
+                int primaryIdx = -1;
+                for (int i = 0; i < connectedChoices.Count; i++)
                 {
-                    selectedIdx = i;
-                    break;
+                    if (internalIdx < 0 && connectedChoices[i].Display.IsInternal) internalIdx = i;
+                    if (primaryIdx < 0 && connectedChoices[i].Display.IsPrimary) primaryIdx = i;
+                }
+                selectedIdx = internalIdx >= 0 ? internalIdx : (primaryIdx >= 0 ? primaryIdx : 0);
+            }
+            else if (!string.IsNullOrEmpty(normPrefId))
+            {
+                for (int i = 0; i < combo.Items.Count; i++)
+                {
+                    if (combo.Items[i] is ComboBoxItem item &&
+                        item.Tag is MonitorComboChoice c &&
+                        string.Equals(c.HardwareId, normPrefId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        selectedIdx = i;
+                        break;
+                    }
                 }
             }
+            else
+            {
+                for (int i = 0; i < connectedChoices.Count; i++)
+                {
+                    if (connectedChoices[i].Display.IsPrimary)
+                    {
+                        selectedIdx = i;
+                        break;
+                    }
+                }
+            }
+
+            if (ReferenceEquals(combo, MonitorCombo))
+            {
+                _initialDefaultMonitorHardwareId =
+                    string.IsNullOrEmpty(normPrefId) && connectedChoices.Count > 0 && selectedIdx >= 0 && selectedIdx < connectedChoices.Count
+                        ? connectedChoices[selectedIdx].Display.HardwareId
+                        : string.Empty;
+            }
+
             if (combo.Items.Count > 0)
                 combo.SelectedIndex = selectedIdx;
         }
 
-        private static string GetSelectedMonitorTarget(ComboBox combo)
+        private void ResolveSettingsMonitorSelection(
+            MonitorComboChoice? choice,
+            out string outPreferredId,
+            out string outPreferredLabel,
+            out bool outTemporaryFallback)
         {
-            if (combo.SelectedItem is ComboBoxItem item && item.Tag is string tag && !string.IsNullOrWhiteSpace(tag))
-                return AppConfig.NormalizeMonitorTarget(tag);
-            return AppConfig.DetectPrimaryDisplayTarget();
+            if (string.IsNullOrWhiteSpace(_savedSnapshot.PreferredDisplayId) &&
+                choice != null &&
+                !string.IsNullOrEmpty(_initialDefaultMonitorHardwareId) &&
+                string.Equals(choice.HardwareId, _initialDefaultMonitorHardwareId, StringComparison.OrdinalIgnoreCase))
+            {
+                outPreferredId = string.Empty;
+                outPreferredLabel = string.Empty;
+                outTemporaryFallback = false;
+                return;
+            }
+
+            ResolveMonitorSelection(
+                choice,
+                _savedSnapshot.PreferredDisplayId,
+                _savedSnapshot.PreferredDisplayLabel,
+                out outPreferredId,
+                out outPreferredLabel,
+                out outTemporaryFallback);
+        }
+
+        private static MonitorComboChoice? GetSelectedMonitorChoice(ComboBox combo)
+        {
+            if (combo.SelectedItem is ComboBoxItem item && item.Tag is MonitorComboChoice choice)
+                return choice;
+            return null;
+        }
+
+        private static void ResolveMonitorSelection(
+            MonitorComboChoice? choice,
+            string? basePreferredId,
+            string? basePreferredLabel,
+            out string outPreferredId,
+            out string outPreferredLabel,
+            out bool outTemporaryFallback)
+        {
+            string baseId = (basePreferredId ?? string.Empty).Trim();
+            string baseLabel = (basePreferredLabel ?? string.Empty).Trim();
+
+            if (choice == null)
+            {
+                outPreferredId = baseId;
+                outPreferredLabel = baseLabel;
+                outTemporaryFallback = false;
+                return;
+            }
+
+            if (!choice.IsConnected)
+            {
+                outPreferredId = choice.HardwareId;
+                outPreferredLabel = choice.ModelLabel;
+                outTemporaryFallback = false;
+                return;
+            }
+
+            if (choice.IsInternal &&
+                !string.IsNullOrEmpty(baseId) &&
+                !string.Equals(baseId, choice.HardwareId, StringComparison.OrdinalIgnoreCase) &&
+                !Win32TaskbarHelper.IsDisplayConnected(baseId))
+            {
+                outPreferredId = baseId;
+                outPreferredLabel = baseLabel;
+                outTemporaryFallback = true;
+                return;
+            }
+
+            outPreferredId = choice.HardwareId;
+            outPreferredLabel = choice.ModelLabel;
+            outTemporaryFallback = false;
         }
 
         private void UpdateWizardMonitorVisibility()
@@ -7483,16 +7994,41 @@ namespace LibreBar11.Views
             Grid.SetColumnSpan(WizPlacementPanel, multiMonitor ? 1 : 3);
         }
 
+        public void SyncDisplaySelectionFromConfig()
+        {
+            _savedSnapshot.PreferredDisplayId = _config.PreferredDisplayId;
+            _savedSnapshot.PreferredDisplayLabel = _config.PreferredDisplayLabel;
+            _savedSnapshot.TemporaryFallbackToPrimary = _config.TemporaryFallbackToPrimary;
+            RefreshMonitorCombos();
+        }
+
         public void RefreshMonitorCombos()
         {
             bool prevInit = _isInitializing;
             _isInitializing = true;
             try
             {
-                string settingsTarget = MonitorCombo.Items.Count > 0 ? GetSelectedMonitorTarget(MonitorCombo) : _config.TaskbarMonitorTarget;
-                string wizTarget = WizMonitorCombo.Items.Count > 0 ? GetSelectedMonitorTarget(WizMonitorCombo) : _config.TaskbarMonitorTarget;
-                PopulateMonitorCombo(MonitorCombo, settingsTarget);
-                PopulateMonitorCombo(WizMonitorCombo, wizTarget);
+                var setChoice = MonitorCombo.Items.Count > 0 ? GetSelectedMonitorChoice(MonitorCombo) : null;
+                if (setChoice != null)
+                {
+                    ResolveSettingsMonitorSelection(setChoice, out string setId, out string setLbl, out bool setFb);
+                    PopulateMonitorCombo(MonitorCombo, setId, setLbl, setFb);
+                }
+                else
+                {
+                    PopulateMonitorCombo(MonitorCombo, _config.PreferredDisplayId, _config.PreferredDisplayLabel, _config.TemporaryFallbackToPrimary);
+                }
+
+                var wizChoice = WizMonitorCombo.Items.Count > 0 ? GetSelectedMonitorChoice(WizMonitorCombo) : null;
+                if (wizChoice != null)
+                {
+                    ResolveMonitorSelection(wizChoice, _config.PreferredDisplayId, _config.PreferredDisplayLabel, out string wizId, out string wizLbl, out bool wizFb);
+                    PopulateMonitorCombo(WizMonitorCombo, wizId, wizLbl, wizFb);
+                }
+                else
+                {
+                    PopulateMonitorCombo(WizMonitorCombo, _config.PreferredDisplayId, _config.PreferredDisplayLabel, _config.TemporaryFallbackToPrimary);
+                }
                 UpdateWizardMonitorVisibility();
             }
             finally
@@ -7816,7 +8352,7 @@ namespace LibreBar11.Views
                     PlacementMode.TaskbarLeftOnly => 1,
                     _ => 2
                 };
-                PopulateMonitorCombo(MonitorCombo, _config.TaskbarMonitorTarget);
+                PopulateMonitorCombo(MonitorCombo, _config.PreferredDisplayId, _config.PreferredDisplayLabel, _config.TemporaryFallbackToPrimary);
                 UpdateWizardMonitorVisibility();
                 TaskbarAlignmentCombo.SelectedIndex = _config.TaskbarAlignment == TaskbarAlignment.Right ? 1 : 0;
                 ThemeCombo.SelectedIndex = _config.Theme switch
@@ -7899,7 +8435,7 @@ namespace LibreBar11.Views
                     PlacementMode.TaskbarLeftOnly => 1,
                     _ => 2
                 };
-                PopulateMonitorCombo(WizMonitorCombo, _config.TaskbarMonitorTarget);
+                PopulateMonitorCombo(WizMonitorCombo, _config.PreferredDisplayId, _config.PreferredDisplayLabel, _config.TemporaryFallbackToPrimary);
                 UpdateWizardMonitorVisibility();
                 WizTaskbarAlignmentCombo.SelectedIndex = _config.TaskbarAlignment == TaskbarAlignment.Right ? 1 : 0;
                 WizOffsetBox.Text = Math.Clamp(_config.LeftOffsetPx, 0, 7680).ToString(CultureInfo.InvariantCulture);
@@ -8325,7 +8861,18 @@ namespace LibreBar11.Views
                 _ => PlacementMode.TrayOnly
             };
             if (WizMonitorPanel.Visibility == Visibility.Visible && WizMonitorCombo.Items.Count > 0)
-                _config.TaskbarMonitorTarget = AppConfig.NormalizeMonitorTarget(GetSelectedMonitorTarget(WizMonitorCombo));
+            {
+                ResolveMonitorSelection(
+                    GetSelectedMonitorChoice(WizMonitorCombo),
+                    _config.PreferredDisplayId,
+                    _config.PreferredDisplayLabel,
+                    out string wizPrefId,
+                    out string wizPrefLabel,
+                    out bool wizTempFallback);
+                _config.PreferredDisplayId = wizPrefId;
+                _config.PreferredDisplayLabel = wizPrefLabel;
+                _config.TemporaryFallbackToPrimary = wizTempFallback;
+            }
             _config.TaskbarAlignment = WizTaskbarAlignmentCombo.SelectedIndex == 1
                 ? TaskbarAlignment.Right
                 : TaskbarAlignment.Left;
@@ -8740,7 +9287,7 @@ namespace LibreBar11.Views
                 }
             }
             double axisFs = Resources["FsChartAxis"] is double ax ? ax : 9.5;
-            string chartSig = $"{(int)Math.Round(w)}x{(int)Math.Round(h)}|{_isDarkTheme}|{useMmol}|{chartHours}|{_config.TargetLowMgDl}|{_config.TargetHighMgDl}|{windowStart.ToUnixTimeSeconds() / 60}|{windowEnd.ToUnixTimeSeconds() / 60}|{history.Count}|{ptsHash}|{axisFs:0.0}|{predAvailable}|{(predAvailable ? Math.Round(predMgDl, 1) : 0):0.0}|{predClampedHorizon}";
+            string chartSig = $"{(int)Math.Round(w)}x{(int)Math.Round(h)}|{_isDarkTheme}|{useMmol}|{chartHours}|{_config.TargetLowMgDl}|{_config.TargetHighMgDl}|{_config.LowThresholdMgDl}|{_config.HighThresholdMgDl}|{windowStart.ToUnixTimeSeconds() / 60}|{windowEnd.ToUnixTimeSeconds() / 60}|{history.Count}|{ptsHash}|{axisFs:0.0}|{predAvailable}|{(predAvailable ? Math.Round(predMgDl, 1) : 0):0.0}|{predClampedHorizon}";
             if (chartSig == _lastChartSignature && TrendCanvas.Children.Count > 0)
                 return;
             _lastChartSignature = chartSig;
@@ -8816,6 +9363,11 @@ namespace LibreBar11.Views
                     double v = minRound + i * stepMg;
                     yTicks.Add((v, ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture)));
                 }
+            }
+
+            double UnclampedYForMg(double mg)
+            {
+                return padTop + plotH - ((mg - minVal) / Math.Max(1.0, maxVal - minVal) * plotH);
             }
 
             double YForMg(double mg)
@@ -8903,21 +9455,31 @@ namespace LibreBar11.Views
                 hourIdx++;
             }
 
-            TrendCanvas.Children.Add(new Line
+            double highAlarmY = UnclampedYForMg(_config.HighThresholdMgDl);
+            if (_config.HighThresholdMgDl >= minVal && _config.HighThresholdMgDl <= maxVal)
             {
-                X1 = padLeft, Y1 = targetHighY, X2 = w - padRight, Y2 = targetHighY,
-                Stroke = ChartTargetHighBrush,
-                StrokeThickness = 1,
-                StrokeDashArray = ChartTargetDash
-            });
+                double clampedHighY = Math.Clamp(highAlarmY, padTop, padTop + plotH);
+                TrendCanvas.Children.Add(new Line
+                {
+                    X1 = padLeft, Y1 = clampedHighY, X2 = w - padRight, Y2 = clampedHighY,
+                    Stroke = ChartTargetHighBrush,
+                    StrokeThickness = 1,
+                    StrokeDashArray = ChartTargetDash
+                });
+            }
 
-            TrendCanvas.Children.Add(new Line
+            double lowAlarmY = UnclampedYForMg(_config.LowThresholdMgDl);
+            if (_config.LowThresholdMgDl >= minVal && _config.LowThresholdMgDl <= maxVal)
             {
-                X1 = padLeft, Y1 = targetLowY, X2 = w - padRight, Y2 = targetLowY,
-                Stroke = ChartTargetLowBrush,
-                StrokeThickness = 1,
-                StrokeDashArray = ChartTargetDash
-            });
+                double clampedLowY = Math.Clamp(lowAlarmY, padTop, padTop + plotH);
+                TrendCanvas.Children.Add(new Line
+                {
+                    X1 = padLeft, Y1 = clampedLowY, X2 = w - padRight, Y2 = clampedLowY,
+                    Stroke = ChartTargetLowBrush,
+                    StrokeThickness = 1,
+                    StrokeDashArray = ChartTargetDash
+                });
+            }
 
             if (history.Count >= 2)
             {
@@ -9602,7 +10164,14 @@ namespace LibreBar11.Views
                 1 => PlacementMode.TaskbarLeftOnly,
                 _ => PlacementMode.TrayOnly
             };
-            _config.TaskbarMonitorTarget = AppConfig.NormalizeMonitorTarget(GetSelectedMonitorTarget(MonitorCombo));
+            ResolveSettingsMonitorSelection(
+                GetSelectedMonitorChoice(MonitorCombo),
+                out string savedPrefId,
+                out string savedPrefLabel,
+                out bool savedTempFallback);
+            _config.PreferredDisplayId = savedPrefId;
+            _config.PreferredDisplayLabel = savedPrefLabel;
+            _config.TemporaryFallbackToPrimary = savedTempFallback;
             _config.TaskbarAlignment = TaskbarAlignmentCombo.SelectedIndex == 1
                 ? TaskbarAlignment.Right
                 : TaskbarAlignment.Left;
@@ -10599,6 +11168,7 @@ namespace LibreBar11
                 TargetTaskbarHwnd = display.TaskbarHwnd,
                 TargetMonitorHandle = display.MonitorHandle,
                 TargetDisplayNumber = display.DisplayNumber,
+                TargetHardwareId = display.HardwareId,
                 TargetMonitorDpi = Win32TaskbarHelper.GetMonitorEffectiveDpi(display.MonitorHandle, display.TaskbarHwnd),
                 IsSecondaryTaskbar = !display.IsPrimary
             };
@@ -10629,9 +11199,16 @@ namespace LibreBar11
             _isSyncingWidgets = true;
             try
             {
+                bool clearedTempFallback = false;
                 var targets = _config.Placement == PlacementMode.TrayOnly
                     ? new List<MonitorDisplayInfo>()
-                    : Win32TaskbarHelper.GetTargetDisplays(_config.TaskbarMonitorTarget);
+                    : Win32TaskbarHelper.ResolveTargetDisplays(_config, out clearedTempFallback);
+
+                if (clearedTempFallback)
+                {
+                    try { _config.Save(); } catch { }
+                    _flyout?.SyncDisplaySelectionFromConfig();
+                }
 
                 var remainingExisting = new List<TaskbarWidgetWindow>(_widgets);
                 var nextWidgets = new List<TaskbarWidgetWindow>();
@@ -10659,7 +11236,7 @@ namespace LibreBar11
 
                         if (candidate.TargetTaskbarHwnd == display.TaskbarHwnd &&
                             candidate.TargetMonitorHandle == display.MonitorHandle &&
-                            candidate.TargetDisplayNumber == display.DisplayNumber &&
+                            string.Equals(candidate.TargetHardwareId, display.HardwareId, StringComparison.OrdinalIgnoreCase) &&
                             candidate.TargetMonitorDpi == targetDpi &&
                             dpiVisualMatches)
                         {
@@ -10671,6 +11248,7 @@ namespace LibreBar11
 
                     if (match != null)
                     {
+                        match.TargetDisplayNumber = display.DisplayNumber;
                         match.IsSecondaryTaskbar = !display.IsPrimary;
                         match.RefreshTranslations();
                         nextWidgets.Add(match);
@@ -10836,9 +11414,9 @@ namespace LibreBar11
 
         private void OnDisplayTopologyChanged()
         {
-            _flyout?.RefreshMonitorCombos();
             _lastWidgetSignature = string.Empty;
             SyncWidgetInstances();
+            _flyout?.RefreshMonitorCombos();
             RenderVisualState();
             UpdateTaskbarPosition(forceAnchor: true);
         }
@@ -11051,6 +11629,7 @@ namespace LibreBar11
 
             _config = AppConfig.Load();
             L.SetLanguage(_config.Language);
+            Win32TaskbarHelper.MigrateLegacyMonitorTarget(_config);
 
             if (!_config.DisclaimerAccepted)
             {
@@ -12542,7 +13121,8 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.15-beta)
+4. FUNKCE APLIKACE (v1.3.16-beta)
+   - Přesné vykreslení horní oranžové a dolní červené přerušované čáry v grafu podle skutečně nastavených prahů alarmů (s korektním oříznutím mimo rozsah osy Y v mmol/l i mg/dl) a spolehlivá hardwarová identifikace připojených monitorů přes Win32 QueryDisplayConfig (včetně podpory režimu „Pouze druhá obrazovka“ a ochrany uloženého preferovaného monitoru při připojení cizí obrazovky nebo televize).
    - Plynulé předání okna po aktualizaci (okno se zprávou „Spouštím aktualizovanou aplikaci.“ zůstává viditelné až do otevření nové verze), lehký mini-splash „Spouštím aplikaci“ při běžném spuštění a spolehlivé zavření okna novinek klikem mimo něj i bez aktivního fokusu po spuštění.
    - Jednotné AppUserModelID při startu procesu (připnutá ikona na hlavním panelu Windows 11 zůstává společná napříč aktualizacemi), aktivace existujícího hlavního okna při opakovaném spuštění, ručně spouštěná aktualizace portable EXE jedním kliknutím s ověřením velikosti, SHA-256 a MZ hlavičky a automatické otevření hlavního okna po dokončení aktualizace.
    - Rychlejší načtení čerstvých dat po probuzení ze spánku či hibernace (až 3 pokusy během prvních vteřin), postupný backoff při opakovaných výpadcích sítě nebo HTTP 429, spolehlivé odlišení dočasného výpadku připojení od chyby přihlášení se zachováním uloženého účtu a ochrana aktivního odložení alarmu či potvrzené predikce při procházení Nastavení před uložením.

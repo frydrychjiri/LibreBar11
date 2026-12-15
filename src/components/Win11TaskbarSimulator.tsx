@@ -163,7 +163,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [aboutUpdateChecked, setAboutUpdateChecked] = useState(false);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.14');
+  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.15' | '1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.15');
   const [simUpdateAvailable, setSimUpdateAvailable] = useState(false);
   const [simUpdateStage, setSimUpdateStage] = useState<'idle' | 'downloading' | 'restarting'>('idle');
   const [simDownloadPct, setSimDownloadPct] = useState(0);
@@ -583,6 +583,17 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
       idx += 1;
     }
 
+    const unclampedYFor = (mg: number) =>
+      padT + plotH - ((mg - minMg) / Math.max(1, maxMg - minMg)) * plotH;
+    const highAlarmY =
+      config.highThresholdMgDl >= minMg && config.highThresholdMgDl <= maxMg
+        ? Math.max(padT, Math.min(padT + plotH, unclampedYFor(config.highThresholdMgDl)))
+        : null;
+    const lowAlarmY =
+      config.lowThresholdMgDl >= minMg && config.lowThresholdMgDl <= maxMg
+        ? Math.max(padT, Math.min(padT + plotH, unclampedYFor(config.lowThresholdMgDl)))
+        : null;
+
     return {
       w,
       h,
@@ -595,6 +606,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
       predictionCoord,
       targetLowY: yFor(config.targetLowMgDl),
       targetHighY: yFor(config.targetHighMgDl),
+      highAlarmY,
+      lowAlarmY,
       yTicks: rawTicks.map((t) => ({ y: yFor(t.mg), label: t.label })),
       hours,
     };
@@ -603,6 +616,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     config.chartHours,
     config.targetLowMgDl,
     config.targetHighMgDl,
+    config.lowThresholdMgDl,
     config.highThresholdMgDl,
     config.predictiveHorizonMinutes,
     config.unit,
@@ -902,7 +916,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.3.15-beta')}
+              {s.whatsNewBadge('v1.3.16-beta')}
             </button>
             <button
               type="button"
@@ -1024,10 +1038,12 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
               onChange={(e) => onConfigChange({ taskbarMonitorTarget: e.target.value })}
               className="w-full h-9.5 px-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2D5F8B] disabled:cursor-not-allowed"
             >
-              <option value="display:1">{s.monitorDisplayFmt(1)}</option>
+              <option value="display:1">{s.monitorModelWithNumberFmt(s.monitorInternalDefaultName, 1)}</option>
               {(simMonitorCount === 2 || config.taskbarMonitorTarget === 'display:2') && (
                 <option value="display:2">
-                  {simMonitorCount === 2 ? s.monitorDisplayFmt(2) : s.monitorDisplayDisconnectedFmt(2)}
+                  {simMonitorCount === 2
+                    ? s.monitorModelWithNumberFmt('LG UltraWide', 2)
+                    : s.monitorModelDisconnectedFmt('LG UltraWide')}
                 </option>
               )}
             </select>
@@ -1750,8 +1766,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                     : 'bg-white border-slate-200 text-slate-900'
                                 }`}
                               >
-                                <option value="display:1">{s.monitorDisplayFmt(1)}</option>
-                                <option value="display:2">{s.monitorDisplayFmt(2)}</option>
+                                <option value="display:1">{s.monitorModelWithNumberFmt(s.monitorInternalDefaultName, 1)}</option>
+                                <option value="display:2">{s.monitorModelWithNumberFmt('LG UltraWide', 2)}</option>
                               </select>
                             </div>
                           )}
@@ -2303,7 +2319,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         {simUpdateAvailable ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.16-beta' : '1.4.0')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.17-beta' : '1.4.0')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -2340,10 +2356,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                                {s.whatsNewBadge('v1.3.15-beta')}
+                                {s.whatsNewBadge('v1.3.16-beta')}
                               </span>
                               <div className="flex items-center gap-1 text-[10px]">
-                                {(['1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
+                                {(['1.3.15', '1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
                                   <button
                                     key={ver}
                                     type="button"
@@ -2368,7 +2384,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'
                               }`}
                             >
-                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.15').map((entry) => (
+                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.16').map((entry) => (
                                 <div key={entry.version} className="space-y-1">
                                   <div className={`font-semibold ${isDarkTaskbar ? 'text-[#60A5FA]' : 'text-[#2D5F8B]'}`}>
                                     {s.whatsNewVersionHeader(entry.version)}
@@ -2452,6 +2468,30 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 </g>
                               );
                             })}
+                            {miniChart.highAlarmY !== null && (
+                              <line
+                                x1={miniChart.padL}
+                                y1={miniChart.highAlarmY}
+                                x2={miniChart.w - miniChart.padR}
+                                y2={miniChart.highAlarmY}
+                                stroke="#F59E0B"
+                                strokeWidth={1}
+                                strokeDasharray="4 4"
+                                strokeOpacity={0.65}
+                              />
+                            )}
+                            {miniChart.lowAlarmY !== null && (
+                              <line
+                                x1={miniChart.padL}
+                                y1={miniChart.lowAlarmY}
+                                x2={miniChart.w - miniChart.padR}
+                                y2={miniChart.lowAlarmY}
+                                stroke="#F43F5E"
+                                strokeWidth={1}
+                                strokeDasharray="4 4"
+                                strokeOpacity={0.65}
+                              />
+                            )}
                             <path
                               d={miniChart.path}
                               fill="none"
@@ -2709,12 +2749,12 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                       : 'bg-white border-slate-200 text-slate-900'
                                   }`}
                                 >
-                                  <option value="display:1">{s.monitorDisplayFmt(1)}</option>
+                                  <option value="display:1">{s.monitorModelWithNumberFmt(s.monitorInternalDefaultName, 1)}</option>
                                   {(simMonitorCount === 2 || config.taskbarMonitorTarget === 'display:2') && (
                                     <option value="display:2">
                                       {simMonitorCount === 2
-                                        ? s.monitorDisplayFmt(2)
-                                        : s.monitorDisplayDisconnectedFmt(2)}
+                                        ? s.monitorModelWithNumberFmt('LG UltraWide', 2)
+                                        : s.monitorModelDisconnectedFmt('LG UltraWide')}
                                     </option>
                                   )}
                                 </select>
@@ -3794,7 +3834,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.3.15-beta <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.3.16-beta <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -3822,7 +3862,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                     ? s.updateStatusDownloading(simDownloadPct)
                                     : simUpdateStage === 'restarting'
                                       ? s.updateStatusRestarting
-                                      : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.16-beta' : 'v1.4.0')}
+                                      : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.17-beta' : 'v1.4.0')}
                                 </div>
                                 <button
                                   type="button"
@@ -3835,7 +3875,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               </div>
                             ) : config.includeBetaUpdates ? (
                               <div className="text-emerald-500 font-medium">
-                                {s.updateUpToDate('v1.3.15-beta')}
+                                {s.updateUpToDate('v1.3.16-beta')}
                               </div>
                             ) : (
                               <>
@@ -3843,7 +3883,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   {s.updateUpToDateMainOnly('v1.3.0')}
                                 </div>
                                 <div className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}>
-                                  {s.updateBetaAvailableHint('v1.3.15-beta')}
+                                  {s.updateBetaAvailableHint('v1.3.16-beta')}
                                 </div>
                               </>
                             )}
@@ -4367,7 +4407,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
               <span>Hledat</span>
             </div>
             {simMonitorCount === 2 && (
-              <span className="text-[10px] font-mono opacity-55 pl-1">{s.monitorDisplayFmt(1)}</span>
+              <span className="text-[10px] font-mono opacity-55 pl-1">{s.monitorModelWithNumberFmt(s.monitorInternalDefaultName, 1)}</span>
             )}
           </div>
 
@@ -4430,7 +4470,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 }`}
                 title="Shell_SecondaryTrayWnd"
               >
-                {s.monitorDisplayFmt(2)}
+                {s.monitorModelWithNumberFmt('LG UltraWide', 2)}
               </span>
               {config.placementMode !== 'tray_only' &&
                 config.widgetTaskbarSide === 'left' &&
