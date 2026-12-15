@@ -201,6 +201,49 @@ export function computeEffectiveTrendCode(params: {
   return official;
 }
 
+export function computeLatestDeltaMgDl(
+  currentMgDl: number,
+  currentTimestampMs: number,
+  history: GlucosePoint[],
+): { hasDelta: boolean; deltaMgDl: number } {
+  let bestDist = Number.POSITIVE_INFINITY;
+  let bestMgDl: number | null = null;
+
+  let fallbackElapsed = Number.POSITIVE_INFINITY;
+  let fallbackMgDl: number | null = null;
+
+  for (const pt of history) {
+    if (!Number.isFinite(pt.mgdl) || pt.mgdl <= 0) continue;
+    const elapsedMin = (currentTimestampMs - pt.timestamp) / 60_000;
+    if (elapsedMin <= 0.5) continue;
+
+    if (elapsedMin >= 2.0 && elapsedMin <= 8.5) {
+      const dist = Math.abs(elapsedMin - 5.0);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestMgDl = pt.mgdl;
+      }
+    } else if (elapsedMin <= 35.0) {
+      const dist = Math.abs(elapsedMin - 5.0);
+      if (dist < fallbackElapsed) {
+        fallbackElapsed = elapsedMin;
+        fallbackMgDl = pt.mgdl;
+      }
+    }
+  }
+
+  if (bestMgDl !== null) {
+    return { hasDelta: true, deltaMgDl: Math.round(currentMgDl - bestMgDl) };
+  }
+  if (fallbackMgDl !== null && fallbackElapsed > 0.5) {
+    return {
+      hasDelta: true,
+      deltaMgDl: Math.round((currentMgDl - fallbackMgDl) * (5.0 / fallbackElapsed)),
+    };
+  }
+  return { hasDelta: false, deltaMgDl: 0 };
+}
+
 export function getAlarmDirection(
   mgdl: number,
   lowThresholdMgDl: number,

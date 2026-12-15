@@ -19,6 +19,7 @@ import {
   classifyGlycemia,
   computeEffectiveTrendCode,
   computeGlucosePrediction,
+  computeLatestDeltaMgDl,
   computeTimeInRange,
   filterPointsByHours,
   formatDeltaValue,
@@ -391,10 +392,13 @@ export default function App() {
   }, [liveSession, handleRefreshLlu, config.pollIntervalSec]);
 
   const currentPoint = points[points.length - 1];
-  const prevPoint = points[points.length - 2];
   const currentMgDl = currentPoint ? currentPoint.mgdl : 104;
-  const hasDelta = Boolean(currentPoint && prevPoint);
-  const deltaMgDl = currentPoint && prevPoint ? currentPoint.mgdl - prevPoint.mgdl : 0;
+  const deltaInfo = computeLatestDeltaMgDl(
+    currentMgDl,
+    currentPoint ? currentPoint.timestamp : sensorMeta.lastUpdatedAt,
+    points,
+  );
+  const deltaMgDl = deltaInfo.deltaMgDl;
 
   const activeAlarm = getAlarmDirection(
     currentMgDl,
@@ -503,12 +507,8 @@ export default function App() {
       return;
     }
     if (activeAlarm !== 'none') {
-      if (currentMgDl <= config.lowThresholdMgDl && lowPredictiveAck) {
-        setLowPredictiveAck(false);
-      }
-      if (currentMgDl >= config.highThresholdMgDl && highPredictiveAck) {
-        setHighPredictiveAck(false);
-      }
+      if (lowPredictiveAck) setLowPredictiveAck(false);
+      if (highPredictiveAck) setHighPredictiveAck(false);
       return;
     }
     if (!config.enablePredictiveAlarms || !prediction.available) {
@@ -788,7 +788,7 @@ export default function App() {
                   </span>
                   <span className="text-slate-600 ml-2">
                     {isAlarmAcknowledged
-                      ? '· Alarm odložen do dalšího překročení prahu alarmu'
+                      ? '· Alarm odložen (Odložit)'
                       : isAlarmSnoozed && snoozeUntilMs
                         ? `· Alarm je odložen do ${new Date(snoozeUntilMs).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })} (znovu upozorní za cca ${Math.max(1, Math.ceil((snoozeUntilMs - nowMs) / 60_000))} min)`
                         : '· Překročen nastavený práh alarmu'}
@@ -808,7 +808,7 @@ export default function App() {
                       onClick={handleAcknowledgeAlarm}
                       className="px-4 py-2 text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      Odložit do dalšího překročení prahu alarmu
+                      Odložit
                     </button>
                   </div>
                 )}
@@ -874,7 +874,7 @@ export default function App() {
                 <div className="text-xs font-medium text-slate-500">Trend a změna</div>
                 <div className="mt-2 text-2xl font-semibold text-slate-900">{trend.label}</div>
                 <div className="mt-2 text-xs font-mono tabular-nums text-slate-500">
-                  Delta: {formatDeltaValue(deltaMgDl, config.unit)} za 15 min
+                  Delta: {formatDeltaValue(deltaMgDl, config.unit)}
                 </div>
               </div>
 
@@ -996,7 +996,7 @@ export default function App() {
             currentMgDl={currentMgDl}
             trendCode={trendCode}
             deltaMgDl={deltaMgDl}
-            hasDelta={hasDelta}
+            hasDelta={deltaInfo.hasDelta}
             lastUpdatedAt={sensorMeta.lastUpdatedAt}
             sensorDaysActive={sensorMeta.daysActive}
             sensorDaysTotal={config.sensorDurationDays}

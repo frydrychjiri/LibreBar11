@@ -4,6 +4,23 @@
 
 ---
 
+## [1.3.17-beta] - 2026-12-15
+- **Plynulé posouvání na touchpadu v Nastavení, nápovědě, přehledu novinek i kartě O aplikaci**
+  - Všech šest obsahových prvků `ScrollViewer` v `FlyoutWindow.xaml` (`WhatsNewBodyList`, `UpdatePanelChangesList`, `SettingsScrollViewer`, `SettingsHelpScrollViewer`, `AboutPanel`, `WizardPanel`) nyní ošetřuje událost `PreviewMouseWheel` přes `OnScrollViewerPreviewMouseWheel`, která přepočítává posun přímo úměrně `e.Delta` (`e.Delta * 0.4`, s ořezem do `[0, ScrollableHeight]` a `e.Handled = true`), takže přesný touchpad Windows s malými kroky posouvá plynule bez skoků.
+- **Zkrácená volba odložení alarmu na „Odložit“ a srozumitelnější nápověda u alarmů**
+  - Dlouhý popis volby odložení do dalšího překročení prahu byl napříč bannerem, nabídkou odložení (`AlarmMenuWindow`) i kontextovou nabídkou sjednocen ve všech 6 jazycích (`Odložit` / `Odložiť` / `Odłóż` / `Snooze` / `Schlummern` / `Posponer`).
+  - V nápovědě `?` u sekce *Alarmy* (`HelpAlarmsSnoozeB2Mmol` / `HelpAlarmsSnoozeB2Mgdl`) byl text nahrazen stručným vysvětlením funkce volby *Odložit* až do návratu glykémie mezi prahy alarmů a jejího opětovného překročení.
+- **Přehlednější první spuštění: informace o chodu na hlavním panelu před právním upozorněním s odpočtem**
+  - Modální okno `DisclaimerDialogWindow` při úplně prvním spuštění nově otevírá nejprve krok s návodem, jak LibreBar 11 běží v hlavním panelu a oznamovací oblasti a jak jej ovládat (`StartupInfoTitle` / `StartupInfoBody` s okamžitě aktivním tlačítkem `Pokračovat`), a teprve po něm zobrazuje dlouhé zdravotní a právní upozornění s 5sekundovým odpočtem na tlačítku souhlasu (`DispatcherTimer`, tlačítko `AcceptButton` je během odpočtu zamknuté).
+- **Kompaktní jednořádkový banner predikce se směrem, výraznější prediktivní křivka bez tečky a absolutní přednost standardních alarmů**
+  - Text banneru prediktivního alarmu nově začíná obrysovým trojúhelníkem podle směru (`△` pro vysokou predikci, `▽` pro nízkou) a `AlarmBanner` v `FlyoutWindow` řadí text i tlačítko `Potvrdit` úsporně na jeden vodorovný řádek, zatímco standardní prahové alarmy si zachovávají dvouřádkové rozvržení.
+  - Přerušovaná predikční křivka v `FlyoutWindow.DrawChart` používá výraznější barvy (`#06B6D4` v tmavém a `#8B5CF6` ve světlém motivu; banner a modrá pilulka widgetu zůstávají `#2D5F8B`) a vykresluje se čistě bez koncového dutého kroužku.
+  - Při jakémkoliv aktivním překročení prahu standardního alarmu (`_activeAlarmKind != AlarmKind.None` — blikajícím, odloženém časově i do dalšího překročení nebo při vypnutém blikání) má standardní alarm absolutní přednost a `App.UpdatePredictiveAlarmState()` (s pojistkou v `TaskbarWidgetWindow.UpdateDisplay`) vynuluje aktivní predikci i příznaky potvrzení `_isLowPredictiveAcknowledged` / `_isHighPredictiveAcknowledged`.
+- **Přesnější výpočet 5minutové delty glykémie**
+  - `GlucoseReading.UpdateDeltaFromHistory()` (volaná v `LibreLinkUpClient.FetchLatestAsync` i `App.MergeHistory24h`) nově namísto prostého odečtu posledních dvou bodů `graphData` vybírá z historie referenční bod v okně `2,0–8,5 min` nejblíže `5,0 min` před aktuálním čtením (s nouzovým přepočtem na `5 min` při řídkých bodech do `35 min`).
+- **Spolehlivější průběh aktualizace bez zasekávání na 100 % před restartem**
+  - Pod tlačítkem aktualizace v banneru karty *Data* i v záložce *O aplikaci* se nově zobrazuje tenký indikátor průběhu (`UpdatePanelProgressBar`, `AboutUpdateProgressBar`), proces je rozdělen na samostatné stažení (`UpdateCheckerService.DownloadExeUpdateAsync` s ošetřením neznámé `ContentLength`), zřetelnou fázi ověření (`SetUpdateVerifyingStatus` — *Ověřuji a připravuji aktualizaci…*, sdílený přístup `FileShare.ReadWrite | FileShare.Delete` v `VerifyExeFileAsync` proti zámkům antiviru a opakování přesunů `.old`/`.new` mimo UI vlákno přes `Task.Run` a `RetryFileOperationAsync`) a následné krátce zobrazené hlášení *Restartuji aplikaci* před spuštěním `--after-update`.
+
 ## [1.3.16-beta] - 2026-12-15
 - **Opraveno vykreslování oranžové a červené přerušované čáry v grafu podle skutečných prahů alarmů**
   - V `FlyoutWindow.DrawChart` byly obě vodorovné přerušované čáry dosud chybně vázány na `targetHighY` a `targetLowY`; nyní horní oranžová čára (`ChartTargetHighBrush`) odpovídá `HighThresholdMgDl` a dolní červená čára (`ChartTargetLowBrush`) odpovídá `LowThresholdMgDl` pro obě jednotky (`mmol/l` i `mg/dl`), zatímco zelené podbarvené pásmo nadále sleduje `TargetLowMgDl` / `TargetHighMgDl`.

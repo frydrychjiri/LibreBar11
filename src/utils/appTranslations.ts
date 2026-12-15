@@ -223,6 +223,7 @@ export interface AppStrings {
   checkUpdatesBtn: string;
   btnDownloadNewVersion: string;
   updateStatusDownloading: (pct: number) => string;
+  updateStatusVerifying: string;
   updateStatusRestarting: string;
   updateInstallError: string;
   updatePanelHeadline: (ver: string) => string;
@@ -234,9 +235,13 @@ export interface AppStrings {
   updateUpToDateMainOnly: (ver: string) => string;
   updateBetaAvailableHint: (betaVer: string) => string;
   updateAvailable: (ver: string) => string;
+  startupInfoTitle: string;
+  startupInfoBody: string;
+  startupInfoContinueBtn: string;
   disclaimerModalTitle: string;
   disclaimerModalBody: string;
   disclaimerModalButton: string;
+  disclaimerModalCountdownButton: (sec: number) => string;
   legalTitle: string;
   legalMedicalLead: string;
   legalMedicalBody: string;
@@ -367,7 +372,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     sensorRemMin5Plus: (n) => `zbývá ${n} minut`,
     alarmLowTitle: 'Alarm nízké glykémie',
     alarmHighTitle: 'Alarm vysoké glykémie',
-    snoozeAlarm: 'Odložit do dalšího překročení prahu alarmu',
+    snoozeAlarm: 'Odložit',
     snoozeUntilNormalSub: 'Nebliká při kolísání za prahem; znovu upozorní až po překročení prahu alarmu',
     snoozeForMin: (m) => `Odložit alarm na ${m} min`,
     btnSnoozeMinutesShort: (m) => `Odložit na ${m} min`,
@@ -376,8 +381,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmSnoozedUntilNormalBanner: 'Alarm je odložený do dalšího překročení prahu alarmu.',
     alarmSnoozedTimedBanner: (u, r) => `Alarm je aktuálně odložen do ${u} (znovu upozorní za cca ${r} min).`,
     alarmBlinkingBanner: 'Blikání je aktivní. Vyberte režim odložení nebo klikněte na widget.',
-    predictiveBannerLow: (val, unit, min) => `Predikce nízké glykémie (cca ${val} ${unit} za ${min} min)`,
-    predictiveBannerHigh: (val, unit, min) => `Predikce vysoké glykémie (cca ${val} ${unit} za ${min} min)`,
+    predictiveBannerLow: (val, unit, min) => `▽ Predikce nízké glykémie (cca ${val} ${unit} za ${min} min)`,
+    predictiveBannerHigh: (val, unit, min) => `△ Predikce vysoké glykémie (cca ${val} ${unit} za ${min} min)`,
     confirmBtn: 'Potvrdit',
     secConnectionTitle: 'Připojení LibreLinkUP (účet sledujícího)',
     connected: 'Připojeno',
@@ -510,6 +515,16 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Přehled změn po aktualizaci',
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.17',
+        bullets: [
+          'Plynulé posouvání na touchpadu: procházení nastavení, nápovědy i záložky O aplikaci je nyní plynulé bez rychlého přeskakování na přesném touchpadu Windows.',
+          'Sjednocené odložení „Odložit“ a přednost standardních alarmů: volba odložení byla zkrácena na „Odložit“ s jasnějším vysvětlením v nápovědě a standardní alarm má při překročení prahu vždy přednost před prediktivním upozorněním.',
+          'Přehlednější první spuštění: před právním upozorněním s odpočtem se nejprve ukáže stručná informace, jak aplikace na hlavním panelu funguje a jak ji ovládat.',
+          'Vylepšená predikce a přesnější delta: prediktivní banner zobrazuje směr (△ / ▽) úsporně na jednom řádku, přerušovaná křivka predikce má výraznější barvu bez koncové tečky a delta lépe odpovídá 5minutové změně.',
+          'Spolehlivější průběh aktualizace: stahování nově ukazuje tenký indikátor průběhu i krok ověření bez zasekávání na 100 % před restartem.',
+        ],
+      },
       {
         version: '1.3.16',
         bullets: [
@@ -662,7 +677,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     checkUpdatesBtn: 'Zkontrolovat aktualizace',
     btnDownloadNewVersion: 'Stáhnout a nainstalovat',
     updateStatusDownloading: (pct) => `Stahuji aktualizaci (${pct} %)`,
-    updateStatusRestarting: 'Spouštím aktualizovanou aplikaci.',
+    updateStatusVerifying: 'Ověřuji a připravuji aktualizaci…',
+    updateStatusRestarting: 'Restartuji aplikaci',
     updateInstallError: 'Aktualizaci se nepodařilo dokončit. Novou verzi si prosím stáhněte a nainstalujte ručně ze stránky projektu na GitHubu.',
     updatePanelHeadline: (ver) => `Je dostupná aktualizace na verzi ${ver}.`,
     updatePanelChangesIntro: 'Tato verze obsahuje následující změny:',
@@ -673,9 +689,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateUpToDateMainOnly: (ver) => `✓ Používáte nejnovější hlavní verzi (${ver}).`,
     updateBetaAvailableHint: (betaVer) => `ℹ K dispozici je testovací verze ${betaVer}. Chcete-li ji vyzkoušet, zapněte v Nastavení zahrnutí testovacích (beta) verzí.`,
     updateAvailable: (ver) => `★ Nová verze ke stažení: ${ver}`,
+    startupInfoTitle: 'Jak LibreBar 11 funguje na hlavním panelu',
+    startupInfoBody:
+      'Po dokončení nastavení poběží LibreBar 11 nenápadně přímo na hlavním panelu Windows 11 a v oznamovací oblasti u hodin.\n\n• Levým kliknutím na widget nebo ikonu u hodin otevřete přehled, graf i nastavení.\n• Pravým kliknutím zobrazíte rychlou nabídku pro aktualizaci dat, nastavení nebo ukončení.\n• Při sledování videa nebo hraní přes celou obrazovku se widget automaticky skryje.',
+    startupInfoContinueBtn: 'Pokračovat',
     disclaimerModalTitle: 'Důležité upozornění před prvním použitím',
     disclaimerModalBody: 'LibreBar11 není zdravotnický prostředek a zobrazené hodnoty mohou být zpožděné nebo nedostupné. Nikdy podle nich nedávkujte inzulín – před každým léčebným rozhodnutím vždy ověřte glykémii oficiální aplikací, čtečkou nebo glukometrem. Vaše přihlašovací údaje slouží pouze pro přímé spojení se službou LibreLinkUp a nikam se neodesílají.',
     disclaimerModalButton: 'Rozumím a souhlasím',
+    disclaimerModalCountdownButton: (sec) => `Rozumím a souhlasím (${sec} s)`,
     legalTitle: 'Právní upozornění, ochrana soukromí a vyloučení odpovědnosti',
     legalMedicalLead: 'Zdravotní upozornění: ',
     legalMedicalBody: 'LibreBar11 je nezávislý informační nástroj určený výhradně pro přehledové zobrazení dat a není certifikovaným zdravotnickým prostředkem. Aplikace nenahrazuje oficiální aplikaci FreeStyle LibreLink, čtečku ani odbornou lékařskou péči. Zobrazené hodnoty jsou přebírány ze služby LibreLinkUp a mohou být zpožděné, neúplné nebo nedostupné z důvodu výpadku sítě či služeb třetích stran. Nikdy nepoužívejte údaje z této aplikace jako jediný podklad pro rozhodování o léčbě nebo dávkování inzulínu – před každým léčebným zásahem vždy ověřte hodnotu glykémie oficiální aplikací, čtečkou nebo měřením z krve. Autor aplikace nenese žádnou odpovědnost za případnou újmu na zdraví či jiné škody vzniklé v důsledku používání tohoto softwaru nebo spoléhání se na jím zobrazená data.',
@@ -755,8 +776,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsTargetB2: 'Prahy alarmů jsou zcela nezávislé — můžete si je nastavit těsně před hranice cílového rozmezí (např. jako včasné varování při poklesu/nárůstu) nebo naopak s rezervou mimo něj.',
     helpAlarmsSnoozeLead: 'Jak funguje odložení alarmu',
     helpAlarmsSnoozeB1: 'Časové odložení (např. 15 min): ztlumí blikání na nastavený počet minut. Po vypršení znovu zabliká, pokud je glykémie stále za prahem.',
-    helpAlarmsSnoozeB2Mmol: 'Odložit do dalšího překročení prahu alarmu: alarm zůstane ztlumený po celou dobu, co se hodnota pohybuje za prahem nebo kolísá těsně u něj (např. práh 9,5 mmol/l a hodnoty 9,5 → 10,2 → 9,5 neblikají). Znovu upozorní až poté, co glykémia klesne zpět pod práh (např. na 9,4 mmol/l) a později jej překročí znovu.',
-    helpAlarmsSnoozeB2Mgdl: 'Odložit do dalšího překročení prahu alarmu: alarm zůstane ztlumený po celou dobu, co se hodnota pohybuje za prahem nebo kolísá těsně u něj (např. práh 171 mg/dl a hodnoty 171 → 184 → 171 neblikají). Znovu upozorní až poté, co glykémia klesne zpět pod práh (např. na 169 mg/dl) a později jej překročí znovu.',
+    helpAlarmsSnoozeB2Mmol: 'Odložit – ztiší aktuální alarm až do chvíle, kdy se glykémie vrátí zpět mezi prahy alarmů a následně znovu překročí práh alarmu.',
+    helpAlarmsSnoozeB2Mgdl: 'Odložit – ztiší aktuální alarm až do chvíle, kdy se glykémie vrátí zpět mezi prahy alarmů a následně znovu překročí práh alarmu.',
     helpAlarmsSnoozeB3: 'Bezpečnostní reset po výpadku dat: pokud dojde ke ztrátě signálu a data zešednou (nebo skončí senzor), případné odložení alarmu se automaticky zruší, aby po obnovení spojení kritický stav znovu včas upozornil.',
     helpAlarmsChecksLead: 'Význam zaškrtávacích voleb',
     helpAlarmsChecksB1: 'Blikat při překročení prahu alarmu — zapíná nebo vypíná vizuální blikání widgetu na liště, alarmový rámeček i alarmový banner v hlavním okně (pokud tato volba není aktivní, nezobrazuje se ani banner překročení prahu v hlavním okně a zneaktivní se volby odložení a chování blikajícího alarmu; prediktivní alarmy zůstávají nezávislé).',
@@ -804,7 +825,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     sensorRemMin5Plus: (n) => `zostáva ${n} minút`,
     alarmLowTitle: 'Alarm nízkej glykémie',
     alarmHighTitle: 'Alarm vysokej glykémie',
-    snoozeAlarm: 'Odložiť do ďalšieho prekročenia prahu alarmu',
+    snoozeAlarm: 'Odložiť',
     snoozeUntilNormalSub: 'Nebliká pri kolísaní za prahom; znova upozorní až po prekročení prahu alarmu',
     snoozeForMin: (m) => `Odložiť alarm na ${m} min`,
     btnSnoozeMinutesShort: (m) => `Odložiť na ${m} min`,
@@ -813,8 +834,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmSnoozedUntilNormalBanner: 'Alarm je odložený do ďalšieho prekročenia prahu alarmu.',
     alarmSnoozedTimedBanner: (u, r) => `Alarm je odložený do ${u} (znova upozorní o cca ${r} min).`,
     alarmBlinkingBanner: 'Blikanie je aktívne. Vyberte režim odloženia alebo kliknite na widget.',
-    predictiveBannerLow: (val, unit, min) => `Predikcia nízkej glykémie (cca ${val} ${unit} za ${min} min)`,
-    predictiveBannerHigh: (val, unit, min) => `Predikcia vysokej glykémie (cca ${val} ${unit} za ${min} min)`,
+    predictiveBannerLow: (val, unit, min) => `▽ Predikcia nízkej glykémie (cca ${val} ${unit} za ${min} min)`,
+    predictiveBannerHigh: (val, unit, min) => `△ Predikcia vysokej glykémie (cca ${val} ${unit} za ${min} min)`,
     confirmBtn: 'Potvrdiť',
     secConnectionTitle: 'Pripojenie LibreLinkUP (účet sledujúceho)',
     connected: 'Pripojené',
@@ -947,6 +968,16 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.17',
+        bullets: [
+          'Plynulé posúvanie na touchpade: prechádzanie nastavení, pomocníka aj karty O aplikácii je teraz plynulé bez rýchleho preskakovania na presnom touchpade Windows.',
+          'Zjednotené odloženie „Odložiť“ a prednosť štandardných alarmov: voľba odloženia bola skrátená na „Odložiť“ s jasnejším vysvetlením v pomocníkovi a štandardný alarm má pri prekročení prahu vždy prednosť pred prediktívnym upozornením.',
+          'Prehľadnejšie prvé spustenie: pred právnym upozornením s odpočtom sa najprv ukáže stručná informácia, ako aplikácia na hlavnom paneli funguje a ako ju ovládať.',
+          'Vylepšená predikcia a presnejšia delta: prediktívny banner zobrazuje smer (△ / ▽) úsporne na jednom riadku, prerušovaná krivka predikcie má výraznejšiu farbu bez koncovej bodky a delta lepšie zodpovedá 5-minútovej zmene.',
+          'Spoľahlivejší priebeh aktualizácie: sťahovanie po novom ukazuje tenký indikátor priebehu aj krok overenia bez zasekávania na 100 % pred reštartom.',
+        ],
+      },
       {
         version: '1.3.16',
         bullets: [
@@ -1099,7 +1130,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     checkUpdatesBtn: 'Skontrolovať aktualizácie',
     btnDownloadNewVersion: 'Stiahnuť a nainštalovať',
     updateStatusDownloading: (pct) => `Sťahujem aktualizáciu (${pct} %)`,
-    updateStatusRestarting: 'Spúšťam aktualizovanú aplikáciu.',
+    updateStatusVerifying: 'Overujem a pripravujem aktualizáciu…',
+    updateStatusRestarting: 'Reštartujem aplikáciu',
     updateInstallError: 'Aktualizáciu sa nepodarilo dokončiť. Novú verziu si prosím stiahnite a nainštalujte ručne zo stránky projektu na GitHube.',
     updatePanelHeadline: (ver) => `Je dostupná aktualizácia na verziu ${ver}.`,
     updatePanelChangesIntro: 'Táto verzia obsahuje nasledujúce zmeny:',
@@ -1110,9 +1142,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateUpToDateMainOnly: (ver) => `✓ Používate najnovšiu hlavnú verziu (${ver}).`,
     updateBetaAvailableHint: (betaVer) => `ℹ K dispozícii je testovacia verzia ${betaVer}. Ak ju chcete vyskúšať, zapnite v Nastaveniach zahrnutie testovacích (beta) verzií.`,
     updateAvailable: (ver) => `★ Nová verzia na stiahnutie: ${ver}`,
+    startupInfoTitle: 'Ako LibreBar 11 funguje na hlavnom paneli',
+    startupInfoBody:
+      'Po dokončení nastavenia bude LibreBar 11 bežať nenápadne priamo na hlavnom paneli Windows 11 a v oznamovacej oblasti pri hodinách.\n\n• Ľavým kliknutím na widget alebo ikonu pri hodinách otvoríte prehľad, graf aj nastavenia.\n• Pravým kliknutím zobrazíte rýchlu ponuku na obnovenie dát, nastavenia alebo ukončenie.\n• Pri sledovaní videa alebo hraní cez celú obrazovku sa widget automaticky skryje.',
+    startupInfoContinueBtn: 'Pokračovať',
     disclaimerModalTitle: 'Dôležité upozornenie pred prvým použitím',
     disclaimerModalBody: 'LibreBar11 nie je zdravotnícka pomôcka a zobrazené hodnoty môžu byť oneskorené alebo nedostupné. Nikdy podľa nich nedávkujte inzulín – pred každým liečebným rozhodnutím vždy overte glykémiu oficiálnou aplikáciou, čítačkou alebo glukomerom. Vaše prihlasovacie údaje slúžia len na priame spojenie so službou LibreLinkUp a nikam sa neodosielajú.',
     disclaimerModalButton: 'Rozumiem a súhlasím',
+    disclaimerModalCountdownButton: (sec) => `Rozumiem a súhlasím (${sec} s)`,
     legalTitle: 'Právne upozornenie, ochrana súkromia a vylúčenie zodpovednosti',
     legalMedicalLead: 'Zdravotné upozornenie: ',
     legalMedicalBody: 'LibreBar11 je nezávislý informačný nástroj určený výhradne na prehľadové zobrazenie údajov a nie je certifikovanou zdravotníckou pomôckou. Aplikácia nenahrádza oficiálnu aplikáciu FreeStyle LibreLink, čítačku ani odbornú lekársku starostlivosť. Zobrazené hodnoty sú preberané zo služby LibreLinkUp a môžu byť oneskorené, neúplné alebo nedostupné z dôvodu výpadku siete či služieb tretích strán. Nikdy nepoužívajte údaje z tejto aplikácie ako jediný podklad na rozhodovanie o liečbe alebo dávkovaní inzulínu – pred každým liečebným zásahom vždy overte hodnotu glykémie oficiálnou aplikáciou, čítačkou alebo meraním z krvi. Autor aplikácie nenesie žiadnu zodpovednosť za prípadnú ujmu na zdraví či iné škody vzniklé v dôsledku používania tohto softvéru alebo spoliehania sa na ním zobrazené údaje.',
@@ -1192,8 +1229,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsTargetB2: 'Prahy alarmov sú úplne nezávislé — môžete si ich nastaviť tesne pred hranice cieľového rozmezia (napr. ako včasné varovanie pri poklese/náraste) alebo naopak s rezervou mimo neho.',
     helpAlarmsSnoozeLead: 'Ako funguje odloženie alarmu',
     helpAlarmsSnoozeB1: 'Časové odloženie (napr. 15 min): stlmí blikanie na nastavený počet minút. Po vypršaní znova zabliká, ak je glykémia stále za prahom.',
-    helpAlarmsSnoozeB2Mmol: 'Odložiť do ďalšieho prekročenia prahu alarmu: alarm zostane stlmený po celý čas, čo sa hodnota pohybuje za prahom alebo kolíše tesne pri ňom (napr. prah 9,5 mmol/l a hodnoty 9,5 → 10,2 → 9,5 neblikajú). Znova upozorní až potom, čo glykémia klesne späť pod práh (napr. na 9,4 mmol/l) a neskôr ho prekročí znova.',
-    helpAlarmsSnoozeB2Mgdl: 'Odložiť do ďalšieho prekročenia prahu alarmu: alarm zostane stlmený po celý čas, čo sa hodnota pohybuje za prahom alebo kolíše tesne pri ňom (napr. prah 171 mg/dl a hodnoty 171 → 184 → 171 neblikajú). Znova upozorní až potom, čo glykémia klesne späť pod práh (napr. na 169 mg/dl) a neskôr ho prekročí znova.',
+    helpAlarmsSnoozeB2Mmol: 'Odložiť – stíši aktuálny alarm až do chvíle, keď sa glykémia vráti späť medzi prahy alarmov a následne znova prekročí prah alarmu.',
+    helpAlarmsSnoozeB2Mgdl: 'Odložiť – stíši aktuálny alarm až do chvíle, keď sa glykémia vráti späť medzi prahy alarmov a následne znova prekročí prah alarmu.',
     helpAlarmsSnoozeB3: 'Bezpečnostný reset po výpadku dát: ak dôjde k strate signálu a dáta zošednú (alebo skončí senzor), prípadné odloženie alarmu sa automaticky zruší, aby po obnovení spojenia kritický stav znova včas upozornil.',
     helpAlarmsChecksLead: 'Význam začiarkavacích volieb',
     helpAlarmsChecksB1: 'Blikať pri prekročení prahu alarmu — zapína alebo vypína vizuálne blikanie widgetu na lište, alarmový rámček aj alarmový banner v hlavnom okne (ak táto voľba nie je aktívna, nezobrazuje sa ani banner prekročenia prahu v hlavnom okne a zneaktívnia sa voľby odloženia a správania blikajúceho alarmu; prediktívne alarmy zostávajú nezávislé).',
@@ -1241,7 +1278,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     sensorRemMin5Plus: (n) => `pozostało ${n} minut`,
     alarmLowTitle: 'Alarm niskiej glikemii',
     alarmHighTitle: 'Alarm wysokiej glikemii',
-    snoozeAlarm: 'Odłóż do kolejnego przekroczenia progu alarmu',
+    snoozeAlarm: 'Odłóż',
     snoozeUntilNormalSub: 'Nie miga przy wahaniach za progiem; ponownie ostrzeże po ponownym przekroczeniu progu alarmu',
     snoozeForMin: (m) => `Wycisz alarm na ${m} min`,
     btnSnoozeMinutesShort: (m) => `Wycisz na ${m} min`,
@@ -1250,8 +1287,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmSnoozedUntilNormalBanner: 'Alarm jest odłożony do kolejnego przekroczenia progu alarmu.',
     alarmSnoozedTimedBanner: (u, r) => `Alarm wyciszony do ${u} (przypomnienie za ok. ${r} min).`,
     alarmBlinkingBanner: 'Miganie jest aktywne. Wybierz tryb wyciszenia lub kliknij widżet.',
-    predictiveBannerLow: (val, unit, min) => `Prognoza niskiej glikemii (ok. ${val} ${unit} za ${min} min)`,
-    predictiveBannerHigh: (val, unit, min) => `Prognoza wysokiej glikemii (ok. ${val} ${unit} za ${min} min)`,
+    predictiveBannerLow: (val, unit, min) => `▽ Prognoza niskiej glikemii (ok. ${val} ${unit} za ${min} min)`,
+    predictiveBannerHigh: (val, unit, min) => `△ Prognoza wysokiej glikemii (ok. ${val} ${unit} za ${min} min)`,
     confirmBtn: 'Potwierdź',
     secConnectionTitle: 'Połączenie LibreLinkUP (konto obserwującego)',
     connected: 'Połączono',
@@ -1384,6 +1421,16 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.17',
+        bullets: [
+          'Płynne przewijanie na touchpadzie: przeglądanie Ustawień, pomocy i karty O aplikacji jest teraz płynne bez gwałtownego przeskakiwania na precyzyjnym touchpadzie Windows.',
+          'Ujednolicone odłożenie „Odłóż” i pierwszeństwo alarmów standardowych: etykieta opcji została skrócona do „Odłóż” z jaśniejszym opisem w pomocy, a standardowy alarm ma po przekroczeniu progu zawsze pierwszeństwo przed alertem predykcyjnym.',
+          'Czytelniejsze pierwsze uruchomienie: przed informacją prawną z odliczaniem najpierw pojawia się zwięzłe wyjaśnienie, jak aplikacja działa na pasku zadań i jak ją obsługiwać.',
+          'Ulepszona predykcja i dokładniejsza delta: baner predykcyjny pokazuje kierunek (△ / ▽) kompaktowo w jednym wierszu, przerywana linia predykcji ma wyraźniejszy kolor bez kropki na końcu, a delta dokładniej odpowiada zmianie z 5 minut.',
+          'Pewniejszy przebieg aktualizacji: pobieranie pokazuje cienki pasek postępu oraz etap weryfikacji bez zacinania się na 100 % przed restartem.',
+        ],
+      },
       {
         version: '1.3.16',
         bullets: [
@@ -1536,7 +1583,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     checkUpdatesBtn: 'Sprawdź aktualizacje',
     btnDownloadNewVersion: 'Pobierz i zainstaluj',
     updateStatusDownloading: (pct) => `Pobieranie aktualizacji (${pct} %)`,
-    updateStatusRestarting: 'Uruchamiam zaktualizowaną aplikację.',
+    updateStatusVerifying: 'Weryfikuję i przygotowuję aktualizację…',
+    updateStatusRestarting: 'Uruchamiam aplikację ponownie',
     updateInstallError: 'Nie udało się ukończyć aktualizacji. Pobierz i zainstaluj nową wersję ręcznie ze strony projektu na GitHubie.',
     updatePanelHeadline: (ver) => `Dostępna jest aktualizacja do wersji ${ver}.`,
     updatePanelChangesIntro: 'Ta wersja zawiera następujące zmiany:',
@@ -1547,9 +1595,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateUpToDateMainOnly: (ver) => `✓ Używasz najnowszej wersji głównej (${ver}).`,
     updateBetaAvailableHint: (betaVer) => `ℹ Dostępna jest wersja testowa ${betaVer}. Aby ją wypróbować, włącz w Ustawieniach uwzględnianie wersji testowych (beta).`,
     updateAvailable: (ver) => `★ Nowa wersja do pobrania: ${ver}`,
+    startupInfoTitle: 'Jak LibreBar 11 działa na pasku zadań',
+    startupInfoBody:
+      'Po zakończeniu konfiguracji LibreBar 11 będzie działać dyskretnie bezpośrednio na pasku zadań Windows 11 i w zasobniku obok zegara.\n\n• Kliknij widżet lub ikonę przy zegarze lewym przyciskiem myszy, aby otworzyć podgląd, wykres i ustawienia.\n• Kliknij prawym przyciskiem myszy, aby otworzyć szybkie menu odświeżania danych, ustawień lub zamknięcia.\n• Podczas oglądania wideo lub grania na pełnym ekranie widżet ukrywa się automatycznie.',
+    startupInfoContinueBtn: 'Dalej',
     disclaimerModalTitle: 'Ważna informacja przed pierwszym użyciem',
     disclaimerModalBody: 'LibreBar11 nie jest wyrobem medycznym, a wyświetlane wartości mogą być opóźnione lub niedostępne. Nigdy nie dawkuj insuliny na ich podstawie – przed każdą decyzją terapeutyczną zawsze sprawdź wynik w oficjalnej aplikacji, czytniku lub glukometrze. Twoje dane logowania służą wyłącznie do bezpośredniego połączenia z usługą LibreLinkUp i nie są nigdzie wysyłane.',
     disclaimerModalButton: 'Rozumiem i akceptuję',
+    disclaimerModalCountdownButton: (sec) => `Rozumiem i akceptuję (${sec} s)`,
     legalTitle: 'Nota prawna, prywatność i wyłączenie odpowiedzialności',
     legalMedicalLead: 'Ostrzeżenie medyczne: ',
     legalMedicalBody: 'LibreBar11 to niezależne narzędzie informacyjne przeznaczone wyłącznie do poglądowego wyświetlania danych i nie jest certyfikowanym wyrobem medycznym. Aplikacja nie zastępuje oficjalnej aplikacji FreeStyle LibreLink, czytnika ani profesjonalnej porady lekarskiej. Wyświetlane wartości są pobierane z usługi LibreLinkUp i mogą być opóźnione, niekompletne lub niedostępne z powodu awarii sieci lub usług podmiotów trzecich. Nigdy nie używaj danych z tej aplikacji jako jedynej podstawy do podejmowania decyzji terapeutycznych lub dawkowania insuliny – przed każdą decyzją medyczną zawsze zweryfikuj poziom glukozy za pomocą oficjalnej aplikacji, czytnika lub glukometru. Autor aplikacji nie ponosi żadnej odpowiedzialności za ewentualny uszczerbek na zdrowiu ani inne szkody wynikające z korzystania z tego oprogramowania lub polegania na wyświetlanych przez nie danych.',
@@ -1629,8 +1682,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsTargetB2: 'Progi alarmów są całkowicie niezależne — możesz ustawić je tuż przed granicami zakresu docelowego (np. jako wczesne ostrzeżenie przed spadkiem/wzrostem) lub z zapasem poza nim.',
     helpAlarmsSnoozeLead: 'Jak działa odłożenie alarmu',
     helpAlarmsSnoozeB1: 'Czasowe odłożenie (np. 15 min): wycisza miganie na ustawioną liczbę minut. Po ich upływie znów zamiga, jeśli glikemia nadal jest poza progiem.',
-    helpAlarmsSnoozeB2Mmol: 'Odłóż do kolejnego przekroczenia progu alarmu: alarm pozostaje wyciszony przez cały czas, gdy wartość utrzymuje się za progiem lub waha tuż przy nim (np. próg 9,5 mmol/l i odczyty 9,5 → 10,2 → 9,5 nie migają). Ponownie ostrzeże dopiero wtedy, gdy glikemia wróci poniżej progu (np. do 9,4 mmol/l) i później znów go przekroczy.',
-    helpAlarmsSnoozeB2Mgdl: 'Odłóż do kolejnego przekroczenia progu alarmu: alarm pozostaje wyciszony przez cały czas, gdy wartość utrzymuje się za progiem lub waha tuż przy nim (np. próg 171 mg/dl i odczyty 171 → 184 → 171 nie migają). Ponownie ostrzeże dopiero wtedy, gdy glikemia wróci poniżej progu (np. do 169 mg/dl) i później znów go przekroczy.',
+    helpAlarmsSnoozeB2Mmol: 'Odłóż – wycisza bieżący alarm do chwili, gdy glikemia wróci z powrotem pomiędzy progi alarmów, a następnie ponownie przekroczy próg alarmu.',
+    helpAlarmsSnoozeB2Mgdl: 'Odłóż – wycisza bieżący alarm do chwili, gdy glikemia wróci z powrotem pomiędzy progi alarmów, a następnie ponownie przekroczy próg alarmu.',
     helpAlarmsSnoozeB3: 'Bezpieczny reset po utracie danych: jeśli nastąpi utrata sygnału i dane zostaną wyszarzone (lub skończy się sensor), odłożenie alarmu wyczyści się automatycznie, aby po odzyskaniu łączności stan krytyczny znów ostrzegł na czas.',
     helpAlarmsChecksLead: 'Znaczenie pól wyboru',
     helpAlarmsChecksB1: 'Migaj po przekroczeniu progu alarmu — włącza lub wyłącza wizualne miganie widżetu na pasku, ramkę alarmu oraz baner alarmu w oknie głównym (gdy ta opcja jest wyłączona, nie wyświetla się również baner przekroczenia progu w oknie głównym i dezaktywowane są opcje drzemki oraz zachowania migającego alarmu; alarmy predykcyjne pozostają niezależne).',
@@ -1678,7 +1731,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     sensorRemMin5Plus: (n) => `${n} minutes left`,
     alarmLowTitle: 'Low glucose alarm',
     alarmHighTitle: 'High glucose alarm',
-    snoozeAlarm: 'Snooze until next alarm threshold crossing',
+    snoozeAlarm: 'Snooze',
     snoozeUntilNormalSub: 'Stays snoozed across threshold fluctuations; re-alerts after crossing back and exceeding again',
     snoozeForMin: (m) => `Snooze alarm for ${m} min`,
     btnSnoozeMinutesShort: (m) => `Snooze ${m} min`,
@@ -1687,8 +1740,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmSnoozedUntilNormalBanner: 'Alarm is snoozed until the next alarm threshold crossing.',
     alarmSnoozedTimedBanner: (u, r) => `Alarm snoozed until ${u} (alerts again in ~${r} min).`,
     alarmBlinkingBanner: 'Flashing is active. Choose a snooze mode or click the widget.',
-    predictiveBannerLow: (val, unit, min) => `Low glucose prediction (approx. ${val} ${unit} in ${min} min)`,
-    predictiveBannerHigh: (val, unit, min) => `High glucose prediction (approx. ${val} ${unit} in ${min} min)`,
+    predictiveBannerLow: (val, unit, min) => `▽ Low glucose prediction (approx. ${val} ${unit} in ${min} min)`,
+    predictiveBannerHigh: (val, unit, min) => `△ High glucose prediction (approx. ${val} ${unit} in ${min} min)`,
     confirmBtn: 'Confirm',
     secConnectionTitle: 'LibreLinkUP Connection (follower account)',
     connected: 'Connected',
@@ -1821,6 +1874,16 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Update highlights',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.17',
+        bullets: [
+          'Smooth touchpad scrolling: scrolling Settings, Help, and the About tab now moves smoothly without jumping on Windows precision touchpads.',
+          'Simplified “Snooze” option & standard alarm priority: the snooze action was shortened to “Snooze” with clearer help text, and standard threshold alarms always take priority over predictive alerts.',
+          'Clearer first-run order: before the timed legal notice, the app first explains how it runs on the taskbar and how to use it.',
+          'Refined predictive alert & more accurate delta: the predictive banner now fits cleanly on one line with a direction triangle (△ / ▽), the dashed prediction line has a clearer color with no end dot, and Delta reflects the ~5-minute change accurately.',
+          'Reliable update progress: downloading now shows a slim progress bar and verification step without getting stuck at 100% before restarting.',
+        ],
+      },
       {
         version: '1.3.16',
         bullets: [
@@ -1973,7 +2036,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     checkUpdatesBtn: 'Check for updates',
     btnDownloadNewVersion: 'Download and install',
     updateStatusDownloading: (pct) => `Downloading update (${pct}%)`,
-    updateStatusRestarting: 'Starting the updated app.',
+    updateStatusVerifying: 'Verifying and preparing update…',
+    updateStatusRestarting: 'Restarting app',
     updateInstallError: 'The update could not be completed. Please download and install the new version manually from the project page on GitHub.',
     updatePanelHeadline: (ver) => `An update to version ${ver} is available.`,
     updatePanelChangesIntro: 'This version includes the following changes:',
@@ -1984,9 +2048,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateUpToDateMainOnly: (ver) => `✓ You are on the latest main version (${ver}).`,
     updateBetaAvailableHint: (betaVer) => `ℹ A test version (${betaVer}) is available. To try it, enable including test (beta) versions in Settings.`,
     updateAvailable: (ver) => `★ New version available to download: ${ver}`,
+    startupInfoTitle: 'How LibreBar 11 Runs on the Taskbar',
+    startupInfoBody:
+      'Once set up, LibreBar 11 runs quietly right on the Windows 11 taskbar and in the notification area near the clock.\n\n• Left-click the widget or tray icon to open the overview, chart, and settings.\n• Right-click for the quick menu to refresh data, open settings, or exit.\n• The widget automatically hides while watching fullscreen videos or playing games.',
+    startupInfoContinueBtn: 'Continue',
     disclaimerModalTitle: 'Important Notice Before First Use',
     disclaimerModalBody: 'LibreBar11 is not a medical device, and displayed glucose values may be delayed or unavailable. Never use this app for insulin dosing – always verify readings with an official app, reader, or blood glucose meter before making any treatment decisions. Your credentials are used solely for direct connection to LibreLinkUp and are never sent elsewhere.',
     disclaimerModalButton: 'I Understand and Agree',
+    disclaimerModalCountdownButton: (sec) => `I Understand and Agree (${sec} s)`,
     legalTitle: 'Legal Disclaimer, Privacy & Limitation of Liability',
     legalMedicalLead: 'Medical Disclaimer: ',
     legalMedicalBody: 'LibreBar11 is an independent informational utility intended solely for convenience display purposes and is not a certified medical device. This application does not replace the official FreeStyle LibreLink app, reader, or professional medical advice. Displayed values are retrieved from the LibreLinkUp service and may be delayed, incomplete, or unavailable due to network outages or third-party service disruptions. Never rely on data from this application as the sole basis for treatment decisions or insulin dosing – always verify your blood glucose levels using an official app, reader, or blood glucose meter prior to making any medical decisions. The author assumes no liability for any personal injury, health issues, or other damages resulting from the use of this software or reliance on the data displayed.',
@@ -2066,8 +2135,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsTargetB2: 'Alarm thresholds are completely independent — you can place them inside the target range for early warning or further outside it with extra buffer.',
     helpAlarmsSnoozeLead: 'How alarm snooze works',
     helpAlarmsSnoozeB1: 'Timed snooze (e.g. 15 min): pauses blinking for the configured minutes, then flashes again if glucose is still past the threshold.',
-    helpAlarmsSnoozeB2Mmol: 'Snooze until next alarm threshold crossing: stays snoozed while glucose stays past or fluctuates at the threshold (e.g. threshold 9.5 mmol/l and readings 9.5 → 10.2 → 9.5 stay silent). It only re-alerts after returning below the threshold (e.g. 9.4 mmol/l) and crossing it again later.',
-    helpAlarmsSnoozeB2Mgdl: 'Snooze until next alarm threshold crossing: stays snoozed while glucose stays past or fluctuates at the threshold (e.g. threshold 171 mg/dl and readings 171 → 184 → 171 stay silent). It only re-alerts after returning below the threshold (e.g. 169 mg/dl) and crossing it again later.',
+    helpAlarmsSnoozeB2Mmol: 'Snooze – silences the current alarm until glucose returns back between the alarm thresholds and subsequently crosses an alarm threshold again.',
+    helpAlarmsSnoozeB2Mgdl: 'Snooze – silences the current alarm until glucose returns back between the alarm thresholds and subsequently crosses an alarm threshold again.',
     helpAlarmsSnoozeB3: 'Safety reset on signal loss: if data turns stale and grays out (or the sensor expires), any active snooze is automatically cleared so a critical reading alerts promptly once fresh data returns.',
     helpAlarmsChecksLead: 'What each checkbox controls',
     helpAlarmsChecksB1: 'Blink when alarm threshold is exceeded — turns taskbar flashing, the alarm border, and the threshold alarm banner in the main window on or off (when unchecked, the threshold alarm banner is also hidden and snooze/blinking alarm options are disabled; predictive alarms remain independent).',
@@ -2115,7 +2184,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     sensorRemMin5Plus: (n) => `noch ${n} Minuten`,
     alarmLowTitle: 'Niedrig-Alarm',
     alarmHighTitle: 'Hoch-Alarm',
-    snoozeAlarm: 'Schlummern bis zum nächsten Überschreiten der Alarmschwelle',
+    snoozeAlarm: 'Schlummern',
     snoozeUntilNormalSub: 'Bleibt bei Schwankungen jenseits der Schwelle pausiert; erinnert erst nach erneutem Überschreiten',
     snoozeForMin: (m) => `Alarm für ${m} Min. schlummern`,
     btnSnoozeMinutesShort: (m) => `${m} Min. schlummern`,
@@ -2124,8 +2193,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmSnoozedUntilNormalBanner: 'Alarm ist bis zum nächsten Überschreiten der Alarmschwelle pausiert.',
     alarmSnoozedTimedBanner: (u, r) => `Alarm pausiert bis ${u} (erneut in ca. ${r} Min.).`,
     alarmBlinkingBanner: 'Blinken ist aktiv. Schlummermodus wählen oder Widget anklicken.',
-    predictiveBannerLow: (val, unit, min) => `Vorhersage niedriger Glukose (ca. ${val} ${unit} in ${min} Min.)`,
-    predictiveBannerHigh: (val, unit, min) => `Vorhersage hoher Glukose (ca. ${val} ${unit} in ${min} Min.)`,
+    predictiveBannerLow: (val, unit, min) => `▽ Vorhersage niedriger Glukose (ca. ${val} ${unit} in ${min} Min.)`,
+    predictiveBannerHigh: (val, unit, min) => `△ Vorhersage hoher Glukose (ca. ${val} ${unit} in ${min} Min.)`,
     confirmBtn: 'Bestätigen',
     secConnectionTitle: 'LibreLinkUP-Verbindung (Follower-Konto)',
     connected: 'Verbunden',
@@ -2258,6 +2327,16 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Übersicht der Neuerungen',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.17',
+        bullets: [
+          'Sanftes Touchpad-Scrollen: Das Scrollen in Einstellungen, Hilfe und Über die App verläuft auf Windows-Präzisionstouchpads nun ruhig ohne Sprünge.',
+          'Vereinheitlichte Option „Schlummern“ & Vorrang regulärer Alarme: Die Schlummer-Schaltfläche wurde auf „Schlummern“ verkürzt, mit verständlicherer Erklärung in der Hilfe, und reguläre Alarme haben beim Überschreiten der Schwelle stets Vorrang vor Vorhersagewarnungen.',
+          'Klarerer Ablauf beim ersten Start: Vor dem rechtlichen Hinweis mit Countdown zeigt die App nun zuerst kurz, wie sie in der Taskleiste arbeitet und bedient wird.',
+          'Verfeinerte Vorhersage & genauere Delta: Das Vorhersagebanner zeigt die Richtung (△ / ▽) kompakt einzeilig, die gestrichelte Vorhersagelinie trägt eine klarere Farbe ohne Endpunkt und die Delta spiegelt den 5-Minuten-Unterschied zuverlässig wider.',
+          'Zuverlässiger Update-Fortschritt: Der Download zeigt nun einen schmalen Fortschrittsbalken sowie den Prüfschritt ohne Hängenbleiben bei 100 % vor dem Neustart.',
+        ],
+      },
       {
         version: '1.3.16',
         bullets: [
@@ -2410,7 +2489,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     checkUpdatesBtn: 'Nach Updates suchen',
     btnDownloadNewVersion: 'Herunterladen und installieren',
     updateStatusDownloading: (pct) => `Update wird heruntergeladen (${pct} %)`,
-    updateStatusRestarting: 'Aktualisierte App wird gestartet.',
+    updateStatusVerifying: 'Update wird überprüft und vorbereitet…',
+    updateStatusRestarting: 'App wird neu gestartet',
     updateInstallError: 'Das Update konnte nicht abgeschlossen werden. Bitte laden Sie die neue Version manuell von der Projektseite auf GitHub herunter und installieren Sie sie.',
     updatePanelHeadline: (ver) => `Ein Update auf Version ${ver} ist verfügbar.`,
     updatePanelChangesIntro: 'Diese Version enthält folgende Änderungen:',
@@ -2421,9 +2501,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateUpToDateMainOnly: (ver) => `✓ Sie nutzen die aktuellste Hauptversion (${ver}).`,
     updateBetaAvailableHint: (betaVer) => `ℹ Eine Testversion (${betaVer}) ist verfügbar. Um sie auszuprobieren, aktivieren Sie in den Einstellungen die Einbeziehung von Testversionen (Beta).`,
     updateAvailable: (ver) => `★ Neue Version zum Herunterladen: ${ver}`,
+    startupInfoTitle: 'So funktioniert LibreBar 11 in der Taskleiste',
+    startupInfoBody:
+      'Nach der Einrichtung läuft LibreBar 11 dezent direkt in der Windows-11-Taskleiste und im Infobereich neben der Uhr.\n\n• Klicken Sie mit der linken Maustaste auf das Widget oder Tray-Symbol, um Übersicht, Diagramm und Einstellungen zu öffnen.\n• Ein Rechtsklick öffnet das Schnellmenü zum Aktualisieren, für Einstellungen oder zum Beenden.\n• Bei Vollbildvideos oder Spielen blendet sich das Widget automatisch aus.',
+    startupInfoContinueBtn: 'Weiter',
     disclaimerModalTitle: 'Wichtiger Hinweis vor der ersten Verwendung',
     disclaimerModalBody: 'LibreBar11 ist kein Medizinprodukt und die angezeigten Werte können verzögert oder nicht verfügbar sein. Dosieren Sie Insulin niemals auf Grundlage dieser Anzeige – überprüfen Sie den Wert vor jeder Therapieentscheidung immer mit einer offiziellen App, einem Lesegerät oder einem Blutzuckermessgerät. Ihre Zugangsdaten dienen ausschließlich der direkten Verbindung mit LibreLinkUp und werden nirgendwohin gesendet.',
     disclaimerModalButton: 'Verstanden und akzeptieren',
+    disclaimerModalCountdownButton: (sec) => `Verstanden und akzeptieren (${sec} s)`,
     legalTitle: 'Rechtlicher Hinweis, Datenschutz und Haftungsausschluss',
     legalMedicalLead: 'Medizinischer Hinweis: ',
     legalMedicalBody: 'LibreBar11 ist ein unabhängiges Informationsprogramm, das ausschließlich zur übersichtlichen Anzeige von Daten dient, und ist kein zertifiziertes Medizinprodukt. Die Anwendung ersetzt weder die offizielle FreeStyle LibreLink App noch das Lesegerät oder eine ärztliche Beratung. Die angezeigten Werte werden über den Dienst LibreLinkUp abgerufen und können aufgrund von Netzwerkstörungen oder Ausfällen von Drittanbieterdiensten verzögert, unvollständig oder nicht verfügbar sein. Verwenden Sie die Daten dieser Anwendung niemals als alleinige Grundlage für Therapieentscheidungen oder die Insulindosierung – überprüfen Sie Ihren Glukosewert vor jeder medizinischen Maßnahme immer mit einer offiziellen App, einem Lesegerät oder durch eine Blutzuckermessung. Der Autor übernimmt keinerlei Haftung für gesundheitliche Schäden oder sonstige Verluste, die aus der Nutzung dieser Software oder dem Vertrauen auf die angezeigten Daten entstehen.',
@@ -2503,8 +2588,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsTargetB2: 'Alarmschwellen sind völlig unabhängig — Sie können sie für eine Frühwarnung bereits innerhalb des Zielbereichs oder mit Puffer außerhalb davon festlegen.',
     helpAlarmsSnoozeLead: 'Wie das Schlummern von Alarmen funktioniert',
     helpAlarmsSnoozeB1: 'Zeitgesteuertes Schlummern (z. B. 15 Min.): pausiert das Blinken für die eingestellte Zeit und blinkt danach erneut, falls der Wert noch außerhalb liegt.',
-    helpAlarmsSnoozeB2Mmol: 'Schlummern bis zum nächsten Überschreiten der Alarmschwelle: bleibt pausiert, solange der Wert jenseits der Schwelle bleibt oder daran schwankt (z. B. Schwelle 9,5 mmol/l bei Werten 9,5 → 10,2 → 9,5 blinkt nicht). Warnt erst wieder nach Rückkehr darunter (z. B. 9,4 mmol/l) und erneutem Überschreiten.',
-    helpAlarmsSnoozeB2Mgdl: 'Schlummern bis zum nächsten Überschreiten der Alarmschwelle: bleibt pausiert, solange der Wert jenseits der Schwelle bleibt oder daran schwankt (z. B. Schwelle 171 mg/dl bei Werten 171 → 184 → 171 blinkt nicht). Warnt erst wieder nach Rückkehr darunter (z. B. 169 mg/dl) und erneutem Überschreiten.',
+    helpAlarmsSnoozeB2Mmol: 'Schlummern – schaltet den aktuellen Alarm stumm, bis die Glukose wieder zwischen die Alarmschwellen zurückkehrt und anschließend erneut eine Alarmschwelle überschreitet.',
+    helpAlarmsSnoozeB2Mgdl: 'Schlummern – schaltet den aktuellen Alarm stumm, bis die Glukose wieder zwischen die Alarmschwellen zurückkehrt und anschließend erneut eine Alarmschwelle überschreitet.',
     helpAlarmsSnoozeB3: 'Sicherheits-Reset bei Datenausfall: Grauen veraltete Daten aus (oder läuft der Sensor ab), wird jede Schlummerpause automatisch gelöscht, damit kritische Werte nach Wiederverbindung sofort warnen.',
     helpAlarmsChecksLead: 'Bedeutung der Kontrollkästchen',
     helpAlarmsChecksB1: 'Bei Überschreiten der Alarmschwelle blinken — schaltet das Blinken in der Taskleiste, den Alarmrahmen und das Schwellen-Alarmbanner im Hauptfenster ein oder aus (wenn deaktiviert, wird auch das Schwellen-Alarmbanner ausgeblendet und die Schlummer-/Blink-Optionen im Bereich Alarme werden deaktiviert; prädiktive Alarme bleiben unabhängig).',
@@ -2552,7 +2637,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     sensorRemMin5Plus: (n) => `quedan ${n} minutos`,
     alarmLowTitle: 'Alarma de glucosa baja',
     alarmHighTitle: 'Alarma de glucosa alta',
-    snoozeAlarm: 'Posponer hasta la próxima superación del umbral de alarma',
+    snoozeAlarm: 'Posponer',
     snoozeUntilNormalSub: 'Permanece pospuesta ante fluctuaciones; vuelve a avisar tras cruzar y superar de nuevo el umbral',
     snoozeForMin: (m) => `Posponer alarma ${m} min`,
     btnSnoozeMinutesShort: (m) => `Posponer ${m} min`,
@@ -2561,8 +2646,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmSnoozedUntilNormalBanner: 'Alarma pospuesta hasta la próxima superación del umbral de alarma.',
     alarmSnoozedTimedBanner: (u, r) => `Alarma pospuesta hasta las ${u} (aviso en ~${r} min).`,
     alarmBlinkingBanner: 'Parpadeo activo. Elige cómo posponer o pulsa el widget.',
-    predictiveBannerLow: (val, unit, min) => `Predicción de glucosa baja (aprox. ${val} ${unit} en ${min} min)`,
-    predictiveBannerHigh: (val, unit, min) => `Predicción de glucosa alta (aprox. ${val} ${unit} en ${min} min)`,
+    predictiveBannerLow: (val, unit, min) => `▽ Predicción de glucosa baja (aprox. ${val} ${unit} en ${min} min)`,
+    predictiveBannerHigh: (val, unit, min) => `△ Predicción de glucosa alta (aprox. ${val} ${unit} en ${min} min)`,
     confirmBtn: 'Confirmar',
     secConnectionTitle: 'Conexión LibreLinkUP (cuenta de seguidor)',
     connected: 'Conectado',
@@ -2695,6 +2780,16 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.17',
+        bullets: [
+          'Desplazamiento suave con el panel táctil: navegar por Ajustes, Ayuda y Acerca de ahora es fluido y sin saltos en paneles táctiles de precisión de Windows.',
+          'Opción unificada «Posponer» y prioridad de alarmas estándar: la opción de posponer pasa a llamarse «Posponer» con una explicación más clara en la ayuda, y las alarmas estándar tienen siempre prioridad sobre las predictivas.',
+          'Primer inicio más claro: antes del aviso legal con cuenta atrás, la aplicación muestra primero cómo funciona en la barra de tareas y cómo manejarla.',
+          'Predicción mejorada y delta más precisa: el aviso predictivo muestra la dirección (△ / ▽) en una sola línea compacta, la línea discontinua de predicción usa un color más claro sin punto final y la delta refleja con mayor precisión el cambio de 5 minutos.',
+          'Progreso de actualización fiable: la descarga muestra ahora una barra de progreso fina y el paso de verificación sin quedarse bloqueada al 100 % antes de reiniciar.',
+        ],
+      },
       {
         version: '1.3.16',
         bullets: [
@@ -2847,7 +2942,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     checkUpdatesBtn: 'Buscar actualizaciones',
     btnDownloadNewVersion: 'Descargar e instalar',
     updateStatusDownloading: (pct) => `Descargando actualización (${pct}%)`,
-    updateStatusRestarting: 'Iniciando la aplicación actualizada.',
+    updateStatusVerifying: 'Verificando y preparando la actualización…',
+    updateStatusRestarting: 'Reiniciando la aplicación',
     updateInstallError: 'No se pudo completar la actualización. Descarga e instala la nueva versión manualmente desde la página del proyecto en GitHub.',
     updatePanelHeadline: (ver) => `Hay una actualización disponible a la versión ${ver}.`,
     updatePanelChangesIntro: 'Esta versión incluye los siguientes cambios:',
@@ -2858,9 +2954,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateUpToDateMainOnly: (ver) => `✓ Ya tienes la versión principal más reciente (${ver}).`,
     updateBetaAvailableHint: (betaVer) => `ℹ Hay una versión de prueba disponible (${betaVer}). Si deseas probarla, activa la inclusión de versiones de prueba (beta) en Ajustes.`,
     updateAvailable: (ver) => `★ Nueva versión para descargar: ${ver}`,
+    startupInfoTitle: 'Cómo funciona LibreBar 11 en la barra de tareas',
+    startupInfoBody:
+      'Tras la configuración, LibreBar 11 funciona discretamente en la barra de tareas de Windows 11 y en el área de notificación junto al reloj.\n\n• Haz clic izquierdo en el widget o icono para abrir el resumen, la gráfica y los ajustes.\n• Haz clic derecho para abrir el menú rápido de actualización, ajustes o salida.\n• Al ver vídeos o jugar en pantalla completa, el widget se oculta automáticamente.',
+    startupInfoContinueBtn: 'Continuar',
     disclaimerModalTitle: 'Aviso importante antes del primer uso',
     disclaimerModalBody: 'LibreBar11 no es un producto sanitario y los valores mostrados pueden sufrir retrasos o no estar disponibles. Nunca administre insulina basándose en estos datos; verifique siempre la glucosa con una aplicación oficial, un lector o un glucómetro antes de tomar decisiones médicas. Sus credenciales se utilizan únicamente para conectarse directamente a LibreLinkUp y no se envían a ningún otro lugar.',
     disclaimerModalButton: 'Entiendo y acepto',
+    disclaimerModalCountdownButton: (sec) => `Entiendo y acepto (${sec} s)`,
     legalTitle: 'Aviso legal, privacidad y exención de responsabilidad',
     legalMedicalLead: 'Advertencia médica: ',
     legalMedicalBody: 'LibreBar11 es una herramienta informativa independiente diseñada únicamente para la visualización rápida de datos y no es un producto sanitario certificado. Esta aplicación no sustituye a la aplicación oficial FreeStyle LibreLink, al lector ni al consejo médico profesional. Los valores mostrados se obtienen del servicio LibreLinkUp y pueden sufrir retrasos, estar incompletos o no estar disponibles debido a fallos de red o interrupciones de servicios de terceros. Nunca utilice los datos de esta aplicación como única base para tomar decisiones de tratamiento o dosificación de insulina; verifique siempre sus niveles de glucosa mediante una aplicación oficial, un lector o una medición en sangre antes de tomar cualquier decisión médica. El autor no asume ninguna responsabilidad por lesiones personales, problemas de salud u otros daños derivados del uso de este software o de la confianza depositada en los datos mostrados.',
@@ -2940,8 +3041,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsTargetB2: 'Los umbrales de alarma son totalmente independientes — puedes colocarlos dentro del rango objetivo como aviso temprano o por fuera con margen adicional.',
     helpAlarmsSnoozeLead: 'Cómo funciona el aplazamiento de alarmas',
     helpAlarmsSnoozeB1: 'Aplazamiento temporal (p. ej. 15 min): detiene el parpadeo durante los minutos indicados y vuelve a avisar si la glucosa sigue más allá del umbral.',
-    helpAlarmsSnoozeB2Mmol: 'Posponer hasta la próxima superación del umbral de alarma: permanece silenciada mientras el valor siga más allá o fluctúe junto al umbral (p. ej. umbral 9,5 mmol/l y lecturas 9,5 → 10,2 → 9,5 no parpadean). Solo vuelve a avisar tras bajar del umbral (p. ej. 9,4 mmol/l) y volver a superarlo.',
-    helpAlarmsSnoozeB2Mgdl: 'Posponer hasta la próxima superación del umbral de alarma: permanece silenciada mientras el valor siga más allá o fluctúe junto al umbral (p. ej. umbral 171 mg/dl y lecturas 171 → 184 → 171 no parpadean). Solo vuelve a avisar tras bajar del umbral (p. ej. 169 mg/dl) y volver a superarlo.',
+    helpAlarmsSnoozeB2Mmol: 'Posponer – silencia la alarma actual hasta que la glucosa vuelva a situarse entre los umbrales de alarma y posteriormente vuelva a superar un umbral de alarma.',
+    helpAlarmsSnoozeB2Mgdl: 'Posponer – silencia la alarma actual hasta que la glucosa vuelva a situarse entre los umbrales de alarma y posteriormente vuelva a superar un umbral de alarma.',
     helpAlarmsSnoozeB3: 'Reinicio de seguridad tras pérdida de señal: si los datos se atenúan por antigüedad (o finaliza el sensor), cualquier aplazamiento se borra automáticamente para avisar a tiempo al volver la señal.',
     helpAlarmsChecksLead: 'Qué controla cada casilla',
     helpAlarmsChecksB1: 'Parpadear al superar el umbral de alarma — activa o desactiva el parpadeo en la barra, el borde de alarma y el aviso de umbral en la ventana principal (si no está activa, tampoco se muestra el aviso de umbral y se desactivan las opciones de aplazamiento y parpadeo; las alarmas predictivas siguen siendo independientes).',

@@ -351,18 +351,10 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
               y1={predictionCoord.y1}
               x2={predictionCoord.x2}
               y2={predictionCoord.y2}
-              stroke="#2D5F8B"
+              stroke="#8B5CF6"
               strokeWidth={1.8}
               strokeDasharray="3 3"
               strokeLinecap="round"
-            />
-            <circle
-              cx={predictionCoord.x2}
-              cy={predictionCoord.y2}
-              r={3.5}
-              fill="#FFFFFF"
-              stroke="#2D5F8B"
-              strokeWidth={1.8}
             />
           </g>
         )}
