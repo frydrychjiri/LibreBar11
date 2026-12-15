@@ -573,7 +573,8 @@ namespace LibreBar11.Services
             int bestMgDl = 0;
             bool foundWindow = false;
 
-            double fallbackElapsed = double.MaxValue;
+            double fallbackBestDist = double.MaxValue;
+            double fallbackElapsed = 0;
             int fallbackMgDl = 0;
             bool foundFallback = false;
 
@@ -597,8 +598,9 @@ namespace LibreBar11.Services
                 else if (elapsedMin <= 35.0)
                 {
                     double dist = Math.Abs(elapsedMin - 5.0);
-                    if (dist < fallbackElapsed)
+                    if (dist < fallbackBestDist)
                     {
+                        fallbackBestDist = dist;
                         fallbackElapsed = elapsedMin;
                         fallbackMgDl = pt.MgDl;
                         foundFallback = true;
@@ -1153,8 +1155,6 @@ namespace LibreBar11.Services
                 ValueMgDl = valueMgDl,
                 TrendArrow = trendArrow,
                 TimestampUtc = tsUtc,
-                DeltaMgDl = 0,
-                HasDelta = false,
                 PatientName = patientName,
                 SensorSerial = serial,
                 SensorDay = sensorDay,

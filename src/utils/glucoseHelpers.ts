@@ -209,7 +209,8 @@ export function computeLatestDeltaMgDl(
   let bestDist = Number.POSITIVE_INFINITY;
   let bestMgDl: number | null = null;
 
-  let fallbackElapsed = Number.POSITIVE_INFINITY;
+  let fallbackBestDist = Number.POSITIVE_INFINITY;
+  let fallbackElapsed = 0;
   let fallbackMgDl: number | null = null;
 
   for (const pt of history) {
@@ -225,7 +226,8 @@ export function computeLatestDeltaMgDl(
       }
     } else if (elapsedMin <= 35.0) {
       const dist = Math.abs(elapsedMin - 5.0);
-      if (dist < fallbackElapsed) {
+      if (dist < fallbackBestDist) {
+        fallbackBestDist = dist;
         fallbackElapsed = elapsedMin;
         fallbackMgDl = pt.mgdl;
       }
