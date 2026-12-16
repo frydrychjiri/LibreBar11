@@ -4,6 +4,21 @@
 
 ---
 
+## [1.3.18-beta] - 2026-12-16
+- **Přesnější a plynulejší předpověď glykémie bez planých poplachů a možnost predikci zcela vypnout**
+  - `GlucoseReading.FitWeightedSlope` počítá trend pomocí vážené lineární regrese s kvadratickým vážením novějších vzorků z posledních `15–20 min` (s nouzovým rozšířením okna při řidších měřeních až do `32 min`) namísto prostého odečtu dvou sousedních 1minutových hodnot.
+  - Při vypnutí volby `Povolit prediktivní alarmy` (`AppConfig.EnablePredictiveAlarms = false`) aplikace potlačí modré podbarvení widgetu, banner i notifikace a skryje i samotnou budoucí zónu a predikční křivku z grafu.
+- **Rozdělený graf s hranicí „Teď“ a hodinovou předpovědí vývoje**
+  - Při zapnuté predikci dělí `FlyoutWindow.DrawChart` vodorovnou osu grafu v poměru `85 %` pro naměřenou historii vlevo a `15 %` pro budoucí vývoj vpravo, oddělených svislou přerušovanou čarou se štítkem `Teď` (`ChartNowLabel`) a popisky `+30m` a `+60m`.
+  - Přerušovaná predikční křivka se vždy vykresluje na `60 minut` dopředu (`PredictiveChartProjectionMinutes = 60`), přičemž přechod mimo svislý rozsah osy Y ořízne metoda `ClipSegmentToRect` (Liang–Barsky) bez umělého roztahování měřítka osy Y.
+  - Při vypnuté predikci zabere historie plných `100 %` šířky grafu bez dělicí čáry i budoucí zóny.
+- **Výběr hranice prediktivního alarmu, volitelný předstih, otevření grafu kliknutím a půlhodinové odložení**
+  - V sekci *Alarmy* (`AlarmsExpander`) byla předchozí volba délky predikce nahrazena přepínačem `PredictiveThresholdSource` (*Prahů alarmů* výchozí vs. *Cílového rozmezí*) a výběrem předstihu `PredictiveLeadMinutes` (`10 / 15 / 20 / 30 min`, výchozí `20 min`) s kontextovým popisem; prahové vstupy alarmů se automaticky zamknou jen tehdy, jsou-li současně vypnuty prahové alarmy i predikce navázaná na prahy alarmů.
+  - Kliknutí na modře podbarvený widget prediktivního alarmu v hlavním panelu (`App.HandlePrimaryOverlayClick`) otevírá přímo hlavní okno na kartě *Data* namísto nabídky `AlarmMenuWindow`.
+  - Dvourádkový banner prediktivního alarmu s tlačítkem *Odložit* zapíše `App._predictiveCooldownUntilUtc` na `30 minut` odložení prediktivního upozornění, které se automaticky vynuluje při jakémkoliv standardním prahovém alarmu nebo po návratu do bezpečného pásma.
+- **Nový krok o prediktivních alarmech v Průvodci prvním spuštěním**
+  - Prohlídka v Průvodci prvním spuštěním byla rozšířena na 4 kroky (`WizStep6Panel` / `WizStep7Panel`): nový Krok `3/4` přináší nastavení zapnutí prediktivních alarmů, volbu hranice vyhodnocení, volbu předstihu s kontextovou nápovědou `?`, zatímco Graf a interval obnovy tvoří závěrečný Krok `4/4`.
+
 ## [1.3.17-beta] - 2026-12-15
 - **Plynulé posouvání na touchpadu v Nastavení, nápovědě, přehledu novinek i kartě O aplikaci**
   - Všech šest obsahových prvků `ScrollViewer` v `FlyoutWindow.xaml` (`WhatsNewBodyList`, `UpdatePanelChangesList`, `SettingsScrollViewer`, `SettingsHelpScrollViewer`, `AboutPanel`, `WizardPanel`) nyní ošetřuje událost `PreviewMouseWheel` přes `OnScrollViewerPreviewMouseWheel`, která přepočítává posun přímo úměrně `e.Delta` (`e.Delta * 0.4`, s ořezem do `[0, ScrollableHeight]` a `e.Handled = true`), takže přesný touchpad Windows s malými kroky posouvá plynule bez skoků.

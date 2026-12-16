@@ -12,6 +12,8 @@ export type AlarmDirection = 'none' | 'low' | 'critical_low' | 'high';
 
 export type PredictiveDirection = 'none' | 'low' | 'high';
 
+export type PredictiveThresholdSource = 'alarm_thresholds' | 'target_range';
+
 export type SimulationPreset = 'stable' | 'rising' | 'dropping' | 'high';
 
 export type PlacementMode = 'both' | 'taskbar_left' | 'tray_only';
@@ -87,7 +89,8 @@ export interface WindowsAppConfig {
   showPatientNameInHeader: boolean;
   blinkOnAlarm: boolean;
   enablePredictiveAlarms: boolean;
-  predictiveHorizonMinutes: number;
+  predictiveThresholdSource: PredictiveThresholdSource;
+  predictiveLeadMinutes: number;
   showOverFullscreenOnAlarm: boolean;
   keepBorderOnTimedSnooze: boolean;
   startWithWindows: boolean;

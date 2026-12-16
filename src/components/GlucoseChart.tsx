@@ -2,10 +2,10 @@ import React, { useMemo, useState } from 'react';
 import type { GlucosePoint, GlucoseUnit } from '../types/glucose';
 import {
   buildSmoothChartPath,
-  clampPredictiveHorizonMinutes,
   filterPointsByHours,
   formatGlucoseValue,
   type GlucosePredictionResult,
+  PREDICTIVE_CHART_PROJECTION_MINUTES,
   unitLabel,
 } from '../utils/glucoseHelpers';
 
@@ -17,7 +17,8 @@ interface GlucoseChartProps {
   chartHours: number;
   lowThresholdMgDl?: number;
   highThresholdMgDl?: number;
-  horizonMinutes?: number;
+  enablePredictiveAlarms?: boolean;
+  nowLabel?: string;
   prediction?: GlucosePredictionResult;
 }
 
@@ -29,7 +30,8 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
   chartHours,
   lowThresholdMgDl,
   highThresholdMgDl,
-  horizonMinutes = 20,
+  enablePredictiveAlarms = true,
+  nowLabel = 'Teď',
   prediction,
 }) => {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
@@ -43,24 +45,21 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
+  const showFutureZone = Boolean(enablePredictiveAlarms);
+  const histPlotW = showFutureZone ? plotW * 0.85 : plotW;
+  const futurePlotW = showFutureZone ? plotW - histPlotW : 0;
+  const dividerX = padLeft + histPlotW;
+
   const visiblePoints = useMemo(
     () => filterPointsByHours(points, chartHours),
     [points, chartHours],
   );
 
-  const predHorizonMin = clampPredictiveHorizonMinutes(horizonMinutes);
-  const predAvailable = Boolean(visiblePoints.length >= 2 && prediction?.available);
+  const predAvailable = Boolean(showFutureZone && visiblePoints.length >= 2 && prediction?.available);
 
   const { minMg, maxMg, yTicks } = useMemo(() => {
     const values = visiblePoints.map((p) => p.mgdl);
     values.push(targetLowMgDl, targetHighMgDl);
-    if (predAvailable && prediction) {
-      const boundedPredAxis = Math.max(
-        18,
-        Math.min(Math.max(...values, highThresholdMgDl ?? targetHighMgDl) + 54, prediction.predictedMgDl),
-      );
-      values.push(boundedPredAxis);
-    }
 
     const rawMin = Math.min(...values);
     const rawMax = Math.max(...values);
@@ -104,16 +103,20 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
       ticks.push({ mg: v, label: String(v) });
     }
     return { minMg: minRound, maxMg: adjustedMaxMg, yTicks: ticks };
-  }, [visiblePoints, unit, targetLowMgDl, targetHighMgDl, highThresholdMgDl, predAvailable, prediction]);
+  }, [visiblePoints, unit, targetLowMgDl, targetHighMgDl]);
 
-  const { windowStart, plotWindowEnd } = useMemo(() => {
+  const { windowStart, windowEnd } = useMemo(() => {
     const lastTs = visiblePoints.length > 0 ? visiblePoints[visiblePoints.length - 1].timestamp : Date.now();
     const end = Math.max(Date.now(), lastTs);
     return {
       windowStart: end - Math.max(1, Math.min(24, chartHours)) * 3600_000,
-      plotWindowEnd: predAvailable ? end + predHorizonMin * 60_000 : end,
+      windowEnd: end,
     };
-  }, [visiblePoints, chartHours, predAvailable, predHorizonMin]);
+  }, [visiblePoints, chartHours]);
+
+  const unclampedYForMg = (mg: number) => {
+    return padTop + plotH - ((mg - minMg) / Math.max(1, maxMg - minMg)) * plotH;
+  };
 
   const yForMg = (mg: number) => {
     const clamped = Math.max(minMg, Math.min(maxMg, mg));
@@ -121,8 +124,13 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
   };
 
   const xForTs = (ts: number) => {
-    const ratio = (ts - windowStart) / Math.max(1, plotWindowEnd - windowStart);
-    return padLeft + Math.max(0, Math.min(1, ratio)) * plotW;
+    const ratio = (ts - windowStart) / Math.max(1, windowEnd - windowStart);
+    return padLeft + Math.max(0, Math.min(1, ratio)) * histPlotW;
+  };
+
+  const xForFutureMin = (mins: number) => {
+    const ratio = Math.max(0, Math.min(1, mins / PREDICTIVE_CHART_PROJECTION_MINUTES));
+    return dividerX + ratio * futurePlotW;
   };
 
   const coords = useMemo(() => {
@@ -131,27 +139,51 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
       x: xForTs(p.timestamp),
       y: yForMg(p.mgdl),
     }));
-  }, [visiblePoints, windowStart, plotWindowEnd, minMg, maxMg]);
+  }, [visiblePoints, windowStart, windowEnd, histPlotW, minMg, maxMg]);
 
   const pathData = useMemo(() => {
     if (coords.length === 0) return '';
     const sorted = [...coords]
       .sort((a, b) => a.timestamp - b.timestamp)
       .map((pt) => ({ x: pt.x, y: pt.y, timestampMs: pt.timestamp }));
-    return buildSmoothChartPath(sorted, plotW, padTop, padTop + plotH);
-  }, [coords, plotW, padTop, plotH]);
+    return buildSmoothChartPath(sorted, histPlotW, padTop, padTop + plotH);
+  }, [coords, histPlotW, padTop, plotH]);
 
   const predictionCoord = useMemo(() => {
-    if (!predAvailable || !prediction || coords.length === 0) return null;
+    if (!predAvailable || !prediction || coords.length === 0 || futurePlotW <= 4) return null;
     const sorted = [...coords].sort((a, b) => a.timestamp - b.timestamp);
     const last = sorted[sorted.length - 1];
+    const predX1 = last.x;
+    const predY1 = unclampedYForMg(last.mgdl);
+    const predX2 = xForFutureMin(PREDICTIVE_CHART_PROJECTION_MINUTES);
+    const predY2 = unclampedYForMg(prediction.projected60MgDl);
+
+    const yMinPlot = padTop;
+    const yMaxPlot = padTop + plotH;
+    let t0 = 0;
+    let t1 = 1;
+    const dx = predX2 - predX1;
+    const dy = predY2 - predY1;
+
+    if (Math.abs(dy) < 1e-6) {
+      if (predY1 < yMinPlot || predY1 > yMaxPlot) {
+        t1 = -1;
+      }
+    } else {
+      const ta = (yMinPlot - predY1) / dy;
+      const tb = (yMaxPlot - predY1) / dy;
+      t0 = Math.max(t0, Math.min(ta, tb));
+      t1 = Math.min(t1, Math.max(ta, tb));
+    }
+
+    if (t1 <= t0) return null;
     return {
-      x1: last.x,
-      y1: last.y,
-      x2: xForTs(last.timestamp + predHorizonMin * 60_000),
-      y2: yForMg(prediction.predictedMgDl),
+      x1: predX1 + t0 * dx,
+      y1: predY1 + t0 * dy,
+      x2: predX1 + t1 * dx,
+      y2: predY1 + t1 * dy,
     };
-  }, [predAvailable, prediction, coords, predHorizonMin, windowStart, plotWindowEnd, minMg, maxMg]);
+  }, [predAvailable, prediction, coords, dividerX, futurePlotW, minMg, maxMg, padTop, plotH]);
 
   const hourlyMarkers = useMemo(() => {
     const markers: Array<{ ts: number; x: number; label: string; showLabel: boolean }> = [];
@@ -164,23 +196,21 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
     const labelStepHours = chartHours <= 7 ? 1 : chartHours <= 14 ? 2 : 3;
     let cur = startDate.getTime();
     let idx = 0;
-    while (cur <= plotWindowEnd) {
+    while (cur <= windowEnd) {
       const d = new Date(cur);
+      const x = xForTs(cur);
+      const tooCloseToNow = showFutureZone && Math.abs(x - dividerX) < 44;
       markers.push({
         ts: cur,
-        x: xForTs(cur),
+        x,
         label: d.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' }),
-        showLabel: idx % labelStepHours === 0,
+        showLabel: idx % labelStepHours === 0 && !tooCloseToNow,
       });
       cur += 3600_000;
       idx += 1;
     }
     return markers;
-  }, [windowStart, plotWindowEnd, chartHours]);
-
-  const unclampedYForMg = (mg: number) => {
-    return padTop + plotH - ((mg - minMg) / Math.max(1, maxMg - minMg)) * plotH;
-  };
+  }, [windowStart, windowEnd, chartHours, histPlotW, showFutureZone, dividerX]);
 
   const targetLowY = yForMg(targetLowMgDl);
   const targetHighY = yForMg(targetHighMgDl);
@@ -247,6 +277,18 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
         role="img"
         aria-label={`${chartHours}hodinový graf vývoje glykémie`}
       >
+        {/* Future zone shading */}
+        {showFutureZone && futurePlotW > 4 && (
+          <rect
+            x={dividerX}
+            y={padTop}
+            width={futurePlotW}
+            height={plotH}
+            fill="#2D5F8B"
+            fillOpacity={0.05}
+          />
+        )}
+
         {/* Target range band */}
         <rect
           x={padLeft}
@@ -306,6 +348,66 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
             )}
           </g>
         ))}
+
+        {/* "Teď" divider & future (+30m / +60m) markers */}
+        {showFutureZone && futurePlotW > 4 && (
+          <g>
+            <line
+              x1={dividerX}
+              y1={padTop}
+              x2={dividerX}
+              y2={height - padBottom}
+              stroke="#64748B"
+              strokeWidth={1}
+              strokeDasharray="4 3"
+              strokeOpacity={0.75}
+            />
+            <text
+              x={dividerX}
+              y={height - 10}
+              textAnchor="middle"
+              className="fill-slate-500 text-[11px] font-mono font-semibold tabular-nums"
+            >
+              {nowLabel}
+            </text>
+            <line
+              x1={xForFutureMin(30)}
+              y1={padTop}
+              x2={xForFutureMin(30)}
+              y2={height - padBottom}
+              stroke="#E2E8F0"
+              strokeWidth={1}
+              strokeDasharray="2 3"
+            />
+            {futurePlotW >= 80 && (
+              <text
+                x={xForFutureMin(30)}
+                y={height - 10}
+                textAnchor="middle"
+                className="fill-slate-400 text-[11px] font-mono tabular-nums"
+              >
+                +30m
+              </text>
+            )}
+            <line
+              x1={xForFutureMin(60)}
+              y1={padTop}
+              x2={xForFutureMin(60)}
+              y2={height - padBottom}
+              stroke="#E2E8F0"
+              strokeWidth={1}
+              strokeDasharray="2 3"
+            />
+            <text
+              x={width - padRight}
+              y={height - 10}
+              textAnchor="end"
+              className="fill-slate-400 text-[11px] font-mono tabular-nums"
+            >
+              +60m
+            </text>
+          </g>
+        )}
 
         {/* Alarm threshold dashed lines */}
         {highAlarmY !== null && (

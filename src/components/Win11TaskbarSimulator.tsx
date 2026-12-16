@@ -4,8 +4,9 @@ import type { AlarmDirection, AppFontSizeMode, AppLanguage, GlucosePoint, Predic
 import {
   buildSmoothChartPath,
   clampPollMinutes,
-  clampPredictiveHorizonMinutes,
+  clampPredictiveLeadMinutes,
   clampStaleMinutes,
+  PREDICTIVE_CHART_PROJECTION_MINUTES,
   clampThresholdHighMgDl,
   clampThresholdLowMgDl,
   classifyGlycemia,
@@ -53,9 +54,8 @@ interface Win11TaskbarSimulatorProps {
   activeAlarm: AlarmDirection;
   isAlarmAcknowledged: boolean;
   snoozeUntilMs: number | null;
-  lowPredictiveAck?: boolean;
-  highPredictiveAck?: boolean;
-  onAcknowledgePredictive?: (dir?: PredictiveDirection) => void;
+  predictiveCooldownUntilMs?: number | null;
+  onSnoozePredictive?: () => void;
   onAcknowledgeAlarm: () => void;
   onSnoozeForMinutes: () => void;
   onResetAlarmSnoozeOnStale?: () => void;
@@ -95,7 +95,8 @@ function pickSettingsSnapshot(cfg: WindowsAppConfig): string {
     showPatientNameInHeader: cfg.showPatientNameInHeader,
     blinkOnAlarm: cfg.blinkOnAlarm,
     enablePredictiveAlarms: cfg.enablePredictiveAlarms,
-    predictiveHorizonMinutes: cfg.predictiveHorizonMinutes,
+    predictiveThresholdSource: cfg.predictiveThresholdSource,
+    predictiveLeadMinutes: cfg.predictiveLeadMinutes,
     showOverFullscreenOnAlarm: cfg.showOverFullscreenOnAlarm,
     keepBorderOnTimedSnooze: cfg.keepBorderOnTimedSnooze,
     startWithWindows: cfg.startWithWindows,
@@ -138,9 +139,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   activeAlarm,
   isAlarmAcknowledged,
   snoozeUntilMs,
-  lowPredictiveAck = false,
-  highPredictiveAck = false,
-  onAcknowledgePredictive,
+  predictiveCooldownUntilMs = null,
+  onSnoozePredictive,
   onAcknowledgeAlarm,
   onSnoozeForMinutes,
   onResetAlarmSnoozeOnStale,
@@ -154,7 +154,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [simDisclaimerStep, setSimDisclaimerStep] = useState<'info' | 'legal'>('info');
   const [simDisclaimerCountdown, setSimDisclaimerCountdown] = useState(5);
   const [wizMoreLangOpen, setWizMoreLangOpen] = useState(false);
-  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(1);
+  const [wizHelpTopic, setWizHelpTopic] = useState<'none' | 'predictiveEnable' | 'predictiveSource'>('none');
   const [simAccountConnected, setSimAccountConnected] = useState(true);
   const [simStaleDemo, setSimStaleDemo] = useState(false);
   const [simSensorDemoMode, setSimSensorDemoMode] = useState<'default' | 'lastHours' | 'lastMinutes' | 'expired'>('default');
@@ -165,7 +166,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [aboutUpdateChecked, setAboutUpdateChecked] = useState(false);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.16' | '1.3.15' | '1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.16');
+  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.17' | '1.3.16' | '1.3.15' | '1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.17');
   const [simUpdateAvailable, setSimUpdateAvailable] = useState(false);
   const [simUpdateStage, setSimUpdateStage] = useState<'idle' | 'downloading' | 'verifying' | 'restarting'>('idle');
   const [simDownloadPct, setSimDownloadPct] = useState(0);
@@ -243,7 +244,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [dpiScale, setDpiScale] = useState<'100' | '125' | '150'>('100');
   const [simMonitorCount, setSimMonitorCount] = useState<1 | 2>(2);
   const [blinkPhase, setBlinkPhase] = useState(false);
-  const [settingsHelpTopic, setSettingsHelpTopic] = useState<'none' | 'widgetProps' | 'trendArrowMode' | 'pollInterval' | 'staleMinutes' | 'alarms'>('none');
+  const [settingsHelpTopic, setSettingsHelpTopic] = useState<
+    'none' | 'widgetProps' | 'trendArrowMode' | 'pollInterval' | 'staleMinutes' | 'alarms' | 'predictiveEnable' | 'predictiveSource'
+  >('none');
 
   const canvas16Ref = useRef<HTMLCanvasElement | null>(null);
   const canvas24Ref = useRef<HTMLCanvasElement | null>(null);
@@ -371,30 +374,40 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
         currentMgDl,
         currentTimestampMs: points[points.length - 1]?.timestamp ?? lastUpdatedAt,
         history: points,
-        horizonMinutes: config.predictiveHorizonMinutes,
+        leadMinutes: config.predictiveLeadMinutes,
+        thresholdSource: config.predictiveThresholdSource,
         lowThresholdMgDl: config.lowThresholdMgDl,
         highThresholdMgDl: config.highThresholdMgDl,
+        targetLowMgDl: config.targetLowMgDl,
+        targetHighMgDl: config.targetHighMgDl,
         enablePredictiveAlarms: config.enablePredictiveAlarms,
         isSuppressed: suppressVisual,
+        hasActiveStandardAlarm: effectiveActiveAlarm !== 'none',
       }),
     [
       currentMgDl,
       points,
       lastUpdatedAt,
-      config.predictiveHorizonMinutes,
+      config.predictiveLeadMinutes,
+      config.predictiveThresholdSource,
       config.lowThresholdMgDl,
       config.highThresholdMgDl,
+      config.targetLowMgDl,
+      config.targetHighMgDl,
       config.enablePredictiveAlarms,
       suppressVisual,
+      effectiveActiveAlarm,
     ],
   );
 
+  const isPredictiveSnoozed = predictiveCooldownUntilMs !== null && nowMs < predictiveCooldownUntilMs;
+
   const activePredictiveDirection: PredictiveDirection =
     !suppressVisual &&
-    activeAlarm === 'none' &&
+    effectiveActiveAlarm === 'none' &&
     config.enablePredictiveAlarms &&
-    ((simPrediction.direction === 'low' && !lowPredictiveAck) ||
-      (simPrediction.direction === 'high' && !highPredictiveAck))
+    !isPredictiveSnoozed &&
+    simPrediction.direction !== 'none'
       ? simPrediction.direction
       : 'none';
   const isPredictiveAlarmActive = activePredictiveDirection !== 'none';
@@ -497,18 +510,15 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     const plotW = w - padL - padR;
     const plotH = h - padT - padB;
 
-    const predHorizonMin = clampPredictiveHorizonMinutes(config.predictiveHorizonMinutes);
-    const predAvailable = !suppressVisual && visibleSeries.length >= 2 && simPrediction.available;
+    const showFutureZone = Boolean(config.enablePredictiveAlarms);
+    const histPlotW = showFutureZone ? plotW * 0.85 : plotW;
+    const futurePlotW = showFutureZone ? plotW - histPlotW : 0;
+    const dividerX = padL + histPlotW;
+
+    const predAvailable = Boolean(showFutureZone && !suppressVisual && visibleSeries.length >= 2 && simPrediction.available);
 
     const vals = visibleSeries.map((p) => p.mgdl);
     vals.push(config.targetLowMgDl, config.targetHighMgDl);
-    if (predAvailable) {
-      const boundedPredAxis = Math.max(
-        18,
-        Math.min(Math.max(...vals, config.highThresholdMgDl) + 54, simPrediction.predictedMgDl),
-      );
-      vals.push(boundedPredAxis);
-    }
     const rawMin = Math.min(...vals);
     const rawMax = Math.max(...vals);
 
@@ -560,33 +570,57 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
 
     const lastTs = visibleSeries.length > 0 ? visibleSeries[visibleSeries.length - 1].timestamp : nowMs;
     const endTs = Math.max(nowMs, lastTs);
-    const plotEndTs = predAvailable ? endTs + predHorizonMin * 60_000 : endTs;
     const startTs = endTs - config.chartHours * 3600_000;
 
+    const unclampedYFor = (mg: number) =>
+      padT + plotH - ((mg - minMg) / Math.max(1, maxMg - minMg)) * plotH;
     const yFor = (mg: number) =>
       padT + plotH - ((Math.max(minMg, Math.min(maxMg, mg)) - minMg) / Math.max(1, maxMg - minMg)) * plotH;
     const xFor = (ts: number) =>
-      padL + Math.max(0, Math.min(1, (ts - startTs) / Math.max(1, plotEndTs - startTs))) * plotW;
+      padL + Math.max(0, Math.min(1, (ts - startTs) / Math.max(1, endTs - startTs))) * histPlotW;
+    const xForFutureMin = (mins: number) =>
+      dividerX + Math.max(0, Math.min(1, mins / PREDICTIVE_CHART_PROJECTION_MINUTES)) * futurePlotW;
 
     const sortedPoints = [...visibleSeries]
       .sort((a, b) => a.timestamp - b.timestamp)
       .map((p) => ({
         x: xFor(p.timestamp),
         y: yFor(p.mgdl),
+        mgdl: p.mgdl,
         timestampMs: p.timestamp,
       }));
-    const path = buildSmoothChartPath(sortedPoints, plotW, padT, padT + plotH);
+    const path = buildSmoothChartPath(sortedPoints, histPlotW, padT, padT + plotH);
 
     const lastSorted = sortedPoints.length > 0 ? sortedPoints[sortedPoints.length - 1] : null;
-    const predictionCoord =
-      predAvailable && lastSorted
-        ? {
-            x1: lastSorted.x,
-            y1: lastSorted.y,
-            x2: xFor(lastSorted.timestampMs + predHorizonMin * 60_000),
-            y2: yFor(simPrediction.predictedMgDl),
-          }
-        : null;
+    let predictionCoord: { x1: number; y1: number; x2: number; y2: number } | null = null;
+    if (predAvailable && lastSorted && futurePlotW > 4) {
+      const predX1 = lastSorted.x;
+      const predY1 = unclampedYFor(lastSorted.mgdl);
+      const predX2 = xForFutureMin(PREDICTIVE_CHART_PROJECTION_MINUTES);
+      const predY2 = unclampedYFor(simPrediction.projected60MgDl);
+      const yMinPlot = padT;
+      const yMaxPlot = padT + plotH;
+      let t0 = 0;
+      let t1 = 1;
+      const dx = predX2 - predX1;
+      const dy = predY2 - predY1;
+      if (Math.abs(dy) < 1e-6) {
+        if (predY1 < yMinPlot || predY1 > yMaxPlot) t1 = -1;
+      } else {
+        const ta = (yMinPlot - predY1) / dy;
+        const tb = (yMaxPlot - predY1) / dy;
+        t0 = Math.max(t0, Math.min(ta, tb));
+        t1 = Math.min(t1, Math.max(ta, tb));
+      }
+      if (t1 > t0) {
+        predictionCoord = {
+          x1: predX1 + t0 * dx,
+          y1: predY1 + t0 * dy,
+          x2: predX1 + t1 * dx,
+          y2: predY1 + t1 * dy,
+        };
+      }
+    }
 
     const hours: Array<{ x: number; label: string; showLabel: boolean }> = [];
     const d = new Date(startTs);
@@ -594,17 +628,17 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     if (d.getTime() < startTs) d.setHours(d.getHours() + 1);
     const step = config.chartHours <= 7 ? 1 : config.chartHours <= 14 ? 2 : 3;
     let idx = 0;
-    for (let cur = d.getTime(); cur <= plotEndTs; cur += 3600_000) {
+    for (let cur = d.getTime(); cur <= endTs; cur += 3600_000) {
+      const hx = xFor(cur);
+      const tooCloseToNow = showFutureZone && Math.abs(hx - dividerX) < 32;
       hours.push({
-        x: xFor(cur),
+        x: hx,
         label: new Date(cur).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' }),
-        showLabel: idx % step === 0,
+        showLabel: idx % step === 0 && !tooCloseToNow,
       });
       idx += 1;
     }
 
-    const unclampedYFor = (mg: number) =>
-      padT + plotH - ((mg - minMg) / Math.max(1, maxMg - minMg)) * plotH;
     const highAlarmY =
       config.highThresholdMgDl >= minMg && config.highThresholdMgDl <= maxMg
         ? Math.max(padT, Math.min(padT + plotH, unclampedYFor(config.highThresholdMgDl)))
@@ -622,6 +656,12 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
       padT,
       padB,
       plotW,
+      plotH,
+      showFutureZone,
+      futurePlotW,
+      dividerX,
+      x30: xForFutureMin(30),
+      x60: xForFutureMin(60),
       path,
       predictionCoord,
       targetLowY: yFor(config.targetLowMgDl),
@@ -638,7 +678,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     config.targetHighMgDl,
     config.lowThresholdMgDl,
     config.highThresholdMgDl,
-    config.predictiveHorizonMinutes,
+    config.enablePredictiveAlarms,
     config.unit,
     nowMs,
     suppressVisual,
@@ -739,6 +779,17 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
       return;
     }
     setAlarmMenuOpen(false);
+    if (isPredictiveAlarmActive) {
+      if (flyoutOpen && flyoutTab === 'data') {
+        if (!config.closeWindowOnlyWithX) {
+          setFlyoutOpen(false);
+        }
+      } else {
+        setFlyoutTab('data');
+        setFlyoutOpen(true);
+      }
+      return;
+    }
     if (flyoutOpen) {
       if (!config.closeWindowOnlyWithX) {
         setFlyoutOpen(false);
@@ -756,6 +807,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const openFlyoutTab = (tab: 'data' | 'settings' | 'about') => {
     resumeTabOnNextOpenRef.current = false;
     setWizardOpen(false);
+    setWizHelpTopic('none');
     setSettingsHelpTopic('none');
     setFlyoutTab(tab);
     setSavedFeedback(false);
@@ -766,8 +818,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     setFlyoutOpen(true);
   };
 
-  const openWizard = (step: 1 | 2 | 3 | 4 | 5 | 6 = 1) => {
+  const openWizard = (step: 1 | 2 | 3 | 4 | 5 | 6 | 7 = 1) => {
     setWizardStep(step);
+    setWizHelpTopic('none');
     setWizMoreLangOpen(MORE_WIZARD_LANGUAGE_CODES.includes(config.language));
     setSettingsHelpTopic('none');
     setWizardOpen(true);
@@ -936,7 +989,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.3.17-beta')}
+              {s.whatsNewBadge('v1.3.18-beta')}
             </button>
             <button
               type="button"
@@ -2098,15 +2151,189 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
 
                   {wizardStep === 6 && (
                     <div className="space-y-3">
+                      {wizHelpTopic !== 'none' ? (
+                        <div className="space-y-3">
+                          <div
+                            className={`rounded-lg border p-3.5 space-y-2 ${
+                              isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                            }`}
+                          >
+                            <div className={`${fs.wizTitle} font-bold`}>
+                              {wizHelpTopic === 'predictiveEnable'
+                                ? s.helpPredictiveEnableTitle
+                                : s.helpPredictiveSourceTitle}
+                            </div>
+                            <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                              {wizHelpTopic === 'predictiveEnable'
+                                ? s.helpPredictiveEnableBody
+                                : s.helpPredictiveSourceBody}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setWizHelpTopic('none')}
+                            className={`px-3 py-2 rounded-md ${fs.control} font-semibold border cursor-pointer ${
+                              isDarkTaskbar
+                                ? 'bg-[#2A313D] border-[#3C4556] text-slate-200'
+                                : 'bg-slate-100 border-slate-300 text-slate-700'
+                            }`}
+                          >
+                            {s.btnBackToSettings}
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div
+                            className={`rounded-lg border p-3.5 space-y-2.5 ${
+                              isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                            }`}
+                          >
+                            <div>
+                              <div className={`${fs.wizTitle} font-bold`}>{s.wizStep6Title}</div>
+                              <div className={`${fs.body} mt-1 leading-relaxed ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {s.wizStep6Sub}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              <label className="flex items-center gap-2 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={config.enablePredictiveAlarms}
+                                  onChange={(e) => onConfigChange({ enablePredictiveAlarms: e.target.checked })}
+                                  className="accent-[#2D5F8B]"
+                                />
+                                <span>{s.predictiveAlarmsLabel}</span>
+                              </label>
+                              <button
+                                type="button"
+                                title={s.helpTopicTooltip}
+                                aria-label={`${s.predictiveAlarmsLabel} — ${s.helpTopicTooltip}`}
+                                onClick={() => setWizHelpTopic('predictiveEnable')}
+                                className={`w-[18px] h-[18px] rounded-full border text-[11px] font-bold leading-none flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                  isDarkTaskbar
+                                    ? 'bg-[#2A313D] border-[#3C4556] text-slate-300 hover:bg-[#363F4E] hover:text-white'
+                                    : 'bg-slate-100 border-slate-300 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                                }`}
+                              >
+                                ?
+                              </button>
+                            </div>
+
+                            <div
+                              className={`grid grid-cols-2 gap-2.5 ${
+                                !config.enablePredictiveAlarms ? 'opacity-45 pointer-events-none' : ''
+                              }`}
+                            >
+                              <div>
+                                <div className="flex items-center gap-1.5 mb-1">
+                                  <span className={`${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                                    {s.predictiveThresholdSourceLabel}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    title={s.helpTopicTooltip}
+                                    aria-label={`${s.predictiveThresholdSourceLabel} — ${s.helpTopicTooltip}`}
+                                    onClick={() => setWizHelpTopic('predictiveSource')}
+                                    className={`w-[18px] h-[18px] rounded-full border text-[11px] font-bold leading-none flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                      isDarkTaskbar
+                                        ? 'bg-[#2A313D] border-[#3C4556] text-slate-300 hover:bg-[#363F4E] hover:text-white'
+                                        : 'bg-slate-100 border-slate-300 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                                    }`}
+                                  >
+                                    ?
+                                  </button>
+                                </div>
+                                <select
+                                  disabled={!config.enablePredictiveAlarms}
+                                  value={config.predictiveThresholdSource}
+                                  onChange={(e) =>
+                                    onConfigChange({
+                                      predictiveThresholdSource:
+                                        e.target.value === 'target_range' ? 'target_range' : 'alarm_thresholds',
+                                    })
+                                  }
+                                  className={`w-full h-8.5 px-2.5 rounded-md border disabled:cursor-not-allowed ${fs.control} ${
+                                    isDarkTaskbar
+                                      ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                      : 'bg-white border-slate-200 text-slate-900'
+                                  }`}
+                                >
+                                  <option value="alarm_thresholds">{s.predSourceAlarms}</option>
+                                  <option value="target_range">{s.predSourceTarget}</option>
+                                </select>
+                              </div>
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                                  {config.predictiveThresholdSource === 'target_range'
+                                    ? s.predictiveLeadTargetLabel(clampPredictiveLeadMinutes(config.predictiveLeadMinutes))
+                                    : s.predictiveLeadAlarmLabel(clampPredictiveLeadMinutes(config.predictiveLeadMinutes))}
+                                </div>
+                                <select
+                                  disabled={!config.enablePredictiveAlarms}
+                                  value={clampPredictiveLeadMinutes(config.predictiveLeadMinutes)}
+                                  onChange={(e) =>
+                                    onConfigChange({
+                                      predictiveLeadMinutes: clampPredictiveLeadMinutes(Number(e.target.value)),
+                                    })
+                                  }
+                                  className={`w-full h-8.5 px-2.5 rounded-md border disabled:cursor-not-allowed ${fs.control} ${
+                                    isDarkTaskbar
+                                      ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                      : 'bg-white border-slate-200 text-slate-900'
+                                  }`}
+                                >
+                                  {([10, 15, 20, 30] as const).map((m) => (
+                                    <option key={m} value={m}>
+                                      {s.predictiveLeadOptionFmt(m)}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setWizHelpTopic('none');
+                                setWizardStep(5);
+                              }}
+                              className={`px-3 py-2 rounded-md ${fs.control} font-semibold border cursor-pointer ${
+                                isDarkTaskbar
+                                  ? 'bg-[#2A313D] border-[#3C4556] text-slate-200'
+                                  : 'bg-slate-100 border-slate-300 text-slate-700'
+                              }`}
+                            >
+                              {s.wizBack}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setWizHelpTopic('none');
+                                setWizardStep(7);
+                              }}
+                              className={`px-4 py-2 rounded-md ${fs.control} font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] cursor-pointer`}
+                            >
+                              {s.wizNext}
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {wizardStep === 7 && (
+                    <div className="space-y-3">
                       <div
                         className={`rounded-lg border p-3.5 space-y-2.5 ${
                           isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
                         }`}
                       >
                         <div>
-                          <div className={`${fs.wizTitle} font-bold`}>{s.wizStep6Title}</div>
+                          <div className={`${fs.wizTitle} font-bold`}>{s.wizStep7Title}</div>
                           <div className={`${fs.body} mt-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
-                            {s.wizStep6Sub}
+                            {s.wizStep7Sub}
                           </div>
                         </div>
                         <div className="grid grid-cols-2 gap-2.5">
@@ -2168,7 +2395,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       <div className="flex items-center justify-between">
                         <button
                           type="button"
-                          onClick={() => setWizardStep(5)}
+                          onClick={() => setWizardStep(6)}
                           className={`px-3 py-2 rounded-md ${fs.control} font-semibold border cursor-pointer ${
                             isDarkTaskbar
                               ? 'bg-[#2A313D] border-[#3C4556] text-slate-200'
@@ -2246,28 +2473,33 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                             backgroundColor: 'rgba(45, 95, 139, 0.125)',
                           }}
                         >
-                          <div
-                            className={`${fs.control} font-semibold min-w-0 flex-1`}
-                            style={{ color: isDarkTaskbar ? '#60A5FA' : '#2D5F8B' }}
-                          >
-                            {activePredictiveDirection === 'low'
-                              ? s.predictiveBannerLow(
-                                  formatGlucoseValue(simPrediction.predictedMgDl, config.unit),
-                                  unitStr,
-                                  clampPredictiveHorizonMinutes(config.predictiveHorizonMinutes),
-                                )
-                              : s.predictiveBannerHigh(
-                                  formatGlucoseValue(simPrediction.predictedMgDl, config.unit),
-                                  unitStr,
-                                  clampPredictiveHorizonMinutes(config.predictiveHorizonMinutes),
-                                )}
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div
+                              className={`${fs.control} font-semibold`}
+                              style={{ color: isDarkTaskbar ? '#60A5FA' : '#2D5F8B' }}
+                            >
+                              {activePredictiveDirection === 'low'
+                                ? s.predictiveBannerLow(
+                                    formatGlucoseValue(simPrediction.predictedMgDl, config.unit),
+                                    unitStr,
+                                    simPrediction.minutesToCross ?? clampPredictiveLeadMinutes(config.predictiveLeadMinutes),
+                                  )
+                                : s.predictiveBannerHigh(
+                                    formatGlucoseValue(simPrediction.predictedMgDl, config.unit),
+                                    unitStr,
+                                    simPrediction.minutesToCross ?? clampPredictiveLeadMinutes(config.predictiveLeadMinutes),
+                                  )}
+                            </div>
+                            <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                              {s.predictiveBannerSub}
+                            </div>
                           </div>
                           <button
                             type="button"
-                            onClick={() => onAcknowledgePredictive?.(activePredictiveDirection)}
-                            className={`px-3 py-1.5 rounded-md ${fs.control} font-semibold bg-[#2D5F8B] hover:bg-[#244E73] text-white whitespace-nowrap cursor-pointer`}
+                            onClick={() => onSnoozePredictive?.()}
+                            className={`px-3 py-1.5 rounded-md ${fs.control} font-semibold bg-[#2D5F8B] hover:bg-[#244E73] text-white whitespace-nowrap shrink-0 cursor-pointer`}
                           >
-                            {s.confirmBtn}
+                            {s.snoozeAlarm}
                           </button>
                         </div>
                       ) : null}
@@ -2353,7 +2585,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         {simUpdateAvailable ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.18-beta' : '1.4.0')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.19-beta' : '1.4.0')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -2405,10 +2637,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                                {s.whatsNewBadge('v1.3.17-beta')}
+                                {s.whatsNewBadge('v1.3.18-beta')}
                               </span>
                               <div className="flex items-center gap-1 text-[10px]">
-                                {(['1.3.16', '1.3.15', '1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
+                                {(['1.3.17', '1.3.16', '1.3.15', '1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
                                   <button
                                     key={ver}
                                     type="button"
@@ -2433,7 +2665,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'
                               }`}
                             >
-                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.17').map((entry) => (
+                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.18').map((entry) => (
                                 <div key={entry.version} className="space-y-1">
                                   <div className={`font-semibold ${isDarkTaskbar ? 'text-[#60A5FA]' : 'text-[#2D5F8B]'}`}>
                                     {s.whatsNewVersionHeader(entry.version)}
@@ -2459,6 +2691,16 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           </div>
                         ) : (
                           <svg viewBox={`0 0 ${miniChart.w} ${miniChart.h}`} className="w-full h-36">
+                            {miniChart.showFutureZone && miniChart.futurePlotW > 4 && (
+                              <rect
+                                x={miniChart.dividerX}
+                                y={miniChart.padT}
+                                width={miniChart.futurePlotW}
+                                height={miniChart.plotH}
+                                fill={isDarkTaskbar ? '#3B82F6' : '#2D5F8B'}
+                                fillOpacity={isDarkTaskbar ? 0.06 : 0.05}
+                              />
+                            )}
                             <rect
                               x={miniChart.padL}
                               y={miniChart.targetHighY}
@@ -2489,6 +2731,61 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 )}
                               </g>
                             ))}
+                            {miniChart.showFutureZone && miniChart.futurePlotW > 4 && (
+                              <g>
+                                <line
+                                  x1={miniChart.dividerX}
+                                  y1={miniChart.padT}
+                                  x2={miniChart.dividerX}
+                                  y2={miniChart.h - miniChart.padB}
+                                  stroke={isDarkTaskbar ? '#64748B' : '#94A3B8'}
+                                  strokeDasharray="4 3"
+                                  strokeOpacity={0.7}
+                                />
+                                <text
+                                  x={miniChart.dividerX}
+                                  y={miniChart.h - 5}
+                                  textAnchor="middle"
+                                  className={`${isDarkTaskbar ? 'fill-slate-300' : 'fill-slate-600'} ${fs.axis} font-mono font-semibold`}
+                                >
+                                  {s.chartNowLabel}
+                                </text>
+                                <line
+                                  x1={miniChart.x30}
+                                  y1={miniChart.padT}
+                                  x2={miniChart.x30}
+                                  y2={miniChart.h - miniChart.padB}
+                                  stroke={isDarkTaskbar ? '#334155' : '#E2E8F0'}
+                                  strokeDasharray="2 3"
+                                />
+                                {miniChart.futurePlotW >= 58 && (
+                                  <text
+                                    x={miniChart.x30}
+                                    y={miniChart.h - 5}
+                                    textAnchor="middle"
+                                    className={`fill-slate-400 ${fs.axis} font-mono`}
+                                  >
+                                    +30m
+                                  </text>
+                                )}
+                                <line
+                                  x1={miniChart.x60}
+                                  y1={miniChart.padT}
+                                  x2={miniChart.x60}
+                                  y2={miniChart.h - miniChart.padB}
+                                  stroke={isDarkTaskbar ? '#334155' : '#E2E8F0'}
+                                  strokeDasharray="2 3"
+                                />
+                                <text
+                                  x={miniChart.w - miniChart.padR}
+                                  y={miniChart.h - 5}
+                                  textAnchor="end"
+                                  className={`fill-slate-400 ${fs.axis} font-mono`}
+                                >
+                                  +60m
+                                </text>
+                              </g>
+                            )}
                             {miniChart.yTicks.map((tick, i) => {
                               const showLabel =
                                 miniChart.yTicks.length <= 5 ||
@@ -3223,7 +3520,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                             </label>
                             <div
                               className={`grid grid-cols-2 gap-2 ${
-                                !config.blinkOnAlarm && !config.enablePredictiveAlarms ? 'opacity-45 pointer-events-none' : ''
+                                !config.blinkOnAlarm &&
+                                !(config.enablePredictiveAlarms && config.predictiveThresholdSource !== 'target_range')
+                                  ? 'opacity-45 pointer-events-none'
+                                  : ''
                               }`}
                             >
                               <div>
@@ -3232,7 +3532,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   dark={isDarkTaskbar}
                                   fontSizeClass={fs.control}
                                   ariaLabel={s.alarmLowLabel(unitStr)}
-                                  disabled={!config.blinkOnAlarm && !config.enablePredictiveAlarms}
+                                  disabled={
+                                    !config.blinkOnAlarm &&
+                                    !(config.enablePredictiveAlarms && config.predictiveThresholdSource !== 'target_range')
+                                  }
                                   commitOnType={false}
                                   value={config.unit === 'mmol' ? mgdlToMmol(config.lowThresholdMgDl) : config.lowThresholdMgDl}
                                   step={config.unit === 'mmol' ? 0.1 : 5}
@@ -3251,7 +3554,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   dark={isDarkTaskbar}
                                   fontSizeClass={fs.control}
                                   ariaLabel={s.alarmHighLabel(unitStr)}
-                                  disabled={!config.blinkOnAlarm && !config.enablePredictiveAlarms}
+                                  disabled={
+                                    !config.blinkOnAlarm &&
+                                    !(config.enablePredictiveAlarms && config.predictiveThresholdSource !== 'target_range')
+                                  }
                                   commitOnType={false}
                                   value={config.unit === 'mmol' ? mgdlToMmol(config.highThresholdMgDl) : config.highThresholdMgDl}
                                   step={config.unit === 'mmol' ? 0.1 : 5}
@@ -3266,28 +3572,100 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               </div>
                             </div>
 
-                            <label className="flex items-center gap-2 cursor-pointer pt-0.5">
-                              <input
-                                type="checkbox"
-                                checked={config.enablePredictiveAlarms}
-                                onChange={(e) => onConfigChange({ enablePredictiveAlarms: e.target.checked })}
-                                className="accent-[#2D5F8B]"
-                              />
-                              <span>{s.predictiveAlarmsLabel}</span>
-                            </label>
-                            <div className={!config.enablePredictiveAlarms ? 'opacity-45 pointer-events-none' : ''}>
-                              <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>{s.predictiveHorizonLabel}</div>
-                              <NumericStepperInput
-                                dark={isDarkTaskbar}
-                                fontSizeClass={fs.control}
-                                ariaLabel={s.predictiveHorizonLabel}
-                                disabled={!config.enablePredictiveAlarms}
-                                value={clampPredictiveHorizonMinutes(config.predictiveHorizonMinutes)}
-                                step={5}
-                                min={5}
-                                max={30}
-                                onCommit={(v) => onConfigChange({ predictiveHorizonMinutes: clampPredictiveHorizonMinutes(v) })}
-                              />
+                            <div className="flex items-center gap-1.5 pt-0.5">
+                              <label className="flex items-center gap-2 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={config.enablePredictiveAlarms}
+                                  onChange={(e) => onConfigChange({ enablePredictiveAlarms: e.target.checked })}
+                                  className="accent-[#2D5F8B]"
+                                />
+                                <span>{s.predictiveAlarmsLabel}</span>
+                              </label>
+                              <button
+                                type="button"
+                                title={s.helpTopicTooltip}
+                                aria-label={`${s.predictiveAlarmsLabel} — ${s.helpTopicTooltip}`}
+                                onClick={() => setSettingsHelpTopic('predictiveEnable')}
+                                className={`w-[18px] h-[18px] rounded-full border text-[11px] font-bold leading-none flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                  isDarkTaskbar
+                                    ? 'bg-[#2A313D] border-[#3C4556] text-slate-300 hover:bg-[#363F4E] hover:text-white'
+                                    : 'bg-slate-100 border-slate-300 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                                }`}
+                              >
+                                ?
+                              </button>
+                            </div>
+                            <div
+                              className={`grid grid-cols-2 gap-2 ${
+                                !config.enablePredictiveAlarms ? 'opacity-45 pointer-events-none' : ''
+                              }`}
+                            >
+                              <div>
+                                <div className="flex items-center gap-1.5 mb-1">
+                                  <span className={`${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                                    {s.predictiveThresholdSourceLabel}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    title={s.helpTopicTooltip}
+                                    aria-label={`${s.predictiveThresholdSourceLabel} — ${s.helpTopicTooltip}`}
+                                    onClick={() => setSettingsHelpTopic('predictiveSource')}
+                                    className={`w-[18px] h-[18px] rounded-full border text-[11px] font-bold leading-none flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                      isDarkTaskbar
+                                        ? 'bg-[#2A313D] border-[#3C4556] text-slate-300 hover:bg-[#363F4E] hover:text-white'
+                                        : 'bg-slate-100 border-slate-300 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                                    }`}
+                                  >
+                                    ?
+                                  </button>
+                                </div>
+                                <select
+                                  disabled={!config.enablePredictiveAlarms}
+                                  value={config.predictiveThresholdSource}
+                                  onChange={(e) =>
+                                    onConfigChange({
+                                      predictiveThresholdSource:
+                                        e.target.value === 'target_range' ? 'target_range' : 'alarm_thresholds',
+                                    })
+                                  }
+                                  className={`w-full h-8.5 px-2 rounded-md border disabled:cursor-not-allowed ${fs.control} ${
+                                    isDarkTaskbar
+                                      ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                      : 'bg-white border-slate-200 text-slate-900'
+                                  }`}
+                                >
+                                  <option value="alarm_thresholds">{s.predSourceAlarms}</option>
+                                  <option value="target_range">{s.predSourceTarget}</option>
+                                </select>
+                              </div>
+                              <div>
+                                <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                                  {config.predictiveThresholdSource === 'target_range'
+                                    ? s.predictiveLeadTargetLabel(clampPredictiveLeadMinutes(config.predictiveLeadMinutes))
+                                    : s.predictiveLeadAlarmLabel(clampPredictiveLeadMinutes(config.predictiveLeadMinutes))}
+                                </div>
+                                <select
+                                  disabled={!config.enablePredictiveAlarms}
+                                  value={clampPredictiveLeadMinutes(config.predictiveLeadMinutes)}
+                                  onChange={(e) =>
+                                    onConfigChange({
+                                      predictiveLeadMinutes: clampPredictiveLeadMinutes(Number(e.target.value)),
+                                    })
+                                  }
+                                  className={`w-full h-8.5 px-2 rounded-md border disabled:cursor-not-allowed ${fs.control} ${
+                                    isDarkTaskbar
+                                      ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                      : 'bg-white border-slate-200 text-slate-900'
+                                  }`}
+                                >
+                                  {([10, 15, 20, 30] as const).map((m) => (
+                                    <option key={m} value={m}>
+                                      {s.predictiveLeadOptionFmt(m)}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
                             </div>
 
                             <div className={`space-y-2 ${!config.blinkOnAlarm ? 'opacity-45 pointer-events-none' : ''}`}>
@@ -3555,10 +3933,26 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                     ? s.helpStaleTitle
                                     : settingsHelpTopic === 'alarms'
                                       ? s.helpAlarmsTitle
-                                      : s.helpPollTitle}
+                                      : settingsHelpTopic === 'predictiveEnable'
+                                        ? s.helpPredictiveEnableTitle
+                                        : settingsHelpTopic === 'predictiveSource'
+                                          ? s.helpPredictiveSourceTitle
+                                          : s.helpPollTitle}
                             </div>
 
-                            {settingsHelpTopic === 'widgetProps' ? (
+                            {settingsHelpTopic === 'predictiveEnable' || settingsHelpTopic === 'predictiveSource' ? (
+                              <div
+                                className={`rounded-lg border p-3 space-y-1 ${
+                                  isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                }`}
+                              >
+                                <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                  {settingsHelpTopic === 'predictiveEnable'
+                                    ? s.helpPredictiveEnableBody
+                                    : s.helpPredictiveSourceBody}
+                                </div>
+                              </div>
+                            ) : settingsHelpTopic === 'widgetProps' ? (
                               <>
                                 <div
                                   className={`rounded-lg border p-3 space-y-1.5 ${
@@ -3875,7 +4269,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.3.17-beta <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.3.18-beta <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -3906,7 +4300,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                         ? s.updateStatusVerifying
                                         : simUpdateStage === 'restarting'
                                           ? s.updateStatusRestarting
-                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.18-beta' : 'v1.4.0')}
+                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.19-beta' : 'v1.4.0')}
                                   </div>
                                   <button
                                     type="button"
@@ -3933,7 +4327,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               </>
                             ) : config.includeBetaUpdates ? (
                               <div className="text-emerald-500 font-medium">
-                                {s.updateUpToDate('v1.3.17-beta')}
+                                {s.updateUpToDate('v1.3.18-beta')}
                               </div>
                             ) : (
                               <>
@@ -3941,7 +4335,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   {s.updateUpToDateMainOnly('v1.3.0')}
                                 </div>
                                 <div className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}>
-                                  {s.updateBetaAvailableHint('v1.3.17-beta')}
+                                  {s.updateBetaAvailableHint('v1.3.18-beta')}
                                 </div>
                               </>
                             )}

@@ -12,7 +12,7 @@ import type {
 } from './types/glucose';
 import {
   clampPollMinutes,
-  clampPredictiveHorizonMinutes,
+  clampPredictiveLeadMinutes,
   clampStaleMinutes,
   clampThresholdHighMgDl,
   clampThresholdLowMgDl,
@@ -102,7 +102,8 @@ export default function App() {
     showPatientNameInHeader: true,
     blinkOnAlarm: true,
     enablePredictiveAlarms: true,
-    predictiveHorizonMinutes: 20,
+    predictiveThresholdSource: 'alarm_thresholds',
+    predictiveLeadMinutes: 20,
     showOverFullscreenOnAlarm: false,
     keepBorderOnTimedSnooze: false,
     startWithWindows: true,
@@ -137,8 +138,7 @@ export default function App() {
   const [lowAlarmSnoozedUntilNextCross, setLowAlarmSnoozedUntilNextCross] = useState(false);
   const [highAlarmSnoozedUntilNextCross, setHighAlarmSnoozedUntilNextCross] = useState(false);
   const [snoozeUntilMs, setSnoozeUntilMs] = useState<number | null>(null);
-  const [lowPredictiveAck, setLowPredictiveAck] = useState(false);
-  const [highPredictiveAck, setHighPredictiveAck] = useState(false);
+  const [predictiveCooldownUntilMs, setPredictiveCooldownUntilMs] = useState<number | null>(null);
 
   const [liveSession, setLiveSession] = useState<LibreSession | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -158,7 +158,9 @@ export default function App() {
       next.staleMinutes = clampStaleMinutes(next.staleMinutes, pollMin);
       next.snoozeMinutes = Math.max(1, Math.min(240, Math.round(next.snoozeMinutes)));
       next.enablePredictiveAlarms = next.enablePredictiveAlarms !== false;
-      next.predictiveHorizonMinutes = clampPredictiveHorizonMinutes(next.predictiveHorizonMinutes);
+      next.predictiveThresholdSource =
+        next.predictiveThresholdSource === 'target_range' ? 'target_range' : 'alarm_thresholds';
+      next.predictiveLeadMinutes = clampPredictiveLeadMinutes(next.predictiveLeadMinutes);
       next.leftOffsetPx = Math.max(0, Math.min(7680, Math.round(next.leftOffsetPx)));
       next.rightOffsetPx = Math.max(0, Math.min(7680, Math.round(next.rightOffsetPx)));
       const rawTarget = (next.taskbarMonitorTarget ?? 'display:1').trim().toLowerCase();
@@ -289,8 +291,7 @@ export default function App() {
       setLowAlarmSnoozedUntilNextCross(false);
       setHighAlarmSnoozedUntilNextCross(false);
       setSnoozeUntilMs(null);
-      setLowPredictiveAck(false);
-      setHighPredictiveAck(false);
+      setPredictiveCooldownUntilMs(null);
     }
 
     if (data.session) {
@@ -362,8 +363,7 @@ export default function App() {
     setLowAlarmSnoozedUntilNextCross(false);
     setHighAlarmSnoozedUntilNextCross(false);
     setSnoozeUntilMs(null);
-    setLowPredictiveAck(false);
-    setHighPredictiveAck(false);
+    setPredictiveCooldownUntilMs(null);
   }, []);
 
   const handleDisconnectLlu = useCallback(() => {
@@ -480,81 +480,62 @@ export default function App() {
         currentMgDl,
         currentTimestampMs: currentPoint ? currentPoint.timestamp : sensorMeta.lastUpdatedAt,
         history: points,
-        horizonMinutes: config.predictiveHorizonMinutes,
+        leadMinutes: config.predictiveLeadMinutes,
+        thresholdSource: config.predictiveThresholdSource,
         lowThresholdMgDl: config.lowThresholdMgDl,
         highThresholdMgDl: config.highThresholdMgDl,
+        targetLowMgDl: config.targetLowMgDl,
+        targetHighMgDl: config.targetHighMgDl,
         enablePredictiveAlarms: config.enablePredictiveAlarms,
         isSuppressed: suppressVisualAlarm,
+        hasActiveStandardAlarm: activeAlarm !== 'none',
       }),
     [
       currentMgDl,
       currentPoint,
       sensorMeta.lastUpdatedAt,
       points,
-      config.predictiveHorizonMinutes,
+      config.predictiveLeadMinutes,
+      config.predictiveThresholdSource,
       config.lowThresholdMgDl,
       config.highThresholdMgDl,
+      config.targetLowMgDl,
+      config.targetHighMgDl,
       config.enablePredictiveAlarms,
       suppressVisualAlarm,
+      activeAlarm,
     ],
   );
 
-  // Reset per-direction predictive acknowledgment on stale/expired, threshold cross, disabled, or condition cleared
+  // Clear predictive 30-min cooldown on stale/expired, standard threshold alarm, disabled predictive alarms, or expiration
   useEffect(() => {
-    if (suppressVisualAlarm) {
-      if (lowPredictiveAck) setLowPredictiveAck(false);
-      if (highPredictiveAck) setHighPredictiveAck(false);
-      return;
-    }
-    if (activeAlarm !== 'none') {
-      if (lowPredictiveAck) setLowPredictiveAck(false);
-      if (highPredictiveAck) setHighPredictiveAck(false);
-      return;
-    }
-    if (!config.enablePredictiveAlarms || !prediction.available) {
-      if (lowPredictiveAck) setLowPredictiveAck(false);
-      if (highPredictiveAck) setHighPredictiveAck(false);
-      return;
-    }
-    if (prediction.direction !== 'low' && lowPredictiveAck) {
-      setLowPredictiveAck(false);
-    }
-    if (prediction.direction !== 'high' && highPredictiveAck) {
-      setHighPredictiveAck(false);
+    if (predictiveCooldownUntilMs === null) return;
+    if (suppressVisualAlarm || activeAlarm !== 'none' || !config.enablePredictiveAlarms || nowMs >= predictiveCooldownUntilMs) {
+      setPredictiveCooldownUntilMs(null);
     }
   }, [
+    predictiveCooldownUntilMs,
     suppressVisualAlarm,
     activeAlarm,
-    currentMgDl,
-    config.lowThresholdMgDl,
-    config.highThresholdMgDl,
     config.enablePredictiveAlarms,
-    prediction.available,
-    prediction.direction,
-    lowPredictiveAck,
-    highPredictiveAck,
+    nowMs,
   ]);
+
+  const isPredictiveSnoozed = predictiveCooldownUntilMs !== null && nowMs < predictiveCooldownUntilMs;
 
   const activePredictiveDirection: PredictiveDirection =
     !suppressVisualAlarm &&
     activeAlarm === 'none' &&
     config.enablePredictiveAlarms &&
-    ((prediction.direction === 'low' && !lowPredictiveAck) ||
-      (prediction.direction === 'high' && !highPredictiveAck))
+    !isPredictiveSnoozed &&
+    prediction.direction !== 'none'
       ? prediction.direction
       : 'none';
 
-  const handleAcknowledgePredictive = useCallback(
-    (dir?: PredictiveDirection) => {
-      const target = dir ?? activePredictiveDirection;
-      if (target === 'low') {
-        setLowPredictiveAck(true);
-      } else if (target === 'high') {
-        setHighPredictiveAck(true);
-      }
-    },
-    [activePredictiveDirection],
-  );
+  const handleSnoozePredictive = useCallback(() => {
+    if (suppressVisualAlarm || activeAlarm !== 'none' || activePredictiveDirection === 'none') return;
+    setPredictiveCooldownUntilMs(Date.now() + 30 * 60_000);
+  }, [suppressVisualAlarm, activeAlarm, activePredictiveDirection]);
 
   const s = useMemo(() => getAppStrings(config.language), [config.language]);
 
@@ -818,25 +799,28 @@ export default function App() {
             {/* Predictive Alarm Banner (Overview) */}
             {activeAlarm === 'none' && !suppressVisualAlarm && activePredictiveDirection !== 'none' && (
               <div className="p-4 rounded-xl border border-[#4782B5] bg-[#2D5F8B]/10 flex flex-wrap items-center justify-between gap-4">
-                <div className="text-sm font-semibold text-[#2D5F8B]">
-                  {activePredictiveDirection === 'low'
-                    ? s.predictiveBannerLow(
-                        formatGlucoseValue(prediction.predictedMgDl, config.unit),
-                        unitLabel(config.unit),
-                        clampPredictiveHorizonMinutes(config.predictiveHorizonMinutes),
-                      )
-                    : s.predictiveBannerHigh(
-                        formatGlucoseValue(prediction.predictedMgDl, config.unit),
-                        unitLabel(config.unit),
-                        clampPredictiveHorizonMinutes(config.predictiveHorizonMinutes),
-                      )}
+                <div className="space-y-0.5 min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-[#2D5F8B]">
+                    {activePredictiveDirection === 'low'
+                      ? s.predictiveBannerLow(
+                          formatGlucoseValue(prediction.predictedMgDl, config.unit),
+                          unitLabel(config.unit),
+                          prediction.minutesToCross ?? clampPredictiveLeadMinutes(config.predictiveLeadMinutes),
+                        )
+                      : s.predictiveBannerHigh(
+                          formatGlucoseValue(prediction.predictedMgDl, config.unit),
+                          unitLabel(config.unit),
+                          prediction.minutesToCross ?? clampPredictiveLeadMinutes(config.predictiveLeadMinutes),
+                        )}
+                  </div>
+                  <div className="text-xs text-slate-600">{s.predictiveBannerSub}</div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleAcknowledgePredictive(activePredictiveDirection)}
+                  onClick={handleSnoozePredictive}
                   className="px-4 py-2 text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  {s.confirmBtn}
+                  {s.snoozeAlarm}
                 </button>
               </div>
             )}
@@ -921,7 +905,8 @@ export default function App() {
                 chartHours={config.chartHours}
                 lowThresholdMgDl={config.lowThresholdMgDl}
                 highThresholdMgDl={config.highThresholdMgDl}
-                horizonMinutes={config.predictiveHorizonMinutes}
+                enablePredictiveAlarms={config.enablePredictiveAlarms}
+                nowLabel={s.chartNowLabel}
                 prediction={suppressVisualAlarm ? undefined : prediction}
               />
             </section>
@@ -1009,9 +994,8 @@ export default function App() {
             activeAlarm={activeAlarm}
             isAlarmAcknowledged={isAlarmAcknowledged}
             snoozeUntilMs={snoozeUntilMs}
-            lowPredictiveAck={lowPredictiveAck}
-            highPredictiveAck={highPredictiveAck}
-            onAcknowledgePredictive={handleAcknowledgePredictive}
+            predictiveCooldownUntilMs={predictiveCooldownUntilMs}
+            onSnoozePredictive={handleSnoozePredictive}
             onAcknowledgeAlarm={handleAcknowledgeAlarm}
             onSnoozeForMinutes={handleSnoozeForMinutes}
             onResetAlarmSnoozeOnStale={handleResetAlarmSnoozeOnStale}

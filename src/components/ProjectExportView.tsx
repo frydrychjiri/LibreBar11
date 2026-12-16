@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Copy, Check, Download, FileCode2, Terminal } from 'lucide-react';
-import type { AppLanguage, PlacementMode, TrendArrowMode, WidgetBorderWidthMode, WidgetSizeMode, WidgetTaskbarSide, WindowsAppConfig } from '../types/glucose';
+import type { AppLanguage, PlacementMode, PredictiveThresholdSource, TrendArrowMode, WidgetBorderWidthMode, WidgetSizeMode, WidgetTaskbarSide, WindowsAppConfig } from '../types/glucose';
 import {
   downloadWindowsProjectZip,
   generateWindowsProjectFiles,
 } from '../utils/windowsProjectGenerator';
 import {
   clampPollMinutes,
-  clampPredictiveHorizonMinutes,
+  clampPredictiveLeadMinutes,
   clampStaleMinutes,
   clampThresholdHighMgDl,
   clampThresholdLowMgDl,
@@ -195,13 +195,13 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             />
           </div>
 
-          <div className={!config.blinkOnAlarm && !config.enablePredictiveAlarms ? 'opacity-45 pointer-events-none' : ''}>
+          <div className={!config.blinkOnAlarm && !(config.enablePredictiveAlarms && config.predictiveThresholdSource !== 'target_range') ? 'opacity-45 pointer-events-none' : ''}>
             <label className="block text-xs font-medium text-slate-600 mb-1">
               Alarm nízké glykémie ({config.unit === 'mmol' ? `${mgdlToMmol(config.lowThresholdMgDl).toFixed(1)} mmol/l` : `${config.lowThresholdMgDl} mg/dl`})
             </label>
             <NumericStepperInput
               heightClass="h-10"
-              disabled={!config.blinkOnAlarm && !config.enablePredictiveAlarms}
+              disabled={!config.blinkOnAlarm && !(config.enablePredictiveAlarms && config.predictiveThresholdSource !== 'target_range')}
               commitOnType={false}
               ariaLabel={`Alarm nízké glykémie (${unitStr})`}
               value={config.unit === 'mmol' ? mgdlToMmol(config.lowThresholdMgDl) : config.lowThresholdMgDl}
@@ -216,13 +216,13 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             />
           </div>
 
-          <div className={!config.blinkOnAlarm && !config.enablePredictiveAlarms ? 'opacity-45 pointer-events-none' : ''}>
+          <div className={!config.blinkOnAlarm && !(config.enablePredictiveAlarms && config.predictiveThresholdSource !== 'target_range') ? 'opacity-45 pointer-events-none' : ''}>
             <label className="block text-xs font-medium text-slate-600 mb-1">
               Alarm vysoké glykémie ({config.unit === 'mmol' ? `${mgdlToMmol(config.highThresholdMgDl).toFixed(1)} mmol/l` : `${config.highThresholdMgDl} mg/dl`})
             </label>
             <NumericStepperInput
               heightClass="h-10"
-              disabled={!config.blinkOnAlarm && !config.enablePredictiveAlarms}
+              disabled={!config.blinkOnAlarm && !(config.enablePredictiveAlarms && config.predictiveThresholdSource !== 'target_range')}
               commitOnType={false}
               ariaLabel={`Alarm vysoké glykémie (${unitStr})`}
               value={config.unit === 'mmol' ? mgdlToMmol(config.highThresholdMgDl) : config.highThresholdMgDl}
@@ -271,17 +271,35 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
           </div>
 
           <div className={!config.enablePredictiveAlarms ? 'opacity-45 pointer-events-none' : ''}>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Predikční horizont (min)</label>
-            <NumericStepperInput
-              heightClass="h-10"
+            <label className="block text-xs font-medium text-slate-600 mb-1">Spouštět prediktivní alarm podle</label>
+            <select
+              value={config.predictiveThresholdSource}
               disabled={!config.enablePredictiveAlarms}
-              ariaLabel="Predikční horizont (min)"
-              value={clampPredictiveHorizonMinutes(config.predictiveHorizonMinutes)}
-              step={5}
-              min={5}
-              max={30}
-              onCommit={(v) => onConfigChange({ predictiveHorizonMinutes: clampPredictiveHorizonMinutes(v) })}
-            />
+              onChange={(e) => onConfigChange({ predictiveThresholdSource: e.target.value as PredictiveThresholdSource })}
+              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900 disabled:cursor-not-allowed"
+            >
+              <option value="alarm_thresholds">Prahů alarmů</option>
+              <option value="target_range">Cílového rozmezí</option>
+            </select>
+          </div>
+
+          <div className={!config.enablePredictiveAlarms ? 'opacity-45 pointer-events-none' : ''}>
+            <label className="block text-xs font-medium text-slate-600 mb-1 truncate" title={config.predictiveThresholdSource === 'target_range' ? `Upozornit ${clampPredictiveLeadMinutes(config.predictiveLeadMinutes)} min před opuštěním cílového rozmezí` : `Upozornit ${clampPredictiveLeadMinutes(config.predictiveLeadMinutes)} min před překročením hranice alarmu`}>
+              {config.predictiveThresholdSource === 'target_range'
+                ? `Upozornit ${clampPredictiveLeadMinutes(config.predictiveLeadMinutes)} min před opuštěním cílového rozmezí`
+                : `Upozornit ${clampPredictiveLeadMinutes(config.predictiveLeadMinutes)} min před překročením hranice alarmu`}
+            </label>
+            <select
+              value={clampPredictiveLeadMinutes(config.predictiveLeadMinutes)}
+              disabled={!config.enablePredictiveAlarms}
+              onChange={(e) => onConfigChange({ predictiveLeadMinutes: clampPredictiveLeadMinutes(Number(e.target.value)) })}
+              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900 disabled:cursor-not-allowed"
+            >
+              <option value={10}>10 min</option>
+              <option value={15}>15 min</option>
+              <option value={20}>20 min</option>
+              <option value={30}>30 min</option>
+            </select>
           </div>
 
           <div>
@@ -529,7 +547,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
                 onChange={(e) => onConfigChange({ enablePredictiveAlarms: e.target.checked })}
                 className="rounded border-slate-300 accent-[#2D5F8B]"
               />
-              <span>Prediktivní alarmy</span>
+              <span>Povolit prediktivní alarmy</span>
             </label>
             <label className={`flex items-center gap-2.5 text-sm text-slate-700 ${config.blinkOnAlarm ? 'cursor-pointer' : 'opacity-45 pointer-events-none cursor-not-allowed'}`}>
               <input

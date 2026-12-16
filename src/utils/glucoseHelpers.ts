@@ -6,6 +6,7 @@ import type {
   GlucoseUnit,
   GlycemicStatus,
   PredictiveDirection,
+  PredictiveThresholdSource,
   SimulationPreset,
   TrendArrowMode,
   TrendCode,
@@ -42,9 +43,14 @@ export function clampStaleMinutes(staleMinutes: number, pollMinutes: number): nu
   return Math.max(minStale, Math.min(180, Math.round(staleMinutes)));
 }
 
-export function clampPredictiveHorizonMinutes(minutes: number): number {
+export const PREDICTIVE_CHART_PROJECTION_MINUTES = 60;
+
+export function clampPredictiveLeadMinutes(minutes: number): 10 | 15 | 20 | 30 {
   if (!Number.isFinite(minutes)) return 20;
-  return Math.max(5, Math.min(30, Math.round(minutes / 5) * 5));
+  if (minutes <= 12) return 10;
+  if (minutes <= 17) return 15;
+  if (minutes <= 25) return 20;
+  return 30;
 }
 
 export function getSensorRemainingMs(
@@ -261,53 +267,123 @@ export interface GlucosePredictionResult {
   available: boolean;
   slopeMgDlPerMin: number;
   predictedMgDl: number;
+  projected60MgDl: number;
+  minutesToCross: number | null;
   direction: PredictiveDirection;
+}
+
+function fitWeightedSlope(
+  samples: Array<{ elapsedMin: number; mgdl: number }>,
+  windowMaxMin: number,
+): number | null {
+  if (samples.length < 2) return null;
+  const span = samples[samples.length - 1].elapsedMin - samples[0].elapsedMin;
+  if (span < 5.0) return null;
+
+  let sumW = 0;
+  let sumWX = 0;
+  let sumWY = 0;
+  for (const s of samples) {
+    const x = -s.elapsedMin;
+    const norm = Math.max(0.08, 1.0 - s.elapsedMin / (windowMaxMin + 2.0));
+    const w = norm * norm;
+    sumW += w;
+    sumWX += w * x;
+    sumWY += w * s.mgdl;
+  }
+  if (sumW <= 0) return null;
+  const meanX = sumWX / sumW;
+  const meanY = sumWY / sumW;
+
+  let num = 0;
+  let den = 0;
+  for (const s of samples) {
+    const x = -s.elapsedMin;
+    const norm = Math.max(0.08, 1.0 - s.elapsedMin / (windowMaxMin + 2.0));
+    const w = norm * norm;
+    const dx = x - meanX;
+    num += w * dx * (s.mgdl - meanY);
+    den += w * dx * dx;
+  }
+  if (den <= 1e-6) return null;
+  return num / den;
 }
 
 export function computeGlucosePrediction(params: {
   currentMgDl: number;
   currentTimestampMs: number;
   history: GlucosePoint[];
-  horizonMinutes: number;
+  leadMinutes: number;
+  thresholdSource: PredictiveThresholdSource;
   lowThresholdMgDl: number;
   highThresholdMgDl: number;
+  targetLowMgDl: number;
+  targetHighMgDl: number;
   enablePredictiveAlarms: boolean;
   isSuppressed?: boolean;
+  hasActiveStandardAlarm?: boolean;
 }): GlucosePredictionResult {
-  const horizon = clampPredictiveHorizonMinutes(params.horizonMinutes);
+  const leadMin = clampPredictiveLeadMinutes(params.leadMinutes);
+  const emptyResult: GlucosePredictionResult = {
+    available: false,
+    slopeMgDlPerMin: 0,
+    predictedMgDl: params.currentMgDl,
+    projected60MgDl: params.currentMgDl,
+    minutesToCross: null,
+    direction: 'none',
+  };
+
   if (
+    !params.enablePredictiveAlarms ||
     params.isSuppressed ||
     !Number.isFinite(params.currentMgDl) ||
     params.currentMgDl <= 0 ||
     !Number.isFinite(params.currentTimestampMs)
   ) {
-    return { available: false, slopeMgDlPerMin: 0, predictedMgDl: params.currentMgDl, direction: 'none' };
+    return emptyResult;
   }
 
-  let refElapsedMin: number | null = null;
-  let refMgDl: number | null = null;
-  let bestDistFromTarget = Number.POSITIVE_INFINITY;
-
-  for (const pt of params.history) {
-    if (!Number.isFinite(pt.mgdl) || pt.mgdl <= 0) continue;
-    const elapsedMin = (params.currentTimestampMs - pt.timestamp) / 60_000;
-    if (elapsedMin >= 5.0 && elapsedMin <= 20.0) {
-      const dist = Math.abs(elapsedMin - 10.0);
-      if (dist < bestDistFromTarget) {
-        bestDistFromTarget = dist;
-        refElapsedMin = elapsedMin;
-        refMgDl = pt.mgdl;
+  const collectSamples = (maxElapsedMin: number): Array<{ elapsedMin: number; mgdl: number }> => {
+    const raw: Array<{ elapsedMin: number; mgdl: number }> = [
+      { elapsedMin: 0, mgdl: params.currentMgDl },
+    ];
+    for (const pt of params.history) {
+      if (!Number.isFinite(pt.mgdl) || pt.mgdl <= 0) continue;
+      const elapsedMin = (params.currentTimestampMs - pt.timestamp) / 60_000;
+      if (elapsedMin >= 0.4 && elapsedMin <= maxElapsedMin) {
+        raw.push({ elapsedMin, mgdl: pt.mgdl });
       }
+    }
+    raw.sort((a, b) => a.elapsedMin - b.elapsedMin);
+    const deduped: Array<{ elapsedMin: number; mgdl: number }> = [];
+    for (const s of raw) {
+      if (deduped.length === 0 || s.elapsedMin - deduped[deduped.length - 1].elapsedMin >= 0.4) {
+        deduped.push(s);
+      }
+    }
+    return deduped;
+  };
+
+  let slopeMgDlPerMin: number | null = null;
+  const samples20 = collectSamples(20.0);
+  if (samples20.length >= 3) {
+    slopeMgDlPerMin = fitWeightedSlope(samples20, 20.0);
+  }
+  if (slopeMgDlPerMin === null) {
+    const samples32 = collectSamples(32.0);
+    if (samples32.length >= 2) {
+      slopeMgDlPerMin = fitWeightedSlope(samples32, 32.0);
     }
   }
 
-  if (refElapsedMin === null || refMgDl === null || refElapsedMin < 5.0) {
-    return { available: false, slopeMgDlPerMin: 0, predictedMgDl: params.currentMgDl, direction: 'none' };
+  if (slopeMgDlPerMin === null || !Number.isFinite(slopeMgDlPerMin)) {
+    return emptyResult;
   }
 
-  const slopeMgDlPerMin = (params.currentMgDl - refMgDl) / refElapsedMin;
-  const rawPredictedMgDl = params.currentMgDl + slopeMgDlPerMin * horizon;
-  const displayPredictedMgDl = Math.max(18, rawPredictedMgDl);
+  const projected60MgDl = Math.max(
+    18,
+    params.currentMgDl + slopeMgDlPerMin * PREDICTIVE_CHART_PROJECTION_MINUTES,
+  );
 
   const actualAlarm = getAlarmDirection(
     params.currentMgDl,
@@ -315,27 +391,39 @@ export function computeGlucosePrediction(params: {
     params.highThresholdMgDl,
   );
 
+  const evalLowMgDl =
+    params.thresholdSource === 'target_range' ? params.targetLowMgDl : params.lowThresholdMgDl;
+  const evalHighMgDl =
+    params.thresholdSource === 'target_range' ? params.targetHighMgDl : params.highThresholdMgDl;
+
   let direction: PredictiveDirection = 'none';
-  if (params.enablePredictiveAlarms && actualAlarm === 'none') {
-    if (
-      slopeMgDlPerMin < 0 &&
-      params.currentMgDl > params.lowThresholdMgDl &&
-      rawPredictedMgDl <= params.lowThresholdMgDl
-    ) {
-      direction = 'low';
-    } else if (
-      slopeMgDlPerMin > 0 &&
-      params.currentMgDl < params.highThresholdMgDl &&
-      rawPredictedMgDl >= params.highThresholdMgDl
-    ) {
-      direction = 'high';
+  let minutesToCross: number | null = null;
+  let predictedMgDl = Math.max(18, Math.round(params.currentMgDl + slopeMgDlPerMin * leadMin));
+
+  if (actualAlarm === 'none' && !params.hasActiveStandardAlarm) {
+    if (slopeMgDlPerMin < -0.05 && params.currentMgDl > evalLowMgDl) {
+      const tCross = (evalLowMgDl - params.currentMgDl) / slopeMgDlPerMin;
+      if (tCross > 0 && tCross <= leadMin) {
+        direction = 'low';
+        minutesToCross = Math.max(1, Math.min(leadMin, Math.ceil(tCross)));
+        predictedMgDl = Math.max(18, Math.round(params.currentMgDl + slopeMgDlPerMin * minutesToCross));
+      }
+    } else if (slopeMgDlPerMin > 0.05 && params.currentMgDl < evalHighMgDl) {
+      const tCross = (evalHighMgDl - params.currentMgDl) / slopeMgDlPerMin;
+      if (tCross > 0 && tCross <= leadMin) {
+        direction = 'high';
+        minutesToCross = Math.max(1, Math.min(leadMin, Math.ceil(tCross)));
+        predictedMgDl = Math.max(18, Math.round(params.currentMgDl + slopeMgDlPerMin * minutesToCross));
+      }
     }
   }
 
   return {
     available: true,
     slopeMgDlPerMin,
-    predictedMgDl: displayPredictedMgDl,
+    predictedMgDl,
+    projected60MgDl,
+    minutesToCross,
     direction,
   };
 }
