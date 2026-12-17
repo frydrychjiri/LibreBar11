@@ -65,44 +65,86 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
     const rawMax = Math.max(...values);
 
     if (unit === 'mmol') {
-      const dataMinMmol = rawMin / 18.0182;
-      const dataMaxMmol = rawMax / 18.0182;
-      const minFloorMmol = rawMin < 36 ? 1.0 : 2.0;
-      const minMmol = Math.max(minFloorMmol, Math.floor((dataMinMmol - 0.15) * 2) / 2);
-      const maxMmolNeed = dataMaxMmol + 0.2;
-      const roughSpan = Math.max(3.0, maxMmolNeed - minMmol);
-      const step = roughSpan > 15 ? 4.0 : roughSpan > 10.5 ? 2.5 : roughSpan > 7 ? 2.0 : roughSpan > 4.5 ? 1.5 : 1.0;
+      const floorCapMmol = rawMin < 2.0 * 18.0182 ? 1.0 : rawMin < 3.0 * 18.0182 ? 2.0 : 3.0;
+      const minMmolRaw = Math.max(floorCapMmol, rawMin / 18.0182 - 0.15);
+      const maxMmolRaw = rawMax / 18.0182 + 0.15;
+      const candidates = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0];
+      let bestStep = 2.0;
+      let bestMin = floorCapMmol;
+      let bestTicks = 5;
+      let bestExcess = Number.POSITIVE_INFINITY;
+      let foundInRange = false;
 
-      const tickCount = Math.max(3, Math.ceil((maxMmolNeed - minMmol) / step));
-      const adjustedMaxMmol = minMmol + tickCount * step;
+      for (const candStep of candidates) {
+        let candMin = Math.max(floorCapMmol, Math.floor(minMmolRaw / candStep) * candStep);
+        if (minMmolRaw - candMin > candStep * 0.85 && candMin + 1.0 <= minMmolRaw) {
+          candMin = Math.max(floorCapMmol, Math.floor(minMmolRaw));
+        }
+        const candTicks = Math.max(3, Math.ceil((maxMmolRaw - candMin) / candStep));
+        const candMax = candMin + candTicks * candStep;
+        const excess = candMax - maxMmolRaw;
+        const inRange = candTicks >= 3 && candTicks <= 6;
+
+        if ((inRange && !foundInRange) || (inRange === foundInRange && excess < bestExcess - 1e-6)) {
+          foundInRange = inRange;
+          bestExcess = excess;
+          bestStep = candStep;
+          bestMin = candMin;
+          bestTicks = candTicks;
+        }
+      }
 
       const ticks: Array<{ mg: number; label: string }> = [];
-      for (let i = 0; i <= tickCount; i++) {
-        const v = minMmol + i * step;
+      for (let i = 0; i <= bestTicks; i++) {
+        const v = bestMin + i * bestStep;
         ticks.push({ mg: v * 18.0182, label: v.toFixed(1) });
       }
       return {
-        minMg: minMmol * 18.0182,
-        maxMg: adjustedMaxMmol * 18.0182,
+        minMg: bestMin * 18.0182,
+        maxMg: (bestMin + bestTicks * bestStep) * 18.0182,
         yTicks: ticks,
       };
     }
 
-    const minFloorMg = rawMin < 36 ? 18 : 36;
-    const minRound = Math.max(minFloorMg, Math.floor((rawMin - 4) / 10) * 10);
-    const maxNeedMg = rawMax + 6;
-    const roughSpanMg = Math.max(50, maxNeedMg - minRound);
-    const stepMg = roughSpanMg > 280 ? 70 : roughSpanMg > 180 ? 50 : roughSpanMg > 120 ? 30 : 20;
+    const floorCapMg = rawMin < 36.0 ? 20.0 : rawMin < 54.0 ? 36.0 : 54.0;
+    const minMgRaw = Math.max(floorCapMg, rawMin - 4.0);
+    const maxMgRaw = rawMax + 5.0;
+    const candidatesMg = [20.0, 25.0, 30.0, 40.0, 50.0, 75.0, 100.0];
+    let bestStepMg = 30.0;
+    let bestMinMg = floorCapMg;
+    let bestTicksMg = 5;
+    let bestExcessMg = Number.POSITIVE_INFINITY;
+    let foundInRangeMg = false;
 
-    const tickCount = Math.max(3, Math.ceil((maxNeedMg - minRound) / stepMg));
-    const adjustedMaxMg = minRound + tickCount * stepMg;
+    for (const candStep of candidatesMg) {
+      let candMin = Math.max(floorCapMg, Math.floor(minMgRaw / candStep) * candStep);
+      if (minMgRaw - candMin > candStep * 0.85 && candMin + 10.0 <= minMgRaw) {
+        candMin = Math.max(floorCapMg, Math.floor(minMgRaw / 10.0) * 10.0);
+      }
+      const candTicks = Math.max(3, Math.ceil((maxMgRaw - candMin) / candStep));
+      const candMax = candMin + candTicks * candStep;
+      const excess = candMax - maxMgRaw;
+      const inRange = candTicks >= 3 && candTicks <= 6;
+
+      if ((inRange && !foundInRangeMg) || (inRange === foundInRangeMg && excess < bestExcessMg - 1e-6)) {
+        foundInRangeMg = inRange;
+        bestExcessMg = excess;
+        bestStepMg = candStep;
+        bestMinMg = candMin;
+        bestTicksMg = candTicks;
+      }
+    }
 
     const ticks: Array<{ mg: number; label: string }> = [];
-    for (let i = 0; i <= tickCount; i++) {
-      const v = minRound + i * stepMg;
-      ticks.push({ mg: v, label: String(v) });
+    for (let i = 0; i <= bestTicksMg; i++) {
+      const v = bestMinMg + i * bestStepMg;
+      ticks.push({ mg: v, label: String(Math.round(v)) });
     }
-    return { minMg: minRound, maxMg: adjustedMaxMg, yTicks: ticks };
+    return {
+      minMg: bestMinMg,
+      maxMg: bestMinMg + bestTicksMg * bestStepMg,
+      yTicks: ticks,
+    };
   }, [visiblePoints, unit, targetLowMgDl, targetHighMgDl]);
 
   const { windowStart, windowEnd } = useMemo(() => {

@@ -157,7 +157,7 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
               disabled={loading}
               className="px-4 py-2 text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
             >
-              {loading ? 'Ověřuji v LibreView...' : 'Připojit senzor'}
+              {loading ? 'Ověřuji v LibreView' : 'Připojit senzor'}
             </button>
           </div>
         </form>

@@ -96,6 +96,7 @@ export interface AppStrings {
   email: string;
   password: string;
   region: string;
+  regionAuto: string;
   secWidgetProps: string;
   widgetSize: string;
   sizeStandard: string;
@@ -211,6 +212,7 @@ export interface AppStrings {
   helpUpdatesBody: string;
   helpFeaturesTitle: string;
   helpFeaturesBody: string;
+  helpGeneralUpdatesTitle: string;
   includeBetaUpdatesLabel: string;
   showWhatsNewLabel: string;
   closeWindowOnlyWithXLabel: string;
@@ -229,6 +231,10 @@ export interface AppStrings {
   whatsNewDismissBtn: string;
   checkUpdatesBtn: string;
   btnDownloadNewVersion: string;
+  updateBtnInstall: string;
+  updateBtnLater: string;
+  updateBtnSkipVersion: string;
+  updateSkippedLaterHint: string;
   updateStatusDownloading: (pct: number) => string;
   updateStatusVerifying: string;
   updateStatusRestarting: string;
@@ -265,6 +271,7 @@ export interface AppStrings {
   wizContinueLogin: string;
   wizStep2Title: string;
   wizStep2Sub: string;
+  wizRegionNote: string;
   wizConnectBtn: string;
   wizBack: string;
   wizStep3Title: string;
@@ -281,6 +288,10 @@ export interface AppStrings {
   wizStep6Sub: string;
   wizStep7Title: string;
   wizStep7Sub: string;
+  wizPollIntervalNote: string;
+  wizStep8Title: string;
+  wizStep8Sub: string;
+  wizStep8FinishBtn: string;
   wizFinalSettingsNote: string;
   wizNext: string;
   wizFinishBtn: string;
@@ -406,6 +417,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     email: 'E-mail LibreLinkUP',
     password: 'Heslo',
     region: 'Region',
+    regionAuto: 'Automaticky (doporučeno)',
     secWidgetProps: 'Vlastnosti widgetu',
     widgetSize: 'Velikost widgetu',
     sizeStandard: 'Standardní',
@@ -420,9 +432,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     monitorTargetLabel: 'Obrazovka',
     monitorDisplayFmt: (n) => `Obrazovka ${n}`,
     monitorDisplayDisconnectedFmt: (n) => `Obrazovka ${n} (odpojeno)`,
-    monitorModelWithNumberFmt: (model, n) => `${model} (${n})`,
+    monitorModelWithNumberFmt: (model, n) => `Obrazovka ${n} (${model})`,
     monitorModelDisconnectedFmt: (model) => `${model} (odpojeno)`,
-    monitorInternalDefaultName: 'Vestavěný displej',
+    monitorInternalDefaultName: 'Displej notebooku',
     taskbarAlignmentLabel: 'Zarovnání widgetu na liště',
     alignLeft: 'Vlevo',
     alignRight: 'Vpravo',
@@ -519,8 +531,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpBetaBody: 'Zaškrtnutím v sekci Obecné se zapojíte do testování chystaných funkcí před finálním vydáním. Beta verze mohou obsahovat nedodělané prvky nebo drobné chyby, vždy je ale i tato verze vyvíjena s cílem maximální možné funkčnosti. Předem děkuji za případné hlášení těchto nedostatků a zpětnou vazbu na GitHubu nebo e-mailem.',
     helpUpdatesLead: 'Kontrola aktualizací: ',
     helpUpdatesBody: 'Aplikace jednou denně ve 14:00 lokálního času ověří nová vydání na GitHubu. O nic se tak nemusíte starat a nová verze vám neunikne. Kdykoliv je ale možné zjistit dostupnost aktualizací ručně tlačítkem nahoře.',
-    helpFeaturesTitle: 'Chytré funkce LibreBar 11:',
-    helpFeaturesBody: '• Dva režimy odložení alarmu: na zvolený počet minut (poté znovu upozorní) nebo do dalšího překročení prahu alarmu.\n• Automatické skrytí widgetu při hrách a videích přes celou obrazovku (s volitelnou výjimkou pro blikající alarm).',
+    helpFeaturesTitle: 'Chytré funkce LibreBar 11',
+    helpFeaturesBody: '• Stálý přehled přímo na hlavním panelu Windows 11 – aktuální glykémie, směr trendu i barevný stav máte neustále na očích bez nutnosti otevírat prohlížeč nebo telefon.\n• Predikce vývoje glykémie – výpočet budoucí křivky z aktuálního trendu a včasné upozornění ještě před překročením nastavené hranice.\n• Vizuální alarmy i přes celou obrazovku – možnost zobrazit blikající upozornění i při sledování videa nebo hraní her ve fullscreenu.\n• Chytré odložení alarmů – ztišení alarmu buď na zvolený počet minut, nebo automaticky až do návratu glykémie zpět mezi prahy.\n• Ochrana proti zastaralým datům – automatické zešednutí hodnoty při výpadku přenosu ze serveru, abyste se nikdy nespoléhali na starý údaj.\n• Maximální soukromí bez sledování – přihlašovací údaje jsou šifrovány přímo ve Windows a aplikace neodesílá žádnou analytiku ani telemetrii.',
+    helpGeneralUpdatesTitle: 'Aktualizace a beta verze',
     includeBetaUpdatesLabel: 'Zahrnout testovací (beta) verze při kontrole aktualizací',
     showWhatsNewLabel: 'Zobrazit přehled novinek po aktualizaci aplikace',
     closeWindowOnlyWithXLabel: 'Zavírat hlavní okno aplikace pouze křížkem',
@@ -536,6 +549,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Přehled změn po aktualizaci',
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.19',
+        bullets: [
+          'Lepší práce s upozorněním na aktualizaci: v banneru nad grafem nyní můžete aktualizaci ihned nainstalovat, odložit pro aktuální otevření tlačítkem Později nebo danou verzi natrvalo přeskočit s připomenutím instalace na kartě O aplikaci.',
+          'Klidnější hlášky a čistší osa Y grafu: výpadek připojení zobrazuje klidnější text „Navazování připojení k serveru LibreLinkUp“, ze stavových zpráv zmizely trojtečky a graf drží přehledné měřítko od 3,0 mmol/l s těsným horním okrajem.',
+          'Zpřehledněná nápověda, Průvodce a názvy displejů: karta O aplikaci nově shrnuje 6 klíčových chytrých funkcí, nápověda k beta verzím a aktualizacím je v Nastavení, interní obrazovka se hlásí jako Displej notebooku a Průvodce končí samostatnou závěrečnou stránkou.',
+        ],
+      },
       {
         version: '1.3.18',
         bullets: [
@@ -705,8 +726,12 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewDismissBtn: 'Rozumím, zobrazit graf',
     checkUpdatesBtn: 'Zkontrolovat aktualizace',
     btnDownloadNewVersion: 'Stáhnout a nainstalovat',
+    updateBtnInstall: 'Nainstalovat',
+    updateBtnLater: 'Později',
+    updateBtnSkipVersion: 'Přeskočit tuto verzi',
+    updateSkippedLaterHint: 'Aktualizaci můžete kdykoli spustit později na kartě O aplikaci.',
     updateStatusDownloading: (pct) => `Stahuji aktualizaci (${pct} %)`,
-    updateStatusVerifying: 'Ověřuji a připravuji aktualizaci…',
+    updateStatusVerifying: 'Ověřuji a připravuji aktualizaci',
     updateStatusRestarting: 'Restartuji aplikaci',
     updateInstallError: 'Aktualizaci se nepodařilo dokončit. Novou verzi si prosím stáhněte a nainstalujte ručně ze stránky projektu na GitHubu.',
     updatePanelHeadline: (ver) => `Je dostupná aktualizace na verzi ${ver}.`,
@@ -742,6 +767,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizContinueLogin: 'Pokračovat k přihlášení',
     wizStep2Title: 'Připojení účtu LibreLinkUP',
     wizStep2Sub: 'Zadejte přihlašovací údaje účtu sledujícího (Follower).',
+    wizRegionNote: 'Server se vybere automaticky podle vašeho účtu. Volbu měňte pouze v případě, že víte, že je váš účet registrován v jiném regionu.',
     wizConnectBtn: 'Připojit a zobrazit hodnotu',
     wizBack: 'Zpět',
     wizStep3Title: 'Hotovo! Hodnota už svítí na liště',
@@ -758,7 +784,11 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStep6Sub: 'LibreBar 11 dokáže z aktuálního trendu odhadnout blížící se překročení hranice ještě předtím, než k němu dojde. Zvolte, zda chcete predikci v grafu a předběžná upozornění používat, a nastavte jejich předstih.',
     wizStep7Title: 'Krok 4/4 · Graf a obnovování',
     wizStep7Sub: 'Dolaďte délku grafu, interval obnovy a zobrazování jména v horním panelu.',
-    wizFinalSettingsNote: 'Tímto máte základní nastavení hotové. Průvodce vám pomohl nastavit to nejdůležitější, ale aplikace toho nabízí mnohem více. Doporučuji proto později projít také jednotlivé položky v Nastavení, kde najdete další možnosti přizpůsobení včetně podrobnějšího vysvětlení jednotlivých možností.',
+    wizPollIntervalNote: 'Určuje, jak často se aplikace ptá serveru na novou hodnotu (výchozí 1 minuta odpovídá frekvenci senzoru).',
+    wizStep8Title: 'Základní nastavení je hotové',
+    wizStep8Sub: 'Aplikace LibreBar 11 je připravena ke každodennímu používání.',
+    wizStep8FinishBtn: 'Dokončit průvodce a zobrazit graf',
+    wizFinalSettingsNote: 'Tímto máte základní nastavení hotové. Průvodce vám pomohl nastavit to nejdůležitější, ale aplikace toho nabízí mnohem více. Doporučuji proto později projít také jednotlivé položky v Nastavení, kde najdete další možnosti přizpůsobení včetně podrobnejšího vysvětlení jednotlivých možností.',
     wizNext: 'Další',
     wizFinishBtn: 'Dokončit průvodce',
     wizMoreLanguages: 'Další jazyky',
@@ -831,7 +861,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpWidgetB5: 'Zobrazovat deltu (změnu glykémie) – zobrazí ve widgetu na hlavním panelu číselný rozdíl oproti předchozímu měření (např. +0,2 nebo −0,3).',
     helpWidgetB6: 'Zobrazovat stáří hodnoty a formát – ukáže za trendovou šipkou dobu od posledního měření po minutách nebo po vteřinách.',
     helpWidgetB7: 'Zešednout text při staré hodnotě – při výpadku nových měření po zvoleném limitu widget zašedí a dočasně potlačí alarmy.',
-    errNetworkConnection: 'Chyba připojení k serveru LibreLinkUP',
+    errNetworkConnection: 'Navazování připojení k serveru LibreLinkUp',
     wizActiveTooltip: 'Pro používání aplikace dokončete průvodce prvním spuštěním',
   },
   sk: {
@@ -881,6 +911,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     email: 'E-mail LibreLinkUP',
     password: 'Heslo',
     region: 'Región',
+    regionAuto: 'Automaticky (odporúčané)',
     secWidgetProps: 'Vlastnosti widgetu',
     widgetSize: 'Veľkosť widgetu',
     sizeStandard: 'Štandardná',
@@ -895,9 +926,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     monitorTargetLabel: 'Obrazovka',
     monitorDisplayFmt: (n) => `Obrazovka ${n}`,
     monitorDisplayDisconnectedFmt: (n) => `Obrazovka ${n} (odpojená)`,
-    monitorModelWithNumberFmt: (model, n) => `${model} (${n})`,
+    monitorModelWithNumberFmt: (model, n) => `Obrazovka ${n} (${model})`,
     monitorModelDisconnectedFmt: (model) => `${model} (odpojená)`,
-    monitorInternalDefaultName: 'Vstavaný displej',
+    monitorInternalDefaultName: 'Displej notebooku',
     taskbarAlignmentLabel: 'Zarovnanie widgetu na lište',
     alignLeft: 'Vľavo',
     alignRight: 'Vpravo',
@@ -994,8 +1025,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpBetaBody: 'Zaškrtnutím v sekcii Všeobecné sa zapojíte do testovania pripravovaných funkcií pred finálnym vydaním. Beta verzie môžu obsahovať nedokončené prvky alebo drobné chyby, vždy je však aj táto verzia vyvíjaná s cieľom maximálnej možnej funkčnosti. Vopred ďakujem za prípadné hlásenie týchto nedostatkov a spätnú väzbu na GitHube alebo e-mailom.',
     helpUpdatesLead: 'Kontrola aktualizácií: ',
     helpUpdatesBody: 'Aplikácia raz denne o 14:00 lokálneho času overí nové vydania na GitHube. O nič sa tak nemusíte starať a nová verzia vám neunikne. Kedykoľvek je však možné zistiť dostupnosť aktualizácií ručne tlačidlom hore.',
-    helpFeaturesTitle: 'Inteligentné funkcie LibreBar 11:',
-    helpFeaturesBody: '• Dva režimy odloženia alarmu: na zvolený počet minút (potom znova upozorní) alebo do ďalšieho prekročenia prahu alarmu.\n• Automatické skrytie widgetu pri hrách a videách cez celú obrazovku (s voliteľnou výnimkou pre blikajúci alarm).',
+    helpFeaturesTitle: 'Šikovné funkcie LibreBar 11',
+    helpFeaturesBody:
+      '• Stály prehľad priamo na hlavnom paneli Windows 11 – aktuálnu glykémiu, smer trendu aj farebný stav máte neustále na očiach bez nutnosti otvárať prehliadač alebo telefón.\n• Predikcia vývoja glykémie – výpočet budúcej krivky z aktuálneho trendu a včasné upozornenie ešte pred prekročením nastavenej hranice.\n• Vizuálne alarmy aj cez celú obrazovku – možnosť zobraziť blikajúce upozornenie aj pri sledovaní videa alebo hraní her vo fullscreenu.\n• Šikovné odloženie alarmov – stíšenie alarmu buď na zvolený počet minút, alebo automaticky až do návratu glykémie späť medzi prahy.\n• Ochrana proti zastaraným dátam – automatické zošednutie hodnoty pri výpadku prenosu zo servera, aby ste sa nikdy nespoliehali na starý údaj.\n• Maximálne súkromie bez sledovania – prihlasovacie údaje sú šifrované priamo vo Windows a aplikácia neodosiela žiadnu analytiku ani telemetriu.',
+    helpGeneralUpdatesTitle: 'Aktualizácie a beta verzie',
     includeBetaUpdatesLabel: 'Zahrnúť testovacie (beta) verzie pri kontrole aktualizácií',
     showWhatsNewLabel: 'Zobraziť prehľad noviniek po aktualizácii aplikácie',
     closeWindowOnlyWithXLabel: 'Zatvárať hlavné okno aplikácie iba krížikom',
@@ -1011,6 +1044,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.19',
+        bullets: [
+          'Lepšia práca s upozornením na aktualizáciu: v banneri nad grafom teraz môžete aktualizáciu ihneď nainštalovať, odložiť pre aktuálne otvorenie tlačidlom Neskôr alebo danú verziu natrvalo preskočiť s pripomenutím inštalácie na karte O aplikácii.',
+          'Pokojnejšie hlášky a čistejšia os Y grafu: výpadok pripojenia zobrazuje pokojnejší text „Nadväzovanie pripojenia k serveru LibreLinkUp“, zo stavových správ zmizli tri bodky a graf drží prehľadnú mierku od 3,0 mmol/l s tesným horným okrajom.',
+          'Sprehľadnená nápoveda, Sprievodca a názvy displejov: karta O aplikácii po novom zhŕňa 6 kľúčových šikovných funkcií, nápoveda k beta verziám a aktualizáciám je v Nastaveniach, interná obrazovka sa hlási ako Displej notebooku a Sprievodca končí samostatnou záverečnou stránkou.',
+        ],
+      },
       {
         version: '1.3.18',
         bullets: [
@@ -1180,8 +1221,12 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewDismissBtn: 'Rozumiem, zobraziť graf',
     checkUpdatesBtn: 'Skontrolovať aktualizácie',
     btnDownloadNewVersion: 'Stiahnuť a nainštalovať',
+    updateBtnInstall: 'Nainštalovať',
+    updateBtnLater: 'Neskôr',
+    updateBtnSkipVersion: 'Preskočiť túto verziu',
+    updateSkippedLaterHint: 'Aktualizáciu môžete kedykoľvek spustiť neskôr na karte O aplikácii.',
     updateStatusDownloading: (pct) => `Sťahujem aktualizáciu (${pct} %)`,
-    updateStatusVerifying: 'Overujem a pripravujem aktualizáciu…',
+    updateStatusVerifying: 'Overujem a pripravujem aktualizáciu',
     updateStatusRestarting: 'Reštartujem aplikáciu',
     updateInstallError: 'Aktualizáciu sa nepodarilo dokončiť. Novú verziu si prosím stiahnite a nainštalujte ručne zo stránky projektu na GitHube.',
     updatePanelHeadline: (ver) => `Je dostupná aktualizácia na verziu ${ver}.`,
@@ -1217,6 +1262,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizContinueLogin: 'Pokračovať na prihlásenie',
     wizStep2Title: 'Pripojenie účtu LibreLinkUP',
     wizStep2Sub: 'Zadajte prihlasovacie údaje účtu sledujúceho (Follower).',
+    wizRegionNote: 'Server sa vyberie automaticky podľa vášho účtu. Voľbu meňte iba v prípade, že viete, že je váš účet registrovaný v inom regióne.',
     wizConnectBtn: 'Pripojiť a zobraziť hodnotu',
     wizBack: 'Späť',
     wizStep3Title: 'Hotovo! Hodnota už svieti na lište',
@@ -1233,6 +1279,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStep6Sub: 'LibreBar 11 dokáže z aktuálneho trendu odhadnúť blížiace sa prekročenie hranice ešte predtým, než k nemu dôjde. Zvoľte, či chcete predikciu v grafe a predbežné upozornenia používať, a nastavte ich predstih.',
     wizStep7Title: 'Krok 4/4 · Graf a obnovovanie',
     wizStep7Sub: 'Dolaďte dĺžku grafu, interval obnovy a zobrazovanie mena v hornom paneli.',
+    wizPollIntervalNote: 'Určuje, ako často sa aplikácia pýta servera na novú hodnotu (predvolená 1 minúta zodpovedá frekvencii senzora).',
+    wizStep8Title: 'Základné nastavenie je hotové',
+    wizStep8Sub: 'Aplikácia LibreBar 11 je pripravená na každodenné používanie.',
+    wizStep8FinishBtn: 'Dokončiť sprievodcu a zobraziť graf',
     wizFinalSettingsNote: 'Týmto máte základné nastavenie hotové. Sprievodca vám pomohol nastaviť to najdôležitejšie, ale aplikácia toho ponúka oveľa viac. Odporúčam preto neskôr prejsť aj jednotlivé položky v Nastaveniach, kde nájdete ďalšie možnosti prispôsobenia vrátane podrobnejšieho vysvetlenia jednotlivých možností.',
     wizNext: 'Ďalej',
     wizFinishBtn: 'Dokončiť sprievodcu',
@@ -1306,7 +1356,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpWidgetB5: 'Zobrazovať deltu (zmenu glykémie) – zobrazí vo widgete na hlavnom paneli číselný rozdiel oproti predchádzajúcemu meraniu (napr. +0,2 alebo −0,3).',
     helpWidgetB6: 'Zobrazovať vek hodnoty a formát – ukáže za trendovou šípkou čas od posledného merania po minútach alebo po sekundách.',
     helpWidgetB7: 'Zošednúť text pri starej hodnote – pri výpadku nových meraní po zvolenom limite widget zošedne a dočasne potlačí alarmy.',
-    errNetworkConnection: 'Chyba pripojenia k serveru LibreLinkUP',
+    errNetworkConnection: 'Nadväzovanie pripojenia k serveru LibreLinkUp',
     wizActiveTooltip: 'Pre používanie aplikácie dokončite sprievodcu prvým spustením',
   },
   pl: {
@@ -1356,6 +1406,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     email: 'E-mail LibreLinkUP',
     password: 'Hasło',
     region: 'Region',
+    regionAuto: 'Automatycznie (zalecane)',
     secWidgetProps: 'Właściwości widżetu',
     widgetSize: 'Rozmiar widżetu',
     sizeStandard: 'Standardowy',
@@ -1370,9 +1421,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     monitorTargetLabel: 'Ekran',
     monitorDisplayFmt: (n) => `Ekran ${n}`,
     monitorDisplayDisconnectedFmt: (n) => `Ekran ${n} (odłączony)`,
-    monitorModelWithNumberFmt: (model, n) => `${model} (${n})`,
+    monitorModelWithNumberFmt: (model, n) => `Ekran ${n} (${model})`,
     monitorModelDisconnectedFmt: (model) => `${model} (odłączony)`,
-    monitorInternalDefaultName: 'Wbudowany wyświetlacz',
+    monitorInternalDefaultName: 'Ekran laptopa',
     taskbarAlignmentLabel: 'Wyrównanie widżetu na pasku',
     alignLeft: 'Po lewej',
     alignRight: 'Po prawej',
@@ -1469,8 +1520,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpBetaBody: 'Zaznaczenie opcji w sekcji Ogólne pozwala testować nadchodzące funkcje przed oficjalnym wydaniem. Wersje beta mogą zawierać niedokończone elementy lub drobne błędy, ale zawsze rozwijane są z myślą o maksymalnej możliwej funkcjonalności. Z góry dziękuję za zgłaszanie takich uwag i opinie na GitHubie lub e-mailem.',
     helpUpdatesLead: 'Sprawdzanie aktualizacji: ',
     helpUpdatesBody: 'Aplikacja raz dziennie o 14:00 czasu lokalnego sprawdza nowe wydania na GitHubie. Nie musisz się więc o nic martwić i nie przegapisz nowej wersji. W każdej chwili możesz jednak sprawdzić dostępność aktualizacji ręcznie przyciskiem powyżej.',
-    helpFeaturesTitle: 'Inteligentne funkcje LibreBar 11:',
-    helpFeaturesBody: '• Dwa tryby odłożenia alarmu: na wybraną liczbę minut (po czym ponownie ostrzega) lub do kolejnego przekroczenia progu alarmu.\n• Automatyczne ukrywanie widżetu w grach i filmach na pełnym ekranie (z opcjonalnym wyjątkiem dla migającego alarmu).',
+    helpFeaturesTitle: 'Inteligentne funkcje LibreBar 11',
+    helpFeaturesBody:
+      '• Stały podgląd bezpośrednio na pasku zadań Windows 11 – aktualną glikemię, kierunek trendu i kolorowy stan masz stale pod ręką bez otwierania przeglądarki lub telefonu.\n• Prognozowanie zmian glikemii – wyliczanie przyszłej krzywej z bieżącego trendu i wczesne ostrzeżenie jeszcze przed przekroczeniem ustawionej granicy.\n• Alarmy wizualne także na pełnym ekranie – możliwość pokazania migającego ostrzeżenia podczas oglądania wideo lub grania w trybie pełnoekranowym.\n• Inteligentne odkładanie alarmów – wyciszenie alarmu na wybraną liczbę minut albo automatycznie aż do powrotu glikemii między progi.\n• Ochrona przed nieaktualnymi danymi – automatyczne wyszarzenie wartości przy przerwie w transmisji z serwera, aby nigdy nie polegać na starym odczycie.\n• Pełna prywatność bez śledzenia – dane logowania są szyfrowane lokalnie w Windows, a aplikacja nie wysyła żadnej analityki ani telemetrii.',
+    helpGeneralUpdatesTitle: 'Aktualizacje i wersje beta',
     includeBetaUpdatesLabel: 'Uwzględniaj wersje testowe (beta) przy sprawdzaniu aktualizacji',
     showWhatsNewLabel: 'Pokaż podsumowanie nowości po aktualizacji aplikacji',
     closeWindowOnlyWithXLabel: 'Zamykaj główne okno aplikacji tylko krzyżykiem',
@@ -1486,6 +1539,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.19',
+        bullets: [
+          'Wygodniejsza obsługa powiadomień o aktualizacji: w banerze nad wykresem możesz od razu zainstalować aktualizację, ukryć ją na bieżące otwarcie przyciskiem Później lub na stałe pominąć daną wersję z przypomnieniem o instalacji na karcie O aplikacji.',
+          'Spokojniejsze komunikaty i czytelniejsza oś Y wykresu: brak połączenia pokazuje spokojny komunikat „Nawiązywanie połączenia z serwerem LibreLinkUp”, z komunikatów stanu zniknęły wielokropki, a wykres utrzymuje przejrzystą skalę od 3,0 mmol/l z ciasnym górnym marginesem.',
+          'Uporządkowana pomoc, Kreator i nazwy ekranów: karta O aplikacji podsumowuje 6 kluczowych funkcji, pomoc dotycząca wersji beta i aktualizacji trafiła do Ustawień, wbudowany panel zgłasza się jako Ekran laptopa, a Kreator kończy się osobną stroną podsumowania.',
+        ],
+      },
       {
         version: '1.3.18',
         bullets: [
@@ -1655,8 +1716,12 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewDismissBtn: 'Rozumiem, pokaż wykres',
     checkUpdatesBtn: 'Sprawdź aktualizacje',
     btnDownloadNewVersion: 'Pobierz i zainstaluj',
+    updateBtnInstall: 'Zainstaluj',
+    updateBtnLater: 'Później',
+    updateBtnSkipVersion: 'Pomiń tę wersję',
+    updateSkippedLaterHint: 'Aktualizację możesz uruchomić później w dowolnym momencie na karcie O aplikacji.',
     updateStatusDownloading: (pct) => `Pobieranie aktualizacji (${pct} %)`,
-    updateStatusVerifying: 'Weryfikuję i przygotowuję aktualizację…',
+    updateStatusVerifying: 'Weryfikuję i przygotowuję aktualizację',
     updateStatusRestarting: 'Uruchamiam aplikację ponownie',
     updateInstallError: 'Nie udało się ukończyć aktualizacji. Pobierz i zainstaluj nową wersję ręcznie ze strony projektu na GitHubie.',
     updatePanelHeadline: (ver) => `Dostępna jest aktualizacja do wersji ${ver}.`,
@@ -1692,6 +1757,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizContinueLogin: 'Przejdź do logowania',
     wizStep2Title: 'Połączenie z kontem LibreLinkUP',
     wizStep2Sub: 'Podaj dane logowania konta obserwującego (Follower).',
+    wizRegionNote: 'Serwer jest wybierany automatycznie na podstawie Twojego konta. Zmieniaj tę opcję tylko wtedy, gdy wiesz, że Twoje konto jest zarejestrowane w innym regionie.',
     wizConnectBtn: 'Połącz i pokaż wynik',
     wizBack: 'Wstecz',
     wizStep3Title: 'Gotowe! Wynik jest już na pasku',
@@ -1708,6 +1774,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStep6Sub: 'LibreBar 11 potrafi na podstawie aktualnego trendu przewidzieć zbliżające się przekroczenie granicy, zanim do niego dojdzie. Wybierz, czy chcesz korzystać z krzywej predykcji na wykresie i wczesnych ostrzeżeń, oraz ustaw wyprzedzenie.',
     wizStep7Title: 'Krok 4/4 · Wykres i odświeżanie',
     wizStep7Sub: 'Dopasuj długość wykresu, interwał odświeżania oraz pokazywanie imienia w nagłówku.',
+    wizPollIntervalNote: 'Określa, jak często aplikacja pobiera nowy odczyt z serwera (domyślna 1 minuta odpowiada częstotliwości sensora).',
+    wizStep8Title: 'Podstawowa konfiguracja gotowa',
+    wizStep8Sub: 'Aplikacja LibreBar 11 jest gotowa do codziennego używania.',
+    wizStep8FinishBtn: 'Zakończ kreatora i pokaż wykres',
     wizFinalSettingsNote: 'Podstawowa konfiguracja jest już gotowa. Kreator pomógł ustawić najważniejsze elementy, ale aplikacja oferuje znacznie więcej. Zalecam więc późniejsze przejrzenie poszczególnych pozycji w Ustawieniach, gdzie znajdziesz dodatkowe opcje personalizacji wraz z ich dokładniejszym opisem.',
     wizNext: 'Dalej',
     wizFinishBtn: 'Zakończ kreator',
@@ -1781,7 +1851,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpWidgetB5: 'Pokazuj deltę (zmianę glikemii) – wyświetla w widżecie na pasku zadań liczbową różnicę względem poprzedniego pomiaru (np. +0,2 lub −0,3).',
     helpWidgetB6: 'Pokaż wiek odczytu i format – pokazuje za strzałką trendu czas od ostatniego pomiaru w minutach lub sekundach.',
     helpWidgetB7: 'Wyszarzaj tekst przy starym odczycie – po przekroczeniu limitu braku nowych danych wyszarza widżet i tymczasowo wycisza alarmy.',
-    errNetworkConnection: 'Błąd połączenia z serwerem LibreLinkUP',
+    errNetworkConnection: 'Nawiązywanie połączenia z serwerem LibreLinkUp',
     wizActiveTooltip: 'Aby używać aplikacji, ukończ kreator pierwszego uruchomienia',
   },
   en: {
@@ -1831,6 +1901,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     email: 'LibreLinkUP E-mail',
     password: 'Password',
     region: 'Region',
+    regionAuto: 'Automatic (recommended)',
     secWidgetProps: 'Widget Properties',
     widgetSize: 'Widget size',
     sizeStandard: 'Standard',
@@ -1845,9 +1916,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     monitorTargetLabel: 'Display',
     monitorDisplayFmt: (n) => `Display ${n}`,
     monitorDisplayDisconnectedFmt: (n) => `Display ${n} (disconnected)`,
-    monitorModelWithNumberFmt: (model, n) => `${model} (${n})`,
+    monitorModelWithNumberFmt: (model, n) => `Display ${n} (${model})`,
     monitorModelDisconnectedFmt: (model) => `${model} (disconnected)`,
-    monitorInternalDefaultName: 'Internal display',
+    monitorInternalDefaultName: 'Laptop display',
     taskbarAlignmentLabel: 'Taskbar alignment',
     alignLeft: 'Left',
     alignRight: 'Right',
@@ -1944,8 +2015,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpBetaBody: 'Enabling this option in General lets you test upcoming features before the final release. Beta builds may contain unfinished elements or minor bugs, though every release is still developed with maximum reliability in mind. Thank you in advance for reporting any issues and sharing feedback on GitHub or by e-mail.',
     helpUpdatesLead: 'Update checks: ',
     helpUpdatesBody: "Once a day at 14:00 local time, the app checks GitHub for new releases. That way you don't have to worry about anything and won't miss a new version. You can also check for updates manually at any time using the button above.",
-    helpFeaturesTitle: 'Smart features of LibreBar 11:',
-    helpFeaturesBody: '• Two alarm snooze modes: timed (re-alerts after X minutes) or until the next alarm threshold crossing.\n• Automatic fullscreen hiding during games or videos (with optional blinking-alarm override).',
+    helpFeaturesTitle: 'Smart features of LibreBar 11',
+    helpFeaturesBody:
+      '• Continuous overview right on your Windows 11 taskbar – keep current glucose, trend direction, and color status always visible without opening a browser or phone.\n• Glucose prediction – calculates an upcoming curve from your current trend and warns early before crossing a configured boundary.\n• Fullscreen visual alarms – optional flashing alerts visible even while watching fullscreen videos or playing games.\n• Smart alarm snooze – silence an alarm for a chosen number of minutes or automatically until glucose returns back between alarm thresholds.\n• Stale-data protection – automatically grays out readings when server updates stop so you never rely on outdated data.\n• Maximum privacy with zero tracking – credentials are encrypted locally in Windows and the app sends no analytics or telemetry.',
+    helpGeneralUpdatesTitle: 'Updates & beta versions',
     includeBetaUpdatesLabel: 'Include pre-release (beta) versions when checking for updates',
     showWhatsNewLabel: 'Show What\'s New summary after app update',
     closeWindowOnlyWithXLabel: 'Close main window only with the close button (X)',
@@ -1961,6 +2034,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Update highlights',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.19',
+        bullets: [
+          'Better update banner controls: in the banner above the chart, you can now install an update right away, hide it for the current window open with Later, or permanently skip that version with a reminder that it remains available on the About tab.',
+          'Calmer status messages & cleaner Y-axis: connection outages calmly display "Establishing connection to LibreLinkUp server", trailing ellipses were removed from status notices, and the chart maintains a clean scale from 3.0 mmol/l with tight top headroom.',
+          'Clearer Help, Wizard & display names: the About tab now highlights 6 core smart features, beta/update help moved into Settings, internal panels show as Laptop display, and the Wizard finishes with a dedicated completion page.',
+        ],
+      },
       {
         version: '1.3.18',
         bullets: [
@@ -2130,8 +2211,12 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewDismissBtn: 'Got it, show chart',
     checkUpdatesBtn: 'Check for updates',
     btnDownloadNewVersion: 'Download and install',
+    updateBtnInstall: 'Install',
+    updateBtnLater: 'Later',
+    updateBtnSkipVersion: 'Skip this version',
+    updateSkippedLaterHint: 'You can run this update anytime later on the About tab.',
     updateStatusDownloading: (pct) => `Downloading update (${pct}%)`,
-    updateStatusVerifying: 'Verifying and preparing update…',
+    updateStatusVerifying: 'Verifying and preparing update',
     updateStatusRestarting: 'Restarting app',
     updateInstallError: 'The update could not be completed. Please download and install the new version manually from the project page on GitHub.',
     updatePanelHeadline: (ver) => `An update to version ${ver} is available.`,
@@ -2167,6 +2252,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizContinueLogin: 'Continue to sign in',
     wizStep2Title: 'Connect LibreLinkUP',
     wizStep2Sub: 'Sign in with your LibreLinkUP follower account credentials.',
+    wizRegionNote: 'The server is selected automatically for your account. Change this only if you know your account is registered in another region.',
     wizConnectBtn: 'Connect & show reading',
     wizBack: 'Back',
     wizStep3Title: 'Connected! Your glucose is live on the taskbar',
@@ -2183,6 +2269,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStep6Sub: 'LibreBar 11 can estimate an upcoming boundary crossing from your current trend before it happens. Choose whether to show the prediction curve on the chart and receive early alerts, and set your lead time.',
     wizStep7Title: 'Step 4/4 · Chart & Refresh',
     wizStep7Sub: 'Adjust chart span, refresh interval, and showing patient name in the header.',
+    wizPollIntervalNote: 'Controls how often the app requests a new reading from the server (the default 1 minute matches sensor updates).',
+    wizStep8Title: 'Basic setup is complete',
+    wizStep8Sub: 'LibreBar 11 is ready for everyday use.',
+    wizStep8FinishBtn: 'Finish wizard and view chart',
     wizFinalSettingsNote: 'Your basic setup is now complete. The wizard helped configure the essentials, but the app offers much more. I recommend reviewing the individual items in Settings later, where you will find additional customization options along with a more detailed explanation of each setting.',
     wizNext: 'Next',
     wizFinishBtn: 'Finish wizard',
@@ -2256,7 +2346,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpWidgetB5: 'Show delta (glucose change) – displays the numeric difference from the previous reading directly inside the taskbar widget (e.g. +0,2 or −0,3).',
     helpWidgetB6: 'Show reading age and format – shows the time since the last reading after the trend arrow in minutes or seconds.',
     helpWidgetB7: 'Gray out stale text – dims the widget into gray and temporarily suppresses alarms once readings exceed the stale age limit.',
-    errNetworkConnection: 'Connection error to LibreLinkUP server',
+    errNetworkConnection: 'Establishing connection to LibreLinkUp server',
     wizActiveTooltip: 'Complete the First-Run Setup Wizard to use the app',
   },
   de: {
@@ -2306,6 +2396,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     email: 'LibreLinkUP E-Mail',
     password: 'Passwort',
     region: 'Region',
+    regionAuto: 'Automatisch (empfohlen)',
     secWidgetProps: 'Widget-Eigenschaften',
     widgetSize: 'Widget-Größe',
     sizeStandard: 'Standard',
@@ -2320,9 +2411,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     monitorTargetLabel: 'Bildschirm',
     monitorDisplayFmt: (n) => `Bildschirm ${n}`,
     monitorDisplayDisconnectedFmt: (n) => `Bildschirm ${n} (getrennt)`,
-    monitorModelWithNumberFmt: (model, n) => `${model} (${n})`,
+    monitorModelWithNumberFmt: (model, n) => `Bildschirm ${n} (${model})`,
     monitorModelDisconnectedFmt: (model) => `${model} (getrennt)`,
-    monitorInternalDefaultName: 'Integriertes Display',
+    monitorInternalDefaultName: 'Laptop-Display',
     taskbarAlignmentLabel: 'Taskleisten-Ausrichtung',
     alignLeft: 'Links',
     alignRight: 'Rechts',
@@ -2419,8 +2510,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpBetaBody: 'Durch Aktivieren dieser Option unter Allgemein testen Sie kommende Funktionen vor der finalen Veröffentlichung. Beta-Versionen können unfertige Elemente oder kleinere Fehler enthalten, werden aber stets mit dem Ziel größtmöglicher Funktionalität entwickelt. Vielen Dank im Voraus für Hinweise zu solchen Mängeln und Feedback auf GitHub oder per E-Mail.',
     helpUpdatesLead: 'Update-Prüfung: ',
     helpUpdatesBody: 'Die Anwendung prüft einmal täglich um 14:00 Uhr Ortszeit auf neue Releases auf GitHub. So müssen Sie sich um nichts kümmern und verpassen keine neue Version. Sie können jedoch jederzeit oben über die Schaltfläche manuell nach Updates suchen.',
-    helpFeaturesTitle: 'Smarte Funktionen von LibreBar 11:',
-    helpFeaturesBody: '• Zwei Schlummermodi für Alarme: zeitgesteuert (erinnert nach X Min. erneut) oder bis zum nächsten Überschreiten der Alarmschwelle.\n• Automatisches Ausblenden bei Vollbildspielen oder Videos (optional überschreibbar bei blinkendem Alarm).',
+    helpFeaturesTitle: 'Smarte Funktionen von LibreBar 11',
+    helpFeaturesBody:
+      '• Ständiger Überblick direkt in der Windows-11-Taskleiste – aktuelle Glukose, Trendrichtung und Farbstatus stets im Blick, ohne Browser oder Telefon öffnen zu müssen.\n• Glukosevorhersage – berechnet aus dem aktuellen Trend eine zukünftige Kurve und warnt rechtzeitig vor dem Überschreiten der gesetzten Grenze.\n• Visuelle Alarme auch im Vollbildmodus – optionale blinkende Hinweise selbst beim Videoschauen oder Spielen im Vollbild.\n• Intelligentes Schlummern von Alarmen – schaltet den Alarm für eine gewählte Minutenzahl stumm oder automatisch bis zur Rückkehr zwischen die Alarmschwellen.\n• Schutz vor veralteten Daten – graut den Wert automatisch aus, wenn die Serverübertragung abreißt, damit Sie sich nie auf alte Daten verlassen.\n• Maximale Privatsphäre ohne Tracking – Zugangsdaten werden direkt in Windows verschlüsselt und die App sendet weder Analysen noch Telemetrie.',
+    helpGeneralUpdatesTitle: 'Updates & Beta-Versionen',
     includeBetaUpdatesLabel: 'Vorabversionen (Beta) bei Update-Prüfung einbeziehen',
     showWhatsNewLabel: 'Neuigkeiten-Übersicht nach App-Update anzeigen',
     closeWindowOnlyWithXLabel: 'Hauptfenster nur mit dem Schließen-Kreuz schließen',
@@ -2436,6 +2529,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Übersicht der Neuerungen',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.19',
+        bullets: [
+          'Bessere Steuerung des Update-Hinweises: Im Banner über dem Diagramm können Sie das Update jetzt direkt installieren, mit Später für das aktuelle Öffnen ausblenden oder diese Version dauerhaft überspringen – inklusive Hinweis auf den Tab Über.',
+          'Ruhigere Meldungen & sauberere Y-Achse: Bei Verbindungsausfällen erscheint ruhig „Verbindung zum LibreLinkUp-Server wird hergestellt“, Auslassungspunkte in Statusmeldungen wurden entfernt und die Y-Achse startet sauber bei 3,0 mmol/l mit knappem oberen Rand.',
+          'Klarere Hilfe, Assistent & Bildschirmnamen: Der Tab Über fasst 6 smarte Kernfunktionen zusammen, Hinweise zu Beta und Updates stehen in den Einstellungen, das interne Panel heißt Laptop-Display und der Assistent schließt mit einer eigenen Abschlussseite.',
+        ],
+      },
       {
         version: '1.3.18',
         bullets: [
@@ -2605,8 +2706,12 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewDismissBtn: 'Verstanden, Diagramm zeigen',
     checkUpdatesBtn: 'Nach Updates suchen',
     btnDownloadNewVersion: 'Herunterladen und installieren',
+    updateBtnInstall: 'Installieren',
+    updateBtnLater: 'Später',
+    updateBtnSkipVersion: 'Diese Version überspringen',
+    updateSkippedLaterHint: 'Sie können dieses Update jederzeit später auf dem Tab Über starten.',
     updateStatusDownloading: (pct) => `Update wird heruntergeladen (${pct} %)`,
-    updateStatusVerifying: 'Update wird überprüft und vorbereitet…',
+    updateStatusVerifying: 'Update wird überprüft und vorbereitet',
     updateStatusRestarting: 'App wird neu gestartet',
     updateInstallError: 'Das Update konnte nicht abgeschlossen werden. Bitte laden Sie die neue Version manuell von der Projektseite auf GitHub herunter und installieren Sie sie.',
     updatePanelHeadline: (ver) => `Ein Update auf Version ${ver} ist verfügbar.`,
@@ -2642,6 +2747,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizContinueLogin: 'Weiter zur Anmeldung',
     wizStep2Title: 'LibreLinkUP verbinden',
     wizStep2Sub: 'Melden Sie sich mit Ihrem LibreLinkUP Follower-Konto an.',
+    wizRegionNote: 'Der Server wird automatisch für Ihr Konto gewählt. Ändern Sie diese Option nur, wenn Sie wissen, dass Ihr Konto in einer anderen Region registriert ist.',
     wizConnectBtn: 'Verbinden & Wert anzeigen',
     wizBack: 'Zurück',
     wizStep3Title: 'Verbunden! Wert erscheint auf der Taskleiste',
@@ -2658,6 +2764,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStep6Sub: 'LibreBar 11 kann anhand des aktuellen Trends ein bevorstehendes Überschreiten einer Grenze frühzeitig abschätzen. Wählen Sie, ob die Vorhersagekurve im Diagramm sowie Vorwarnungen aktiv sein sollen, und legen Sie den Vorlauf fest.',
     wizStep7Title: 'Schritt 4/4 · Verlauf & Abruf',
     wizStep7Sub: 'Passen Sie Verlaufsdauer, Abrufintervall und die Anzeige des Namens in der Kopfzeile an.',
+    wizPollIntervalNote: 'Legt fest, wie oft die App einen neuen Messwert vom Server abruft (Standard 1 Minute entspricht der Sensorfrequenz).',
+    wizStep8Title: 'Grundeinrichtung abgeschlossen',
+    wizStep8Sub: 'LibreBar 11 ist bereit für den täglichen Einsatz.',
+    wizStep8FinishBtn: 'Assistenten beenden und Diagramm anzeigen',
     wizFinalSettingsNote: 'Damit ist die Grundeinrichtung abgeschlossen. Der Assistent hat das Wichtigste konfiguriert, doch die App bietet noch deutlich mehr. Ich empfehle daher, später auch die einzelnen Punkte in den Einstellungen durchzugehen – dort finden Sie weitere Anpassungsmöglichkeiten samt ausführlicherer Erklärung.',
     wizNext: 'Weiter',
     wizFinishBtn: 'Assistent abschließen',
@@ -2731,7 +2841,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpWidgetB5: 'Delta (Glukoseänderung) anzeigen – zeigt im Taskleisten-Widget den Zahlenunterschied zur vorherigen Messung an (z. B. +0,2 oder −0,3).',
     helpWidgetB6: 'Alter des Werts und Format – zeigt hinter dem Trendpfeil die Zeit seit dem letzten Messwert in Minuten oder Sekunden an.',
     helpWidgetB7: 'Bei veraltetem Wert ausgrauen – färbt das Widget nach dem eingestellten Zeitlimit grau und pausiert vorübergehend Alarme.',
-    errNetworkConnection: 'Verbindungsfehler zum LibreLinkUP-Server',
+    errNetworkConnection: 'Verbindung zum LibreLinkUp-Server wird hergestellt',
     wizActiveTooltip: 'Zum Nutzen der App den Einrichtungsassistenten abschließen',
   },
   es: {
@@ -2781,6 +2891,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     email: 'Correo LibreLinkUP',
     password: 'Contraseña',
     region: 'Región',
+    regionAuto: 'Automático (recomendado)',
     secWidgetProps: 'Propiedades del widget',
     widgetSize: 'Tamaño del widget',
     sizeStandard: 'Estándar',
@@ -2795,9 +2906,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     monitorTargetLabel: 'Pantalla',
     monitorDisplayFmt: (n) => `Pantalla ${n}`,
     monitorDisplayDisconnectedFmt: (n) => `Pantalla ${n} (desconectada)`,
-    monitorModelWithNumberFmt: (model, n) => `${model} (${n})`,
+    monitorModelWithNumberFmt: (model, n) => `Pantalla ${n} (${model})`,
     monitorModelDisconnectedFmt: (model) => `${model} (desconectada)`,
-    monitorInternalDefaultName: 'Pantalla integrada',
+    monitorInternalDefaultName: 'Pantalla del portátil',
     taskbarAlignmentLabel: 'Alineación en la barra',
     alignLeft: 'Izquierda',
     alignRight: 'Derecha',
@@ -2894,8 +3005,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpBetaBody: 'Al marcar esta opción en General participarás en las pruebas de las próximas funciones antes del lanzamiento final. Las versiones beta pueden contener elementos sin terminar o pequeños fallos, pero siempre se desarrollan con el objetivo de lograr la máxima funcionalidad posible. Muchas gracias de antemano por informar de cualquier fallo y enviar tus comentarios en GitHub o por correo electrónico.',
     helpUpdatesLead: 'Comprobación de actualizaciones: ',
     helpUpdatesBody: 'La aplicación comprueba una vez al día a las 14:00 (hora local) si hay nuevas versiones en GitHub. Así no tienes que preocuparte por nada y no te perderás ninguna actualización. No obstante, en cualquier momento puedes comprobar manualmente si hay actualizaciones con el botón superior.',
-    helpFeaturesTitle: 'Funciones inteligentes de LibreBar 11:',
-    helpFeaturesBody: '• Dos modos para posponer la alarma: durante X minutos (vuelve a avisar después) o hasta la próxima superación del umbral de alarma.\n• Ocultación automática en juegos o vídeos a pantalla completa (con excepción opcional durante alarma parpadeante).',
+    helpFeaturesTitle: 'Funciones inteligentes de LibreBar 11',
+    helpFeaturesBody:
+      '• Vista continua directamente en la barra de tareas de Windows 11: ten siempre a la vista la glucosa actual, la dirección de la tendencia y el estado por color sin abrir el navegador ni el teléfono.\n• Predicción de glucosa: calcula la curva futura a partir de la tendencia actual y avisa con antelación antes de cruzar el límite configurado.\n• Alarmas visuales también a pantalla completa: opción de mostrar el aviso parpadeante incluso viendo vídeos o jugando a pantalla completa.\n• Aplazamiento inteligente de alarmas: silencia la alarma durante unos minutos o automáticamente hasta que la glucosa vuelva entre los umbrales.\n• Protección frente a datos antiguos: atenúa automáticamente el valor en gris cuando se interrumpe la transmisión del servidor para no fiarse de lecturas antiguas.\n• Máxima privacidad sin rastreo: las credenciales se cifran localmente en Windows y la aplicación no envía analíticas ni telemetría.',
+    helpGeneralUpdatesTitle: 'Actualizaciones y versiones beta',
     includeBetaUpdatesLabel: 'Incluir versiones beta (pre-release) al buscar actualizaciones',
     showWhatsNewLabel: 'Mostrar resumen de novedades tras actualizar',
     closeWindowOnlyWithXLabel: 'Cerrar la ventana principal solo con la cruz (X)',
@@ -2911,6 +3024,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.19',
+        bullets: [
+          'Mejor control del aviso de actualización: en el banner sobre la gráfica ahora puedes instalar la actualización al instante, ocultarla para la apertura actual con Más tarde o omitir esa versión de forma permanente con un recordatorio para hacerlo en Acerca de.',
+          'Mensajes más claros y eje Y más limpio: ante cortes de conexión se muestra con calma «Estableciendo conexión con el servidor de LibreLinkUp», se eliminaron los puntos suspensivos de los estados y el eje Y parte de 3,0 mmol/l con un margen superior ajustado.',
+          'Ayuda, Asistente y pantallas más claros: Acerca de resume ahora 6 funciones clave, la ayuda sobre versiones beta y actualizaciones pasó a Ajustes, el panel interno se muestra como Pantalla del portátil y el Asistente termina con una página final dedicada.',
+        ],
+      },
       {
         version: '1.3.18',
         bullets: [
@@ -3080,8 +3201,12 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewDismissBtn: 'Entendido, ver gráfico',
     checkUpdatesBtn: 'Buscar actualizaciones',
     btnDownloadNewVersion: 'Descargar e instalar',
+    updateBtnInstall: 'Instalar',
+    updateBtnLater: 'Más tarde',
+    updateBtnSkipVersion: 'Omitir esta versión',
+    updateSkippedLaterHint: 'Puedes iniciar esta actualización en cualquier momento más adelante desde la pestaña Acerca de.',
     updateStatusDownloading: (pct) => `Descargando actualización (${pct}%)`,
-    updateStatusVerifying: 'Verificando y preparando la actualización…',
+    updateStatusVerifying: 'Verificando y preparando la actualización',
     updateStatusRestarting: 'Reiniciando la aplicación',
     updateInstallError: 'No se pudo completar la actualización. Descarga e instala la nueva versión manualmente desde la página del proyecto en GitHub.',
     updatePanelHeadline: (ver) => `Hay una actualización disponible a la versión ${ver}.`,
@@ -3117,6 +3242,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizContinueLogin: 'Continuar al inicio de sesión',
     wizStep2Title: 'Conectar cuenta LibreLinkUP',
     wizStep2Sub: 'Introduce los datos de tu cuenta de seguidor (Follower).',
+    wizRegionNote: 'El servidor se selecciona automáticamente según tu cuenta. Cambia esta opción solo si sabes que tu cuenta está registrada en otra región.',
     wizConnectBtn: 'Conectar y mostrar lectura',
     wizBack: 'Atrás',
     wizStep3Title: '¡Listo! Tu lectura ya está en la barra',
@@ -3133,6 +3259,10 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     wizStep6Sub: 'LibreBar 11 puede estimar a partir de la tendencia actual si estás cerca de cruzar un límite antes de que ocurra. Elige si quieres mostrar la curva de predicción en la gráfica y recibir avisos anticipados, y ajusta su antelación.',
     wizStep7Title: 'Paso 4/4 · Gráfica y actualización',
     wizStep7Sub: 'Ajusta la duración de la gráfica, el intervalo y si se muestra el nombre en la cabecera.',
+    wizPollIntervalNote: 'Determina con qué frecuencia la aplicación solicita una nueva lectura al servidor (el valor predeterminado de 1 minuto coincide con el sensor).',
+    wizStep8Title: 'La configuración básica está lista',
+    wizStep8Sub: 'LibreBar 11 está listo para el uso diario.',
+    wizStep8FinishBtn: 'Finalizar el asistente y ver la gráfica',
     wizFinalSettingsNote: 'Con esto queda lista la configuración básica. El asistente te ayudó a ajustar lo más importante, pero la aplicación ofrece mucho más. Por ello recomiendo revisar más adelante cada apartado en Ajustes, donde encontrarás más opciones de personalización junto con una explicación más detallada de cada una.',
     wizNext: 'Siguiente',
     wizFinishBtn: 'Finalizar asistente',
@@ -3206,7 +3336,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpWidgetB5: 'Mostrar delta (cambio de glucosa) – muestra en el widget de la barra de tareas la diferencia numérica respecto a la lectura anterior (p. ej., +0,2 o −0,3).',
     helpWidgetB6: 'Mostrar antigüedad del valor y formato – indica tras la flecha de tendencia el tiempo desde la última lectura en minutos o segundos.',
     helpWidgetB7: 'Atenuar texto cuando el valor sea antiguo – vuelve gris el widget tras el límite configurado y silencia temporalmente las alarmas.',
-    errNetworkConnection: 'Error de conexión con el servidor LibreLinkUP',
+    errNetworkConnection: 'Estableciendo conexión con el servidor de LibreLinkUp',
     wizActiveTooltip: 'Completa el asistente inicial para usar la aplicación',
   },
 };

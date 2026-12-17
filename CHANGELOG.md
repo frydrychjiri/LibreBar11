@@ -4,6 +4,24 @@
 
 ---
 
+## [1.3.19-beta] - 2026-12-17
+- **Snadnější odložení nebo přeskočení oznámení o nové verzi nad grafem**
+  - Banner dostupné aktualizace (`UpdateAvailablePanel`) v kartě *Data* nyní nabízí tři akce: primární tlačítko **Nainstalovat** (`UpdateBtnInstall`), sekundární **Později** (`UpdateBtnLater`, skryje banner přes `_snoozedUpdateBannerForCurrentOpen` pouze do zavření/skrytí okna v `HandleWindowHideOrMinimizeCleanup`) a terciární **Přeskočit tuto verzi** (`UpdateBtnSkipVersion`, uloží `AppConfig.SkippedUpdateVersion`, obnoví `TrendCanvas` a v `DataStatusFooter` i pod tlačítky zobrazí `UpdateSkippedLaterHint` — *„Aktualizaci můžete kdykoli spustit později na kartě O aplikaci.“*).
+  - Denní kontrola ve `14:00` i vyhodnocení beta kanálu v `App.xaml.cs` porovnávají `result.LatestTag` vůči `SkippedUpdateVersion` přes `UpdateCheckerService.IsVersionNewerThan`, takže případná novější verze banner opět zobrazí a ruční instalace na kartě *O aplikaci* zůstává vždy dostupná.
+- **Klidnější hláška při výpadku připojení a odstranění trojteček ze stavových hlášek**
+  - Síťová hláška `ErrNetworkConnection` v `Services/LocalizationService.cs` a `LibreLinkUpClient` byla ve všech 6 jazycích upravena na klidnější znění *„Navazování připojení k serveru LibreLinkUp“*.
+  - Ze stavových a průběhových hlášek (`UpdateStatusVerifying`, `UpdateStatusRestarting`, `ConnCheckingShort`, `UpdateCheckChecking`, textů v `TrayIcon` i patičce) byly ve všech 6 jazycích odstraněny koncové trojtečky (`...` / `…`).
+- **Čistší a těsnější automatické měřítko svislé osy Y v grafu**
+  - `FlyoutWindow.DrawChart` udržuje výchozí spodní hranici osy Y na `3,0 mmol/l` (`54 mg/dl`), dokud nejnižší zobrazená či cílová hodnota neklesne pod `3,0 mmol/l` (při poklesu pod `3,0` klesá na `2,0 mmol/l`, pod `2,0` na `1,0 mmol/l`; v mg/dl analogicky `54 / 36 / 20 mg/dl`).
+  - Výběr kroku porovnává kandidáty (`1,0 / 1,5 / 2,0 / 2,5 / 3,0 / 4,0 / 5,0 mmol/l`, resp. `20 / 25 / 30 / 40 / 50 / 75 / 100 mg/dl`) s předností pro `3–6` čar mřížky a nejmenším přesahem nad horní hodnotou, případně zvedne spodní hranici o jeden celý stupeň pro lepší čitelnost.
+- **Zpřehledněná nápověda v Nastavení a na kartě O aplikaci**
+  - Rozbalovací sekce *Nápověda a tipy* na kartě *O aplikaci* (`AboutHelpExpander`) nyní zobrazuje výhradně přehled **Chytré funkce LibreBar 11** (`HelpFeaturesTitle` a 6 odrážek `HelpFeaturesBody`); vysvětlení delty a zešednutí byla odstraněna a vysvětlení testovacích (beta) verzí a kontrol aktualizací bylo přesunuto pod nové tlačítko `?` v záhlaví sekce *Obecné, motiv a jazyk* (`HelpGeneralUpdatesBtn` → `SettingsHelpTopic.GeneralUpdates` v `SettingsHelpOverlay`).
+- **Srozumitelnější české texty a nová závěrečná stránka Průvodce prvním spuštěním**
+  - Lokalizace zpřesnila vysvětlivky `WizRegionNote` (k volbě `RegionAuto` — *Automaticky (doporučeno)*), `WizPollIntervalNote`, `BtnDownloadNewVersion`, `WizStep4Sub`, `HelpAlarmsSnoozeB1`, `HelpAlarmsChecksB1`/`B4`, `HelpWidgetB1`/`B5`/`B6` i `WizFinalSettingsNote`.
+  - Krok `4/4` Průvodce (`WizStep7Panel`) nově pokračuje tlačítkem *Další* na samostatnou závěrečnou stránku `WizStep8Panel` (*„Základní nastavení je hotové“* / `WizStep8Title`, `WizStep8Sub`, `WizFinalSettingsNote`) s potvrzovacím tlačítkem *Dokončit průvodce a zobrazit graf* (`WizStep8FinishBtn`).
+- **Srozumitelnější názvy displejů včetně interní obrazovky notebooku a zkracování dlouhých názvů**
+  - `Win32TaskbarHelper` pojmenovává vestavěný displej notebooku jako **Displej notebooku** (`MonitorInternalDefaultName`), rozbalovací seznamy v Nastavení a Průvodci zobrazují položky ve tvaru `Obrazovka {0} ({1})` (`MonitorModelWithNumberFmt`) a dlouhé názvy monitorů se ořezávají přes `TruncateDisplayLabel` na `28` znaků (`24` u odpojeného monitoru).
+
 ## [1.3.18-beta] - 2026-12-16
 - **Přesnější a plynulejší předpověď glykémie bez planých poplachů a možnost predikci zcela vypnout**
   - `GlucoseReading.FitWeightedSlope` počítá trend pomocí vážené lineární regrese s kvadratickým vážením novějších vzorků z posledních `15–20 min` (s nouzovým rozšířením okna při řidších měřeních až do `32 min`) namísto prostého odečtu dvou sousedních 1minutových hodnot.
