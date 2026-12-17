@@ -142,8 +142,7 @@ export interface AppStrings {
   predictiveThresholdSourceLabel: string;
   predSourceAlarms: string;
   predSourceTarget: string;
-  predictiveLeadAlarmLabel: (min: number) => string;
-  predictiveLeadTargetLabel: (min: number) => string;
+  predictiveLeadLabel: string;
   predictiveLeadOptionFmt: (min: number) => string;
   showOverFullscreenOnAlarmLabel: string;
   keepBorderOnTimedSnoozeLabel: string;
@@ -165,14 +164,23 @@ export interface AppStrings {
   saveBtn: string;
   savedBtnLabel: string;
   saveConnectBtn: string;
-  refreshBtn: string;
   logoutBtn: string;
+  clearDataBtn: string;
   loggedOutNotice: string;
   exitBtn: string;
   savedNotice: string;
-  refreshedNotice: string;
-  refreshedTimeNotice: (syncTime: string) => string;
-  refreshedTimeWithLastKnownNotice: (syncTime: string, readingTime: string) => string;
+  logoutConfirmTitle: string;
+  logoutConfirmBody1: string;
+  logoutConfirmBody2: string;
+  logoutConfirmYes: string;
+  logoutConfirmCancel: string;
+  clearDataConfirmTitle: string;
+  clearDataConfirmBody1: string;
+  clearDataConfirmBody2: string;
+  clearDataConfirmYes: string;
+  clearDataOpenFolderBtn: string;
+  clearDataConfirmCancel: string;
+  clearDataOpenFolderSimHint: string;
   aboutDesc: string;
   aboutLinksTitle: string;
   aboutLinksIntro: string;
@@ -463,8 +471,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     predictiveThresholdSourceLabel: 'Spouštět prediktivní alarm podle',
     predSourceAlarms: 'Prahů alarmů',
     predSourceTarget: 'Cílového rozmezí',
-    predictiveLeadAlarmLabel: (m) => `Upozornit ${m} min před překročením hranice alarmu`,
-    predictiveLeadTargetLabel: (m) => `Upozornit ${m} min před překročením cílového rozmezí`,
+    predictiveLeadLabel: 'Upozornit s předstihem',
     predictiveLeadOptionFmt: (m) => `${m} min`,
     showOverFullscreenOnAlarmLabel: 'Zobrazit blikající widget s alarmem při spuštěné aplikaci přes celou obrazovku',
     keepBorderOnTimedSnoozeLabel: 'Nechat widget orámovaný v případě časového odložení alarmu',
@@ -486,14 +493,23 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     saveBtn: 'Uložit',
     savedBtnLabel: '✓ Uloženo',
     saveConnectBtn: 'Uložit a připojit',
-    refreshBtn: 'Aktualizovat hodnotu glykémie',
     logoutBtn: 'Odhlásit se',
+    clearDataBtn: 'Vymazat data aplikace',
     loggedOutNotice: 'Účet byl odhlášen.',
     exitBtn: 'Ukončit aplikaci',
     savedNotice: '✓ Nastavení uloženo',
-    refreshedNotice: '✓ Okamžitá synchronizace spuštěna',
-    refreshedTimeNotice: (t) => `✓ Hodnoty glykémie aktualizovány v: ${t}`,
-    refreshedTimeWithLastKnownNotice: (t, lt) => `✓ Hodnoty glykémie aktualizovány v: ${t} (Poslední známá hodnota v: ${lt})`,
+    logoutConfirmTitle: 'Odhlásit se z účtu',
+    logoutConfirmBody1: 'Opravdu se chcete odhlásit ze svého účtu LibreLinkUP?',
+    logoutConfirmBody2: 'Uložené přihlašovací údaje budou odstraněny, ale vaše nastavení vzhledu a alarmů zůstane zachováno.',
+    logoutConfirmYes: 'Odhlásit se',
+    logoutConfirmCancel: 'Zrušit',
+    clearDataConfirmTitle: 'Vymazat data aplikace',
+    clearDataConfirmBody1: 'Opravdu chcete vymazat všechna uložená data aplikace LibreBar 11?',
+    clearDataConfirmBody2: 'Tato akce odstraní vaše přihlašovací údaje, nastavení, historii měření a zruší automatické spouštění s Windows. Samotný spustitelný soubor programu (LibreBar11.exe) se neodstraní automaticky – pokud už aplikaci nechcete používat, smažte jej ručně.',
+    clearDataConfirmYes: 'Vymazat data a ukončit',
+    clearDataOpenFolderBtn: 'Otevřít složku se souborem',
+    clearDataConfirmCancel: 'Zrušit',
+    clearDataOpenFolderSimHint: 'V reálné aplikaci pro Windows 11 zde Průzkumník otevře složku se souborem LibreBar11.exe.',
     aboutDesc: 'Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11.',
     aboutLinksTitle: 'Odkazy a podpora dalšího vývoje',
     aboutLinksIntro: 'Aplikace je dostupná zdarma a její vývoj je otevřený na GitHubu. Pokud vám usnadňuje každodenní sledování glykémie a jste s ní spokojeni, můžete podpořit její další vývoj dobrovolným příspěvkem. Každá podpora potěší a pomůže aplikaci dál vylepšovat.',
@@ -549,6 +565,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Přehled změn po aktualizaci',
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.20',
+        bullets: [
+          'Čitelnější popisky času predikce v grafu: popisky v pravé budoucí zóně grafu (+30 m a +1 h) se nyní vzájemně nepřekrývají ani nepřibližují k dělicí čáře aktuálního času.',
+          'Plynulejší průběh aktualizace bez čekání na 100 %: po stažení aktualizace se stav ihned přepne na „Připravuji spuštění nové verze“ bez zasekávání.',
+          'Přehlednější správa účtu a smazání dat v Nastavení: sekce připojení nově nabízí samostatné potvrzovací dialogy pro odhlášení se zachováním nastavení vzhledu a alarmů i pro kompletní vymazání dat aplikace s přímým otevřením složky programu.',
+        ],
+      },
       {
         version: '1.3.19',
         bullets: [
@@ -731,7 +755,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateBtnSkipVersion: 'Přeskočit tuto verzi',
     updateSkippedLaterHint: 'Aktualizaci můžete kdykoli spustit později na kartě O aplikaci.',
     updateStatusDownloading: (pct) => `Stahuji aktualizaci (${pct} %)`,
-    updateStatusVerifying: 'Ověřuji a připravuji aktualizaci',
+    updateStatusVerifying: 'Připravuji spuštění nové verze',
     updateStatusRestarting: 'Restartuji aplikaci',
     updateInstallError: 'Aktualizaci se nepodařilo dokončit. Novou verzi si prosím stáhněte a nainstalujte ručně ze stránky projektu na GitHubu.',
     updatePanelHeadline: (ver) => `Je dostupná aktualizace na verzi ${ver}.`,
@@ -957,8 +981,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     predictiveThresholdSourceLabel: 'Spúšťať prediktívny alarm podľa',
     predSourceAlarms: 'Prahov alarmov',
     predSourceTarget: 'Cieľového rozmedzia',
-    predictiveLeadAlarmLabel: (m) => `Upozorniť ${m} min pred prekročením hranice alarmu`,
-    predictiveLeadTargetLabel: (m) => `Upozorniť ${m} min pred prekročením cieľového rozmedzia`,
+    predictiveLeadLabel: 'Upozorniť s predstihom',
     predictiveLeadOptionFmt: (m) => `${m} min`,
     showOverFullscreenOnAlarmLabel: 'Zobraziť blikajúci widget s alarmom pri spustenej aplikácii cez celú obrazovku',
     keepBorderOnTimedSnoozeLabel: 'Nechať widget orámovaný v prípade časového odloženia alarmu',
@@ -980,14 +1003,23 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     saveBtn: 'Uložiť',
     savedBtnLabel: '✓ Uložené',
     saveConnectBtn: 'Uložiť a pripojiť',
-    refreshBtn: 'Aktualizovať hodnotu glykémie',
     logoutBtn: 'Odhlásiť sa',
+    clearDataBtn: 'Vymazať dáta aplikácie',
     loggedOutNotice: 'Účet bol odhlásený.',
     exitBtn: 'Ukončiť aplikáciu',
     savedNotice: '✓ Nastavenia uložené',
-    refreshedNotice: '✓ Okamžitá synchronizácia spustená',
-    refreshedTimeNotice: (t) => `✓ Hodnoty glykémie aktualizované o: ${t}`,
-    refreshedTimeWithLastKnownNotice: (t, lt) => `✓ Hodnoty glykémie aktualizované o: ${t} (Posledná známa hodnota o: ${lt})`,
+    logoutConfirmTitle: 'Odhlásiť sa z účtu',
+    logoutConfirmBody1: 'Naozaj sa chcete odhlásiť zo svojho účtu LibreLinkUP?',
+    logoutConfirmBody2: 'Uložené prihlasovacie údaje budú odstránené, ale vaše nastavenia vzhľadu a alarmov zostanú zachované.',
+    logoutConfirmYes: 'Odhlásiť sa',
+    logoutConfirmCancel: 'Zrušiť',
+    clearDataConfirmTitle: 'Vymazať dáta aplikácie',
+    clearDataConfirmBody1: 'Naozaj chcete vymazať všetky uložené dáta aplikácie LibreBar 11?',
+    clearDataConfirmBody2: 'Táto akcia odstráni vaše prihlasovacie údaje, nastavenia, históriu meraní a zruší automatické spúšťanie s Windows. Samotný spustiteľný súbor programu (LibreBar11.exe) sa neodstráni automaticky – ak už aplikáciu nechcete používať, vymažte ho ručne.',
+    clearDataConfirmYes: 'Vymazať dáta a ukončiť',
+    clearDataOpenFolderBtn: 'Otvoriť priečinok so súborom',
+    clearDataConfirmCancel: 'Zrušiť',
+    clearDataOpenFolderSimHint: 'V reálnej aplikácii pre Windows 11 tu Prieskumník otvorí priečinok so súborom LibreBar11.exe.',
     aboutDesc: 'Aktuálna hodnota glykémie zo senzorov Freestyle Libre, trendové šípky a inteligentné upozornenia priamo na hlavnej lište Windows 11.',
     aboutLinksTitle: 'Odkazy a podpora ďalšieho vývoja',
     aboutLinksIntro: 'Aplikácia je dostupná zadarmo a jej vývoj je otvorený na GitHube. Ak vám uľahčuje každodenné sledovanie glykémie a ste s ňou spokojní, môžete podporiť jej ďalší vývoj dobrovoľným príspevkom. Každá podpora poteší a pomôže aplikáciu ďalej vylepšovať.',
@@ -1044,6 +1076,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.20',
+        bullets: [
+          'Čitateľnejšie popisky času predikcie v grafe: popisky v pravej budúcej zóne grafu (+30 m a +1 h) sa teraz navzájom neprekrývajú ani nepribližujú k deliacej čiare aktuálneho času.',
+          'Plynulejší priebeh aktualizácie bez čakania na 100 %: po stiahnutí aktualizácie sa stav ihneď prepne na „Pripravujem spustenie novej verzie“ bez zasekávania.',
+          'Prehľadnejšia správa účtu a vymazanie dát v Nastaveniach: sekcia pripojenia po novom ponúka samostatné potvrdzovacie dialógy na odhlásenie so zachovaním nastavení vzhľadu a alarmov aj na kompletné vymazanie dát aplikácie s priamym otvorením priečinka programu.',
+        ],
+      },
       {
         version: '1.3.19',
         bullets: [
@@ -1226,7 +1266,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateBtnSkipVersion: 'Preskočiť túto verziu',
     updateSkippedLaterHint: 'Aktualizáciu môžete kedykoľvek spustiť neskôr na karte O aplikácii.',
     updateStatusDownloading: (pct) => `Sťahujem aktualizáciu (${pct} %)`,
-    updateStatusVerifying: 'Overujem a pripravujem aktualizáciu',
+    updateStatusVerifying: 'Pripravujem spustenie novej verzie',
     updateStatusRestarting: 'Reštartujem aplikáciu',
     updateInstallError: 'Aktualizáciu sa nepodarilo dokončiť. Novú verziu si prosím stiahnite a nainštalujte ručne zo stránky projektu na GitHube.',
     updatePanelHeadline: (ver) => `Je dostupná aktualizácia na verziu ${ver}.`,
@@ -1452,8 +1492,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     predictiveThresholdSourceLabel: 'Uruchamiaj alarm predykcyjny według',
     predSourceAlarms: 'Progów alarmów',
     predSourceTarget: 'Zakresu docelowego',
-    predictiveLeadAlarmLabel: (m) => `Ostrzegaj ${m} min przed przekroczeniem progu alarmu`,
-    predictiveLeadTargetLabel: (m) => `Ostrzegaj ${m} min przed przekroczeniem zakresu docelowego`,
+    predictiveLeadLabel: 'Ostrzegaj z wyprzedzeniem',
     predictiveLeadOptionFmt: (m) => `${m} min`,
     showOverFullscreenOnAlarmLabel: 'Pokaż migający widżet z alarmem przy uruchomionej aplikacji na pełnym ekranie',
     keepBorderOnTimedSnoozeLabel: 'Pozostaw obramowanie widżetu przy czasowym odroczeniu alarmu',
@@ -1475,14 +1514,23 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     saveBtn: 'Zapisz',
     savedBtnLabel: '✓ Zapisano',
     saveConnectBtn: 'Zapisz i połącz',
-    refreshBtn: 'Zaktualizuj wartość glikemii',
     logoutBtn: 'Wyloguj się',
+    clearDataBtn: 'Wyczyść dane aplikacji',
     loggedOutNotice: 'Konto zostało wylogowane.',
     exitBtn: 'Zamknij aplikację',
     savedNotice: '✓ Zapisano ustawienia',
-    refreshedNotice: '✓ Uruchomiono synchronizację',
-    refreshedTimeNotice: (t) => `✓ Wartości glikemii zaktualizowane o: ${t}`,
-    refreshedTimeWithLastKnownNotice: (t, lt) => `✓ Wartości glikemii zaktualizowane o: ${t} (Ostatnia znana wartość o: ${lt})`,
+    logoutConfirmTitle: 'Wylogować się z konta',
+    logoutConfirmBody1: 'Czy na pewno chcesz wylogować się ze swojego konta LibreLinkUP?',
+    logoutConfirmBody2: 'Zapisane dane logowania zostaną usunięte, ale ustawienia wyglądu i alarmów pozostaną zachowane.',
+    logoutConfirmYes: 'Wyloguj się',
+    logoutConfirmCancel: 'Anuluj',
+    clearDataConfirmTitle: 'Wyczyść dane aplikacji',
+    clearDataConfirmBody1: 'Czy na pewno chcesz usunąć wszystkie zapisane dane aplikacji LibreBar 11?',
+    clearDataConfirmBody2: 'Ta operacja usunie Twoje dane logowania, ustawienia, historię pomiarów oraz wyłączy automatyczne uruchamianie z systemem Windows. Sam plik wykonywalny programu (LibreBar11.exe) nie zostanie usunięty automatycznie – jeśli nie chcesz już korzystać z aplikacji, usuń go ręcznie.',
+    clearDataConfirmYes: 'Wyczyść dane i zamknij',
+    clearDataOpenFolderBtn: 'Otwórz folder z plikiem',
+    clearDataConfirmCancel: 'Anuluj',
+    clearDataOpenFolderSimHint: 'W rzeczywistej aplikacji dla Windows 11 Eksplorator otworzy tutaj folder z plikiem LibreBar11.exe.',
     aboutDesc: 'Aktualna wartość glikemii z sensorów Freestyle Libre, strzałki trendu i inteligentne powiadomienia bezpośrednio na pasku zadań Windows 11.',
     aboutLinksTitle: 'Linki i wsparcie rozwoju',
     aboutLinksIntro: 'Aplikacja jest dostępna za darmo, a jej rozwój jest otwarty na GitHubie. Jeśli ułatwia Ci codzienne monitorowanie glikemii i jesteś z niej zadowolony, możesz wesprzeć jej dalszy rozwój dobrowolną wpłatą. Każde wsparcie cieszy i pomaga dalej ulepszać aplikację.',
@@ -1539,6 +1587,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.20',
+        bullets: [
+          'Czytelniejsze etykiety czasu predykcji na wykresie: etykiety w prawej strefie prognozy (+30 m i +1 h) nie nachodzą już na siebie ani na linię podziału bieżącego czasu.',
+          'Płynniejszy przebieg aktualizacji bez postoju na 100 %: po pobraniu nowej wersji stan od razu przełącza się na „Przygotowuję uruchomienie nowej wersji” bez zawieszania.',
+          'Przejrzystsze zarządzanie kontem i usuwanie danych w Ustawieniach: sekcja połączenia oferuje teraz osobne okna potwierdzenia dla wylogowania z zachowaniem ustawień wyglądu i alarmów oraz dla pełnego usunięcia danych aplikacji z szybkim otwarciem folderu programu.',
+        ],
+      },
       {
         version: '1.3.19',
         bullets: [
@@ -1721,7 +1777,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateBtnSkipVersion: 'Pomiń tę wersję',
     updateSkippedLaterHint: 'Aktualizację możesz uruchomić później w dowolnym momencie na karcie O aplikacji.',
     updateStatusDownloading: (pct) => `Pobieranie aktualizacji (${pct} %)`,
-    updateStatusVerifying: 'Weryfikuję i przygotowuję aktualizację',
+    updateStatusVerifying: 'Przygotowuję uruchomienie nowej wersji',
     updateStatusRestarting: 'Uruchamiam aplikację ponownie',
     updateInstallError: 'Nie udało się ukończyć aktualizacji. Pobierz i zainstaluj nową wersję ręcznie ze strony projektu na GitHubie.',
     updatePanelHeadline: (ver) => `Dostępna jest aktualizacja do wersji ${ver}.`,
@@ -1947,8 +2003,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     predictiveThresholdSourceLabel: 'Trigger predictive alarm based on',
     predSourceAlarms: 'Alarm thresholds',
     predSourceTarget: 'Target range',
-    predictiveLeadAlarmLabel: (m) => `Alert ${m} min before crossing alarm threshold`,
-    predictiveLeadTargetLabel: (m) => `Alert ${m} min before leaving target range`,
+    predictiveLeadLabel: 'Alert in advance',
     predictiveLeadOptionFmt: (m) => `${m} min`,
     showOverFullscreenOnAlarmLabel: 'Show blinking widget with alarm when an app is running fullscreen',
     keepBorderOnTimedSnoozeLabel: 'Keep widget border during timed alarm snooze',
@@ -1970,14 +2025,23 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     saveBtn: 'Save',
     savedBtnLabel: '✓ Saved',
     saveConnectBtn: 'Save & Connect',
-    refreshBtn: 'Update glucose reading',
     logoutBtn: 'Sign out',
+    clearDataBtn: 'Clear app data',
     loggedOutNotice: 'Account signed out.',
     exitBtn: 'Exit app',
     savedNotice: '✓ Settings saved',
-    refreshedNotice: '✓ Immediate sync triggered',
-    refreshedTimeNotice: (t) => `✓ Blood glucose values updated at: ${t}`,
-    refreshedTimeWithLastKnownNotice: (t, lt) => `✓ Blood glucose values updated at: ${t} (Last known value at: ${lt})`,
+    logoutConfirmTitle: 'Sign out of account',
+    logoutConfirmBody1: 'Are you sure you want to sign out of your LibreLinkUP account?',
+    logoutConfirmBody2: 'Your saved login credentials will be removed, while your appearance and alarm settings will be preserved.',
+    logoutConfirmYes: 'Sign out',
+    logoutConfirmCancel: 'Cancel',
+    clearDataConfirmTitle: 'Clear app data',
+    clearDataConfirmBody1: 'Are you sure you want to delete all saved LibreBar 11 data?',
+    clearDataConfirmBody2: 'This action will remove your login credentials, settings, measurement history, and turn off automatic startup with Windows. The program executable itself (LibreBar11.exe) will not be deleted automatically – if you no longer wish to use the app, delete it manually.',
+    clearDataConfirmYes: 'Clear data and exit',
+    clearDataOpenFolderBtn: 'Open file folder',
+    clearDataConfirmCancel: 'Cancel',
+    clearDataOpenFolderSimHint: 'In the actual Windows 11 app, File Explorer opens the folder containing LibreBar11.exe here.',
     aboutDesc: 'Current glucose value from Freestyle Libre sensors, trend arrows, and smart alerts directly on the Windows 11 taskbar.',
     aboutLinksTitle: 'Links & Support',
     aboutLinksIntro: 'The application is available for free and its development is open on GitHub. If it makes your daily glucose monitoring easier and you are happy with it, you can support its further development with a voluntary contribution. Every bit of support is appreciated and helps keep improving the app.',
@@ -2034,6 +2098,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Update highlights',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.20',
+        bullets: [
+          'Cleaner prediction timeline labels in the chart: labels in the right-hand future zone (+30 m and +1 h) no longer overlap each other or crowd the current-time divider line.',
+          'Smoother update handoff without pausing at 100%: once downloading finishes, the status switches immediately to “Preparing to launch the new version” without stalling.',
+          'Clearer account and data controls in Settings: the connection section now features dedicated confirmation dialogs to sign out while keeping appearance and alarm preferences, or to completely erase all app data with quick access to the program folder.',
+        ],
+      },
       {
         version: '1.3.19',
         bullets: [
@@ -2216,7 +2288,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateBtnSkipVersion: 'Skip this version',
     updateSkippedLaterHint: 'You can run this update anytime later on the About tab.',
     updateStatusDownloading: (pct) => `Downloading update (${pct}%)`,
-    updateStatusVerifying: 'Verifying and preparing update',
+    updateStatusVerifying: 'Preparing to launch the new version',
     updateStatusRestarting: 'Restarting app',
     updateInstallError: 'The update could not be completed. Please download and install the new version manually from the project page on GitHub.',
     updatePanelHeadline: (ver) => `An update to version ${ver} is available.`,
@@ -2442,8 +2514,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     predictiveThresholdSourceLabel: 'Prädiktiven Alarm auslösen nach',
     predSourceAlarms: 'Alarmschwellen',
     predSourceTarget: 'Zielbereich',
-    predictiveLeadAlarmLabel: (m) => `${m} Min. vor Überschreiten der Alarmschwelle warnen`,
-    predictiveLeadTargetLabel: (m) => `${m} Min. vor Verlassen des Zielbereichs warnen`,
+    predictiveLeadLabel: 'Im Voraus warnen',
     predictiveLeadOptionFmt: (m) => `${m} Min.`,
     showOverFullscreenOnAlarmLabel: 'Blinkendes Widget mit Alarm anzeigen, wenn eine App im Vollbild läuft',
     keepBorderOnTimedSnoozeLabel: 'Widget-Rahmen bei zeitlich begrenzter Alarmschlummerfunktion behalten',
@@ -2465,14 +2536,23 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     saveBtn: 'Speichern',
     savedBtnLabel: '✓ Gespeichert',
     saveConnectBtn: 'Speichern & Verbinden',
-    refreshBtn: 'Glukosewert aktualisieren',
     logoutBtn: 'Abmelden',
+    clearDataBtn: 'App-Daten löschen',
     loggedOutNotice: 'Konto abgemeldet.',
     exitBtn: 'App beenden',
     savedNotice: '✓ Einstellungen gespeichert',
-    refreshedNotice: '✓ Sofortige Synchronisierung gestartet',
-    refreshedTimeNotice: (t) => `✓ Glukosewerte aktualisiert um: ${t}`,
-    refreshedTimeWithLastKnownNotice: (t, lt) => `✓ Glukosewerte aktualisiert um: ${t} (Letzter bekannter Wert um: ${lt})`,
+    logoutConfirmTitle: 'Vom Konto abmelden',
+    logoutConfirmBody1: 'Möchten Sie sich wirklich von Ihrem LibreLinkUP-Konto abmelden?',
+    logoutConfirmBody2: 'Ihre gespeicherten Zugangsdaten werden entfernt, während Ihre Darstellungs- und Alarmeinstellungen erhalten bleiben.',
+    logoutConfirmYes: 'Abmelden',
+    logoutConfirmCancel: 'Abbrechen',
+    clearDataConfirmTitle: 'App-Daten löschen',
+    clearDataConfirmBody1: 'Möchten Sie wirklich alle gespeicherten Daten von LibreBar 11 löschen?',
+    clearDataConfirmBody2: 'Diese Aktion entfernt Ihre Zugangsdaten, Einstellungen, den Messverlauf und deaktiviert den automatischen Start mit Windows. Die ausführbare Programmdatei (LibreBar11.exe) wird nicht automatisch gelöscht – falls Sie die App nicht mehr verwenden möchten, löschen Sie sie manuell.',
+    clearDataConfirmYes: 'Daten löschen und beenden',
+    clearDataOpenFolderBtn: 'Dateiordner öffnen',
+    clearDataConfirmCancel: 'Abbrechen',
+    clearDataOpenFolderSimHint: 'In der echten Windows 11-App öffnet der Explorer hier den Ordner mit LibreBar11.exe.',
     aboutDesc: 'Aktueller Glukosewert von Freestyle Libre-Sensoren, Trendpfeile und intelligente Warnungen direkt auf der Windows 11-Taskleiste.',
     aboutLinksTitle: 'Links & Unterstützung',
     aboutLinksIntro: 'Die Anwendung ist kostenlos verfügbar und ihre Entwicklung ist auf GitHub offen. Wenn sie Ihnen die tägliche Überwachung der Glukosewerte erleichtert und Sie damit zufrieden sind, können Sie die Weiterentwicklung mit einem freiwilligen Beitrag unterstützen. Jede Unterstützung freut mich und hilft, die App weiter zu verbessern.',
@@ -2529,6 +2609,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Übersicht der Neuerungen',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.20',
+        bullets: [
+          'Besser lesbare Zeitmarken der Vorhersage im Diagramm: Die Beschriftungen in der rechten Zukunftszone (+30 m und +1 h) überlappen sich nicht mehr und halten klaren Abstand zur Trennlinie der aktuellen Zeit.',
+          'Flüssigerer Update-Übergang ohne Stillstand bei 100 %: Direkt nach dem Download wechselt der Status ohne Hängenbleiben auf „Start der neuen Version wird vorbereitet“.',
+          'Übersichtlichere Konto- und Datenverwaltung in den Einstellungen: Der Verbindungsbereich bietet nun eigene Bestätigungsdialoge zum Abmelden unter Beibehaltung der Darstellungs- und Alarmeinstellungen sowie zum vollständigen Löschen aller App-Daten samt direktem Öffnen des Programmordners.',
+        ],
+      },
       {
         version: '1.3.19',
         bullets: [
@@ -2711,7 +2799,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateBtnSkipVersion: 'Diese Version überspringen',
     updateSkippedLaterHint: 'Sie können dieses Update jederzeit später auf dem Tab Über starten.',
     updateStatusDownloading: (pct) => `Update wird heruntergeladen (${pct} %)`,
-    updateStatusVerifying: 'Update wird überprüft und vorbereitet',
+    updateStatusVerifying: 'Start der neuen Version wird vorbereitet',
     updateStatusRestarting: 'App wird neu gestartet',
     updateInstallError: 'Das Update konnte nicht abgeschlossen werden. Bitte laden Sie die neue Version manuell von der Projektseite auf GitHub herunter und installieren Sie sie.',
     updatePanelHeadline: (ver) => `Ein Update auf Version ${ver} ist verfügbar.`,
@@ -2937,8 +3025,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     predictiveThresholdSourceLabel: 'Activar alarma predictiva según',
     predSourceAlarms: 'Umbrales de alarma',
     predSourceTarget: 'Rango objetivo',
-    predictiveLeadAlarmLabel: (m) => `Avisar ${m} min antes de superar el umbral de alarma`,
-    predictiveLeadTargetLabel: (m) => `Avisar ${m} min antes de salir del rango objetivo`,
+    predictiveLeadLabel: 'Avisar con antelación',
     predictiveLeadOptionFmt: (m) => `${m} min`,
     showOverFullscreenOnAlarmLabel: 'Mostrar el widget parpadeante con alarma cuando una aplicación se ejecute a pantalla completa',
     keepBorderOnTimedSnoozeLabel: 'Mantener el borde del widget durante el aplazamiento temporal de la alarma',
@@ -2960,14 +3047,23 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     saveBtn: 'Guardar',
     savedBtnLabel: '✓ Guardado',
     saveConnectBtn: 'Guardar y conectar',
-    refreshBtn: 'Actualizar valor de glucosa',
     logoutBtn: 'Cerrar sesión',
+    clearDataBtn: 'Borrar datos de la app',
     loggedOutNotice: 'Sesión cerrada.',
     exitBtn: 'Salir',
     savedNotice: '✓ Ajustes guardados',
-    refreshedNotice: '✓ Sincronización iniciada',
-    refreshedTimeNotice: (t) => `✓ Valores de glucosa actualizados a las: ${t}`,
-    refreshedTimeWithLastKnownNotice: (t, lt) => `✓ Valores de glucosa actualizados a las: ${t} (Último valor conocido a las: ${lt})`,
+    logoutConfirmTitle: 'Cerrar sesión de la cuenta',
+    logoutConfirmBody1: '¿Seguro que quieres cerrar sesión en tu cuenta de LibreLinkUP?',
+    logoutConfirmBody2: 'Se eliminarán las credenciales guardadas, pero se conservarán tus ajustes de apariencia y alarmas.',
+    logoutConfirmYes: 'Cerrar sesión',
+    logoutConfirmCancel: 'Cancelar',
+    clearDataConfirmTitle: 'Borrar datos de la app',
+    clearDataConfirmBody1: '¿Seguro que quieres eliminar todos los datos guardados de LibreBar 11?',
+    clearDataConfirmBody2: 'Esta acción eliminará tus credenciales, ajustes, historial de mediciones y desactivará el inicio automático con Windows. El archivo ejecutable del programa (LibreBar11.exe) no se eliminará automáticamente; si ya no deseas usar la aplicación, elimínalo manualmente.',
+    clearDataConfirmYes: 'Borrar datos y salir',
+    clearDataOpenFolderBtn: 'Abrir carpeta del archivo',
+    clearDataConfirmCancel: 'Cancelar',
+    clearDataOpenFolderSimHint: 'En la aplicación real para Windows 11, el Explorador abrirá aquí la carpeta con LibreBar11.exe.',
     aboutDesc: 'Valor actual de glucosa de los sensores Freestyle Libre, flechas de tendencia y alertas inteligentes directamente en la barra de tareas de Windows 11.',
     aboutLinksTitle: 'Enlaces y soporte',
     aboutLinksIntro: 'La aplicación está disponible de forma gratuita y su desarrollo es abierto en GitHub. Si te facilita el seguimiento diario de la glucosa y estás satisfecho con ella, puedes apoyar su desarrollo mediante una contribución voluntaria. Cualquier apoyo se agradece y ayuda a seguir mejorando la aplicación.',
@@ -3024,6 +3120,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.20',
+        bullets: [
+          'Etiquetas de tiempo de predicción más legibles en la gráfica: las etiquetas de la zona futura derecha (+30 m y +1 h) ya no se superponen entre sí ni chocan con la línea divisoria del momento actual.',
+          'Transición de actualización más fluida sin pausas al 100 %: al terminar la descarga, el estado cambia de inmediato a «Preparando el inicio de la nueva versión» sin bloqueos.',
+          'Gestión más clara de la cuenta y datos en Ajustes: la sección de conexión ahora incluye diálogos de confirmación propios para cerrar sesión conservando los ajustes de apariencia y alarmas, o borrar todos los datos de la app con acceso directo a la carpeta del programa.',
+        ],
+      },
       {
         version: '1.3.19',
         bullets: [
@@ -3206,7 +3310,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateBtnSkipVersion: 'Omitir esta versión',
     updateSkippedLaterHint: 'Puedes iniciar esta actualización en cualquier momento más adelante desde la pestaña Acerca de.',
     updateStatusDownloading: (pct) => `Descargando actualización (${pct}%)`,
-    updateStatusVerifying: 'Verificando y preparando la actualización',
+    updateStatusVerifying: 'Preparando el inicio de la nueva versión',
     updateStatusRestarting: 'Reiniciando la aplicación',
     updateInstallError: 'No se pudo completar la actualización. Descarga e instala la nueva versión manualmente desde la página del proyecto en GitHub.',
     updatePanelHeadline: (ver) => `Hay una actualización disponible a la versión ${ver}.`,

@@ -4,6 +4,19 @@
 
 ---
 
+## [1.3.20-beta] - 2026-12-16
+- **Čitelnější popisky budoucího času v grafu bez vzájemného překrývání**
+  - V pravé zóně předpovědi (15 % šířky grafu) v `FlyoutWindow.DrawChart` byl koncový popisek změněn na **`+1 h`** (s kompaktní zálohou `+1h` při nedostatku místa) zarovnaný k pravému okraji grafu a prostřední popisek na **`+30 m`** (`+30m`), posunutý mírně doleva (`x30 - 5 px`) a pevně oříznutý mezi pravý okraj štítku `Teď` (+4 px) a levý okraj `+1 h` (−4 px), takže se popisky nepřekrývají v žádném ze 6 jazyků ani při zvětšeném písmu (`AppFontSize`).
+- **Okamžité přepnutí stavu aktualizace po stažení na přípravu spuštění nové verze**
+  - `UpdateCheckerService.DownloadExeUpdateAsync` používá `.ConfigureAwait(false)` na všech asynchronních operacích a před návratem čistě uzavře síťový i souborový proud.
+  - `App.HandleDownloadUpdateAsync` spouští stahování uvnitř `Task.Run` s pojistkou `downloadDoneFlag` (`Volatile.Read` / `Volatile.Write`), aby opožděné zprávy postupu nepřepsaly navazující stav; ihned po dokončení stažení zobrazí stav **`Připravuji spuštění nové verze`** (`UpdateStatusVerifying`, bez trojteček ve všech 6 jazycích), vykreslí UI (`DispatcherPriority.Render` + `150 ms`) a ověření podpisu/`SHA256` (`VerifyExeFileAsync`), atomickou výměnu `.old`/`.new`, uložení `DismissedUpdateVersion` i spuštění nové verze s `--after-update` provádí mimo UI vlákno v `Task.Run`.
+- **Zjednodušený popisek předstihu prediktivního alarmu**
+  - V sekci *Alarmy* v Nastavení i v příslušném kroku Průvodce prvním spuštěním byl dynamický popisek nahrazen jednotným stručným textem **`Upozornit s předstihem`** (`LblPredictiveLead` ve všech 6 jazycích).
+- **Přehlednější správa účtu a kompletní smazání dat aplikace v Nastavení**
+  - Ze sekce *Připojení LibreLinkUP* v Nastavení bylo odstraněno tlačítko ruční aktualizace hodnoty (okamžité obnovení nadále zůstává v kontextové nabídce ikony u hodin) a ponechána pouze tlačítka **`Odhlásit se`** (`LogoutBtn`, modré primární CTA) a **`Vymazat data aplikace`** (`ClearDataBtn`, vždy viditelné).
+  - Kliknutí na **`Odhlásit se`** otevře potvrzovací dialog `LogoutConfirmOverlay`: po potvrzení zahodí neuložené úpravy (`DiscardUnsavedSettings`), vymaže přihlašovací údaje, mezipaměť měření i aktivní alarmy při zachování nastavení vzhledu, jednotek, regionu, jazyka a alarmů, nastaví widget na `--` a přejde do Kroku 2 Průvodce prvním spuštěním (`StartWizard(2)`).
+  - Kliknutí na **`Vymazat data aplikace`** otevře potvrzovací dialog `ClearDataConfirmOverlay` s červeným tlačítkem **`Vymazat data a ukončit`** (zastaví časovače, odregistruje automatické spouštění přes `Win32TaskbarHelper.SetAutoStart(false)`, smaže celou datovou složku `AppConfig.DeleteAllAppData()` a aplikaci ukončí) a tlačítkem **`Otevřít složku se souborem`**, které otevře Průzkumníka se zvýrazněným `LibreBar11.exe` (`/select`) bez nechtěného zavření otevřeného dialogu (`_keepOpenOnExplorerLaunchUntilUtc`).
+
 ## [1.3.19-beta] - 2026-12-17
 - **Snadnější odložení nebo přeskočení oznámení o nové verzi nad grafem**
   - Banner dostupné aktualizace (`UpdateAvailablePanel`) v kartě *Data* nyní nabízí tři akce: primární tlačítko **Nainstalovat** (`UpdateBtnInstall`), sekundární **Později** (`UpdateBtnLater`, skryje banner přes `_snoozedUpdateBannerForCurrentOpen` pouze do zavření/skrytí okna v `HandleWindowHideOrMinimizeCleanup`) a terciární **Přeskočit tuto verzi** (`UpdateBtnSkipVersion`, uloží `AppConfig.SkippedUpdateVersion`, obnoví `TrendCanvas` a v `DataStatusFooter` i pod tlačítky zobrazí `UpdateSkippedLaterHint` — *„Aktualizaci můžete kdykoli spustit později na kartě O aplikaci.“*).

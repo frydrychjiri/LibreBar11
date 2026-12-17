@@ -172,8 +172,11 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [savedSettingsSnapshot, setSavedSettingsSnapshot] = useState<string>(() => pickSettingsSnapshot(config));
   const [aboutUpdateChecked, setAboutUpdateChecked] = useState(false);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [clearDataConfirmOpen, setClearDataConfirmOpen] = useState(false);
+  const [clearDataHintVisible, setClearDataHintVisible] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.18' | '1.3.17' | '1.3.16' | '1.3.15' | '1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.18');
+  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.19' | '1.3.18' | '1.3.17' | '1.3.16' | '1.3.15' | '1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.19');
   const [simUpdateAvailable, setSimUpdateAvailable] = useState(false);
   const [simUpdateSnoozedThisOpen, setSimUpdateSnoozedThisOpen] = useState(false);
   const [simSkippedUpdateVersion, setSimSkippedUpdateVersion] = useState('');
@@ -771,13 +774,18 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   };
 
   useEffect(() => {
-    if (!exitConfirmOpen) return;
+    if (!exitConfirmOpen && !logoutConfirmOpen && !clearDataConfirmOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setExitConfirmOpen(false);
+      if (e.key === 'Escape') {
+        setExitConfirmOpen(false);
+        setLogoutConfirmOpen(false);
+        setClearDataConfirmOpen(false);
+        setClearDataHintVisible(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [exitConfirmOpen]);
+  }, [exitConfirmOpen, logoutConfirmOpen, clearDataConfirmOpen]);
 
   useEffect(() => {
     const wasOpen = prevFlyoutOpenRef.current;
@@ -792,6 +800,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
         setSettingsHelpTopic('none');
         setSimUpdateSnoozedThisOpen(false);
         setSimShowSkippedUpdateHint(false);
+        setLogoutConfirmOpen(false);
+        setClearDataConfirmOpen(false);
+        setClearDataHintVisible(false);
         if (!wizardOpen && isSettingsDirty) {
           try {
             const prev = JSON.parse(savedSettingsSnapshot) as Partial<WindowsAppConfig>;
@@ -1035,7 +1046,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.3.19-beta')}
+              {s.whatsNewBadge('v1.3.20-beta')}
             </button>
             <button
               type="button"
@@ -1088,6 +1099,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                     setFlyoutOpen(false);
                     setAlarmMenuOpen(false);
                     setExitConfirmOpen(false);
+                    setLogoutConfirmOpen(false);
+                    setClearDataConfirmOpen(false);
+                    setClearDataHintVisible(false);
                   }
                   setSimMonitorCount(1);
                 }}
@@ -1104,6 +1118,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                     setFlyoutOpen(false);
                     setAlarmMenuOpen(false);
                     setExitConfirmOpen(false);
+                    setLogoutConfirmOpen(false);
+                    setClearDataConfirmOpen(false);
+                    setClearDataHintVisible(false);
                   }
                   setSimMonitorCount(2);
                 }}
@@ -2323,9 +2340,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               </div>
                               <div>
                                 <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
-                                  {config.predictiveThresholdSource === 'target_range'
-                                    ? s.predictiveLeadTargetLabel(clampPredictiveLeadMinutes(config.predictiveLeadMinutes))
-                                    : s.predictiveLeadAlarmLabel(clampPredictiveLeadMinutes(config.predictiveLeadMinutes))}
+                                  {s.predictiveLeadLabel}
                                 </div>
                                 <select
                                   disabled={!config.enablePredictiveAlarms}
@@ -2682,10 +2697,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       >
                         {simUpdateAvailable &&
                         !simUpdateSnoozedThisOpen &&
-                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.20-beta' : '1.4.0') ? (
+                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.21-beta' : '1.4.0') ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.20-beta' : '1.4.0')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.21-beta' : '1.4.0')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -2726,7 +2741,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   type="button"
                                   disabled={simUpdateStage !== 'idle'}
                                   onClick={() => {
-                                    const targetVer = config.includeBetaUpdates ? '1.3.20-beta' : '1.4.0';
+                                    const targetVer = config.includeBetaUpdates ? '1.3.21-beta' : '1.4.0';
                                     setSimSkippedUpdateVersion(targetVer);
                                     setSimShowSkippedUpdateHint(true);
                                     setSimUpdateSnoozedThisOpen(false);
@@ -2771,10 +2786,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                                {s.whatsNewBadge('v1.3.19-beta')}
+                                {s.whatsNewBadge('v1.3.20-beta')}
                               </span>
                               <div className="flex items-center gap-1 text-[10px]">
-                                {(['1.3.18', '1.3.17', '1.3.16', '1.3.15', '1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
+                                {(['1.3.19', '1.3.18', '1.3.17', '1.3.16', '1.3.15', '1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
                                   <button
                                     key={ver}
                                     type="button"
@@ -2799,7 +2814,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'
                               }`}
                             >
-                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.19').map((entry) => (
+                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.20').map((entry) => (
                                 <div key={entry.version} className="space-y-1">
                                   <div className={`font-semibold ${isDarkTaskbar ? 'text-[#60A5FA]' : 'text-[#2D5F8B]'}`}>
                                     {s.whatsNewVersionHeader(entry.version)}
@@ -2894,12 +2909,12 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 />
                                 {miniChart.futurePlotW >= 58 && (
                                   <text
-                                    x={miniChart.x30}
+                                    x={miniChart.x30 - 5}
                                     y={miniChart.h - 5}
                                     textAnchor="middle"
                                     className={`fill-slate-400 ${fs.axis} font-mono`}
                                   >
-                                    +30m
+                                    {config.fontSize === 'largest' ? '+30m' : '+30 m'}
                                   </text>
                                 )}
                                 <line
@@ -2916,7 +2931,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   textAnchor="end"
                                   className={`fill-slate-400 ${fs.axis} font-mono`}
                                 >
-                                  +60m
+                                  {config.fontSize === 'largest' ? '+1h' : '+1 h'}
                                 </text>
                               </g>
                             )}
@@ -3106,23 +3121,20 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               <div className={`${fs.body} font-medium text-emerald-500`}>{connectionFeedback}</div>
                             )}
                             <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                              {simAccountConnected && (
+                                <button
+                                  type="button"
+                                  onClick={() => setLogoutConfirmOpen(true)}
+                                  className={`px-3.5 py-1.5 rounded-md ${fs.control} font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 transition-colors cursor-pointer`}
+                                >
+                                  {s.logoutBtn}
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const syncStr = new Date().toLocaleTimeString('cs-CZ', {
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  });
-                                  const readingStr = new Date(effectiveTimestamp).toLocaleTimeString('cs-CZ', {
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  });
-                                  const readingAgeSec = Math.max(0, Math.round((nowMs - effectiveTimestamp) / 1000));
-                                  const msg =
-                                    readingAgeSec > config.pollIntervalSec
-                                      ? s.refreshedTimeWithLastKnownNotice(syncStr, readingStr)
-                                      : s.refreshedTimeNotice(syncStr);
-                                  setConnectionFeedback(msg);
+                                  setClearDataHintVisible(false);
+                                  setClearDataConfirmOpen(true);
                                 }}
                                 className={`px-3 py-1.5 rounded-md ${fs.control} font-semibold border transition-colors cursor-pointer ${
                                   isDarkTaskbar
@@ -3130,26 +3142,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                     : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
                                 }`}
                               >
-                                {s.refreshBtn}
+                                {s.clearDataBtn}
                               </button>
-                              {simAccountConnected && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSimAccountConnected(false);
-                                    onConfigChange({ expandConnectionSection: true });
-                                    setSavedFeedback(false);
-                                    setConnectionFeedback(s.loggedOutNotice);
-                                  }}
-                                  className={`px-3 py-1.5 rounded-md ${fs.control} font-semibold border transition-colors cursor-pointer ${
-                                    isDarkTaskbar
-                                      ? 'bg-rose-500/15 border-rose-500/35 text-rose-300 hover:bg-rose-500/25'
-                                      : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
-                                  }`}
-                                >
-                                  {s.logoutBtn}
-                                </button>
-                              )}
                             </div>
                           </div>
                         )}
@@ -3777,9 +3771,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               </div>
                               <div>
                                 <div className={`mb-1 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
-                                  {config.predictiveThresholdSource === 'target_range'
-                                    ? s.predictiveLeadTargetLabel(clampPredictiveLeadMinutes(config.predictiveLeadMinutes))
-                                    : s.predictiveLeadAlarmLabel(clampPredictiveLeadMinutes(config.predictiveLeadMinutes))}
+                                  {s.predictiveLeadLabel}
                                 </div>
                                 <select
                                   disabled={!config.enablePredictiveAlarms}
@@ -4445,7 +4437,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.3.19-beta <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.3.20-beta <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -4476,7 +4468,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                         ? s.updateStatusVerifying
                                         : simUpdateStage === 'restarting'
                                           ? s.updateStatusRestarting
-                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.20-beta' : 'v1.4.0')}
+                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.21-beta' : 'v1.4.0')}
                                   </div>
                                   <button
                                     type="button"
@@ -4503,7 +4495,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               </>
                             ) : config.includeBetaUpdates ? (
                               <div className="text-emerald-500 font-medium">
-                                {s.updateUpToDate('v1.3.19-beta')}
+                                {s.updateUpToDate('v1.3.20-beta')}
                               </div>
                             ) : (
                               <>
@@ -4511,7 +4503,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   {s.updateUpToDateMainOnly('v1.3.0')}
                                 </div>
                                 <div className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}>
-                                  {s.updateBetaAvailableHint('v1.3.19-beta')}
+                                  {s.updateBetaAvailableHint('v1.3.20-beta')}
                                 </div>
                               </>
                             )}
@@ -4953,6 +4945,142 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       >
                         {s.exitConfirmYes}
                       </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {logoutConfirmOpen && (
+                <div
+                  onClick={() => setLogoutConfirmOpen(false)}
+                  className="absolute inset-0 z-30 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className={`w-full max-w-[360px] rounded-xl border p-4 shadow-2xl space-y-2.5 ${
+                      isDarkTaskbar
+                        ? 'bg-[#1E232D] border-white/15 text-slate-100'
+                        : 'bg-white border-slate-200 text-slate-900'
+                    }`}
+                  >
+                    <div className={`${fs.section} font-bold`}>{s.logoutConfirmTitle}</div>
+                    <div className={`${fs.body} font-semibold leading-relaxed`}>{s.logoutConfirmBody1}</div>
+                    <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                      {s.logoutConfirmBody2}
+                    </div>
+                    <div className="flex items-center justify-end gap-2 pt-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setLogoutConfirmOpen(false)}
+                        className={`px-3 py-1.5 rounded-md ${fs.control} font-semibold border cursor-pointer ${
+                          isDarkTaskbar
+                            ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                            : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {s.logoutConfirmCancel}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLogoutConfirmOpen(false);
+                          if (!wizardOpen && isSettingsDirty) {
+                            try {
+                              const prev = JSON.parse(savedSettingsSnapshot) as Partial<WindowsAppConfig>;
+                              onConfigChange(prev);
+                            } catch {
+                              // Ignore malformed snapshot
+                            }
+                          }
+                          setSimAccountConnected(false);
+                          setSavedFeedback(false);
+                          setConnectionFeedback(null);
+                          onConfigChange({ expandConnectionSection: true });
+                          setFlyoutTab('data');
+                          setWizardStep(2);
+                          setWizardOpen(true);
+                        }}
+                        className={`px-3.5 py-1.5 rounded-md ${fs.control} font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 cursor-pointer`}
+                      >
+                        {s.logoutConfirmYes}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {clearDataConfirmOpen && (
+                <div
+                  onClick={() => {
+                    setClearDataConfirmOpen(false);
+                    setClearDataHintVisible(false);
+                  }}
+                  className="absolute inset-0 z-30 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className={`w-full max-w-[390px] rounded-xl border p-4 shadow-2xl space-y-2.5 ${
+                      isDarkTaskbar
+                        ? 'bg-[#1E232D] border-white/15 text-slate-100'
+                        : 'bg-white border-slate-200 text-slate-900'
+                    }`}
+                  >
+                    <div className={`${fs.section} font-bold`}>{s.clearDataConfirmTitle}</div>
+                    <div className={`${fs.body} font-semibold leading-relaxed`}>{s.clearDataConfirmBody1}</div>
+                    <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                      {s.clearDataConfirmBody2}
+                    </div>
+                    {clearDataHintVisible && (
+                      <div
+                        className={`rounded-md border px-2.5 py-1.5 ${fs.caption} leading-relaxed ${
+                          isDarkTaskbar
+                            ? 'bg-[#2D5F8B]/20 border-[#4782B5]/40 text-sky-200'
+                            : 'bg-sky-50 border-sky-200 text-sky-900'
+                        }`}
+                      >
+                        {s.clearDataOpenFolderSimHint}
+                      </div>
+                    )}
+                    <div className="space-y-2 pt-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClearDataConfirmOpen(false);
+                          setClearDataHintVisible(false);
+                          setSimAccountConnected(false);
+                          setSavedFeedback(false);
+                          setConnectionFeedback(null);
+                          setWizardOpen(false);
+                          setFlyoutOpen(false);
+                        }}
+                        className={`w-full py-2 px-3 rounded-md ${fs.control} font-semibold text-white bg-[#DC2626] hover:bg-[#B91C1C] border border-[#EF4444]/80 cursor-pointer`}
+                      >
+                        {s.clearDataConfirmYes}
+                      </button>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setClearDataHintVisible(true)}
+                          className={`py-1.5 px-2.5 rounded-md ${fs.control} font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 cursor-pointer truncate`}
+                          title={s.clearDataOpenFolderBtn}
+                        >
+                          {s.clearDataOpenFolderBtn}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setClearDataConfirmOpen(false);
+                            setClearDataHintVisible(false);
+                          }}
+                          className={`py-1.5 px-2.5 rounded-md ${fs.control} font-semibold border cursor-pointer ${
+                            isDarkTaskbar
+                              ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                              : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                          }`}
+                        >
+                          {s.clearDataConfirmCancel}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>

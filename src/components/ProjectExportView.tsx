@@ -284,10 +284,8 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
           </div>
 
           <div className={!config.enablePredictiveAlarms ? 'opacity-45 pointer-events-none' : ''}>
-            <label className="block text-xs font-medium text-slate-600 mb-1 truncate" title={config.predictiveThresholdSource === 'target_range' ? `Upozornit ${clampPredictiveLeadMinutes(config.predictiveLeadMinutes)} min před opuštěním cílového rozmezí` : `Upozornit ${clampPredictiveLeadMinutes(config.predictiveLeadMinutes)} min před překročením hranice alarmu`}>
-              {config.predictiveThresholdSource === 'target_range'
-                ? `Upozornit ${clampPredictiveLeadMinutes(config.predictiveLeadMinutes)} min před opuštěním cílového rozmezí`
-                : `Upozornit ${clampPredictiveLeadMinutes(config.predictiveLeadMinutes)} min před překročením hranice alarmu`}
+            <label className="block text-xs font-medium text-slate-600 mb-1 truncate" title="Upozornit s předstihem">
+              Upozornit s předstihem
             </label>
             <select
               value={clampPredictiveLeadMinutes(config.predictiveLeadMinutes)}

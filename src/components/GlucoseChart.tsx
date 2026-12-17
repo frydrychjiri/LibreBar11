@@ -391,7 +391,7 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
           </g>
         ))}
 
-        {/* "Teď" divider & future (+30m / +60m) markers */}
+        {/* "Teď" divider & future (+30 m / +1 h) markers */}
         {showFutureZone && futurePlotW > 4 && (
           <g>
             <line
@@ -423,12 +423,12 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
             />
             {futurePlotW >= 80 && (
               <text
-                x={xForFutureMin(30)}
+                x={xForFutureMin(30) - 5}
                 y={height - 10}
                 textAnchor="middle"
                 className="fill-slate-400 text-[11px] font-mono tabular-nums"
               >
-                +30m
+                +30 m
               </text>
             )}
             <line
@@ -446,7 +446,7 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
               textAnchor="end"
               className="fill-slate-400 text-[11px] font-mono tabular-nums"
             >
-              +60m
+              +1 h
             </text>
           </g>
         )}
