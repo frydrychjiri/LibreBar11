@@ -9876,7 +9876,6 @@ namespace LibreBar11.Views
 
             if (hasActiveAlarm && !suppressVisual)
             {
-                bool isAlarmLow = reading.ValueMgDl < 54 || reading.ValueMgDl <= _config.LowThresholdMgDl;
                 AlarmBanner.Visibility = Visibility.Visible;
                 AlarmBanner.BorderBrush = isAlarmLow ? RoseAccent : AmberAccent;
                 AlarmBanner.Background = isAlarmLow ? AlarmLowBgBrush : AlarmHighBgBrush;
