@@ -11435,7 +11435,7 @@ namespace LibreBar11.Views
             if (_isDownloadingUpdate || _isCheckingUpdates || _pendingUpdateDownload == null) return;
             string ver = !string.IsNullOrWhiteSpace(_pendingUpdateDownload.LatestTag)
                 ? _pendingUpdateDownload.LatestTag.Trim()
-                : _pendingUpdateDownload.LatestVersionDisplay.Trim();
+                : (_pendingUpdateDownload.LatestVersionDisplay ?? string.Empty).Trim();
             if (!string.IsNullOrEmpty(ver))
             {
                 UpdateSavedSkippedUpdateVersion(ver);
@@ -12727,7 +12727,7 @@ namespace LibreBar11
                 RenderVisualState();
                 UpdateTaskbarPosition(forceAnchor: true);
                 if (shouldReconnect)
-                    await RefreshDataAsync(fromSettingsButton: false, allowCoalesce: false);
+                    await RefreshDataAsync(allowCoalesce: false);
             };
 
             _flyout.SettingsLivePreviewRequested += () =>
