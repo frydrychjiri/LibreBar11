@@ -14,6 +14,8 @@ export type PredictiveDirection = 'none' | 'low' | 'high';
 
 export type PredictiveThresholdSource = 'alarm_thresholds' | 'target_range';
 
+export type AlarmVisualMode = 'blink' | 'solid';
+
 export type SimulationPreset = 'stable' | 'rising' | 'dropping' | 'high';
 
 export type PlacementMode = 'both' | 'taskbar_left' | 'tray_only';
@@ -88,6 +90,7 @@ export interface WindowsAppConfig {
   showAgeInTaskbar: boolean;
   showPatientNameInHeader: boolean;
   blinkOnAlarm: boolean;
+  alarmVisualMode: AlarmVisualMode;
   enablePredictiveAlarms: boolean;
   predictiveThresholdSource: PredictiveThresholdSource;
   predictiveLeadMinutes: number;
@@ -101,8 +104,8 @@ export interface WindowsAppConfig {
   expandConnectionSection: boolean;
   expandWidgetSection: boolean;
   expandTargetChartSection: boolean;
-  expandGlycemicCourseSection: boolean;
   expandAlarmsSection: boolean;
+  expandPredictiveAlarmsSection: boolean;
   expandGeneralSection: boolean;
   expandAboutHelpSection: boolean;
   expandAboutContactSection: boolean;

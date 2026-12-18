@@ -4,6 +4,21 @@
 
 ---
 
+## [1.3.21-beta] - 2026-12-18
+- **Přehlednější sekce v Nastavení se samostatnými prediktivními alarmy a vlastní nápovědou**
+  - Sekce *Připojení LibreLinkUP* v `FlyoutWindow` má zkrácený název bez podtitulku (`SettingsConnHeader`), tlačítko kontextové nápovědy `?` (`SettingsHelpTopic.Connection`, vysvětlení účtu sledujícího a lokálního šifrování Windows DPAPI) umístěné hned za nadpisem a čistý stavový štítek `Připojeno` / `Nepřipojeno` zarovnaný doprava bez barevné tečky.
+  - V sekci *Vlastnosti widgetu* byl výběr obrazovky (`MonitorPanel`) přesunut na první řádek přes celou šířku karty; při vypnuté volbě `Zobrazovat stáří hodnoty` se prvek `AgeFormatPanel` (formát stáří hodnoty) automaticky deaktivuje a zesvětlí (`Opacity = 0.45`).
+  - Samostatná sekce *Průběh glykémie* byla sloučena do společné sekce *Cílové rozmezí, graf a průběh glykémie* (`TargetsChartExpander`), kde na spodku karty přibyl řádek pro volbu zobrazování trendových šipek s vlastním tlačítkem `?`.
+  - Původní karta alarmů byla rozdělena na dvě samostatné sekce: *Alarmy* (s horním přepínačem `Používat alarmy`, který při vypnutí deaktivuje a ztlumí podřízené ovládací prvky v kartě, a jednotnou nápovědou `?`) a *Prediktivní alarmy* (`PredictiveAlarmsExpander` s vlastním horním přepínačem `Používat prediktivní alarmy`, výběrem zdroje hranice, předstihu upozornění a jednotnou nápovědou `?`).
+- **Nový režim trvalého rozsvícení widgetu bez blikání a živá ukázka v Průvodci prvním spuštěním**
+  - Do `AppConfig` přibyla vlastnost `AlarmVisualMode` (`Blink` / `Solid`, výchozí `Blink`); v Nastavení i v Kroku 2/4 Průvodce prvním spuštěním si lze nově vybrat mezi přepínači **Blikat** a **Rozsvítit widget** (nepřerušované barevné podsvícení widgetu bez blikání), přičemž se dynamicky upravuje i popisek volby zobrazení nad celoobrazovkovými aplikacemi.
+  - Krok 2/4 Průvodce (`WizStep5Panel`) při zobrazení, zapnutí alarmů nebo přepnutí mezi režimy `Blikat` a `Rozsvítit widget` automaticky spustí ~2,5s živou ukázku (`StartWizardAlarmDemo` s `DispatcherTimer`) přímo na widgetu v hlavním panelu; při vypnutí alarmů, změně kroku nebo zavření okna ukázka okamžitě skončí.
+  - Krok 3/4 Průvodce (`WizStep6Panel` – Prediktivní alarmy) nově sjednocuje nápovědu pod jedno tlačítko `?` umístěné hned za nadpisem kroku.
+- **Jednotné barevné zvýraznění při překročení prahů alarmu i na kartě Data a kompaktnější horní banner**
+  - Při aktivním vizuálním upozornění (`BlinkOnAlarm = true` a hodnota mimo prahy alarmu) zobrazuje karta *Data* hlavní hodnotu glykémie, trendovou šipku i stavový popisek (`KpiStatusText`) v barvě aktivního alarmu (červená / oranžová) bez ohledu na šířku zeleného cílového rozmezí.
+  - Stavová tečka a trendová šipka ve widgetu na hlavním panelu i ikona u hodin si udržují barvu alarmu i po odložení budíku až do návratu glykémie mezi prahy alarmů (při zastaralých datech či vypnutí alarmů se vrací do neutrálního stavu).
+  - Horní banner standardního i prediktivního alarmu (`AlarmBanner`) v `FlyoutWindow` používá kompaktní dvousloupcové rozvržení se svisle vycentrovanými tlačítky v pravém sloupci a u režimu `Solid` zobrazuje přizpůsobený podtitulek (`AlarmBannerSolidSub`).
+
 ## [1.3.20-beta] - 2026-12-16
 - **Čitelnější popisky budoucího času v grafu bez vzájemného překrývání**
   - V pravé zóně předpovědi (15 % šířky grafu) v `FlyoutWindow.DrawChart` byl koncový popisek změněn na **`+1 h`** (s kompaktní zálohou `+1h` při nedostatku místa) zarovnaný k pravému okraji grafu a prostřední popisek na **`+30 m`** (`+30m`), posunutý mírně doleva (`x30 - 5 px`) a pevně oříznutý mezi pravý okraj štítku `Teď` (+4 px) a levý okraj `+1 h` (−4 px), takže se popisky nepřekrývají v žádném ze 6 jazyků ani při zvětšeném písmu (`AppFontSize`).

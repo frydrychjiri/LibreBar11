@@ -101,6 +101,7 @@ export default function App() {
     showAgeInTaskbar: true,
     showPatientNameInHeader: true,
     blinkOnAlarm: true,
+    alarmVisualMode: 'blink',
     enablePredictiveAlarms: true,
     predictiveThresholdSource: 'alarm_thresholds',
     predictiveLeadMinutes: 20,
@@ -114,8 +115,8 @@ export default function App() {
     expandConnectionSection: false,
     expandWidgetSection: true,
     expandTargetChartSection: true,
-    expandGlycemicCourseSection: true,
     expandAlarmsSection: true,
+    expandPredictiveAlarmsSection: true,
     expandGeneralSection: true,
     expandAboutHelpSection: true,
     expandAboutContactSection: true,
@@ -400,11 +401,12 @@ export default function App() {
   );
   const deltaMgDl = deltaInfo.deltaMgDl;
 
-  const activeAlarm = getAlarmDirection(
+  const rawActiveAlarm = getAlarmDirection(
     currentMgDl,
     config.lowThresholdMgDl,
     config.highThresholdMgDl,
   );
+  const activeAlarm: AlarmDirection = config.blinkOnAlarm ? rawActiveAlarm : 'none';
   const isLowAlarm = (dir: AlarmDirection) => dir === 'low' || dir === 'critical_low';
 
   const glycemia = classifyGlycemia(currentMgDl, config.targetLowMgDl, config.targetHighMgDl);
@@ -412,6 +414,20 @@ export default function App() {
   const isStale = config.enableStaleGrayout && age.minutes >= config.staleMinutes;
   const sensorExpired = isSensorExpired(sensorMeta.activationTimeMs, config.sensorDurationDays, nowMs);
   const suppressVisualAlarm = isStale || sensorExpired;
+  const effectiveKpiAccentHex = suppressVisualAlarm
+    ? '#64748B'
+    : activeAlarm !== 'none'
+      ? isLowAlarm(activeAlarm)
+        ? '#E11D48'
+        : '#D97706'
+      : glycemia.accentHex;
+  const effectiveKpiTextClass = suppressVisualAlarm
+    ? 'text-slate-500'
+    : activeAlarm !== 'none'
+      ? isLowAlarm(activeAlarm)
+        ? 'text-rose-600'
+        : 'text-amber-600'
+      : glycemia.textClass;
 
   // Stale-data / expired-sensor safety reset: clear all snooze states so fresh data alerts immediately if still out of range
   useEffect(() => {
@@ -835,20 +851,20 @@ export default function App() {
                 <div className="mt-2 flex items-baseline gap-2">
                   <span
                     className="text-4xl font-bold font-mono tabular-nums tracking-tight"
-                    style={{ color: suppressVisualAlarm ? '#64748B' : glycemia.accentHex }}
+                    style={{ color: effectiveKpiAccentHex }}
                   >
                     {formatGlucoseValue(currentMgDl, config.unit)}
                   </span>
                   <span className="text-xs font-mono text-slate-400">{unitLabel(config.unit)}</span>
                   <span
                     className="text-2xl font-bold ml-1"
-                    style={{ color: suppressVisualAlarm ? '#64748B' : glycemia.accentHex }}
+                    style={{ color: effectiveKpiAccentHex }}
                     aria-label={trend.label}
                   >
                     {trend.arrow}
                   </span>
                 </div>
-                <div className={`mt-2 text-xs font-semibold ${suppressVisualAlarm ? 'text-slate-500' : glycemia.textClass}`}>
+                <div className={`mt-2 text-xs font-semibold ${effectiveKpiTextClass}`}>
                   {glycemia.status === 'in_range' ? '' : glycemia.status.includes('low') ? '▼ ' : '▲ '}
                   {glycemia.label}
                 </div>

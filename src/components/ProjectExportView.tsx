@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Copy, Check, Download, FileCode2, Terminal } from 'lucide-react';
-import type { AppLanguage, PlacementMode, PredictiveThresholdSource, TrendArrowMode, WidgetBorderWidthMode, WidgetSizeMode, WidgetTaskbarSide, WindowsAppConfig } from '../types/glucose';
+import type { AlarmVisualMode, AppLanguage, PlacementMode, PredictiveThresholdSource, TrendArrowMode, WidgetBorderWidthMode, WidgetSizeMode, WidgetTaskbarSide, WindowsAppConfig } from '../types/glucose';
 import {
   downloadWindowsProjectZip,
   generateWindowsProjectFiles,
@@ -270,6 +270,19 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             />
           </div>
 
+          <div className={!config.blinkOnAlarm ? 'opacity-45 pointer-events-none' : ''}>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Vizuální styl alarmu</label>
+            <select
+              value={config.alarmVisualMode}
+              disabled={!config.blinkOnAlarm}
+              onChange={(e) => onConfigChange({ alarmVisualMode: e.target.value as AlarmVisualMode })}
+              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900 disabled:cursor-not-allowed"
+            >
+              <option value="blink">Blikat při překročení prahu alarmu</option>
+              <option value="solid">Rozsvítit widget při překročení prahu alarmu</option>
+            </select>
+          </div>
+
           <div className={!config.enablePredictiveAlarms ? 'opacity-45 pointer-events-none' : ''}>
             <label className="block text-xs font-medium text-slate-600 mb-1">Spouštět prediktivní alarm podle</label>
             <select
@@ -330,12 +343,13 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             />
           </div>
 
-          <div>
+          <div className={!config.showAgeInTaskbar ? 'opacity-45 pointer-events-none' : ''}>
             <label className="block text-xs font-medium text-slate-600 mb-1">Formát stáří hodnoty</label>
             <select
               value={config.ageDisplayMode}
+              disabled={!config.showAgeInTaskbar}
               onChange={(e) => onConfigChange({ ageDisplayMode: e.target.value as WindowsAppConfig['ageDisplayMode'] })}
-              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900"
+              className="w-full h-10 px-3 text-sm border border-slate-200 rounded-lg bg-white text-slate-900 disabled:cursor-not-allowed"
             >
               <option value="minutes">Po minutách (např. 0 m)</option>
               <option value="seconds">Po vteřinách (např. 23 s)</option>
@@ -536,7 +550,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
                 onChange={(e) => onConfigChange({ blinkOnAlarm: e.target.checked })}
                 className="rounded border-slate-300 accent-[#2D5F8B]"
               />
-              <span>Blikat při překročení prahu alarmu</span>
+              <span>Používat alarmy</span>
             </label>
             <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
               <input
@@ -545,7 +559,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
                 onChange={(e) => onConfigChange({ enablePredictiveAlarms: e.target.checked })}
                 className="rounded border-slate-300 accent-[#2D5F8B]"
               />
-              <span>Povolit prediktivní alarmy</span>
+              <span>Používat prediktivní alarmy</span>
             </label>
             <label className={`flex items-center gap-2.5 text-sm text-slate-700 ${config.blinkOnAlarm ? 'cursor-pointer' : 'opacity-45 pointer-events-none cursor-not-allowed'}`}>
               <input
@@ -555,7 +569,11 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
                 onChange={(e) => onConfigChange({ showOverFullscreenOnAlarm: e.target.checked })}
                 className="rounded border-slate-300 accent-[#2D5F8B]"
               />
-              <span>Zobrazit widget přes celou obrazovku při blikajícím alarmu</span>
+              <span>
+                {config.alarmVisualMode === 'solid'
+                  ? 'Zobrazit rozsvícený widget s alarmem, když běží nějaká aplikace přes celou obrazovku'
+                  : 'Zobrazit blikající widget s alarmem, když běží nějaká aplikace přes celou obrazovku'}
+              </span>
             </label>
             <label className={`flex items-center gap-2.5 text-sm text-slate-700 ${config.blinkOnAlarm ? 'cursor-pointer' : 'opacity-45 pointer-events-none cursor-not-allowed'}`}>
               <input
