@@ -668,6 +668,562 @@ export function validateCSharpRegexLiterals(
   return errors;
 }
 
+export function maskCSharpStringsAndComments(src: string, placeholder = ' '): string {
+  const out: string[] = [];
+  type Frame =
+    | { kind: 'code' }
+    | { kind: 'interp'; depth: number }
+    | { kind: 'str'; interp: boolean }
+    | { kind: 'verb'; interp: boolean };
+  const stack: Frame[] = [{ kind: 'code' }];
+  let i = 0;
+
+  while (i < src.length) {
+    const top = stack[stack.length - 1];
+    const c = src[i];
+    const n = src[i + 1] ?? '';
+
+    if (top.kind === 'str') {
+      if (c === '\\') {
+        out.push(placeholder, placeholder);
+        i += 2;
+        continue;
+      }
+      if (top.interp && ((c === '{' && n === '{') || (c === '}' && n === '}'))) {
+        out.push(placeholder, placeholder);
+        i += 2;
+        continue;
+      }
+      if (top.interp && c === '{') {
+        stack.push({ kind: 'interp', depth: 0 });
+        out.push(' ');
+        i++;
+        continue;
+      }
+      if (c === '"') {
+        stack.pop();
+        out.push(placeholder);
+        i++;
+        continue;
+      }
+      out.push(c === '\n' ? '\n' : placeholder);
+      i++;
+      continue;
+    }
+
+    if (top.kind === 'verb') {
+      if (c === '"' && n === '"') {
+        out.push(placeholder, placeholder);
+        i += 2;
+        continue;
+      }
+      if (top.interp && ((c === '{' && n === '{') || (c === '}' && n === '}'))) {
+        out.push(placeholder, placeholder);
+        i += 2;
+        continue;
+      }
+      if (top.interp && c === '{') {
+        stack.push({ kind: 'interp', depth: 0 });
+        out.push(' ');
+        i++;
+        continue;
+      }
+      if (c === '"') {
+        stack.pop();
+        out.push(placeholder);
+        i++;
+        continue;
+      }
+      out.push(c === '\n' ? '\n' : placeholder);
+      i++;
+      continue;
+    }
+
+    if (c === '/' && n === '/') {
+      while (i < src.length && src[i] !== '\n') {
+        out.push(' ');
+        i++;
+      }
+      continue;
+    }
+    if (c === '/' && n === '*') {
+      out.push('  ');
+      i += 2;
+      while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) {
+        out.push(src[i] === '\n' ? '\n' : ' ');
+        i++;
+      }
+      if (i < src.length) {
+        out.push('  ');
+        i += 2;
+      }
+      continue;
+    }
+
+    if ((c === '$' && n === '@' && src[i + 2] === '"') || (c === '@' && n === '$' && src[i + 2] === '"')) {
+      stack.push({ kind: 'verb', interp: true });
+      out.push(placeholder, placeholder, placeholder);
+      i += 3;
+      continue;
+    }
+    if (c === '@' && n === '"') {
+      stack.push({ kind: 'verb', interp: false });
+      out.push(placeholder, placeholder);
+      i += 2;
+      continue;
+    }
+    if (c === '$' && n === '"') {
+      stack.push({ kind: 'str', interp: true });
+      out.push(placeholder, placeholder);
+      i += 2;
+      continue;
+    }
+    if (c === '"') {
+      stack.push({ kind: 'str', interp: false });
+      out.push(placeholder);
+      i++;
+      continue;
+    }
+    if (c === "'") {
+      out.push(placeholder);
+      i++;
+      while (i < src.length) {
+        if (src[i] === '\\') {
+          out.push(placeholder, placeholder);
+          i += 2;
+          continue;
+        }
+        if (src[i] === "'") {
+          out.push(placeholder);
+          i++;
+          break;
+        }
+        out.push(src[i] === '\n' ? '\n' : placeholder);
+        i++;
+      }
+      continue;
+    }
+
+    if (top.kind === 'interp') {
+      if (c === '{') top.depth++;
+      else if (c === '}') {
+        if (top.depth === 0) {
+          stack.pop();
+          out.push(' ');
+          i++;
+          continue;
+        }
+        top.depth--;
+      }
+    }
+
+    out.push(c);
+    i++;
+  }
+
+  return out.join('');
+}
+
+const CS_KEYWORDS = new Set([
+  'return', 'throw', 'yield', 'await', 'new', 'typeof', 'sizeof', 'nameof',
+  'is', 'as', 'in', 'out', 'ref', 'else', 'case', 'default', 'break',
+  'continue', 'goto', 'lock', 'using', 'fixed', 'checked', 'unchecked',
+  'if', 'for', 'foreach', 'while', 'do', 'switch', 'catch', 'finally',
+  'try', 'get', 'set', 'init', 'public', 'private', 'protected', 'internal',
+  'static', 'readonly', 'const', 'async', 'override', 'virtual', 'abstract',
+  'sealed', 'partial', 'params', 'where',
+]);
+
+export function validateLocalVariableShadowing(
+  csFiles: ReturnType<typeof generateWindowsProjectFiles>,
+): string[] {
+  const errors: string[] = [];
+
+  for (const f of csFiles) {
+    const msrc = maskCSharpStringsAndComments(f.content);
+    const lines = msrc.split('\n');
+    let depth = 0;
+    let methodDepth = -1;
+    let scopeStack: Set<string>[] = [];
+    let pendingParams: string[] = [];
+    let pendingLoopVars: string[] = [];
+
+    for (let ln = 0; ln < lines.length; ln++) {
+      const line = lines[ln];
+
+      if (methodDepth === -1) {
+        const m = line.match(
+          /^\s+(?:public|private|protected|internal)\s+(?:static\s+|async\s+|virtual\s+|override\s+|new\s+)*[A-Za-z_][\w<>,.\[\]\?\s]*?\s+[A-Za-z_]\w*\s*\(([^)]*)\)\s*(?:\{|$)/,
+        );
+        if (m && !line.includes('=>')) {
+          pendingParams = [];
+          if (m[1].trim()) {
+            for (const part of m[1].split(',')) {
+              const pm = part.replace(/=[\s\S]*$/, '').trim().match(/([A-Za-z_]\w*)\s*$/);
+              if (pm && !CS_KEYWORDS.has(pm[1])) pendingParams.push(pm[1]);
+            }
+          }
+        }
+      }
+
+      if (methodDepth !== -1 && depth > methodDepth) {
+        const trimmed = line.trim();
+        if (
+          !trimmed.startsWith('public ') &&
+          !trimmed.startsWith('private ') &&
+          !trimmed.startsWith('protected ') &&
+          !trimmed.startsWith('internal ')
+        ) {
+          const declRe =
+            /^(?:using\s+)?(?:const\s+)?(?:var|bool|byte|sbyte|short|ushort|int|uint|long|ulong|float|double|decimal|char|string|object|Brush|SolidColorBrush|Color|Media\.Color|Drawing\.Color|DateTime|DateTimeOffset|TimeSpan|Point|Rect|Size|Thickness|Visibility|GridLength|JsonElement|HttpResponseMessage|Task|CancellationToken|[A-Z][A-Za-z0-9_]*(?:<[^>]+>)?(?:\[\])?\??)\s+([a-z_][A-Za-z0-9_]*)\s*(?:=|;|in\b)/;
+          const dm = trimmed.match(declRe);
+          if (dm && !CS_KEYWORDS.has(dm[1])) {
+            const name = dm[1];
+            for (const s of scopeStack) {
+              if (s.has(name)) {
+                errors.push(
+                  `${f.path}:${ln + 1}: Local variable '${name}' shadows enclosing local or parameter (CS0136 risk).`,
+                );
+                break;
+              }
+            }
+            if (scopeStack.length > 0) scopeStack[scopeStack.length - 1].add(name);
+          }
+
+          const loopRe =
+            /\b(?:foreach|for|using|catch)\s*\(\s*(?:var|bool|int|long|double|string|char|[A-Z][A-Za-z0-9_<>\[\]\?]*)\s+([a-z_][A-Za-z0-9_]*)\b/g;
+          let lm: RegExpExecArray | null;
+          while ((lm = loopRe.exec(trimmed)) !== null) {
+            const name = lm[1];
+            if (CS_KEYWORDS.has(name)) continue;
+            for (const s of scopeStack) {
+              if (s.has(name)) {
+                errors.push(
+                  `${f.path}:${ln + 1}: Loop/catch/using variable '${name}' shadows enclosing local or parameter (CS0136 risk).`,
+                );
+                break;
+              }
+            }
+            if (trimmed.startsWith('using var ')) {
+              if (scopeStack.length > 0) scopeStack[scopeStack.length - 1].add(name);
+            } else {
+              pendingLoopVars.push(name);
+            }
+          }
+
+          const outRe =
+            /\bout\s+(?:var|bool|int|long|double|string|char|[A-Z][A-Za-z0-9_<>\[\]\?]*)\s+([a-z_][A-Za-z0-9_]*)\b/g;
+          let om: RegExpExecArray | null;
+          while ((om = outRe.exec(trimmed)) !== null) {
+            const name = om[1];
+            if (CS_KEYWORDS.has(name) || name === '_') continue;
+            for (const s of scopeStack) {
+              if (s.has(name)) {
+                errors.push(
+                  `${f.path}:${ln + 1}: 'out' variable '${name}' shadows enclosing local or parameter (CS0136 risk).`,
+                );
+                break;
+              }
+            }
+            if (scopeStack.length > 0) scopeStack[scopeStack.length - 1].add(name);
+          }
+        }
+      }
+
+      let openedBraceOnLine = false;
+      for (const ch of line) {
+        if (ch === '{') {
+          openedBraceOnLine = true;
+          depth++;
+          if (methodDepth === -1 && depth >= 3) {
+            if (
+              pendingParams.length > 0 ||
+              /^\s*(?:\{|(?:public|private|protected|internal)\s)/.test(lines[ln]) ||
+              (ln > 0 && /\)\s*$/.test(lines[ln - 1].trim()))
+            ) {
+              methodDepth = depth - 1;
+              scopeStack = [new Set(pendingParams)];
+              pendingParams = [];
+            }
+          } else if (methodDepth !== -1) {
+            const newScope = new Set<string>(pendingLoopVars);
+            pendingLoopVars = [];
+            scopeStack.push(newScope);
+          }
+        } else if (ch === '}') {
+          depth--;
+          if (methodDepth !== -1) {
+            if (scopeStack.length > 0) scopeStack.pop();
+            if (depth <= methodDepth) {
+              methodDepth = -1;
+              scopeStack = [];
+              pendingLoopVars = [];
+            }
+          }
+        }
+      }
+
+      // Single-line statement loop/catch without '{' should not leak loop vars
+      if (!openedBraceOnLine && pendingLoopVars.length > 0 && line.trim().endsWith(';')) {
+        pendingLoopVars = [];
+      }
+    }
+  }
+
+  return errors;
+}
+
+export function validateRestrictedPropertyWrites(
+  csFiles: ReturnType<typeof generateWindowsProjectFiles>,
+): string[] {
+  const errors: string[] = [];
+  const writablePropsAnywhere = new Set<string>([
+    // Standard WPF/BCL writable UI properties that may share names with read-only model properties
+    'Header', 'Title', 'Text', 'Content', 'Tag', 'Value', 'Visibility', 'IsChecked', 'IsEnabled',
+    'Width', 'Height', 'Margin', 'Background', 'Foreground', 'BorderBrush', 'BorderThickness',
+    'FontSize', 'Opacity', 'Source', 'Icon', 'ToolTip', 'Name', 'Message', 'Status',
+  ]);
+  const restrictedProps = new Map<string, { file: string; kind: string }>();
+
+  for (const f of csFiles) {
+    const msrc = maskCSharpStringsAndComments(f.content);
+    const propRe =
+      /\b([A-Za-z_]\w*)\s*\{\s*get;\s*(?:(private\s+set|protected\s+set|internal\s+set|init|set)\s*;)?\s*\}/g;
+    let m: RegExpExecArray | null;
+    while ((m = propRe.exec(msrc)) !== null) {
+      const acc = (m[2] ?? '').replace(/\s+/g, ' ').trim();
+      if (acc === 'set' || acc === 'internal set') writablePropsAnywhere.add(m[1]);
+      else restrictedProps.set(m[1], { file: f.path, kind: acc || 'readonly' });
+    }
+  }
+  for (const wp of writablePropsAnywhere) restrictedProps.delete(wp);
+
+  for (const f of csFiles) {
+    const msrc = maskCSharpStringsAndComments(f.content);
+    for (const [prop, info] of restrictedProps.entries()) {
+      if (f.path === info.file) continue;
+      const assignRe = new RegExp(`\\.${prop}\\s*(?:[+\\-*/%&|^]?=(?!=|>)|\\+\\+|\\-\\-)`, 'g');
+      let m: RegExpExecArray | null;
+      while ((m = assignRe.exec(msrc)) !== null) {
+        const line = msrc.slice(0, m.index).split('\n').length;
+        errors.push(
+          `${f.path}:${line}: Assignment to restricted '${info.kind}' property '${prop}' defined in ${info.file} (CS0272 risk).`,
+        );
+      }
+    }
+  }
+
+  return errors;
+}
+
+export function validateMethodSignaturesAndCalls(
+  csFiles: ReturnType<typeof generateWindowsProjectFiles>,
+): string[] {
+  const errors: string[] = [];
+  const skipMethods = new Set([
+    'if', 'for', 'foreach', 'while', 'switch', 'catch', 'using', 'lock', 'new',
+    'Show', 'Close', 'Dispose', 'ToString', 'Equals', 'GetHashCode',
+    'OnStartup', 'OnExit', 'OnSourceInitialized', 'InitializeComponent',
+  ]);
+  const bclCollisions = new Set([
+    'GetValue', 'SetValue', 'Load', 'Save', 'Parse', 'Format', 'Clear', 'Add',
+    'Remove', 'Contains', 'Update', 'Reset', 'Start', 'Stop', 'Invoke', 'Run',
+    'Check', 'Select', 'Open', 'Find', 'Freeze', 'Measure', 'Arrange',
+  ]);
+
+  const signatures = new Map<string, Array<{ minArgs: number; maxArgs: number; paramNames: Set<string> }>>();
+
+  for (const f of csFiles) {
+    const msrc = maskCSharpStringsAndComments(f.content, '_');
+    const methRe =
+      /\b(?:public|private|protected|internal)\s+(?:static\s+|async\s+|virtual\s+|override\s+|new\s+)*[A-Za-z_][\w<>,.\[\]\?\s]*?\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*(?:\{|=>)/g;
+    let m: RegExpExecArray | null;
+    while ((m = methRe.exec(msrc)) !== null) {
+      const name = m[1];
+      if (skipMethods.has(name)) continue;
+      const raw = m[2].trim();
+      const params = raw ? raw.split(',').map((p) => p.trim()).filter(Boolean) : [];
+      const maxArgs = params.length;
+      const minArgs = params.filter((p) => !p.includes('=') && !p.startsWith('params ')).length;
+      const hasParams = params.some((p) => p.startsWith('params '));
+      const paramNames = new Set<string>();
+      for (const p of params) {
+        const pm = p.replace(/=[\s\S]*$/, '').trim().match(/([A-Za-z_]\w*)\s*$/);
+        if (pm) paramNames.add(pm[1]);
+      }
+      if (!signatures.has(name)) signatures.set(name, []);
+      signatures.get(name)!.push({ minArgs, maxArgs: hasParams ? 99 : maxArgs, paramNames });
+    }
+  }
+
+  for (const f of csFiles) {
+    const msrc = maskCSharpStringsAndComments(f.content, '_');
+    const callRe = /(?<![.\w])(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)\s*\(/g;
+    let m: RegExpExecArray | null;
+    while ((m = callRe.exec(msrc)) !== null) {
+      const name = m[1];
+      if (bclCollisions.has(name)) continue;
+      const sigs = signatures.get(name);
+      if (!sigs) continue;
+
+      const before = msrc.slice(Math.max(0, m.index - 80), m.index);
+      if (/\b(?:public|private|protected|internal|static|async|virtual|override|void|bool|int|double|string|Task|new)\s+[A-Za-z_<>\[\]\?,\s]*$/.test(before)) {
+        continue;
+      }
+
+      const argsStart = m.index + m[0].length;
+      let idx = argsStart;
+      let depth = 1;
+      let commaCount = 0;
+      let hasContent = false;
+      const topNamedArgs: string[] = [];
+      let currentArgStart = argsStart;
+
+      while (idx < msrc.length && depth > 0) {
+        const ch = msrc[idx];
+        if (ch === '(' || ch === '[' || ch === '{') {
+          hasContent = true;
+          depth++;
+        } else if (ch === ')' || ch === ']' || ch === '}') {
+          depth--;
+          if (depth === 0) {
+            const argSlice = msrc.slice(currentArgStart, idx).trim();
+            const nm = argSlice.match(/^([A-Za-z_]\w*)\s*:(?!:)/);
+            if (nm) topNamedArgs.push(nm[1]);
+            break;
+          }
+        } else if (ch === ',' && depth === 1) {
+          const argSlice = msrc.slice(currentArgStart, idx).trim();
+          const nm = argSlice.match(/^([A-Za-z_]\w*)\s*:(?!:)/);
+          if (nm) topNamedArgs.push(nm[1]);
+          commaCount++;
+          currentArgStart = idx + 1;
+        } else if (!/\s/.test(ch)) {
+          hasContent = true;
+        }
+        idx++;
+      }
+
+      const argCount = hasContent ? commaCount + 1 : 0;
+      const validOverloads = sigs.filter(
+        (s) => argCount >= s.minArgs && argCount <= s.maxArgs && topNamedArgs.every((n) => s.paramNames.has(n)),
+      );
+      if (validOverloads.length === 0) {
+        const line = msrc.slice(0, m.index).split('\n').length;
+        errors.push(
+          `${f.path}:${line}: Call '${name}(...)' (${argCount} args${topNamedArgs.length ? `, named: ${topNamedArgs.join(', ')}` : ''}) matches no declared overload (CS1501/CS1739 risk).`,
+        );
+      }
+    }
+  }
+
+  return errors;
+}
+
+export function validateFormatStringArguments(
+  csFiles: ReturnType<typeof generateWindowsProjectFiles>,
+): string[] {
+  const errors: string[] = [];
+  const loc = csFiles.find((f) => f.path === 'Services/LocalizationService.cs');
+  if (!loc) return errors;
+
+  const csDictMatch = loc.content.match(
+    /\["cs"\]\s*=\s*new(?:\s+Dictionary<string,\s*string>\([^)]*\)|\(\))\s*\{([\s\S]*?)\n\s*\},/,
+  );
+  if (!csDictMatch) return errors;
+
+  const locMaxArg = new Map<string, number>();
+  const entryRe = /\["([^"]+)"\]\s*=\s*"((?:[^"\\]|\\.)*)"/g;
+  let em: RegExpExecArray | null;
+  while ((em = entryRe.exec(csDictMatch[1])) !== null) {
+    const phRe = /\{(\d+)(?:[:][^}]*)?\}/g;
+    let pm: RegExpExecArray | null;
+    let maxIdx = -1;
+    while ((pm = phRe.exec(em[2])) !== null) maxIdx = Math.max(maxIdx, Number(pm[1]));
+    locMaxArg.set(em[1], maxIdx);
+  }
+
+  for (const f of csFiles) {
+    const lfRe = /\bL\.F\(\s*"([^"]+)"\s*,/g;
+    let lm: RegExpExecArray | null;
+    while ((lm = lfRe.exec(f.content)) !== null) {
+      const key = lm[1];
+      const line = f.content.slice(0, lm.index).split('\n').length;
+      if (!locMaxArg.has(key)) {
+        errors.push(`${f.path}:${line}: Missing localization key "${key}" in L.F(...) call.`);
+        continue;
+      }
+      let idx = lm.index + lm[0].length;
+      let depth = 1;
+      let argCount = 1;
+      while (idx < f.content.length && depth > 0) {
+        const ch = f.content[idx];
+        if (ch === '"') {
+          idx++;
+          while (idx < f.content.length) {
+            if (f.content[idx] === '\\') {
+              idx += 2;
+              continue;
+            }
+            if (f.content[idx] === '"') {
+              idx++;
+              break;
+            }
+            idx++;
+          }
+          continue;
+        }
+        if (ch === '(' || ch === '[' || ch === '{') depth++;
+        else if (ch === ')' || ch === ']' || ch === '}') {
+          depth--;
+          if (depth === 0) break;
+        } else if (ch === ',' && depth === 1) {
+          argCount++;
+        }
+        idx++;
+      }
+      const need = locMaxArg.get(key)! + 1;
+      if (argCount < need) {
+        errors.push(
+          `${f.path}:${line}: L.F("${key}", ...) provides ${argCount} argument(s), but format string requires at least ${need}.`,
+        );
+      }
+    }
+  }
+
+  return errors;
+}
+
+export function validateXamlCodeBehindNames(
+  files: ReturnType<typeof generateWindowsProjectFiles>,
+): string[] {
+  const errors: string[] = [];
+  const csByPath = new Map(files.filter((f) => !f.binaryContent && f.path.endsWith('.cs')).map((f) => [f.path, f]));
+
+  for (const xf of files) {
+    if (xf.binaryContent || !xf.path.endsWith('.xaml')) continue;
+    const cs = csByPath.get(`${xf.path}.cs`);
+    if (!cs) continue;
+
+    const xNames = new Set<string>();
+    const nameRe = /x:Name="([A-Za-z_]\w*)"/g;
+    let m: RegExpExecArray | null;
+    while ((m = nameRe.exec(xf.content)) !== null) xNames.add(m[1]);
+
+    const msrc = maskCSharpStringsAndComments(cs.content);
+    const ctrlRe =
+      /\b([A-Z][A-Za-z0-9_]*(?:Btn|Combo|Check|Radio|Overlay|Expander|Canvas))\.(?:Visibility|IsEnabled|IsChecked|IsExpanded|Content|Text|Items|Children|SelectedIndex|SelectedItem|SelectedValue|Foreground|Background|BorderBrush|Opacity|Tag|ToolTip|Click|Checked|SelectionChanged)\b/g;
+    while ((m = ctrlRe.exec(msrc)) !== null) {
+      if (!xNames.has(m[1])) {
+        const line = msrc.slice(0, m.index).split('\n').length;
+        errors.push(`${cs.path}:${line}: Control '${m[1]}' is not declared with x:Name in ${xf.path} (CS0103 risk).`);
+      }
+    }
+  }
+
+  return errors;
+}
+
 export function verifyGeneratedWindowsProject(
   files?: ReturnType<typeof generateWindowsProjectFiles>,
 ): { fileCount: number; errors: string[] } {
@@ -693,8 +1249,13 @@ export function verifyGeneratedWindowsProject(
 
   errors.push(...validateRecordConstructorArity(csFiles));
   errors.push(...validateLocalizationKeyUsages(csFiles));
+  errors.push(...validateFormatStringArguments(csFiles));
   errors.push(...validateXamlHandlers(targetFiles));
+  errors.push(...validateXamlCodeBehindNames(targetFiles));
   errors.push(...validateCSharpRegexLiterals(csFiles));
+  errors.push(...validateLocalVariableShadowing(csFiles));
+  errors.push(...validateRestrictedPropertyWrites(csFiles));
+  errors.push(...validateMethodSignaturesAndCalls(csFiles));
 
   return { fileCount: targetFiles.length, errors };
 }
@@ -712,5 +1273,7 @@ if (isDirectRun) {
     }
     process.exit(1);
   }
-  console.log(`Verified ${fileCount} generated Windows project files (C# syntax, localization dictionaries, XML, AV safety): OK`);
+  console.log(
+    `Verified ${fileCount} generated Windows project files (C# syntax, scope shadowing, setters, calls, localization, XML, AV safety): OK`,
+  );
 }
