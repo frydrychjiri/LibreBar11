@@ -1,6 +1,6 @@
 # CHANGELOG.md — Přehled změn LibreBar 11
 
-> Vývoj probíhal ve zkušební řadě `v0.1.0–v0.18.0` a s verzí `v1.0.0` přechází aplikace do první veřejné produkční řady. Tento přehled popisuje výhradně změny samotné aplikace pro Windows 11.
+> Vývoj probíhal ve zkušební řadě `v0.1.0–v0.18.0` a s verzí `v1.0.0` přechází aplikace do první veřejné produkční řady. Tento přehled popisuje změny samotné aplikace pro Windows 11 před vydáním první veřejné produkční řady i následující aktualizace a nové funkce..
 
 ---
 
