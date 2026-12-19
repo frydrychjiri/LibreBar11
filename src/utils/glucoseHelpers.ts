@@ -263,6 +263,11 @@ export function getAlarmDirection(
   return 'none';
 }
 
+export interface GlucosePredictionPoint {
+  minutes: number;
+  mgdl: number;
+}
+
 export interface GlucosePredictionResult {
   available: boolean;
   slopeMgDlPerMin: number;
@@ -270,43 +275,64 @@ export interface GlucosePredictionResult {
   projected60MgDl: number;
   minutesToCross: number | null;
   direction: PredictiveDirection;
+  curvePoints: GlucosePredictionPoint[];
 }
 
-function fitWeightedSlope(
-  samples: Array<{ elapsedMin: number; mgdl: number }>,
-  windowMaxMin: number,
+const PREDICTIVE_DAMPING_TAU_MIN = 32.0;
+const PREDICTIVE_STEP_MINUTES = 5;
+const PREDICTIVE_MAX_RATE_MGDL_PER_MIN = 0.25 * 18.0182;
+const PREDICTIVE_MIN_MGDL = 1.1 * 18.0182;
+const PREDICTIVE_MAX_MGDL = 27.8 * 18.0182;
+
+function computeWeightedInitialRateMgDlPerMin(
+  samplesNewestFirst: Array<{ elapsedMin: number; mgdl: number }>,
 ): number | null {
-  if (samples.length < 2) return null;
-  const span = samples[samples.length - 1].elapsedMin - samples[0].elapsedMin;
-  if (span < 5.0) return null;
+  if (samplesNewestFirst.length < 2) return null;
+  const span = samplesNewestFirst[samplesNewestFirst.length - 1].elapsedMin - samplesNewestFirst[0].elapsedMin;
+  if (span < 3.0) return null;
 
-  let sumW = 0;
-  let sumWX = 0;
-  let sumWY = 0;
-  for (const s of samples) {
-    const x = -s.elapsedMin;
-    const norm = Math.max(0.08, 1.0 - s.elapsedMin / (windowMaxMin + 2.0));
-    const w = norm * norm;
-    sumW += w;
-    sumWX += w * x;
-    sumWY += w * s.mgdl;
-  }
-  if (sumW <= 0) return null;
-  const meanX = sumWX / sumW;
-  const meanY = sumWY / sumW;
+  // Order oldest -> newest so dt = earlier.elapsedMin - later.elapsedMin > 0
+  const chrono = [...samplesNewestFirst].reverse();
+  let sumWeightedRate = 0;
+  let sumWeights = 0;
 
-  let num = 0;
-  let den = 0;
-  for (const s of samples) {
-    const x = -s.elapsedMin;
-    const norm = Math.max(0.08, 1.0 - s.elapsedMin / (windowMaxMin + 2.0));
-    const w = norm * norm;
-    const dx = x - meanX;
-    num += w * dx * (s.mgdl - meanY);
-    den += w * dx * dx;
+  for (let i = 1; i < chrono.length; i++) {
+    const prev = chrono[i - 1];
+    const curr = chrono[i];
+    const dtMin = prev.elapsedMin - curr.elapsedMin;
+    if (dtMin < 0.4 || dtMin > 20.0) continue;
+
+    const rate = (curr.mgdl - prev.mgdl) / dtMin;
+    const midAgeMin = (prev.elapsedMin + curr.elapsedMin) * 0.5;
+    // Emphasize last 5-7 min while retaining 12-15 min momentum across brief pauses
+    const weight = Math.exp(-midAgeMin / 5.5);
+    sumWeightedRate += rate * weight;
+    sumWeights += weight;
   }
-  if (den <= 1e-6) return null;
-  return num / den;
+
+  if (sumWeights <= 1e-9) return null;
+  const rawRate = sumWeightedRate / sumWeights;
+  if (!Number.isFinite(rawRate)) return null;
+  return Math.max(
+    -PREDICTIVE_MAX_RATE_MGDL_PER_MIN,
+    Math.min(PREDICTIVE_MAX_RATE_MGDL_PER_MIN, rawRate),
+  );
+}
+
+export function evaluateDampedPredictionCurve(
+  currentMgDl: number,
+  initialRateMgDlPerMin: number,
+): GlucosePredictionPoint[] {
+  const pts: GlucosePredictionPoint[] = [];
+  for (let t = 0; t <= PREDICTIVE_CHART_PROJECTION_MINUTES; t += PREDICTIVE_STEP_MINUTES) {
+    const offset =
+      initialRateMgDlPerMin *
+      PREDICTIVE_DAMPING_TAU_MIN *
+      (1.0 - Math.exp(-t / PREDICTIVE_DAMPING_TAU_MIN));
+    const val = Math.max(PREDICTIVE_MIN_MGDL, Math.min(PREDICTIVE_MAX_MGDL, currentMgDl + offset));
+    pts.push({ minutes: t, mgdl: val });
+  }
+  return pts;
 }
 
 export function computeGlucosePrediction(params: {
@@ -331,6 +357,7 @@ export function computeGlucosePrediction(params: {
     projected60MgDl: params.currentMgDl,
     minutesToCross: null,
     direction: 'none',
+    curvePoints: [],
   };
 
   if (
@@ -364,26 +391,24 @@ export function computeGlucosePrediction(params: {
     return deduped;
   };
 
-  let slopeMgDlPerMin: number | null = null;
-  const samples20 = collectSamples(20.0);
-  if (samples20.length >= 3) {
-    slopeMgDlPerMin = fitWeightedSlope(samples20, 20.0);
+  let initialRate: number | null = null;
+  const samples15 = collectSamples(15.0);
+  if (samples15.length >= 3) {
+    initialRate = computeWeightedInitialRateMgDlPerMin(samples15);
   }
-  if (slopeMgDlPerMin === null) {
+  if (initialRate === null) {
     const samples32 = collectSamples(32.0);
     if (samples32.length >= 2) {
-      slopeMgDlPerMin = fitWeightedSlope(samples32, 32.0);
+      initialRate = computeWeightedInitialRateMgDlPerMin(samples32);
     }
   }
 
-  if (slopeMgDlPerMin === null || !Number.isFinite(slopeMgDlPerMin)) {
+  if (initialRate === null || !Number.isFinite(initialRate)) {
     return emptyResult;
   }
 
-  const projected60MgDl = Math.max(
-    18,
-    params.currentMgDl + slopeMgDlPerMin * PREDICTIVE_CHART_PROJECTION_MINUTES,
-  );
+  const curvePoints = evaluateDampedPredictionCurve(params.currentMgDl, initialRate);
+  const projected60MgDl = curvePoints[curvePoints.length - 1].mgdl;
 
   const actualAlarm = getAlarmDirection(
     params.currentMgDl,
@@ -398,33 +423,53 @@ export function computeGlucosePrediction(params: {
 
   let direction: PredictiveDirection = 'none';
   let minutesToCross: number | null = null;
-  let predictedMgDl = Math.max(18, Math.round(params.currentMgDl + slopeMgDlPerMin * leadMin));
+  const leadIdx = Math.min(curvePoints.length - 1, Math.round(leadMin / PREDICTIVE_STEP_MINUTES));
+  let predictedMgDl = Math.round(curvePoints[leadIdx].mgdl);
 
   if (actualAlarm === 'none' && !params.hasActiveStandardAlarm) {
-    if (slopeMgDlPerMin < -0.05 && params.currentMgDl > evalLowMgDl) {
-      const tCross = (evalLowMgDl - params.currentMgDl) / slopeMgDlPerMin;
-      if (tCross > 0 && tCross <= leadMin) {
-        direction = 'low';
-        minutesToCross = Math.max(1, Math.min(leadMin, Math.ceil(tCross)));
-        predictedMgDl = Math.max(18, Math.round(params.currentMgDl + slopeMgDlPerMin * minutesToCross));
+    if (initialRate < -0.05 && params.currentMgDl > evalLowMgDl) {
+      for (let i = 0; i < curvePoints.length - 1; i++) {
+        const p0 = curvePoints[i];
+        const p1 = curvePoints[i + 1];
+        if (p0.minutes >= leadMin) break;
+        if (p0.mgdl > evalLowMgDl && p1.mgdl <= evalLowMgDl && Math.abs(p1.mgdl - p0.mgdl) > 1e-6) {
+          const frac = (evalLowMgDl - p0.mgdl) / (p1.mgdl - p0.mgdl);
+          const tCross = p0.minutes + frac * (p1.minutes - p0.minutes);
+          if (tCross > 0 && tCross <= leadMin) {
+            direction = 'low';
+            minutesToCross = Math.max(1, Math.min(leadMin, Math.round(tCross)));
+            predictedMgDl = Math.round(evalLowMgDl);
+            break;
+          }
+        }
       }
-    } else if (slopeMgDlPerMin > 0.05 && params.currentMgDl < evalHighMgDl) {
-      const tCross = (evalHighMgDl - params.currentMgDl) / slopeMgDlPerMin;
-      if (tCross > 0 && tCross <= leadMin) {
-        direction = 'high';
-        minutesToCross = Math.max(1, Math.min(leadMin, Math.ceil(tCross)));
-        predictedMgDl = Math.max(18, Math.round(params.currentMgDl + slopeMgDlPerMin * minutesToCross));
+    } else if (initialRate > 0.05 && params.currentMgDl < evalHighMgDl) {
+      for (let i = 0; i < curvePoints.length - 1; i++) {
+        const p0 = curvePoints[i];
+        const p1 = curvePoints[i + 1];
+        if (p0.minutes >= leadMin) break;
+        if (p0.mgdl < evalHighMgDl && p1.mgdl >= evalHighMgDl && Math.abs(p1.mgdl - p0.mgdl) > 1e-6) {
+          const frac = (evalHighMgDl - p0.mgdl) / (p1.mgdl - p0.mgdl);
+          const tCross = p0.minutes + frac * (p1.minutes - p0.minutes);
+          if (tCross > 0 && tCross <= leadMin) {
+            direction = 'high';
+            minutesToCross = Math.max(1, Math.min(leadMin, Math.round(tCross)));
+            predictedMgDl = Math.round(evalHighMgDl);
+            break;
+          }
+        }
       }
     }
   }
 
   return {
     available: true,
-    slopeMgDlPerMin,
+    slopeMgDlPerMin: initialRate,
     predictedMgDl,
     projected60MgDl,
     minutesToCross,
     direction,
+    curvePoints,
   };
 }
 
@@ -490,26 +535,127 @@ export function classifyGlycemia(
   };
 }
 
+const TIR_MAX_GAP_MS = 20 * 60_000;
+
 export function computeTimeInRange(
   points: GlucosePoint[],
   lowMgDl: number,
   highMgDl: number,
-): { inRangePct: number; lowPct: number; highPct: number } {
-  if (points.length === 0) {
-    return { inRangePct: 0, lowPct: 0, highPct: 0 };
+  windowStartMs?: number,
+  lastMeasuredTsMs?: number,
+): { hasData: boolean; inRangePct: number; lowPct: number; highPct: number } {
+  const validRaw = points.filter(
+    (p) => Number.isFinite(p.mgdl) && p.mgdl > 0 && Number.isFinite(p.timestamp),
+  );
+  if (validRaw.length === 0) {
+    return { hasData: false, inRangePct: 0, lowPct: 0, highPct: 0 };
   }
-  let inRange = 0;
-  let low = 0;
-  let high = 0;
-  for (const p of points) {
-    if (p.mgdl < lowMgDl) low += 1;
-    else if (p.mgdl > highMgDl) high += 1;
-    else inRange += 1;
+
+  const maxDataTs = validRaw.reduce((mx, p) => Math.max(mx, p.timestamp), validRaw[0].timestamp);
+  const effectiveEnd =
+    typeof lastMeasuredTsMs === 'number' && Number.isFinite(lastMeasuredTsMs)
+      ? Math.min(maxDataTs, lastMeasuredTsMs)
+      : maxDataTs;
+
+  const sortedRaw = validRaw
+    .filter((p) => p.timestamp <= effectiveEnd)
+    .sort((a, b) => a.timestamp - b.timestamp);
+
+  const sorted: GlucosePoint[] = [];
+  for (const pt of sortedRaw) {
+    if (sorted.length > 0 && pt.timestamp === sorted[sorted.length - 1].timestamp) {
+      sorted[sorted.length - 1] = pt;
+    } else {
+      sorted.push(pt);
+    }
   }
-  const total = points.length;
-  const inRangeExact = (inRange / total) * 100;
-  const lowExact = (low / total) * 100;
-  const highExact = (high / total) * 100;
+  if (sorted.length < 2) {
+    return { hasData: false, inRangePct: 0, lowPct: 0, highPct: 0 };
+  }
+
+  const tStart =
+    typeof windowStartMs === 'number' && Number.isFinite(windowStartMs)
+      ? windowStartMs
+      : sorted[0].timestamp;
+
+  let prevBeforeStart: GlucosePoint | null = null;
+  const inWindow: GlucosePoint[] = [];
+  for (const pt of sorted) {
+    if (pt.timestamp < tStart) {
+      prevBeforeStart = pt;
+    } else {
+      inWindow.push(pt);
+    }
+  }
+
+  if (inWindow.length === 0) {
+    return { hasData: false, inRangePct: 0, lowPct: 0, highPct: 0 };
+  }
+
+  const evalSeries: GlucosePoint[] = [];
+  if (prevBeforeStart !== null) {
+    const gapMs = inWindow[0].timestamp - prevBeforeStart.timestamp;
+    if (gapMs > 0 && gapMs <= TIR_MAX_GAP_MS) {
+      const frac = (tStart - prevBeforeStart.timestamp) / gapMs;
+      const vStart = prevBeforeStart.mgdl + frac * (inWindow[0].mgdl - prevBeforeStart.mgdl);
+      evalSeries.push({ timestamp: tStart, mgdl: vStart });
+    }
+  }
+  for (const pt of inWindow) {
+    if (evalSeries.length === 0 || pt.timestamp > evalSeries[evalSeries.length - 1].timestamp) {
+      evalSeries.push(pt);
+    }
+  }
+
+  if (evalSeries.length < 2) {
+    return { hasData: false, inRangePct: 0, lowPct: 0, highPct: 0 };
+  }
+
+  let lowTime = 0;
+  let inRangeTime = 0;
+  let highTime = 0;
+
+  for (let i = 1; i < evalSeries.length; i += 1) {
+    const a = evalSeries[i - 1];
+    const b = evalSeries[i];
+    const dt = b.timestamp - a.timestamp;
+    if (dt <= 0 || dt > TIR_MAX_GAP_MS) continue;
+
+    const dv = b.mgdl - a.mgdl;
+    if (Math.abs(dv) < 1e-9) {
+      if (a.mgdl < lowMgDl) lowTime += dt;
+      else if (a.mgdl > highMgDl) highTime += dt;
+      else inRangeTime += dt;
+      continue;
+    }
+
+    const cuts = [0, 1];
+    const sLow = (lowMgDl - a.mgdl) / dv;
+    const sHigh = (highMgDl - a.mgdl) / dv;
+    if (sLow > 1e-9 && sLow < 1 - 1e-9) cuts.push(sLow);
+    if (sHigh > 1e-9 && sHigh < 1 - 1e-9) cuts.push(sHigh);
+    cuts.sort((u, v) => u - v);
+
+    for (let k = 1; k < cuts.length; k += 1) {
+      const sa = cuts[k - 1];
+      const sb = cuts[k];
+      const segDt = (sb - sa) * dt;
+      if (segDt <= 0) continue;
+      const vMid = a.mgdl + ((sa + sb) * 0.5) * dv;
+      if (vMid < lowMgDl) lowTime += segDt;
+      else if (vMid > highMgDl) highTime += segDt;
+      else inRangeTime += segDt;
+    }
+  }
+
+  const totalTime = lowTime + inRangeTime + highTime;
+  if (totalTime <= 0) {
+    return { hasData: false, inRangePct: 0, lowPct: 0, highPct: 0 };
+  }
+
+  const inRangeExact = (inRangeTime / totalTime) * 100;
+  const lowExact = (lowTime / totalTime) * 100;
+  const highExact = (highTime / totalTime) * 100;
   let inRangePct = Math.floor(inRangeExact);
   let lowPct = Math.floor(lowExact);
   let highPct = Math.floor(highExact);
@@ -529,7 +675,7 @@ export function computeTimeInRange(
       highFrac = -1;
     }
   }
-  return { inRangePct, lowPct, highPct };
+  return { hasData: true, inRangePct, lowPct, highPct };
 }
 
 export function filterPointsByHours(

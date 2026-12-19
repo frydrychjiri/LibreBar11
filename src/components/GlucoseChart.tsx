@@ -191,40 +191,63 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
     return buildSmoothChartPath(sorted, histPlotW, padTop, padTop + plotH);
   }, [coords, histPlotW, padTop, plotH]);
 
-  const predictionCoord = useMemo(() => {
-    if (!predAvailable || !prediction || coords.length === 0 || futurePlotW <= 4) return null;
+  const predictionPath = useMemo(() => {
+    if (!predAvailable || !prediction || prediction.curvePoints.length < 2 || coords.length === 0 || futurePlotW <= 4) {
+      return '';
+    }
     const sorted = [...coords].sort((a, b) => a.timestamp - b.timestamp);
     const last = sorted[sorted.length - 1];
-    const predX1 = last.x;
-    const predY1 = unclampedYForMg(last.mgdl);
-    const predX2 = xForFutureMin(PREDICTIVE_CHART_PROJECTION_MINUTES);
-    const predY2 = unclampedYForMg(prediction.projected60MgDl);
+    const screenPts = prediction.curvePoints.map((pt, idx) => ({
+      x: idx === 0 ? last.x : xForFutureMin(pt.minutes),
+      y: unclampedYForMg(idx === 0 ? last.mgdl : pt.mgdl),
+    }));
 
     const yMinPlot = padTop;
     const yMaxPlot = padTop + plotH;
-    let t0 = 0;
-    let t1 = 1;
-    const dx = predX2 - predX1;
-    const dy = predY2 - predY1;
+    const parts: string[] = [];
+    let activeChain = false;
+    let prevX = 0;
+    let prevY = 0;
 
-    if (Math.abs(dy) < 1e-6) {
-      if (predY1 < yMinPlot || predY1 > yMaxPlot) {
-        t1 = -1;
+    for (let i = 1; i < screenPts.length; i++) {
+      const p1 = screenPts[i - 1];
+      const p2 = screenPts[i];
+      let t0 = 0;
+      let t1 = 1;
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+
+      if (Math.abs(dy) < 1e-6) {
+        if (p1.y < yMinPlot || p1.y > yMaxPlot) {
+          t1 = -1;
+        }
+      } else {
+        const ta = (yMinPlot - p1.y) / dy;
+        const tb = (yMaxPlot - p1.y) / dy;
+        t0 = Math.max(t0, Math.min(ta, tb));
+        t1 = Math.min(t1, Math.max(ta, tb));
       }
-    } else {
-      const ta = (yMinPlot - predY1) / dy;
-      const tb = (yMaxPlot - predY1) / dy;
-      t0 = Math.max(t0, Math.min(ta, tb));
-      t1 = Math.min(t1, Math.max(ta, tb));
+
+      if (t1 <= t0) {
+        activeChain = false;
+        continue;
+      }
+
+      const cx1 = p1.x + t0 * dx;
+      const cy1 = p1.y + t0 * dy;
+      const cx2 = p1.x + t1 * dx;
+      const cy2 = p1.y + t1 * dy;
+
+      if (!activeChain || Math.abs(cx1 - prevX) > 0.5 || Math.abs(cy1 - prevY) > 0.5) {
+        parts.push(`M ${cx1.toFixed(2)} ${cy1.toFixed(2)}`);
+      }
+      parts.push(`L ${cx2.toFixed(2)} ${cy2.toFixed(2)}`);
+      prevX = cx2;
+      prevY = cy2;
+      activeChain = t1 >= 1 - 1e-6;
     }
 
-    if (t1 <= t0) return null;
-    return {
-      x1: predX1 + t0 * dx,
-      y1: predY1 + t0 * dy,
-      x2: predX1 + t1 * dx,
-      y2: predY1 + t1 * dy,
-    };
+    return parts.join(' ');
   }, [predAvailable, prediction, coords, dividerX, futurePlotW, minMg, maxMg, padTop, plotH]);
 
   const hourlyMarkers = useMemo(() => {
@@ -488,17 +511,16 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
         />
 
         {/* Dashed prediction curve */}
-        {predictionCoord && (
+        {predictionPath && (
           <g pointerEvents="none">
-            <line
-              x1={predictionCoord.x1}
-              y1={predictionCoord.y1}
-              x2={predictionCoord.x2}
-              y2={predictionCoord.y2}
+            <path
+              d={predictionPath}
+              fill="none"
               stroke="#8B5CF6"
               strokeWidth={1.8}
               strokeDasharray="3 3"
               strokeLinecap="round"
+              strokeLinejoin="round"
             />
           </g>
         )}

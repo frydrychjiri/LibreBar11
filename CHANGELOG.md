@@ -4,6 +4,17 @@
 
 ---
 
+## [1.3.22-beta] - 2026-12-19
+- **Přirozenější 60minutová predikce glykémie s plynulým útlumem rychlosti v čase**
+  - `GlucoseReading.TryComputeWeightedSlopeMgDlPerMin` nahrazuje původní čistě lineární regresi váženým průměrem rychlostí změn z posledních cca `12–15 min` (řídký fallback do `32 min` pro 5–15min kadenci) s exponenciálními váhami `exp(-midAgeMin / 5.5)` bez tvrdého nulování při krátkodobém `Delta ±0.0` nebo šipce `→` a s bezpečnostním zastropováním na `±0,25 mmol/l/min` (`±4,50455 mg/dl/min`).
+  - `EvaluateDampedPredictionCurve` a `TryComputePredictiveCurve` počítají `13` pětminutových bodů (`t = 0, 5, ..., 60 min`) podle exponenciálního útlumu `G(t) = G0 + v0 * 32.0 * (1 - exp(-t / 32.0))` (s omezením do fyziologického intervalu `[1,1; 27,8] mmol/l`), přičemž `FlyoutWindow.DrawChart` vykresluje predikční linii jako spojitou oříznutou `PathGeometry` přes všechny pětiminutové segmenty bez natažení svislé osy Y.
+- **Shoda předpovědi mezi grafem a horním prediktivním bannerem plus upřesněná nápověda**
+  - `GlucoseReading.TryEvaluatePredictiveAlert` vyhodnocuje směr a čas překročení prahu přímo lineární interpolací po pětiminutových segmentech stejné utlumené křivky `G(t)` až do `PredictiveLeadMinutes`, takže údaj `cca X mmol/l za Y min` přesně odpovídá průsečíku vykreslenému v grafu.
+  - Kontextová nápověda `?` u *Prediktivních alarmů* (`HelpPredictiveMainBody` a `HelpAlarmsChecksB4`) byla ve všech 6 jazycích upřesněna tak, že vysvětluje vážený trend posledních cca 12–15 minut i postupný útlum křivky na hodinovém horizontu.
+- **Přesný výpočet času v rozmezí (TIR) vážený skutečným časem**
+  - `FlyoutWindow.ComputeTimeWeightedTir` počítá podíly v rozmezí, pod a nad ním z celé historie `reading.History` přísně podle uplynulého času `dt = t[i] - t[i-1]` v okně `[windowStart, reading.TimestampUtc]` s lineární interpolací přechodů přes `TargetLowMgDl` / `TargetHighMgDl`.
+  - Při existenci bodu těsně před `windowStart` v odstupu `≤ 20 min` od prvního bodu uvnitř okna lineárně interpoluje počáteční hodnotu na hranici okna (jinak zpětně neextrapoluje); výpadky senzoru delší než `20 min` vylučuje z čitatele i jmenovatele, budoucí body striktně ignoruje a při nedostatku dat (`totalTime <= 0`) zobrazuje neutrální `--` místo `0 %`.
+
 ## [1.3.21-beta] - 2026-12-18
 - **Přehlednější sekce v Nastavení se samostatnými prediktivními alarmy a vlastní nápovědou**
   - Sekce *Připojení LibreLinkUP* v `FlyoutWindow` má zkrácený název bez podtitulku (`SettingsConnHeader`), tlačítko kontextové nápovědy `?` (`SettingsHelpTopic.Connection`, vysvětlení účtu sledujícího a lokálního šifrování Windows DPAPI) umístěné hned za nadpisem a čistý stavový štítek `Připojeno` / `Nepřipojeno` zarovnaný doprava bez barevné tečky.

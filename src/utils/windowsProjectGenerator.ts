@@ -86,7 +86,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.21-beta</Version>
+    <Version>1.3.22-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -98,7 +98,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.21.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.22.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -783,90 +783,116 @@ namespace LibreBar11.Services
             return officialCode;
         }
 
+        private const double PredictiveDampingTauMin = 32.0;
+        private const int PredictiveStepMinutes = 5;
+        private const double PredictiveMaxRateMgDlPerMin = 0.25 * 18.0182;
+        private const double PredictiveMinMgDl = 1.1 * 18.0182;
+        private const double PredictiveMaxMgDl = 27.8 * 18.0182;
+
         public bool TryComputeWeightedSlopeMgDlPerMin(out double slopeMgPerMin)
         {
             slopeMgPerMin = 0;
             if (ValueMgDl <= 0 || History.Count < 2)
                 return false;
 
-            const double primaryWindowMin = 20.0;
-            const double fallbackWindowMin = 32.0;
-
-            List<(double X, double Y, double Elapsed)> CollectWindow(double windowMax)
+            List<(double ElapsedMin, double MgDl)> CollectSamples(double maxElapsedMin)
             {
-                var pts = new List<(double X, double Y, double Elapsed)>();
+                var raw = new List<(double ElapsedMin, double MgDl)>
+                {
+                    (0.0, ValueMgDl)
+                };
                 for (int i = 0; i < History.Count; i++)
                 {
                     var pt = History[i];
                     if (pt.MgDl <= 0 || pt.TimeUtc >= TimestampUtc) continue;
                     double elapsedMin = (TimestampUtc - pt.TimeUtc).TotalMinutes;
-                    if (elapsedMin > 0.0 && elapsedMin <= windowMax)
-                        pts.Add((-elapsedMin, pt.MgDl, elapsedMin));
+                    if (elapsedMin >= 0.4 && elapsedMin <= maxElapsedMin)
+                        raw.Add((elapsedMin, pt.MgDl));
                 }
-                return pts;
+                raw.Sort((a, b) => a.ElapsedMin.CompareTo(b.ElapsedMin));
+                var deduped = new List<(double ElapsedMin, double MgDl)>(raw.Count);
+                for (int i = 0; i < raw.Count; i++)
+                {
+                    if (deduped.Count == 0 || raw[i].ElapsedMin - deduped[deduped.Count - 1].ElapsedMin >= 0.4)
+                        deduped.Add(raw[i]);
+                }
+                return deduped;
             }
 
-            double activeWindow = primaryWindowMin;
-            var recent = CollectWindow(primaryWindowMin);
-            double maxElapsed = 0;
-            for (int i = 0; i < recent.Count; i++)
-                if (recent[i].Elapsed > maxElapsed) maxElapsed = recent[i].Elapsed;
-
-            if (recent.Count < 3 || maxElapsed < 5.0)
+            bool TryComputeFromSamples(List<(double ElapsedMin, double MgDl)> samplesNewestFirst, out double rateOut)
             {
-                var fallback = CollectWindow(fallbackWindowMin);
-                double fbMax = 0;
-                for (int i = 0; i < fallback.Count; i++)
-                    if (fallback[i].Elapsed > fbMax) fbMax = fallback[i].Elapsed;
-                if (fallback.Count < 2 || fbMax < 5.0)
-                    return false;
-                recent = fallback;
-                activeWindow = fallbackWindowMin;
+                rateOut = 0;
+                if (samplesNewestFirst.Count < 2) return false;
+                double span = samplesNewestFirst[samplesNewestFirst.Count - 1].ElapsedMin - samplesNewestFirst[0].ElapsedMin;
+                if (span < 3.0) return false;
+
+                double sumWeightedRate = 0;
+                double sumWeights = 0;
+                for (int i = samplesNewestFirst.Count - 1; i >= 1; i--)
+                {
+                    var prev = samplesNewestFirst[i];
+                    var curr = samplesNewestFirst[i - 1];
+                    double dtMin = prev.ElapsedMin - curr.ElapsedMin;
+                    if (dtMin < 0.4 || dtMin > 20.0) continue;
+
+                    double rate = (curr.MgDl - prev.MgDl) / dtMin;
+                    double midAgeMin = (prev.ElapsedMin + curr.ElapsedMin) * 0.5;
+                    double weight = Math.Exp(-midAgeMin / 5.5);
+                    sumWeightedRate += rate * weight;
+                    sumWeights += weight;
+                }
+
+                if (sumWeights <= 1e-9) return false;
+                double rawRate = sumWeightedRate / sumWeights;
+                if (!double.IsFinite(rawRate)) return false;
+
+                rateOut = Math.Clamp(rawRate, -PredictiveMaxRateMgDlPerMin, PredictiveMaxRateMgDlPerMin);
+                return true;
             }
 
-            var weighted = new List<(double X, double Y, double W)>(recent.Count + 1)
-            {
-                (0.0, ValueMgDl, 1.0)
-            };
-            double denom = activeWindow + 2.0;
-            for (int i = 0; i < recent.Count; i++)
-            {
-                double linear = Math.Max(0.08, 1.0 - recent[i].Elapsed / denom);
-                weighted.Add((recent[i].X, recent[i].Y, linear * linear));
-            }
+            var samples15 = CollectSamples(15.0);
+            if (samples15.Count >= 3 && TryComputeFromSamples(samples15, out slopeMgPerMin))
+                return true;
 
-            double sumW = 0, sumWX = 0, sumWY = 0;
-            for (int i = 0; i < weighted.Count; i++)
-            {
-                sumW += weighted[i].W;
-                sumWX += weighted[i].W * weighted[i].X;
-                sumWY += weighted[i].W * weighted[i].Y;
-            }
-            if (sumW <= 1e-9) return false;
+            var samples32 = CollectSamples(32.0);
+            if (samples32.Count >= 2 && TryComputeFromSamples(samples32, out slopeMgPerMin))
+                return true;
 
-            double meanX = sumWX / sumW;
-            double meanY = sumWY / sumW;
-            double varX = 0, cov = 0;
-            for (int i = 0; i < weighted.Count; i++)
-            {
-                double dx = weighted[i].X - meanX;
-                double dy = weighted[i].Y - meanY;
-                varX += weighted[i].W * dx * dx;
-                cov += weighted[i].W * dx * dy;
-            }
-            if (varX <= 1e-6) return false;
+            return false;
+        }
 
-            slopeMgPerMin = cov / varX;
-            return double.IsFinite(slopeMgPerMin);
+        public List<(double Minutes, double MgDl)> EvaluateDampedPredictionCurve(double initialRateMgPerMin, int chartHorizonMinutes = 60)
+        {
+            int horizon = Math.Clamp(chartHorizonMinutes, 15, 60);
+            var curve = new List<(double Minutes, double MgDl)>((horizon / PredictiveStepMinutes) + 1);
+            for (int t = 0; t <= horizon; t += PredictiveStepMinutes)
+            {
+                double offset = initialRateMgPerMin * PredictiveDampingTauMin * (1.0 - Math.Exp(-t / PredictiveDampingTauMin));
+                double val = Math.Clamp(ValueMgDl + offset, PredictiveMinMgDl, PredictiveMaxMgDl);
+                curve.Add((t, val));
+            }
+            return curve;
+        }
+
+        public bool TryComputePredictiveCurve(
+            int chartHorizonMinutes,
+            out double initialRateMgPerMin,
+            out List<(double Minutes, double MgDl)> curvePoints)
+        {
+            curvePoints = new List<(double Minutes, double MgDl)>();
+            if (!TryComputeWeightedSlopeMgDlPerMin(out initialRateMgPerMin))
+                return false;
+
+            curvePoints = EvaluateDampedPredictionCurve(initialRateMgPerMin, chartHorizonMinutes);
+            return curvePoints.Count >= 2;
         }
 
         public bool TryComputePredictiveChartPoint(int chartHorizonMinutes, out double slopeMgPerMin, out double projectedMgDl)
         {
             projectedMgDl = ValueMgDl;
-            if (!TryComputeWeightedSlopeMgDlPerMin(out slopeMgPerMin))
+            if (!TryComputePredictiveCurve(chartHorizonMinutes, out slopeMgPerMin, out var curvePoints))
                 return false;
-            int horizon = Math.Clamp(chartHorizonMinutes, 15, 60);
-            projectedMgDl = ValueMgDl + slopeMgPerMin * horizon;
+            projectedMgDl = curvePoints[curvePoints.Count - 1].MgDl;
             return true;
         }
 
@@ -885,33 +911,53 @@ namespace LibreBar11.Services
             minutesToCross = 0;
             predictedMgDl = ValueMgDl;
 
-            if (!TryComputeWeightedSlopeMgDlPerMin(out double slopeMgPerMin))
+            if (!TryComputePredictiveCurve(60, out double initialRate, out var curvePoints))
                 return false;
 
             int clampedLead = AppConfig.ClampPredictiveLeadMinutes(leadMinutes);
             int evalLow = source == PredictiveThresholdSource.TargetRange ? targetLowMgDl : lowAlarmMgDl;
             int evalHigh = source == PredictiveThresholdSource.TargetRange ? targetHighMgDl : highAlarmMgDl;
 
-            if (slopeMgPerMin < -0.05 && ValueMgDl > evalLow)
+            if (initialRate < -0.05 && ValueMgDl > evalLow)
             {
-                double tCross = (evalLow - ValueMgDl) / slopeMgPerMin;
-                if (tCross >= 0.0 && tCross <= clampedLead)
+                for (int i = 0; i < curvePoints.Count - 1; i++)
                 {
-                    direction = -1;
-                    minutesToCross = Math.Max(1, (int)Math.Round(tCross));
-                    predictedMgDl = ValueMgDl + slopeMgPerMin * minutesToCross;
-                    return true;
+                    var p0 = curvePoints[i];
+                    var p1 = curvePoints[i + 1];
+                    if (p0.Minutes >= clampedLead) break;
+                    if (p0.MgDl > evalLow && p1.MgDl <= evalLow && Math.Abs(p1.MgDl - p0.MgDl) > 1e-6)
+                    {
+                        double frac = (evalLow - p0.MgDl) / (p1.MgDl - p0.MgDl);
+                        double tCross = p0.Minutes + frac * (p1.Minutes - p0.Minutes);
+                        if (tCross > 0.0 && tCross <= clampedLead)
+                        {
+                            direction = -1;
+                            minutesToCross = Math.Clamp((int)Math.Round(tCross), 1, clampedLead);
+                            predictedMgDl = evalLow;
+                            return true;
+                        }
+                    }
                 }
             }
-            else if (slopeMgPerMin > 0.05 && ValueMgDl < evalHigh)
+            else if (initialRate > 0.05 && ValueMgDl < evalHigh)
             {
-                double tCross = (evalHigh - ValueMgDl) / slopeMgPerMin;
-                if (tCross >= 0.0 && tCross <= clampedLead)
+                for (int i = 0; i < curvePoints.Count - 1; i++)
                 {
-                    direction = 1;
-                    minutesToCross = Math.Max(1, (int)Math.Round(tCross));
-                    predictedMgDl = ValueMgDl + slopeMgPerMin * minutesToCross;
-                    return true;
+                    var p0 = curvePoints[i];
+                    var p1 = curvePoints[i + 1];
+                    if (p0.Minutes >= clampedLead) break;
+                    if (p0.MgDl < evalHigh && p1.MgDl >= evalHigh && Math.Abs(p1.MgDl - p0.MgDl) > 1e-6)
+                    {
+                        double frac = (evalHigh - p0.MgDl) / (p1.MgDl - p0.MgDl);
+                        double tCross = p0.Minutes + frac * (p1.Minutes - p0.Minutes);
+                        if (tCross > 0.0 && tCross <= clampedLead)
+                        {
+                            direction = 1;
+                            minutesToCross = Math.Clamp((int)Math.Round(tCross), 1, clampedLead);
+                            predictedMgDl = evalHigh;
+                            return true;
+                        }
+                    }
                 }
             }
 
@@ -1403,7 +1449,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.21-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.22-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -1411,7 +1457,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateDownloadHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.21-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.22-beta");
             return client;
         }
 
@@ -5710,8 +5756,8 @@ namespace LibreBar11.Views
                         <Border Grid.Column="2" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1,0,0,0" Padding="12,0,10,0">
                             <StackPanel>
                                 <TextBlock x:Name="KpiTirTitleText" Text="Čas v rozmezí (12 h)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                                <TextBlock x:Name="KpiTirText" Text="-- %" FontSize="{DynamicResource FsKpiTir}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0"/>
-                                <TextBlock x:Name="KpiTirSubText" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap"><Run Text="↓ " Foreground="#10B981" FontWeight="Bold"/><Run x:Name="KpiTirLowPctRun" Text="-- %"/><Run Text=" · "/><Run Text="↑ " Foreground="#F59E0B" FontWeight="Bold"/><Run x:Name="KpiTirHighPctRun" Text="-- %"/></TextBlock>
+                                <TextBlock x:Name="KpiTirText" Text="--" FontSize="{DynamicResource FsKpiTir}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="KpiTirSubText" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap"><Run Text="↓ " Foreground="#10B981" FontWeight="Bold"/><Run x:Name="KpiTirLowPctRun" Text="--"/><Run Text=" · "/><Run Text="↑ " Foreground="#F59E0B" FontWeight="Bold"/><Run x:Name="KpiTirHighPctRun" Text="--"/></TextBlock>
                             </StackPanel>
                         </Border>
 
@@ -5737,7 +5783,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.21-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.22-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -6342,7 +6388,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.21-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.22-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -7019,7 +7065,7 @@ namespace LibreBar11.Views
 {
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.21-beta";
+        public const string AppVersionLabel = "v1.3.22-beta";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion)
@@ -7122,7 +7168,7 @@ namespace LibreBar11.Views
         private int _lastChartHours;
         private bool _lastChartUseMmol;
         private bool _lastChartPredAvailable;
-        private double _lastChartPredMgDl;
+        private List<(double Minutes, double MgDl)>? _lastChartPredCurve;
         private const int PredictiveChartProjectionMinutes = 60;
         private string _lastChartSignature = string.Empty;
         private bool _lastRenderedExpired;
@@ -7625,7 +7671,7 @@ namespace LibreBar11.Views
                 if (_lastChartHistory != null)
                 {
                     _lastChartSignature = string.Empty;
-                    DrawChart(_lastChartHistory, _lastChartWindowStart, _lastChartWindowEnd, _lastChartHours, _lastChartUseMmol, _lastChartPredAvailable, _lastChartPredMgDl);
+                    DrawChart(_lastChartHistory, _lastChartWindowStart, _lastChartWindowEnd, _lastChartHours, _lastChartUseMmol, _lastChartPredAvailable, _lastChartPredCurve);
                 }
             }
         }
@@ -8700,7 +8746,7 @@ namespace LibreBar11.Views
 
             _lastChartSignature = string.Empty;
             if (!_isWhatsNewPending && _lastChartHistory != null)
-                DrawChart(_lastChartHistory, _lastChartWindowStart, _lastChartWindowEnd, _lastChartHours, _lastChartUseMmol, _lastChartPredAvailable, _lastChartPredMgDl);
+                DrawChart(_lastChartHistory, _lastChartWindowStart, _lastChartWindowEnd, _lastChartHours, _lastChartUseMmol, _lastChartPredAvailable, _lastChartPredCurve);
         }
 
         public void ShowPositioned(
@@ -9767,11 +9813,14 @@ namespace LibreBar11.Views
                 _lastRenderedExpired = false;
                 _lastRenderedStale = false;
                 _lastChartPredAvailable = false;
-                _lastChartPredMgDl = 0;
+                _lastChartPredCurve = null;
                 AlarmBanner.Visibility = Visibility.Collapsed;
                 DataSensorFooter.Text = string.Empty;
                 DataSensorFooter.Visibility = Visibility.Collapsed;
                 KpiStatusText.Text = L.T("KpiWaiting");
+                KpiTirText.Text = "--";
+                KpiTirLowPctRun.Text = "--";
+                KpiTirHighPctRun.Text = "--";
                 return;
             }
 
@@ -9829,47 +9878,18 @@ namespace LibreBar11.Views
                 filtered.Add(reading.History[^1]);
 
             KpiTirTitleText.Text = L.F("KpiTirTitle", chartHours);
-            int total = filtered.Count;
-            if (total > 0)
+            var tir = ComputeTimeWeightedTir(reading.History, windowStart, reading.TimestampUtc, _config.TargetLowMgDl, _config.TargetHighMgDl);
+            if (tir.HasData)
             {
-                int lowCnt = 0, highCnt = 0, okCnt = 0;
-                foreach (var pt in filtered)
-                {
-                    if (pt.MgDl < _config.TargetLowMgDl) lowCnt++;
-                    else if (pt.MgDl > _config.TargetHighMgDl) highCnt++;
-                    else okCnt++;
-                }
-                double okExact = okCnt * 100.0 / total;
-                double lowExact = lowCnt * 100.0 / total;
-                double highExact = highCnt * 100.0 / total;
-                int okPct = (int)Math.Floor(okExact);
-                int lowPct = (int)Math.Floor(lowExact);
-                int highPct = (int)Math.Floor(highExact);
-                int remainder = 100 - (okPct + lowPct + highPct);
-                double okFrac = okExact - okPct;
-                double lowFrac = lowExact - lowPct;
-                double highFrac = highExact - highPct;
-                for (int step = 0; step < remainder; step++)
-                {
-                    if (okFrac >= lowFrac && okFrac >= highFrac)
-                    {
-                        okPct++;
-                        okFrac = -1;
-                    }
-                    else if (lowFrac >= highFrac)
-                    {
-                        lowPct++;
-                        lowFrac = -1;
-                    }
-                    else
-                    {
-                        highPct++;
-                        highFrac = -1;
-                    }
-                }
-                KpiTirText.Text = $"{okPct} %";
-                KpiTirLowPctRun.Text = $"{lowPct} %";
-                KpiTirHighPctRun.Text = $"{highPct} %";
+                KpiTirText.Text = $"{tir.OkPct} %";
+                KpiTirLowPctRun.Text = $"{tir.LowPct} %";
+                KpiTirHighPctRun.Text = $"{tir.HighPct} %";
+            }
+            else
+            {
+                KpiTirText.Text = "--";
+                KpiTirLowPctRun.Text = "--";
+                KpiTirHighPctRun.Text = "--";
             }
 
             UpdateAgeOnly(reading);
@@ -9947,13 +9967,13 @@ namespace LibreBar11.Views
                 AlarmBanner.Visibility = Visibility.Collapsed;
             }
 
-            double predMgDl = 0;
+            List<(double Minutes, double MgDl)>? predCurve = null;
             bool predAvailable = _config.EnablePredictiveAlarms &&
                                  !suppressVisual &&
                                  filtered.Count >= 2 &&
-                                 reading.TryComputePredictiveChartPoint(PredictiveChartProjectionMinutes, out _, out predMgDl);
+                                 reading.TryComputePredictiveCurve(PredictiveChartProjectionMinutes, out _, out predCurve);
             if (!predAvailable)
-                predMgDl = 0;
+                predCurve = null;
 
             _lastChartHistory = filtered;
             _lastChartWindowStart = windowStart;
@@ -9961,15 +9981,168 @@ namespace LibreBar11.Views
             _lastChartHours = chartHours;
             _lastChartUseMmol = useMmol;
             _lastChartPredAvailable = predAvailable;
-            _lastChartPredMgDl = predMgDl;
-            DrawChart(filtered, windowStart, windowEnd, chartHours, useMmol, predAvailable, predMgDl);
+            _lastChartPredCurve = predCurve;
+            DrawChart(filtered, windowStart, windowEnd, chartHours, useMmol, predAvailable, predCurve);
+        }
+
+        private static (bool HasData, int OkPct, int LowPct, int HighPct) ComputeTimeWeightedTir(
+            IReadOnlyList<(DateTimeOffset TimeUtc, int MgDl)> history,
+            DateTimeOffset windowStart,
+            DateTimeOffset lastMeasuredUtc,
+            int targetLowMgDl,
+            int targetHighMgDl)
+        {
+            if (history == null || history.Count == 0)
+                return (false, 0, 0, 0);
+
+            const double maxGapMs = 20.0 * 60_000.0;
+            var validRaw = new List<(DateTimeOffset TimeUtc, int MgDl)>(history.Count);
+            DateTimeOffset maxDataTs = DateTimeOffset.MinValue;
+            for (int i = 0; i < history.Count; i++)
+            {
+                var pt = history[i];
+                if (pt.MgDl <= 0) continue;
+                validRaw.Add(pt);
+                if (pt.TimeUtc > maxDataTs) maxDataTs = pt.TimeUtc;
+            }
+            if (validRaw.Count == 0)
+                return (false, 0, 0, 0);
+
+            DateTimeOffset effectiveEnd = lastMeasuredUtc < maxDataTs ? lastMeasuredUtc : maxDataTs;
+            var sortedRaw = new List<(DateTimeOffset TimeUtc, int MgDl)>(validRaw.Count);
+            for (int i = 0; i < validRaw.Count; i++)
+            {
+                if (validRaw[i].TimeUtc <= effectiveEnd)
+                    sortedRaw.Add(validRaw[i]);
+            }
+            if (sortedRaw.Count < 2)
+                return (false, 0, 0, 0);
+
+            sortedRaw.Sort((a, b) => a.TimeUtc.CompareTo(b.TimeUtc));
+            var sorted = new List<(DateTimeOffset TimeUtc, int MgDl)>(sortedRaw.Count);
+            for (int i = 0; i < sortedRaw.Count; i++)
+            {
+                var pt = sortedRaw[i];
+                if (sorted.Count > 0 && pt.TimeUtc == sorted[sorted.Count - 1].TimeUtc)
+                    sorted[sorted.Count - 1] = pt;
+                else
+                    sorted.Add(pt);
+            }
+            if (sorted.Count < 2)
+                return (false, 0, 0, 0);
+
+            (DateTimeOffset TimeUtc, int MgDl)? prevBeforeStart = null;
+            var inWindow = new List<(DateTimeOffset TimeUtc, double MgDl)>(sorted.Count);
+            for (int i = 0; i < sorted.Count; i++)
+            {
+                var pt = sorted[i];
+                if (pt.TimeUtc < windowStart)
+                    prevBeforeStart = pt;
+                else
+                    inWindow.Add((pt.TimeUtc, pt.MgDl));
+            }
+            if (inWindow.Count == 0)
+                return (false, 0, 0, 0);
+
+            var evalSeries = new List<(DateTimeOffset TimeUtc, double MgDl)>(inWindow.Count + 1);
+            if (prevBeforeStart.HasValue)
+            {
+                double gapMs = (inWindow[0].TimeUtc - prevBeforeStart.Value.TimeUtc).TotalMilliseconds;
+                if (gapMs > 0.0 && gapMs <= maxGapMs)
+                {
+                    double frac = (windowStart - prevBeforeStart.Value.TimeUtc).TotalMilliseconds / gapMs;
+                    double vStart = prevBeforeStart.Value.MgDl + frac * (inWindow[0].MgDl - prevBeforeStart.Value.MgDl);
+                    evalSeries.Add((windowStart, vStart));
+                }
+            }
+            for (int i = 0; i < inWindow.Count; i++)
+            {
+                if (evalSeries.Count == 0 || inWindow[i].TimeUtc > evalSeries[evalSeries.Count - 1].TimeUtc)
+                    evalSeries.Add(inWindow[i]);
+            }
+            if (evalSeries.Count < 2)
+                return (false, 0, 0, 0);
+
+            double lowTime = 0.0;
+            double inRangeTime = 0.0;
+            double highTime = 0.0;
+
+            for (int i = 1; i < evalSeries.Count; i++)
+            {
+                var a = evalSeries[i - 1];
+                var b = evalSeries[i];
+                double dt = (b.TimeUtc - a.TimeUtc).TotalMilliseconds;
+                if (dt <= 0.0 || dt > maxGapMs) continue;
+
+                double dv = b.MgDl - a.MgDl;
+                if (Math.Abs(dv) < 1e-9)
+                {
+                    if (a.MgDl < targetLowMgDl) lowTime += dt;
+                    else if (a.MgDl > targetHighMgDl) highTime += dt;
+                    else inRangeTime += dt;
+                    continue;
+                }
+
+                var cuts = new List<double>(4) { 0.0, 1.0 };
+                double sLow = (targetLowMgDl - a.MgDl) / dv;
+                double sHigh = (targetHighMgDl - a.MgDl) / dv;
+                if (sLow > 1e-9 && sLow < 1.0 - 1e-9) cuts.Add(sLow);
+                if (sHigh > 1e-9 && sHigh < 1.0 - 1e-9) cuts.Add(sHigh);
+                cuts.Sort();
+
+                for (int k = 1; k < cuts.Count; k++)
+                {
+                    double sa = cuts[k - 1];
+                    double sb = cuts[k];
+                    double segDt = (sb - sa) * dt;
+                    if (segDt <= 0.0) continue;
+                    double vMid = a.MgDl + ((sa + sb) * 0.5) * dv;
+                    if (vMid < targetLowMgDl) lowTime += segDt;
+                    else if (vMid > targetHighMgDl) highTime += segDt;
+                    else inRangeTime += segDt;
+                }
+            }
+
+            double totalTime = lowTime + inRangeTime + highTime;
+            if (totalTime <= 0.0)
+                return (false, 0, 0, 0);
+
+            double okExact = inRangeTime * 100.0 / totalTime;
+            double lowExact = lowTime * 100.0 / totalTime;
+            double highExact = highTime * 100.0 / totalTime;
+            int okPct = (int)Math.Floor(okExact);
+            int lowPct = (int)Math.Floor(lowExact);
+            int highPct = (int)Math.Floor(highExact);
+            int remainder = 100 - (okPct + lowPct + highPct);
+            double okFrac = okExact - okPct;
+            double lowFrac = lowExact - lowPct;
+            double highFrac = highExact - highPct;
+            for (int step = 0; step < remainder; step++)
+            {
+                if (okFrac >= lowFrac && okFrac >= highFrac)
+                {
+                    okPct++;
+                    okFrac = -1;
+                }
+                else if (lowFrac >= highFrac)
+                {
+                    lowPct++;
+                    lowFrac = -1;
+                }
+                else
+                {
+                    highPct++;
+                    highFrac = -1;
+                }
+            }
+            return (true, okPct, lowPct, highPct);
         }
 
         private void OnTrendCanvasSizeChanged(object sender, SizeChangedEventArgs e)
         {
             if (!_isWhatsNewPending && _lastChartHistory != null)
             {
-                DrawChart(_lastChartHistory, _lastChartWindowStart, _lastChartWindowEnd, _lastChartHours, _lastChartUseMmol, _lastChartPredAvailable, _lastChartPredMgDl);
+                DrawChart(_lastChartHistory, _lastChartWindowStart, _lastChartWindowEnd, _lastChartHours, _lastChartUseMmol, _lastChartPredAvailable, _lastChartPredCurve);
             }
         }
 
@@ -10021,7 +10194,7 @@ namespace LibreBar11.Views
             int chartHours,
             bool useMmol,
             bool predAvailable = false,
-            double predMgDl = 0)
+            List<(double Minutes, double MgDl)>? predCurve = null)
         {
             if (_isWhatsNewPending) return;
             double w = TrendCanvas.ActualWidth > 20 ? TrendCanvas.ActualWidth : 548;
@@ -10037,9 +10210,21 @@ namespace LibreBar11.Views
                     ptsHash = ptsHash * 31 + history[i].MgDl;
                 }
             }
+            long predHash = 19;
+            if (predAvailable && predCurve != null)
+            {
+                for (int i = 0; i < predCurve.Count; i++)
+                {
+                    unchecked
+                    {
+                        predHash = predHash * 31 + (long)Math.Round(predCurve[i].Minutes);
+                        predHash = predHash * 31 + (long)Math.Round(predCurve[i].MgDl * 10.0);
+                    }
+                }
+            }
             double axisFs = Resources["FsChartAxis"] is double ax ? ax : 9.5;
             string nowLbl = showFutureZone ? L.T("ChartNowLabel") : string.Empty;
-            string chartSig = $"{(int)Math.Round(w)}x{(int)Math.Round(h)}|{_isDarkTheme}|{useMmol}|{chartHours}|{_config.TargetLowMgDl}|{_config.TargetHighMgDl}|{_config.LowThresholdMgDl}|{_config.HighThresholdMgDl}|{windowStart.ToUnixTimeSeconds() / 60}|{windowEnd.ToUnixTimeSeconds() / 60}|{history.Count}|{ptsHash}|{axisFs:0.0}|{showFutureZone}|{nowLbl}|{predAvailable}|{(predAvailable ? Math.Round(predMgDl, 1) : 0):0.0}";
+            string chartSig = $"{(int)Math.Round(w)}x{(int)Math.Round(h)}|{_isDarkTheme}|{useMmol}|{chartHours}|{_config.TargetLowMgDl}|{_config.TargetHighMgDl}|{_config.LowThresholdMgDl}|{_config.HighThresholdMgDl}|{windowStart.ToUnixTimeSeconds() / 60}|{windowEnd.ToUnixTimeSeconds() / 60}|{history.Count}|{ptsHash}|{axisFs:0.0}|{showFutureZone}|{nowLbl}|{predAvailable}|{predHash}";
             if (chartSig == _lastChartSignature && TrendCanvas.Children.Count > 0)
                 return;
             _lastChartSignature = chartSig;
@@ -10539,58 +10724,89 @@ namespace LibreBar11.Views
                     TrendCanvas.Children.Add(curvePath);
                 }
 
-                if (predAvailable && showFutureZone)
+                if (predAvailable && showFutureZone && predCurve != null && predCurve.Count >= 2)
                 {
                     var lastHistPt = sortedHist[sortedHist.Count - 1];
-                    double predX1 = XForTime(lastHistPt.TimeUtc);
-                    double predY1 = UnclampedYForMg(lastHistPt.MgDl);
-                    double predX2 = XForFutureMinutes(PredictiveChartProjectionMinutes);
-                    double predY2 = UnclampedYForMg(predMgDl);
-
                     double yMinPlot = padTop;
                     double yMaxPlot = padTop + plotH;
-                    double t0 = 0.0;
-                    double t1 = 1.0;
-                    double dx = predX2 - predX1;
-                    double dy = predY2 - predY1;
+                    Brush predStrokeBrush = _isDarkTheme ? ChartPredDarkBrush : ChartPredLightBrush;
 
-                    if (Math.Abs(dy) < 1e-6)
-                    {
-                        if (predY1 < yMinPlot || predY1 > yMaxPlot)
-                            t1 = -1.0;
-                    }
-                    else
-                    {
-                        double ta = (yMinPlot - predY1) / dy;
-                        double tb = (yMaxPlot - predY1) / dy;
-                        t0 = Math.Max(t0, Math.Min(ta, tb));
-                        t1 = Math.Min(t1, Math.Max(ta, tb));
-                    }
+                    var predGeom = new PathGeometry();
+                    PathFigure? activeFigure = null;
 
-                    if (t1 > t0)
+                    for (int idx = 0; idx < predCurve.Count - 1; idx++)
                     {
-                        double cx1 = predX1 + t0 * dx;
-                        double cy1 = predY1 + t0 * dy;
-                        double cx2 = predX1 + t1 * dx;
-                        double cy2 = predY1 + t1 * dy;
+                        var pt0 = predCurve[idx];
+                        var pt1 = predCurve[idx + 1];
+                        double predX1 = idx == 0 ? XForTime(lastHistPt.TimeUtc) : XForFutureMinutes(pt0.Minutes);
+                        double predY1 = idx == 0 ? UnclampedYForMg(lastHistPt.MgDl) : UnclampedYForMg(pt0.MgDl);
+                        double predX2 = XForFutureMinutes(pt1.Minutes);
+                        double predY2 = UnclampedYForMg(pt1.MgDl);
 
-                        Brush predStrokeBrush = _isDarkTheme ? ChartPredDarkBrush : ChartPredLightBrush;
-                        var predLine = new Line
+                        double t0 = 0.0;
+                        double t1 = 1.0;
+                        double dx = predX2 - predX1;
+                        double dy = predY2 - predY1;
+
+                        if (Math.Abs(dy) < 1e-6)
                         {
-                            X1 = cx1,
-                            Y1 = cy1,
-                            X2 = cx2,
-                            Y2 = cy2,
+                            if (predY1 < yMinPlot || predY1 > yMaxPlot)
+                                t1 = -1.0;
+                        }
+                        else
+                        {
+                            double ta = (yMinPlot - predY1) / dy;
+                            double tb = (yMaxPlot - predY1) / dy;
+                            t0 = Math.Max(t0, Math.Min(ta, tb));
+                            t1 = Math.Min(t1, Math.Max(ta, tb));
+                        }
+
+                        if (t1 > t0)
+                        {
+                            double cx1 = predX1 + t0 * dx;
+                            double cy1 = predY1 + t0 * dy;
+                            double cx2 = predX1 + t1 * dx;
+                            double cy2 = predY1 + t1 * dy;
+
+                            if (activeFigure == null || t0 > 1e-4)
+                            {
+                                activeFigure = new PathFigure
+                                {
+                                    StartPoint = new Point(cx1, cy1),
+                                    IsClosed = false,
+                                    IsFilled = false
+                                };
+                                predGeom.Figures.Add(activeFigure);
+                            }
+
+                            activeFigure.Segments.Add(new LineSegment(new Point(cx2, cy2), true));
+
+                            if (t1 < 1.0 - 1e-4)
+                                activeFigure = null;
+                        }
+                        else
+                        {
+                            activeFigure = null;
+                        }
+                    }
+
+                    if (predGeom.Figures.Count > 0)
+                    {
+                        predGeom.Freeze();
+                        var predPath = new System.Windows.Shapes.Path
+                        {
                             Stroke = predStrokeBrush,
                             StrokeThickness = 1.8,
                             StrokeDashArray = ChartPredDash,
+                            StrokeLineJoin = PenLineJoin.Round,
                             StrokeStartLineCap = PenLineCap.Round,
                             StrokeEndLineCap = PenLineCap.Round,
                             SnapsToDevicePixels = false,
-                            UseLayoutRounding = false
+                            UseLayoutRounding = false,
+                            Data = predGeom
                         };
-                        RenderOptions.SetEdgeMode(predLine, EdgeMode.Unspecified);
-                        TrendCanvas.Children.Add(predLine);
+                        RenderOptions.SetEdgeMode(predPath, EdgeMode.Unspecified);
+                        TrendCanvas.Children.Add(predPath);
                     }
                 }
             }
@@ -14394,7 +14610,8 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.21-beta)
+4. FUNKCE APLIKACE (v1.3.22-beta)
+   - Přirozenější 60minutová predikce glykémie pomocí váženého trendu z posledních 12–15 minut s plynulým exponenciálním útlumem rychlosti v čase (včasná reakce v prvních 15–20 minutách bez přehnaného úletu na konci 1hodinové zóny), jednotné vyhodnocení času překročení prahu pro horní banner přesně podle vykreslené křivky a opravený výpočet času v rozmezí (TIR) vážený skutečným časem s lineární interpolací přechodů, vyloučením výpadků senzoru nad 20 minut a zobrazením „--“ při nedostatku dat.
    - Zpřehledněné Nastavení (rozdělení sekcí „Alarmy“ a „Prediktivní alarmy“ s vlastními nápovědami ?, sloučení volby trendových šipek do sekce „Cílové rozmezí, graf a průběh glykémie“, úprava záhlaví „Připojení LibreLinkUP“ s kontextovou nápovědou ? vlevo a stavovým štítkem vpravo bez tečky, přesun výběru obrazovky přes celou šířku a automatické zašednutí formátu stáří při jeho skrytí), nový režim „Rozsvítit widget při překročení prahu alarmu“ (trvalé podbarvení widgetu bez blikání) včetně živé 2,5s ukázky v Průvodci prvním spuštěním, jednotné barevné zvýraznění hodnoty, šipky i stavu při překročení prahu alarmu na kartě Data i ve widgetu po celou dobu překročení a kompaktní horní banner alarmu.
    - Čitelnější časové popisky predikce v grafu („+30 m“ a „+1 h“ bez vzájemného překrývání či kolize s dělicí čárou aktuálního času), okamžité přepnutí stavu aktualizace po stažení na „Připravuji spuštění nové verze“ bez zastavení na 100 %, zjednodušený popisek předstihu predikce („Upozornit s předstihem“) a přepracovaná sekce účtu v Nastavení s oddělenými tlačítky „Odhlásit se“ a „Vymazat data aplikace“ včetně vlastních potvrzovacích dialogů a rychlého otevření složky s LibreBar11.exe.
    - Přehlednější banner aktualizace nad grafem s tlačítky „Nainstalovat“, „Později“ (skrytí do dalšího otevření okna) a „Přeskočit tuto verzi“ (trvalé přeskočení konkrétní verze s připomenutím možnosti pozdější instalace na kartě O aplikaci), klidnější stavová hláška při navazování spojení bez trojteček v průběhových textech, zvednuté výchozí dno osy Y grafu na 3,0 mmol/l (54 mg/dl) s kompaktním horním okrajem, lokalizovaná volba regionu „Automaticky (doporučeno)“, přirozený název displeje notebooku a zkrácené popisky obrazovek, přesun vysvětlivek beta aktualizací do nápovědy (?) v sekci Obecné, vyčištění nápovědy na kartě O aplikaci a nový závěrečný krok 8 v Průvodci prvním spuštěním.

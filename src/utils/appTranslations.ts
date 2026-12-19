@@ -589,6 +589,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.22',
+        bullets: [
+          'Přirozenější 60minutová predikce glykémie: křivka předpovědi i prediktivní alarmy nyní vycházejí z váženého trendu za posledních cca 12–15 minut s plynulým útlumem rychlosti v čase, takže zachovávají včasnou reakci v prvních 15–20 minutách a na hodinovém horizontu realisticky zpomalují bez přehnaných výkyvů.',
+          'Shoda předpovědi v grafu a banneru: upozornění na blížící se nízkou či vysokou glykémii vyhodnocuje přesně stejnou utlumenou křivku, jaká se vykresluje v grafu, a vysvětlivka v nápovědě k prediktivním alarmům byla upřesněna.',
+          'Přesnější statistika času v rozmezí (TIR): výpočet je nyní vážený skutečným časem s lineárním odhadem přechodů přes hranice, nepočítá výpadky senzoru delší než 20 minut a při nedostatku dat zobrazuje neutrální „--“.',
+        ],
+      },
+      {
         version: '1.3.21',
         bullets: [
           'Přehlednější uspořádání Nastavení: Alarmy a Prediktivní alarmy mají nyní vlastní oddělené sekce s nápovědou, Průběh glykémie se sloučil do sekce Cílové rozmezí, graf a průběh glykémie a přibyla nápověda k připojení LibreLinkUP.',
@@ -900,11 +908,11 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsChecksB1: 'Používat alarmy a režim zobrazení — hlavní volbou zapínáte nebo vypínáte standardní alarmy (při vypnutí se skryje i banner alarmu a zneaktivní volby v sekci Alarmy). Zvolit můžete buď režim Blikat při překročení prahu alarmu (widget přerušovaně bliká), nebo Rozsvítit widget při překročení prahu alarmu (widget trvale svítí barvou výstrahy bez blikání).',
     helpAlarmsChecksB2: 'Zobrazení při spuštěné aplikaci přes celou obrazovku — umožňuje dočasně zobrazit blikající nebo rozsvícený widget s alarmem i přes video nebo hru na celou obrazovku, pokud je alarm právě aktivní.',
     helpAlarmsChecksB3: 'Nechat widget orámovaný v případě časového odložení alarmu — ponechá kolem widgetu barevný alarmový rámeček během minutového odložení, abyste viděli, že je alarm pouze dočasně pozastaven.',
-    helpAlarmsChecksB4: 'Používat prediktivní alarmy — sledují vyhlazený trend glykémie za posledních 15–20 minut a v grafu vykreslují předpověď na 60 minut dopředu do pravé zóny za čárou „Teď“. Pokud trend míří k překročení zvolené hranice v nastaveném předstihu, widget zmodrá (kliknutím otevře rovnou graf) a na kartě Data se zobrazí upozornění s možností Odložit na 30 minut.',
+    helpAlarmsChecksB4: 'Používat prediktivní alarmy — sledují vážený trend glykémie za posledních cca 12–15 minut a v grafu vykreslují 60minutovou předpověď s postupným útlumem v čase do pravé zóny za čárou „Teď“. Pokud křivka míří k překročení zvolené hranice v nastaveném předstihu, widget zmodrá (kliknutím otevře rovnou graf) a na kartě Data se zobrazí upozornění s možností Odložit na 30 minut.',
     helpAlarmsChecksB5: 'Spouštět prediktivní alarm podle & předstih — zvolte, zda se predikce vyhodnocuje vůči vašim prahům alarmů nebo vůči cílovému rozmezí, a nastavte předstih upozornění (10, 15, 20 nebo 30 min).',
     helpPredictiveTitle: 'Prediktivní alarmy',
     helpPredictiveMainLead: 'Používat prediktivní alarmy',
-    helpPredictiveMainBody: 'Sleduje vyhlazený trend glykémie za posledních 15–20 minut a v grafu vykreslují předpověď na 60 minut dopředu do pravé zóny za čárou „Teď“. Pokud trend míří k překročení zvolené hranice v nastaveném předstihu, widget zmodrá (kliknutím otevřete rovnou graf) a na kartě Data se zobrazí upozornění s možností Odložit na 30 minut. Po vypnutí se skryje i křivka predikce v grafu a standardní alarm má vždy přednost.',
+    helpPredictiveMainBody: 'Vychází z váženého trendu posledních měření (cca 12–15 minut) a do pravé zóny za čárou „Teď“ vykresluje předpověď na 60 minut dopředu s postupným zpomalením (útlumem) v čase, aby v prvních minutách reagovala včas, ale na hodinovém horizontu nepromítala nereálné extrémy. Pokud tato křivka míří k překročení zvolené hranice v nastaveném předstihu, widget zmodrá (kliknutím otevřete rovnou graf) a na kartě Data se zobrazí upozornění s možností Odložit na 30 minut. Po vypnutí se skryje i křivka predikce v grafu a standardní alarm má vždy přednost.',
     helpPredictiveSourceLead: 'Spouštět prediktivní alarm podle',
     helpPredictiveLeadLead: 'Upozornit s předstihem (10–30 min)',
     helpPredictiveLeadBody: 'Určuje, kolik minut před předpokládaným překročením zvolené hranice se má zobrazit modré prediktivní upozornění.',
@@ -1122,6 +1130,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.22',
+        bullets: [
+          'Prirodzenejšia 60-minútová predikcia glykémie: krivka predpovede aj prediktívne alarmy teraz vychádzajú z váženého trendu za posledných cca 12–15 minút s plynulým útlmom rýchlosti v čase, takže zachovávajú včasnú reakciu v prvých 15–20 minútach a na hodinovom horizonte realisticky spomaľujú bez prehnaných výkyvov.',
+          'Zhoda predpovede v grafe a banneri: upozornenie na blížiacu sa nízku alebo vysokú glykémiu vyhodnocuje presne tú istú utlmenú krivku, aká sa vykresľuje v grafe, a vysvetlivka v pomocníkovi k prediktívnym alarmom bola spresnená.',
+          'Presnejšia štatistika času v rozmedzí (TIR): výpočet je teraz vážený skutočným časom s lineárnym odhadom prechodov cez hranice, nezapočítava výpadky senzora dlhšie ako 20 minút a pri nedostatku dát zobrazuje neutrálne „--“.',
+        ],
+      },
       {
         version: '1.3.21',
         bullets: [
@@ -1434,11 +1450,11 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsChecksB1: 'Používať alarmy a režim zobrazenia — hlavnou voľbou zapínate alebo vypínate štandardné alarmy (pri vypnutí sa skryje aj banner alarmu a zneaktívnia sa voľby v sekcii Alarmy). Zvoliť môžete buď režim Blikať pri prekročení prahu alarmu (widget prerušovane bliká), alebo Rozsvietiť widget pri prekročení prahu alarmu (widget trvalo svieti farbou výstrahy bez blikania).',
     helpAlarmsChecksB2: 'Zobrazenie pri spustenej aplikácii cez celú obrazovku — umožňuje dočasne zobraziť blikajúci alebo rozsvietený widget s alarmom aj cez video alebo hru na celú obrazovku, ak je alarm práve aktívny.',
     helpAlarmsChecksB3: 'Nechať widget orámovaný v prípade časového odloženia alarmu — ponechá okolo widgetu farebný alarmový rámček počas minútového odloženia, aby ste videli, že je alarm iba dočasne pozastavený.',
-    helpAlarmsChecksB4: 'Používať prediktívne alarmy — sledujú vyhladený trend glykémie za posledných 15–20 minút a v grafe vykresľujú predpoveď na 60 minút dopredu do pravej zóny za čiarou „Teraz“. Ak trend smeruje k prekročeniu zvolenej hranice v nastavenom predstihu, widget zmodrie (kliknutím otvorí rovno graf) a na karte Dáta sa zobrazí upozornenie s možnosťou Odložiť na 30 minút.',
+    helpAlarmsChecksB4: 'Používať prediktívne alarmy — sledujú vážený trend glykémie za posledných cca 12–15 minút a v grafe vykresľujú 60-minútovú predpoveď s postupným útlmom v čase do pravej zóny za čiarou „Teraz“. Ak krivka smeruje k prekročeniu zvolenej hranice v nastavenom predstihu, widget zmodrie (kliknutím otvorí rovno graf) a na karte Dáta sa zobrazí upozornenie s možnosťou Odložiť na 30 minút.',
     helpAlarmsChecksB5: 'Spúšťať prediktívny alarm podľa & predstih — zvoľte, či sa predikcia vyhodnocuje voči vašim prahom alarmov alebo voči cieľovému rozmedziu, a nastavte predstih upozornenia (10, 15, 20 alebo 30 min).',
     helpPredictiveTitle: 'Prediktívne alarmy',
     helpPredictiveMainLead: 'Používať prediktívne alarmy',
-    helpPredictiveMainBody: 'Sleduje vyhladený trend glykémie za posledných 15–20 minút a v grafe vykresľuje predpoveď na 60 minút dopredu do pravej zóny za čiarou „Teraz“. Ak trend smeruje k prekročeniu zvolenej hranice v nastavenom predstihu, widget zmodrie (kliknutím otvoríte rovno graf) a na karte Dáta sa zobrazí upozornenie s možnosťou Odložiť na 30 minút. Po vypnutí sa skryje aj krivka predikcie v grafe a štandardný alarm má vždy prednosť.',
+    helpPredictiveMainBody: 'Vychádza z váženého trendu posledných meraní (cca 12–15 minút) a do pravej zóny za čiarou „Teraz“ vykresľuje predpoveď na 60 minút dopredu s postupným spomalením (útlmom) v čase, aby v prvých minútach reagovala včas, no na hodinovom horizonte nepremietala nereálne extrémy. Ak táto krivka smeruje k prekročeniu zvolenej hranice v nastavenom predstihu, widget zmodrie (kliknutím otvoríte rovno graf) a na karte Dáta sa zobrazí upozornenie s možnosťou Odložiť na 30 minút. Po vypnutí sa skryje aj krivka predikcie v grafe a štandardný alarm má vždy prednosť.',
     helpPredictiveSourceLead: 'Spúšťať prediktívny alarm podľa',
     helpPredictiveLeadLead: 'Upozorniť s predstihom (10–30 min)',
     helpPredictiveLeadBody: 'Určuje, koľko minút pred predpokladaným prekročením zvolenej hranice sa má zobraziť modré prediktívne upozornenie.',
@@ -1656,6 +1672,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.22',
+        bullets: [
+          'Naturalniejsza 60-minutowa prognoza glikemii: krzywa prognozy i alarmy predykcyjne opierają się teraz na ważonym trendzie z ostatnich ok. 12–15 minut z płynnym tłumieniem tempa w czasie, zachowując szybką reakcję w pierwszych 15–20 minutach bez nierealistycznych skoków na horyzoncie godziny.',
+          'Pełna spójność wykresu i banera: ostrzeżenie o zbliżającej się niskiej lub wysokiej glikemii wylicza czas przekroczenia dokładnie na podstawie tej samej tłumionej krzywej co wykres, a opis w pomocy alarmów predykcyjnych został doprecyzowany.',
+          'Dokładniejsze obliczenia czasu w zakresie (TIR): statystyka jest teraz ważona rzeczywistym czasem z liniową interpolacją przejść przez granice, pomija luki sensora dłuższe niż 20 minut i przy braku danych wyświetla neutralne „--”.',
+        ],
+      },
       {
         version: '1.3.21',
         bullets: [
@@ -1968,11 +1992,11 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsChecksB1: 'Używaj alarmów i tryb wyświetlania — głównym polem włączasz lub wyłączasz standardowe alarmy (po wyłączeniu znika również baner alarmu i wyłączają się opcje w sekcji Alarmy). Możesz wybrać tryb Migaj po przekroczeniu progu alarmu (widżet miga przerywanie) lub Podświetl widżet po przekroczeniu progu alarmu (widżet świeci ciągle w kolorze alertu bez migania).',
     helpAlarmsChecksB2: 'Wyświetlanie przy aplikacji na pełnym ekranie — pozwala tymczasowo pokazać migający lub podświetlony widżet z alarmem także nad wideo lub grą pełnoekranową, gdy alarm jest aktywny.',
     helpAlarmsChecksB3: 'Pozostaw obramowanie widżetu przy czasowym odroczeniu alarmu — pozostawia kolorową ramkę wokół widżetu podczas minutowego odłożenia, aby było widać, że alarm jest jedynie tymczasowo wstrzymany.',
-    helpAlarmsChecksB4: 'Używaj alarmów predykcyjnych — analizują wygładzony trend glikemii z ostatnich 15–20 minut i rysują na wykresie prognozę na 60 minut naprzód w prawej strefie za linią „Teraz”. Jeśli trend zmierza do przekroczenia wybranej granicy w ustawionym czasie wyprzedzenia, widżet podświetli się na niebiesko (kliknięcie otwiera od razu wykres), a na karcie Dane pojawi się alert z możliwością Odłożenia na 30 minut.',
-    helpAlarmsChecksB5: 'Uruchamiaj alarm predykcyjny według i wyprzedzenie — wybierz, czy prognoza odnosi się do progów alarmów, czy zakresu docelowego, oraz ustaw wyprzedzenie ostrzeżenia (10, 15, 20 lub 30 min).',
+    helpAlarmsChecksB4: 'Używaj alarmów predykcyjnych — analizują ważony trend glikemii z ostatnich ok. 12–15 minut i rysują na wykresie 60-minutową prognozę ze stopniowym tłumieniem w czasie w prawej strefie za linią „Teraz”. Jeśli krzywa zmierza do przekroczenia wybranej granicy w ustawionym czasie wyprzedzenia, widżet podświetli się na niebiesko (kliknięcie otwiera od razu wykres), a na karcie Dane pojawi się alert z możliwością Odłożenia na 30 minut.',
+    helpAlarmsChecksB5: 'Uruchamiaj alarm predykcyjny według & wyprzedzenie — wybierz, czy prognoza odnosi się do progów alarmów, czy zakresu docelowego, oraz ustaw wyprzedzenie ostrzeżenia (10, 15, 20 lub 30 min).',
     helpPredictiveTitle: 'Alarmy predykcyjne',
     helpPredictiveMainLead: 'Używaj alarmów predykcyjnych',
-    helpPredictiveMainBody: 'Analizuje wygładzony trend glikemii z ostatnich 15–20 minut i rysuje na wykresie prognozę na 60 minut naprzód w prawej strefie za linią „Teraz”. Jeśli trend zmierza do przekroczenia wybranej granicy w ustawionym czasie wyprzedzenia, widżet podświetli się na niebiesko (kliknięcie otwiera od razu wykres), a na karcie Dane pojawi się alert z możliwością Odłożenia na 30 minut. Po wyłączeniu ukrywa się też krzywa predykcji na wykresie, a standardowy alarm ma zawsze pierwszeństwo.',
+    helpPredictiveMainBody: 'Opiera się na ważonym trendzie ostatnich pomiarów (ok. 12–15 minut) i rysuje w prawej strefie za linią „Teraz” prognozę na 60 minut naprzód ze stopniowym tłumieniem w czasie, aby reagować wcześnie na początku i nie przewidywać nierealnych skrajności po godzinie. Jeśli ta krzywa zmierza do przekroczenia wybranej granicy w ustawionym wyprzedzeniu, widżet podświetli się na niebiesko (kliknięcie otwiera od razu wykres), a na karcie Dane pojawi się alert z możliwością Odłożenia na 30 minut. Po wyłączeniu ukrywa się też krzywa predykcji na wykresie, a standardowy alarm ma zawsze pierwszeństwo.',
     helpPredictiveSourceLead: 'Uruchamiaj alarm predykcyjny według',
     helpPredictiveLeadLead: 'Ostrzegaj z wyprzedzeniem (10–30 min)',
     helpPredictiveLeadBody: 'Określa, ile minut przed prognozowanym przekroczeniem wybranej granicy ma pojawić się niebieskie ostrzeżenie predykcyjne.',
@@ -2190,6 +2214,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Update highlights',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.22',
+        bullets: [
+          'More natural 60-minute glucose prediction: both the chart curve and predictive alerts now use a weighted trend from the last ~12–15 minutes with gradual exponential damping over time, keeping early alerts responsive in the first 15–20 minutes while avoiding unrealistic extremes at the 1-hour horizon.',
+          'Unified chart curve & alert banner: threshold crossing alerts are evaluated directly along the same damped curve shown on the chart, and the Predictive Alarms help text has been updated accordingly.',
+          'Accurate time-weighted Time in Range (TIR): TIR is now strictly weighted by actual elapsed time with linear threshold-crossing interpolation, excludes sensor gaps over 20 minutes, and shows a neutral “--” when insufficient data is available.',
+        ],
+      },
       {
         version: '1.3.21',
         bullets: [
@@ -2502,11 +2534,11 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsChecksB1: 'Enable alarms & alert style — turns standard threshold alarms on or off (when unchecked, the threshold alarm banner is also hidden and all options in the Alarms section are disabled). Choose either Blink when alarm threshold is exceeded (the widget flashes) or Light up widget when alarm threshold is exceeded (the widget stays steadily lit in the alert color without blinking).',
     helpAlarmsChecksB2: 'Show widget over fullscreen apps — lets the blinking or lit alarm widget appear temporarily even over fullscreen games or videos while an alarm is active.',
     helpAlarmsChecksB3: 'Keep widget border during timed alarm snooze — keeps a colored outline around the widget during a timed snooze so you can tell an alarm is temporarily paused.',
-    helpAlarmsChecksB4: 'Use predictive alarms — track the smoothed 15–20 minute glucose trend and project 60 minutes ahead in the chart\'s right-hand zone beyond the “Now” line. When the trend heads past the chosen boundary within your lead time, the widget turns blue (clicking opens the chart directly) and a Data-tab banner lets you Snooze for 30 minutes.',
+    helpAlarmsChecksB4: 'Use predictive alarms — track a weighted trend from the last ~12–15 minutes and draw a gradually damped 60-minute forecast beyond the “Now” line. When the curve heads past the chosen boundary within your lead time, the widget turns blue (clicking opens the chart directly) and a Data-tab banner lets you Snooze for 30 minutes.',
     helpAlarmsChecksB5: 'Predictive boundary & lead time — choose whether predictions evaluate against your alarm thresholds or target range, and select the alert lead time (10, 15, 20, or 30 min).',
     helpPredictiveTitle: 'Predictive Alarms',
     helpPredictiveMainLead: 'Use predictive alarms',
-    helpPredictiveMainBody: 'Tracks the smoothed 15–20 minute glucose trend and projects 60 minutes ahead in the chart\'s right-hand zone beyond the “Now” line. When the trend heads past the chosen boundary within your lead time, the widget turns blue (clicking opens the chart directly) and a Data-tab banner lets you Snooze for 30 minutes. Disabling hides the prediction curve on the chart as well, and standard alarms always take priority.',
+    helpPredictiveMainBody: 'Uses a weighted trend of recent readings (~12–15 minutes) to draw a 60-minute forecast beyond the “Now” line that gradually tapers off over time, staying responsive in the near term without projecting unrealistic extremes at the 1-hour mark. When this curve heads past the chosen boundary within your lead time, the widget turns blue (clicking opens the chart directly) and a Data-tab banner lets you Snooze for 30 minutes. Disabling hides the prediction curve on the chart as well, and standard alarms always take priority.',
     helpPredictiveSourceLead: 'Trigger predictive alarm based on',
     helpPredictiveLeadLead: 'Alert in advance (10–30 min)',
     helpPredictiveLeadBody: 'Sets how many minutes before an expected boundary crossing the blue predictive alert should appear.',
@@ -2723,6 +2755,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Übersicht der Neuerungen',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.22',
+        bullets: [
+          'Realistischere 60-Minuten-Glukosevorhersage: Sowohl die Diagrammkurve als auch prädiktive Alarme basieren nun auf einem gewichteten Trend der letzten ca. 12–15 Minuten mit sanfter exponentieller Dämpfung über die Zeit – früh reaktionsschnell in den ersten 15–20 Minuten und ohne übertriebene Ausreißer am 1-Stunden-Horizont.',
+          'Einheitliche Berechnung für Diagramm und Warnbanner: Das Überschreiten der Schwelle wird exakt entlang derselben gedämpften Kurve berechnet, die im Diagramm sichtbar ist; zudem wurde der Hilfetext der prädiktiven Alarme präzisiert.',
+          'Zeitgewichtete Zeit im Zielbereich (TIR): Die Statistik wird nun streng nach verstrichener Zeit mit linearer Interpolation der Grenzübergänge berechnet, schließt Sensorlücken über 20 Minuten aus und zeigt bei fehlenden Daten neutral „--“ an.',
+        ],
+      },
       {
         version: '1.3.21',
         bullets: [
@@ -3035,11 +3075,11 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsChecksB1: 'Alarme verwenden & Darstellungsmodus — aktiviert oder deaktiviert Standardalarme (wenn deaktiviert, wird auch das Alarmbanner ausgeblendet und die Optionen im Bereich Alarme werden gesperrt). Wählen Sie zwischen Blinken bei Überschreiten der Alarmschwelle oder Widget beleuchten (das Widget leuchtet ohne Blinken dauerhaft in der Warnfarbe).',
     helpAlarmsChecksB2: 'Anzeige über Vollbild-Apps — blendet das blinkende oder leuchtende Alarm-Widget vorübergehend auch über Vollbildvideos oder Spielen ein, solange ein Alarm aktiv ist.',
     helpAlarmsChecksB3: 'Widget-Rahmen bei zeitlich begrenzter Alarmschlummerfunktion behalten — behält während des laufenden Schlummer-Timers einen farbigen Rahmen um das Widget bei, damit sichtbar bleibt, dass der Alarm vorübergehend pausiert ist.',
-    helpAlarmsChecksB4: 'Prädiktive Alarme aktivieren — verfolgen den geglätteten 15–20-Minuten-Glukosetrend und zeichnen eine 60-Minuten-Vorhersage rechts der „Jetzt“-Linie. Nähert sich der Trend innerhalb des Vorlaufs der gewählten Grenze, färbt sich das Widget blau (Klick öffnet direkt den Verlauf) und im Tab Daten lässt sich die Warnung für 30 Minuten schlummern. Beim Deaktivieren verschwindet auch die Vorhersagelinie; reguläre Alarme haben stets Vorrang.',
+    helpAlarmsChecksB4: 'Prädiktive Alarme verwenden — verfolgen einen gewichteten Trend der letzten ca. 12–15 Minuten und zeichnen rechts der „Jetzt“-Linie eine allmählich abklingende 60-Minuten-Vorhersage. Nähert sich die Kurve innerhalb des Vorlaufs der gewählten Grenze, färbt sich das Widget blau (Klick öffnet direkt den Verlauf) und im Tab Daten lässt sich die Warnung für 30 Minuten schlummern.',
     helpAlarmsChecksB5: 'Bezugsgrenze & Vorlaufzeit — legt fest, ob gegen Alarmschwellen oder Zielbereich geprüft wird und wie viele Minuten vorher (10, 15, 20 oder 30 Min.) gewarnt wird.',
     helpPredictiveTitle: 'Prädiktive Alarme',
     helpPredictiveMainLead: 'Prädiktive Alarme verwenden',
-    helpPredictiveMainBody: 'Verfolgt den geglätteten 15–20-Minuten-Glukosetrend und zeichnet eine 60-Minuten-Vorhersage rechts der „Jetzt“-Linie. Nähert sich der Trend innerhalb des Vorlaufs der gewählten Grenze, färbt sich das Widget blau (Klick öffnet direkt den Verlauf) und im Tab Daten lässt sich die Warnung für 30 Minuten schlummern. Beim Deaktivieren verschwindet auch die Vorhersagelinie im Diagramm; reguläre Alarme haben stets Vorrang.',
+    helpPredictiveMainBody: 'Basiert auf einem gewichteten Trend der letzten Messwerte (ca. 12–15 Minuten) und zeichnet rechts der „Jetzt“-Linie eine 60-Minuten-Vorhersage, deren Steigung über die Zeit allmählich abklingt – so bleibt sie anfangs reaktionsschnell, projiziert aber auf 1 Stunde keine unrealistischen Extremwerte. Nähert sich diese Kurve innerhalb des Vorlaufs der gewählten Grenze, färbt sich das Widget blau (Klick öffnet direkt den Verlauf) und im Tab Daten lässt sich die Warnung für 30 Minuten schlummern. Beim Deaktivieren verschwindet auch die Vorhersagekurve im Diagramm; reguläre Alarme haben stets Vorrang.',
     helpPredictiveSourceLead: 'Prädiktiven Alarm auslösen nach',
     helpPredictiveLeadLead: 'Im Voraus warnen (10–30 Min.)',
     helpPredictiveLeadBody: 'Legt fest, wie viele Minuten vor einem erwarteten Überschreiten der gewählten Grenze die blaue Vorwarnung erscheint.',
@@ -3256,6 +3296,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.22',
+        bullets: [
+          'Predicción de glucosa a 60 minutos más realista: tanto la curva de la gráfica como las alarmas predictivas se basan ahora en una tendencia ponderada de los últimos ~12–15 minutos con amortiguación exponencial gradual, manteniendo una respuesta temprana en los primeros 15–20 minutos sin proyectar extremos irreales al cabo de una hora.',
+          'Coincidencia exacta entre gráfica y banner: los avisos predictivos calculan el cruce directamente sobre la misma curva amortiguada dibujada en la gráfica, y se ha actualizado la ayuda contextual de Alarmas predictivas.',
+          'Tiempo en rango (TIR) ponderado por tiempo real: el cálculo se pondera estrictamente por tiempo transcurrido con interpolación lineal en los cruces de límite, excluye cortes del sensor superiores a 20 minutos y muestra «--» si no hay datos suficientes.',
+        ],
+      },
       {
         version: '1.3.21',
         bullets: [
@@ -3568,11 +3616,11 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpAlarmsChecksB1: 'Usar alarmas y modo de aviso — activa o desactiva las alarmas estándar (si se desactiva, también se oculta el banner de alarma y se deshabilitan las opciones de la sección Alarmas). Puedes elegir entre Parpadear al superar el umbral de alarma o Iluminar el widget al superar el umbral de alarma (el widget permanece iluminado de forma fija sin parpadear).',
     helpAlarmsChecksB2: 'Mostrar sobre aplicaciones a pantalla completa — permite mostrar temporalmente el widget parpadeante o iluminado incluso sobre vídeos o juegos a pantalla completa cuando hay una alarma activa.',
     helpAlarmsChecksB3: 'Mantener el borde del widget durante el aplazamiento temporal de la alarma — conserva un contorno de color alrededor del widget mientras dura el aplazamiento por minutos para indicar que la alarma está pausada temporalmente.',
-    helpAlarmsChecksB4: 'Activar alarmas predictivas — siguen la tendencia suavizada de 15–20 minutos y proyectan 60 minutos hacia delante en la zona derecha de la gráfica más allá de la línea «Ahora». Si la tendencia se dirige a cruzar el límite elegido dentro de la antelación configurada, el widget se vuelve azul (al hacer clic abre la gráfica directamente) y el aviso en la pestaña Datos permite Posponer 30 minutos. Al desactivarlas también se oculta la curva, y las alarmas estándar siempre tienen prioridad.',
+    helpAlarmsChecksB4: 'Usar alarmas predictivas — siguen una tendencia ponderada de los últimos ~12–15 minutos y dibujan una previsión a 60 minutos con atenuación gradual más allá de la línea «Ahora». Si la curva se dirige a cruzar el límite elegido dentro de la antelación configurada, el widget se vuelve azul (al hacer clic abre la gráfica directamente) y el aviso en la pestaña Datos permite Posponer 30 minutos.',
     helpAlarmsChecksB5: 'Referencia y antelación predictiva — elige si se evalúa respecto a los umbrales de alarma o al rango objetivo, y define la antelación del aviso (10, 15, 20 o 30 min).',
     helpPredictiveTitle: 'Alarmas predictivas',
     helpPredictiveMainLead: 'Usar alarmas predictivas',
-    helpPredictiveMainBody: 'Sigue la tendencia suavizada de 15–20 minutos y proyecta 60 minutos hacia delante en la zona derecha de la gráfica más allá de la línea «Ahora». Si la tendencia se dirige a cruzar el límite elegido dentro de la antelación configurada, el widget se vuelve azul (al hacer clic abre la gráfica directamente) y el aviso en la pestaña Datos permite Posponer 30 minutos. Al desactivarlas también se oculta la curva en la gráfica y las alarmas estándar siempre tienen prioridad.',
+    helpPredictiveMainBody: 'Parte de una tendencia ponderada de las lecturas recientes (~12–15 minutos) y dibuja más allá de la línea «Ahora» una previsión a 60 minutos que se atenúa gradualmente con el tiempo para responder a tiempo al inicio sin proyectar extremos irreales a una hora vista. Si esta curva se dirige a cruzar el límite elegido dentro de la antelación configurada, el widget se vuelve azul (al hacer clic abre la gráfica directamente) y el aviso en la pestaña Datos permite Posponer 30 minutos. Al desactivarlas también se oculta la curva en la gráfica y las alarmas estándar siempre tienen prioridad.',
     helpPredictiveSourceLead: 'Activar alarma predictiva según',
     helpPredictiveLeadLead: 'Avisar con antelación (10–30 min)',
     helpPredictiveLeadBody: 'Define cuántos minutos antes de cruzar el límite previsto se mostrará la alerta predictiva azul.',

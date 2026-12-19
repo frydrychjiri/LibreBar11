@@ -180,7 +180,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [clearDataConfirmOpen, setClearDataConfirmOpen] = useState(false);
   const [clearDataHintVisible, setClearDataHintVisible] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.20' | '1.3.19' | '1.3.18' | '1.3.17' | '1.3.16' | '1.3.15' | '1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.20');
+  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.21' | '1.3.20' | '1.3.19' | '1.3.18' | '1.3.17' | '1.3.16' | '1.3.15' | '1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.21');
   const [simUpdateAvailable, setSimUpdateAvailable] = useState(false);
   const [simUpdateSnoozedThisOpen, setSimUpdateSnoozedThisOpen] = useState(false);
   const [simSkippedUpdateVersion, setSimSkippedUpdateVersion] = useState('');
@@ -565,10 +565,22 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     [points, config.chartHours, nowMs],
   );
 
-  const tir = useMemo(
-    () => computeTimeInRange(visibleSeries, config.targetLowMgDl, config.targetHighMgDl),
-    [visibleSeries, config.targetLowMgDl, config.targetHighMgDl],
-  );
+  const tir = useMemo(() => {
+    const latestVisibleTs =
+      visibleSeries.length > 0 ? visibleSeries[visibleSeries.length - 1].timestamp : nowMs;
+    const windowEnd = Math.max(nowMs, latestVisibleTs);
+    const clampedHours = Math.max(1, Math.min(24, Math.round(config.chartHours)));
+    const windowStart = windowEnd - clampedHours * 3600_000;
+    const lastMeasuredTs =
+      points.length > 0 ? Math.max(lastUpdatedAt, points[points.length - 1].timestamp) : nowMs;
+    return computeTimeInRange(
+      points,
+      config.targetLowMgDl,
+      config.targetHighMgDl,
+      windowStart,
+      lastMeasuredTs,
+    );
+  }, [points, visibleSeries, lastUpdatedAt, config.chartHours, config.targetLowMgDl, config.targetHighMgDl, nowMs]);
 
   const miniChart = useMemo(() => {
     const w = 480;
@@ -694,34 +706,51 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     const path = buildSmoothChartPath(sortedPoints, histPlotW, padT, padT + plotH);
 
     const lastSorted = sortedPoints.length > 0 ? sortedPoints[sortedPoints.length - 1] : null;
-    let predictionCoord: { x1: number; y1: number; x2: number; y2: number } | null = null;
-    if (predAvailable && lastSorted && futurePlotW > 4) {
-      const predX1 = lastSorted.x;
-      const predY1 = unclampedYFor(lastSorted.mgdl);
-      const predX2 = xForFutureMin(PREDICTIVE_CHART_PROJECTION_MINUTES);
-      const predY2 = unclampedYFor(simPrediction.projected60MgDl);
+    let predictionPath = '';
+    if (predAvailable && lastSorted && futurePlotW > 4 && simPrediction.curvePoints.length >= 2) {
+      const screenPts = simPrediction.curvePoints.map((pt, idx) => ({
+        x: idx === 0 ? lastSorted.x : xForFutureMin(pt.minutes),
+        y: unclampedYFor(idx === 0 ? lastSorted.mgdl : pt.mgdl),
+      }));
       const yMinPlot = padT;
       const yMaxPlot = padT + plotH;
-      let t0 = 0;
-      let t1 = 1;
-      const dx = predX2 - predX1;
-      const dy = predY2 - predY1;
-      if (Math.abs(dy) < 1e-6) {
-        if (predY1 < yMinPlot || predY1 > yMaxPlot) t1 = -1;
-      } else {
-        const ta = (yMinPlot - predY1) / dy;
-        const tb = (yMaxPlot - predY1) / dy;
-        t0 = Math.max(t0, Math.min(ta, tb));
-        t1 = Math.min(t1, Math.max(ta, tb));
+      const parts: string[] = [];
+      let activeChain = false;
+      let prevX = 0;
+      let prevY = 0;
+
+      for (let i = 1; i < screenPts.length; i++) {
+        const p1 = screenPts[i - 1];
+        const p2 = screenPts[i];
+        let t0 = 0;
+        let t1 = 1;
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        if (Math.abs(dy) < 1e-6) {
+          if (p1.y < yMinPlot || p1.y > yMaxPlot) t1 = -1;
+        } else {
+          const ta = (yMinPlot - p1.y) / dy;
+          const tb = (yMaxPlot - p1.y) / dy;
+          t0 = Math.max(t0, Math.min(ta, tb));
+          t1 = Math.min(t1, Math.max(ta, tb));
+        }
+        if (t1 <= t0) {
+          activeChain = false;
+          continue;
+        }
+        const cx1 = p1.x + t0 * dx;
+        const cy1 = p1.y + t0 * dy;
+        const cx2 = p1.x + t1 * dx;
+        const cy2 = p1.y + t1 * dy;
+        if (!activeChain || Math.abs(cx1 - prevX) > 0.5 || Math.abs(cy1 - prevY) > 0.5) {
+          parts.push(`M ${cx1.toFixed(2)} ${cy1.toFixed(2)}`);
+        }
+        parts.push(`L ${cx2.toFixed(2)} ${cy2.toFixed(2)}`);
+        prevX = cx2;
+        prevY = cy2;
+        activeChain = t1 >= 1 - 1e-6;
       }
-      if (t1 > t0) {
-        predictionCoord = {
-          x1: predX1 + t0 * dx,
-          y1: predY1 + t0 * dy,
-          x2: predX1 + t1 * dx,
-          y2: predY1 + t1 * dy,
-        };
-      }
+      predictionPath = parts.join(' ');
     }
 
     const hours: Array<{ x: number; label: string; showLabel: boolean }> = [];
@@ -765,7 +794,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
       x30: xForFutureMin(30),
       x60: xForFutureMin(60),
       path,
-      predictionCoord,
+      predictionPath,
       targetLowY: yFor(config.targetLowMgDl),
       targetHighY: yFor(config.targetHighMgDl),
       highAlarmY,
@@ -1101,7 +1130,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.3.21-beta')}
+              {s.whatsNewBadge('v1.3.22-beta')}
             </button>
             <button
               type="button"
@@ -2777,10 +2806,12 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           <div className={`${fs.caption} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
                             {s.inRangeTitle} ({config.chartHours} h)
                           </div>
-                          <div className={`${fs.kpiSmall} font-bold font-mono mt-1`}>{tir.inRangePct} %</div>
+                          <div className={`${fs.kpiSmall} font-bold font-mono mt-1`}>
+                            {tir.hasData ? `${tir.inRangePct} %` : '--'}
+                          </div>
                           <div className={`${fs.caption} font-mono mt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
-                            <span className="font-bold text-emerald-500">↓</span> {tir.lowPct} % ·{' '}
-                            <span className="font-bold text-amber-500">↑</span> {tir.highPct} %
+                            <span className="font-bold text-emerald-500">↓</span> {tir.hasData ? `${tir.lowPct} %` : '--'} ·{' '}
+                            <span className="font-bold text-amber-500">↑</span> {tir.hasData ? `${tir.highPct} %` : '--'}
                           </div>
                         </div>
                         <div className={`border-l pl-2 ${isDarkTaskbar ? 'border-white/10' : 'border-slate-200'}`}>
@@ -2809,10 +2840,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       >
                         {simUpdateAvailable &&
                         !simUpdateSnoozedThisOpen &&
-                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.22-beta' : '1.4.0') ? (
+                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.23-beta' : '1.4.0') ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.22-beta' : '1.4.0')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.23-beta' : '1.4.0')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -2853,7 +2884,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   type="button"
                                   disabled={simUpdateStage !== 'idle'}
                                   onClick={() => {
-                                    const targetVer = config.includeBetaUpdates ? '1.3.21-beta' : '1.4.0';
+                                    const targetVer = config.includeBetaUpdates ? '1.3.23-beta' : '1.4.0';
                                     setSimSkippedUpdateVersion(targetVer);
                                     setSimShowSkippedUpdateHint(true);
                                     setSimUpdateSnoozedThisOpen(false);
@@ -2898,10 +2929,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                                {s.whatsNewBadge('v1.3.21-beta')}
+                                {s.whatsNewBadge('v1.3.22-beta')}
                               </span>
                               <div className="flex items-center gap-1 text-[10px]">
-                                {(['1.3.20', '1.3.19', '1.3.18', '1.3.17', '1.3.16', '1.3.15', '1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
+                                {(['1.3.21', '1.3.20', '1.3.19', '1.3.18', '1.3.17', '1.3.16', '1.3.15', '1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
                                   <button
                                     key={ver}
                                     type="button"
@@ -2926,7 +2957,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'
                               }`}
                             >
-                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.21').map((entry) => (
+                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.22').map((entry) => (
                                 <div key={entry.version} className="space-y-1">
                                   <div className={`font-semibold ${isDarkTaskbar ? 'text-[#60A5FA]' : 'text-[#2D5F8B]'}`}>
                                     {s.whatsNewVersionHeader(entry.version)}
@@ -3107,17 +3138,16 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               strokeLinecap="round"
                               strokeLinejoin="round"
                             />
-                            {miniChart.predictionCoord && (
+                            {miniChart.predictionPath && (
                               <g>
-                                <line
-                                  x1={miniChart.predictionCoord.x1}
-                                  y1={miniChart.predictionCoord.y1}
-                                  x2={miniChart.predictionCoord.x2}
-                                  y2={miniChart.predictionCoord.y2}
+                                <path
+                                  d={miniChart.predictionPath}
+                                  fill="none"
                                   stroke={isDarkTaskbar ? '#06B6D4' : '#8B5CF6'}
                                   strokeWidth="1.8"
                                   strokeDasharray="3 3"
                                   strokeLinecap="round"
+                                  strokeLinejoin="round"
                                 />
                               </g>
                             )}
@@ -4617,7 +4647,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.3.21-beta <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.3.22-beta <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -4648,7 +4678,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                         ? s.updateStatusVerifying
                                         : simUpdateStage === 'restarting'
                                           ? s.updateStatusRestarting
-                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.22-beta' : 'v1.4.0')}
+                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.23-beta' : 'v1.4.0')}
                                   </div>
                                   <button
                                     type="button"
@@ -4675,7 +4705,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               </>
                             ) : config.includeBetaUpdates ? (
                               <div className="text-emerald-500 font-medium">
-                                {s.updateUpToDate('v1.3.21-beta')}
+                                {s.updateUpToDate('v1.3.22-beta')}
                               </div>
                             ) : (
                               <>
@@ -4683,7 +4713,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   {s.updateUpToDateMainOnly('v1.3.0')}
                                 </div>
                                 <div className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}>
-                                  {s.updateBetaAvailableHint('v1.3.21-beta')}
+                                  {s.updateBetaAvailableHint('v1.3.22-beta')}
                                 </div>
                               </>
                             )}

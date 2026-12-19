@@ -572,10 +572,25 @@ export default function App() {
     [points, config.chartHours, nowMs],
   );
 
-  const tir = useMemo(
-    () => computeTimeInRange(visiblePoints, config.targetLowMgDl, config.targetHighMgDl),
-    [visiblePoints, config.targetLowMgDl, config.targetHighMgDl],
-  );
+  const tir = useMemo(() => {
+    const latestVisibleTs =
+      visiblePoints.length > 0 ? visiblePoints[visiblePoints.length - 1].timestamp : nowMs;
+    const windowEnd = Math.max(nowMs, latestVisibleTs);
+    const clampedHours = Math.max(1, Math.min(24, Math.round(config.chartHours)));
+    const windowStart = windowEnd - clampedHours * 3600_000;
+    const lastMeasuredTs = currentPoint
+      ? currentPoint.timestamp
+      : points.length > 0
+        ? points[points.length - 1].timestamp
+        : nowMs;
+    return computeTimeInRange(
+      points,
+      config.targetLowMgDl,
+      config.targetHighMgDl,
+      windowStart,
+      lastMeasuredTs,
+    );
+  }, [points, visiblePoints, currentPoint, config.chartHours, config.targetLowMgDl, config.targetHighMgDl, nowMs]);
 
   const navItems: Array<{ id: ActiveTab; label: string }> = [
     { id: 'overview', label: 'Přehled a data' },
@@ -883,14 +898,14 @@ export default function App() {
                   Čas v cílovém rozmezí ({config.chartHours} h)
                 </div>
                 <div className="mt-2 text-3xl font-bold font-mono tabular-nums text-slate-900">
-                  {tir.inRangePct} %
+                  {tir.hasData ? `${tir.inRangePct} %` : '--'}
                 </div>
                 <div className="mt-2 text-xs font-mono tabular-nums text-slate-500 flex items-center gap-1">
                   <span className="text-emerald-600 font-bold" aria-hidden="true">↓</span>
-                  <span>{tir.lowPct} %</span>
+                  <span>{tir.hasData ? `${tir.lowPct} %` : '--'}</span>
                   <span aria-hidden="true">·</span>
                   <span className="text-amber-600 font-bold" aria-hidden="true">↑</span>
-                  <span>{tir.highPct} %</span>
+                  <span>{tir.hasData ? `${tir.highPct} %` : '--'}</span>
                 </div>
               </div>
 
