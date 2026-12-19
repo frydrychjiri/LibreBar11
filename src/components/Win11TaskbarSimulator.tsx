@@ -180,7 +180,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [clearDataConfirmOpen, setClearDataConfirmOpen] = useState(false);
   const [clearDataHintVisible, setClearDataHintVisible] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.22' | '1.3.21' | '1.3.20' | '1.3.19' | '1.3.18' | '1.3.17' | '1.3.16' | '1.3.15' | '1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.22');
+  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.23' | '1.3.22' | '1.3.21' | '1.3.20' | '1.3.19' | '1.3.18' | '1.3.17' | '1.3.16' | '1.3.15' | '1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.23');
   const [simProfileCount, setSimProfileCount] = useState<1 | 2 | 3>(1);
   const [simActiveProfileIdx, setSimActiveProfileIdx] = useState<number>(0);
   const [simProfileNames, setSimProfileNames] = useState<string[]>(['Michael', 'Nikolka', 'Lucie']);
@@ -981,19 +981,19 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
       ? new Date(snoozeUntilMs).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })
       : '';
 
-  const simProfilesList = Array.from({ length: simProfileCount }, (_, idx) => {
+  const simProfilesList = Array.from({ length: simAccountConnected ? simProfileCount : 1 }, (_, idx) => {
     const name = simProfileNames[idx] || `Osoba ${idx + 1}`;
     const isPrimary = idx === 0;
     const pMgdl = isPrimary ? currentMgDl : idx === 1 ? 214 : 112;
-    const pArrow = isPrimary ? trend.arrow : idx === 1 ? '↗' : '→';
-    const pAlarmLow = isPrimary ? (effectiveActiveAlarm !== 'none' && isAlarmLowDir) : false;
-    const pAlarmHigh = isPrimary ? (effectiveActiveAlarm !== 'none' && !isAlarmLowDir) : (idx === 1 && config.blinkOnAlarm && pMgdl >= config.highThresholdMgDl);
+    const pArrow = !simAccountConnected ? '' : isPrimary ? trend.arrow : idx === 1 ? '↗' : '→';
+    const pAlarmLow = !simAccountConnected ? false : isPrimary ? (effectiveActiveAlarm !== 'none' && isAlarmLowDir) : false;
+    const pAlarmHigh = !simAccountConnected ? false : isPrimary ? (effectiveActiveAlarm !== 'none' && !isAlarmLowDir) : (idx === 1 && config.blinkOnAlarm && pMgdl >= config.highThresholdMgDl);
     const pHasAlarm = pAlarmLow || pAlarmHigh;
-    const pStale = isPrimary ? suppressVisual : false;
+    const pStale = !simAccountConnected ? true : isPrimary ? suppressVisual : false;
     const pDotHex = pStale ? '#94A3B8' : pAlarmLow ? '#F43F5E' : pAlarmHigh ? '#F59E0B' : pMgdl < config.targetLowMgDl ? '#F43F5E' : pMgdl > config.targetHighMgDl ? '#F59E0B' : '#10B981';
-    const pVal = config.unit === 'mmol' ? (pMgdl / 18.0182).toFixed(1) : String(Math.round(pMgdl));
-    const pAge = isPrimary ? age.compact : idx === 1 ? '1 m' : '2 m';
-    const pFlash = isPrimary ? flashInvert : (pHasAlarm && !pStale && (config.alarmVisualMode === 'solid' || blinkPhase));
+    const pVal = !simAccountConnected ? '--' : config.unit === 'mmol' ? (pMgdl / 18.0182).toFixed(1) : String(Math.round(pMgdl));
+    const pAge = !simAccountConnected ? '' : isPrimary ? age.compact : idx === 1 ? '1 m' : '2 m';
+    const pFlash = !simAccountConnected ? false : isPrimary ? flashInvert : (pHasAlarm && !pStale && (config.alarmVisualMode === 'solid' || blinkPhase));
     return { idx, name, pMgdl, pArrow, pAlarmLow, pAlarmHigh, pHasAlarm, pStale, pDotHex, pVal, pAge, pFlash, visible: simProfileVisible[idx] !== false };
   });
 
@@ -1171,7 +1171,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.3.23-beta')}
+              {s.whatsNewBadge('v1.3.24-beta')}
             </button>
             <button
               type="button"
@@ -2731,15 +2731,15 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 <>
                   {flyoutTab === 'data' && (
                     <div className="p-4 space-y-3">
-                      {effectiveActiveAlarm !== 'none' ? (
+                      {!simAccountConnected ? null : effectiveActiveAlarm !== 'none' ? (
                         <div
-                          className="rounded-lg border px-3 py-2 flex items-center justify-between gap-3"
+                          className="rounded-lg border px-3 py-2 flex flex-col gap-2"
                           style={{
                             borderColor: alarmAccentHex,
                             backgroundColor: `${alarmAccentHex}1F`,
                           }}
                         >
-                          <div className={`${fs.control} min-w-0 flex-1 space-y-0.5`}>
+                          <div className={`${fs.control} w-full space-y-0.5`}>
                             <div className="font-semibold" style={{ color: alarmAccentHex }}>
                               {isAlarmLowDir ? `▼ ${s.alarmLowTitle}` : `▲ ${s.alarmHighTitle}`} ({valStr} {unitStr})
                             </div>
@@ -2754,7 +2754,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                             </div>
                           </div>
                           {!isAlarmAcknowledged && !isAlarmSnoozed && (
-                            <div className="flex items-center justify-end gap-1.5 shrink-0 self-center">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={onSnoozeForMinutes}
@@ -2824,58 +2824,70 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           <div className={`${fs.caption} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
                             {s.current}
                           </div>
-                          <div className="flex items-baseline gap-1 mt-0.5">
-                            <span
-                              className={`${fs.kpiVal} font-bold font-mono tabular-nums`}
-                              style={{ color: effectiveAccentHex }}
-                            >
-                              {valStr}
-                            </span>
-                            <span
-                              className={`${fs.kpiSmall} font-bold`}
-                              style={{ color: effectiveAccentHex }}
-                            >
-                              {trend.arrow}
-                            </span>
-                          </div>
-                          <div
-                            className={`${fs.caption}`}
-                            style={{ color: effectiveAccentHex }}
-                          >
-                            {effectiveActiveAlarm !== 'none'
-                              ? isAlarmLowDir
-                                ? s.belowTargetRange
-                                : s.aboveTargetRange
-                              : glycemia.status === 'in_range'
-                                ? s.inTargetRange
-                                : glycemia.status === 'high'
-                                  ? s.aboveTargetRange
-                                  : s.belowTargetRange}
-                          </div>
+                          {simAccountConnected && (
+                            <>
+                              <div className="flex items-baseline gap-1 mt-0.5">
+                                <span
+                                  className={`${fs.kpiVal} font-bold font-mono tabular-nums`}
+                                  style={{ color: effectiveAccentHex }}
+                                >
+                                  {valStr}
+                                </span>
+                                <span
+                                  className={`${fs.kpiSmall} font-bold`}
+                                  style={{ color: effectiveAccentHex }}
+                                >
+                                  {trend.arrow}
+                                </span>
+                              </div>
+                              <div
+                                className={`${fs.caption}`}
+                                style={{ color: effectiveAccentHex }}
+                              >
+                                {effectiveActiveAlarm !== 'none'
+                                  ? isAlarmLowDir
+                                    ? s.belowTargetRange
+                                    : s.aboveTargetRange
+                                  : glycemia.status === 'in_range'
+                                    ? s.inTargetRange
+                                    : glycemia.status === 'high'
+                                      ? s.aboveTargetRange
+                                      : s.belowTargetRange}
+                              </div>
+                            </>
+                          )}
                         </div>
                         <div className={`border-l pl-2 ${isDarkTaskbar ? 'border-white/10' : 'border-slate-200'}`}>
                           <div className={`${fs.caption} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
                             {s.change}
                           </div>
-                          <div className={`${fs.control} font-semibold mt-1`}>{localizedTrendLabel}</div>
-                          <div className={`${fs.body} font-mono mt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
-                            {formatDeltaValue(deltaMgDl, config.unit)}
-                          </div>
+                          {simAccountConnected && (
+                            <>
+                              <div className={`${fs.control} font-semibold mt-1`}>{localizedTrendLabel}</div>
+                              <div className={`${fs.body} font-mono mt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {formatDeltaValue(deltaMgDl, config.unit)}
+                              </div>
+                            </>
+                          )}
                         </div>
                         <div className={`border-l pl-2 ${isDarkTaskbar ? 'border-white/10' : 'border-slate-200'}`}>
                           <div className={`${fs.caption} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
                             {s.inRangeTitle} ({config.chartHours} h)
                           </div>
-                          <div className={`${fs.kpiSmall} font-bold font-mono mt-1`}>
-                            {tir.hasData ? `${tir.inRangePct} %` : '--'}
-                          </div>
-                          <div className={`${fs.caption} font-mono mt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
-                            <span className="font-bold text-emerald-500">↓</span> {tir.hasData ? `${tir.lowPct} %` : '--'} ·{' '}
-                            <span className="font-bold text-amber-500">↑</span> {tir.hasData ? `${tir.highPct} %` : '--'}
-                          </div>
+                          {simAccountConnected && (
+                            <>
+                              <div className={`${fs.kpiSmall} font-bold font-mono mt-1`}>
+                                {tir.hasData ? `${tir.inRangePct} %` : '--'}
+                              </div>
+                              <div className={`${fs.caption} font-mono mt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                                <span className="font-bold text-emerald-500">↓</span> {tir.hasData ? `${tir.lowPct} %` : '--'} ·{' '}
+                                <span className="font-bold text-amber-500">↑</span> {tir.hasData ? `${tir.highPct} %` : '--'}
+                              </div>
+                            </>
+                          )}
                         </div>
                         <div className={`border-l pl-2 flex flex-col justify-center ${isDarkTaskbar ? 'border-white/10' : 'border-slate-200'}`}>
-                          {simProfileCount >= 2 ? (
+                          {simAccountConnected && simProfileCount >= 2 ? (
                             <div
                               className={`rounded-lg border p-0.5 grid ${
                                 simProfileCount === 2 ? 'grid-cols-2' : 'grid-cols-2'
@@ -2921,17 +2933,21 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               <div className={`${fs.caption} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
                                 {s.readingAge}
                               </div>
-                              <div
-                                className={`${fs.kpiSmall} font-bold font-mono mt-1 ${
-                                  suppressVisual ? 'text-slate-400' : isDarkTaskbar ? 'text-sky-400' : 'text-[#2D5F8B]'
-                                }`}
-                              >
-                                {age.noPrefixLong}
-                              </div>
-                              {isStale && (
-                                <div className={`${fs.caption} text-slate-400 mt-0.5`}>
-                                  {s.olderThanMin(config.staleMinutes)}
-                                </div>
+                              {simAccountConnected && (
+                                <>
+                                  <div
+                                    className={`${fs.kpiSmall} font-bold font-mono mt-1 ${
+                                      suppressVisual ? 'text-slate-400' : isDarkTaskbar ? 'text-sky-400' : 'text-[#2D5F8B]'
+                                    }`}
+                                  >
+                                    {age.noPrefixLong}
+                                  </div>
+                                  {isStale && (
+                                    <div className={`${fs.caption} text-slate-400 mt-0.5`}>
+                                      {s.olderThanMin(config.staleMinutes)}
+                                    </div>
+                                  )}
+                                </>
                               )}
                             </>
                           )}
@@ -2945,10 +2961,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       >
                         {simUpdateAvailable &&
                         !simUpdateSnoozedThisOpen &&
-                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.23-beta' : '1.4.0') ? (
+                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.24-beta' : '1.4.0') ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.23-beta' : '1.4.0')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.24-beta' : '1.4.0')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -2989,7 +3005,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   type="button"
                                   disabled={simUpdateStage !== 'idle'}
                                   onClick={() => {
-                                    const targetVer = config.includeBetaUpdates ? '1.3.23-beta' : '1.4.0';
+                                    const targetVer = config.includeBetaUpdates ? '1.3.24-beta' : '1.4.0';
                                     setSimSkippedUpdateVersion(targetVer);
                                     setSimShowSkippedUpdateHint(true);
                                     setSimUpdateSnoozedThisOpen(false);
@@ -3034,10 +3050,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                                {s.whatsNewBadge('v1.3.23-beta')}
+                                {s.whatsNewBadge('v1.3.24-beta')}
                               </span>
                               <div className="flex items-center gap-1 text-[10px] flex-wrap justify-end">
-                                {(['1.3.22', '1.3.21', '1.3.20', '1.3.19', '1.3.18', '1.3.17', '1.3.16', '1.3.15', '1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
+                                {(['1.3.23', '1.3.22', '1.3.21', '1.3.20', '1.3.19', '1.3.18', '1.3.17', '1.3.16', '1.3.15', '1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
                                   <button
                                     key={ver}
                                     type="button"
@@ -3062,7 +3078,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'
                               }`}
                             >
-                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.23').map((entry) => (
+                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.24').map((entry) => (
                                 <div key={entry.version} className="space-y-1">
                                   <div className={`font-semibold ${isDarkTaskbar ? 'text-[#60A5FA]' : 'text-[#2D5F8B]'}`}>
                                     {s.whatsNewVersionHeader(entry.version)}
@@ -3086,6 +3102,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               {s.whatsNewDismissBtn}
                             </button>
                           </div>
+                        ) : !simAccountConnected ? (
+                          <div className="w-full h-36" />
                         ) : (
                           <svg viewBox={`0 0 ${miniChart.w} ${miniChart.h}`} className="w-full h-36">
                             {miniChart.showFutureZone && miniChart.futurePlotW > 4 && (
@@ -3339,7 +3357,73 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         </div>
                         {(!simAccountConnected || config.expandConnectionSection) && (
                           <div className="px-3 pb-3 space-y-2.5">
-                            {simProfileCount >= 2 ? (
+                            {!simAccountConnected ? (
+                              <div className="space-y-2">
+                                <div className={`${fs.caption} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
+                                  {s.providerHintLibreLinkUp}
+                                </div>
+                                <div className="grid grid-cols-3 gap-2">
+                                  <input
+                                    type="text"
+                                    placeholder="sledujici@example.cz"
+                                    aria-label={s.email}
+                                    className={`h-8.5 px-2.5 rounded-md border ${fs.control} ${
+                                      isDarkTaskbar
+                                        ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                        : 'bg-slate-50 border-slate-200 text-slate-900'
+                                    }`}
+                                  />
+                                  <input
+                                    type="password"
+                                    placeholder="••••••••"
+                                    aria-label={s.password}
+                                    className={`h-8.5 px-2.5 rounded-md border ${fs.control} ${
+                                      isDarkTaskbar
+                                        ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                        : 'bg-slate-50 border-slate-200 text-slate-900'
+                                    }`}
+                                  />
+                                  <select
+                                    value={config.region}
+                                    onChange={(e) => onConfigChange({ region: e.target.value })}
+                                    className={`h-8.5 px-2.5 rounded-md border ${fs.control} ${
+                                      isDarkTaskbar
+                                        ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                        : 'bg-slate-50 border-slate-200 text-slate-900'
+                                    }`}
+                                  >
+                                    <option value="auto">{s.regionAuto}</option>
+                                    <option value="eu">eu</option>
+                                    <option value="eu2">eu2</option>
+                                    <option value="de">de</option>
+                                    <option value="us">us</option>
+                                  </select>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSimAccountConnected(true);
+                                      setFlyoutTab('data');
+                                    }}
+                                    className={`px-3.5 py-1.5 rounded-md ${fs.control} font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 transition-colors cursor-pointer`}
+                                  >
+                                    {s.btnSignIn}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openWizard(1)}
+                                    className={`px-3 py-1.5 rounded-md ${fs.control} font-semibold border transition-colors cursor-pointer ${
+                                      isDarkTaskbar
+                                        ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                        : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    {s.btnLaunchWizard}
+                                  </button>
+                                </div>
+                              </div>
+                            ) : simProfileCount >= 2 ? (
                               <div className="space-y-2">
                                 <div className={`${fs.caption} font-semibold ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-700'}`}>
                                   {s.settingsAccountsTitle}
@@ -3419,7 +3503,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               <div className="grid grid-cols-3 gap-2">
                                 <input
                                   type="text"
-                                  defaultValue={simAccountConnected ? 'sledujici@example.cz' : ''}
+                                  defaultValue="sledujici@example.cz"
                                   placeholder="sledujici@example.cz"
                                   aria-label={s.email}
                                   className={`h-8.5 px-2.5 rounded-md border ${fs.control} ${
@@ -3430,7 +3514,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 />
                                 <input
                                   type="password"
-                                  defaultValue={simAccountConnected ? '••••••••' : ''}
+                                  defaultValue="••••••••"
                                   placeholder="••••••••"
                                   aria-label={s.password}
                                   className={`h-8.5 px-2.5 rounded-md border ${fs.control} ${
@@ -3457,17 +3541,19 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               </div>
                             )}
 
-                            <label className="flex items-center gap-2 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={config.showPatientNameInHeader}
-                                onChange={(e) => onConfigChange({ showPatientNameInHeader: e.target.checked })}
-                                className="accent-[#2D5F8B]"
-                              />
-                              <span>{s.showNameInHeader}</span>
-                            </label>
+                            {simAccountConnected && (
+                              <label className="flex items-center gap-2 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={config.showPatientNameInHeader}
+                                  onChange={(e) => onConfigChange({ showPatientNameInHeader: e.target.checked })}
+                                  className="accent-[#2D5F8B]"
+                                />
+                                <span>{s.showNameInHeader}</span>
+                              </label>
+                            )}
 
-                            {simProfileCount >= 2 && (
+                            {simAccountConnected && simProfileCount >= 2 && (
                               <label className="flex items-center gap-2 cursor-pointer">
                                 <input
                                   type="checkbox"
@@ -4402,7 +4488,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               : 'hover:bg-[#244E73] cursor-pointer'
                           }`}
                         >
-                          {savedFeedback ? s.savedBtnLabel : simAccountConnected ? s.saveBtn : s.saveConnectBtn}
+                          {savedFeedback ? s.savedBtnLabel : s.saveBtn}
                         </button>
                         <button
                           type="button"
@@ -4844,7 +4930,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.3.23-beta <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.3.24-beta <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -4902,7 +4988,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               </>
                             ) : config.includeBetaUpdates ? (
                               <div className="text-emerald-500 font-medium">
-                                {s.updateUpToDate('v1.3.23-beta')}
+                                {s.updateUpToDate('v1.3.24-beta')}
                               </div>
                             ) : (
                               <>
@@ -4910,7 +4996,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   {s.updateUpToDateMainOnly('v1.3.0')}
                                 </div>
                                 <div className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}>
-                                  {s.updateBetaAvailableHint('v1.3.23-beta')}
+                                  {s.updateBetaAvailableHint('v1.3.24-beta')}
                                 </div>
                               </>
                             )}
@@ -5403,9 +5489,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           setSavedFeedback(false);
                           setConnectionFeedback(null);
                           onConfigChange({ expandConnectionSection: true });
-                          setFlyoutTab('data');
-                          setWizardStep(2);
-                          setWizardOpen(true);
+                          setFlyoutTab('settings');
+                          setWizardOpen(false);
                         }}
                         className={`px-3.5 py-1.5 rounded-md ${fs.control} font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 cursor-pointer`}
                       >

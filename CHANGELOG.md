@@ -4,6 +4,18 @@
 
 ---
 
+## [1.3.24-beta] - 2026-12-17
+- **Opětovné přihlášení po odhlášení bez restartu aplikace**
+  - `App.HandleLogoutRequested` po odhlášení zastaví dotazování serveru (`_pollTimer.Stop()`), vymaže uložené účty, profily, mezipaměť i aktivní alarmy a místo automatického otevření průvodce přepne hlavní okno do sekce nastavení (`PrepareLoggedOutSettingsView`); widget na hlavním panelu zůstává zašedlý se dvěma pomlčkami (`--`) bez textu „Nepřihlášeno“.
+  - `FlyoutWindow.RenderReading(null, ...)` čistě skryje křivku grafu (`TrendCanvas.Children.Clear()`), predikci, aktuální hodnotu, šipku trendu, deltu, čas v rozmezí, stáří i údaje o senzoru bez jakýchkoliv překryvných tlačítek či výzev k přihlášení.
+  - V sekci účtů v Nastavení se při nulovém počtu připojených účtů zobrazí přímý přihlašovací formulář (`InlineLoginPanel`: e-mail, heslo, region a primární tlačítko **`Přihlásit se`**) spolu se sekundárním tlačítkem **`Spustit průvodce prvním spuštěním`** (`StartWizard(1)`); po úspěšném přihlášení `App.HandleConnectOrAddAccountAsync` okamžitě spustí `_pollTimer.Start()`, obnoví data na kartě *Data* i ve widgetu bez restartu aplikace.
+- **Okno se samo nezavírá při kopírování přihlašovacích údajů**
+  - `FlyoutWindow.IsCredentialInputFocused()` kontroluje fokus klávesnice v polích `EmailBox`, `PasswordBox`, `AddAccountEmailBox` a `AddAccountPasswordBox`; během fokusu v těchto polích události `Deactivated` i `OnExternalInteractionDetected` nezavírají hlavní okno při `Alt+Tab` ani kliknutí do správce hesel. Po přesunu fokusu mimo pole nebo po úspěšném přihlášení (`Keyboard.ClearFocus()`) se chování okna ihned vrací k normálu.
+- **Přesnější texty odložení a přehlednější rozložení tlačítek u alarmů**
+  - Text volby odložení v malém okénku aktivního alarmu (`AlarmSnoozeUntilNormalSub` se zapnutým `TextWrapping="Wrap"`) i popisky banneru nízkého a vysokého alarmu (`AlarmBannerBlinkingSub`, `AlarmBannerSolidSub`) byly aktualizovány a přeloženy do všech 6 jazyků (`cs`, `sk`, `pl`, `en`, `de`, `es`).
+  - V `FlyoutWindow.RenderReading` byly u banneru standardního nízkého i vysokého alarmu přesunuty akční tlačítka (`AlarmBannerActions`) na samostatný řádek pod text (`Grid.Row="1"`, `Grid.ColumnSpan="2"`) a textový blok (`AlarmBannerTextPanel`) dostal plnou šířku banneru (`Grid.ColumnSpan="2"`); prediktivní banner si ponechává tlačítko *Odložit* vpravo.
+  - Do přehledu novinek (`WhatsNewVersionIndex` / `whatsNewEntries`) byl doplněn záznam `1.3.24` ve všech 6 jazycích a nově přidané klíče `BtnSignIn` i `BtnLaunchWizard`.
+
 ## [1.3.23-beta] - 2026-12-19
 - **Podpora více sledovaných osob i více přihlašovacích účtů současně**
   - `AppConfig` odděluje přihlašovací účty (`GlucoseAccount`: `AccountId`, `ProviderType` s hodnotami `LibreLinkUp` a přípravou pro `DexcomShare`, `Username`, `EncryptedPassword` přes DPAPI, `Region`) od jednotlivých sledovaných osob (`GlucoseProfile`: `ProfileId`, `AccountId`, `ExternalPatientId`, `RemoteName`, `NameMode`, `CustomName`, `ShowOnTaskbar`, `DisplayName`), včetně `ActiveProfileId`, `ShowProfileNameInWidget` a automatické migrace dosavadních údajů (`EnsureMigrated` / `SyncLegacyFromPrimaryAccount`).

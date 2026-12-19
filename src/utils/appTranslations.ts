@@ -86,6 +86,8 @@ export interface AppStrings {
   alarmSnoozedTimedBanner: (until: string, rem: number) => string;
   alarmBlinkingBanner: string;
   alarmBannerSolidSub: string;
+  btnSignIn: string;
+  btnLaunchWizard: string;
   predictiveBannerLow: (val: string, unit: string, min: number) => string;
   predictiveBannerHigh: (val: string, unit: string, min: number) => string;
   predictiveBannerSub: string;
@@ -449,15 +451,17 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmLowTitle: 'Alarm nízké glykémie',
     alarmHighTitle: 'Alarm vysoké glykémie',
     snoozeAlarm: 'Odložit',
-    snoozeUntilNormalSub: 'Nebliká při kolísání za prahem; znovu upozorní až po překročení prahu alarmu',
+    snoozeUntilNormalSub: 'Alarm znovu upozorní až po návratu mezi nastavené prahy alarmu a opětovném překročení prahu alarmu',
     snoozeForMin: (m) => `Odložit alarm na ${m} min`,
     btnSnoozeMinutesShort: (m) => `Odložit na ${m} min`,
     snoozeForMinSub: 'Znovu upozorní, pokud hodnota zůstane za prahem alarmu',
     openApp: 'Otevřít LibreBar 11',
     alarmSnoozedUntilNormalBanner: 'Alarm je odložený do dalšího překročení prahu alarmu.',
     alarmSnoozedTimedBanner: (u, r) => `Alarm je aktuálně odložen do ${u} (znovu upozorní za cca ${r} min).`,
-    alarmBlinkingBanner: 'Blikání je aktivní. Vyberte režim odložení nebo klikněte na widget.',
-    alarmBannerSolidSub: 'Výstraha je aktivní (widget svítí). Vyberte režim odložení nebo klikněte na widget.',
+    alarmBlinkingBanner: 'Alarm je aktivní. Odložte jej na nastavenou dobu nebo do opětovného překročení prahu alarmu.',
+    alarmBannerSolidSub: 'Alarm je aktivní (widget svítí). Odložte jej na nastavenou dobu nebo do opětovného překročení prahu alarmu.',
+    btnSignIn: 'Přihlásit se',
+    btnLaunchWizard: 'Spustit průvodce prvním spuštěním',
     predictiveBannerLow: (val, unit, min) => `▽ Predikce nízké glykémie (cca ${val} ${unit} za ${min} min)`,
     predictiveBannerHigh: (val, unit, min) => `△ Predikce vysoké glykémie (cca ${val} ${unit} za ${min} min)`,
     predictiveBannerSub: 'Odložením se upozornění skryje na 30 minut. Při překročení prahu alarmu se zobrazí alarm jako obvykle.',
@@ -646,6 +650,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Přehled změn po aktualizaci',
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.24',
+        bullets: [
+          'Opětovné přihlášení bez restartu: po odhlášení se v Nastavení zobrazí přímý přihlašovací formulář i tlačítko pro ruční spuštění průvodce prvním spuštěním. Karta Data se po odhlášení čistě vyprázdní a widget zůstane neaktivní se dvěma pomlčkami (--); po přihlášení se vše ihned obnoví bez restartu aplikace.',
+          'Bezpečné kopírování přihlašovacích údajů: pokud je kurzor v poli e-mail nebo heslo, hlavní okno se při přepnutí do správce hesel ani při Alt+Tab samo nezavře.',
+          'Srozumitelnější texty a rozložení tlačítek u alarmů: popisky odložení alarmu přesněji popisují opětovné upozornění až po návratu mezi nastavené prahy a u banneru nízkého i vysokého alarmu jsou tlačítka odložení na samostatném řádku pod textem.',
+        ],
+      },
       {
         version: '1.3.23',
         bullets: [
@@ -1027,15 +1039,17 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmLowTitle: 'Alarm nízkej glykémie',
     alarmHighTitle: 'Alarm vysokej glykémie',
     snoozeAlarm: 'Odložiť',
-    snoozeUntilNormalSub: 'Nebliká pri kolísaní za prahom; znova upozorní až po prekročení prahu alarmu',
+    snoozeUntilNormalSub: 'Alarm znova upozorní až po návrate medzi nastavené prahy alarmu a opätovnom prekročení prahu alarmu',
     snoozeForMin: (m) => `Odložiť alarm na ${m} min`,
     btnSnoozeMinutesShort: (m) => `Odložiť na ${m} min`,
     snoozeForMinSub: 'Znova upozorní, ak hodnota zostane za prahom alarmu',
     openApp: 'Otvoriť LibreBar 11',
     alarmSnoozedUntilNormalBanner: 'Alarm je odložený do ďalšieho prekročenia prahu alarmu.',
     alarmSnoozedTimedBanner: (u, r) => `Alarm je odložený do ${u} (znova upozorní o cca ${r} min).`,
-    alarmBlinkingBanner: 'Blikanie je aktívne. Vyberte režim odloženia alebo kliknite na widget.',
-    alarmBannerSolidSub: 'Výstraha je aktívna (widget svieti). Vyberte režim odloženia alebo kliknite na widget.',
+    alarmBlinkingBanner: 'Alarm je aktívny. Odložte ho na nastavený čas alebo do opätovného prekročenia prahu alarmu.',
+    alarmBannerSolidSub: 'Alarm je aktívny (widget svieti). Odložte ho na nastavený čas alebo do opätovného prekročenia prahu alarmu.',
+    btnSignIn: 'Prihlásiť sa',
+    btnLaunchWizard: 'Spustiť sprievodcu prvým spustením',
     predictiveBannerLow: (val, unit, min) => `▽ Predikcia nízkej glykémie (cca ${val} ${unit} za ${min} min)`,
     predictiveBannerHigh: (val, unit, min) => `△ Predikcia vysokej glykémie (cca ${val} ${unit} za ${min} min)`,
     predictiveBannerSub: 'Odložením sa upozornenie skryje na 30 minút. Pri prekročení prahu alarmu sa zobrazí alarm ako obvykle.',
@@ -1225,6 +1239,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.24',
+        bullets: [
+          'Opätovné prihlásenie bez reštartu: po odhlásení sa v Nastaveniach zobrazí priamy prihlasovací formulár aj tlačidlo na ručné spustenie sprievodcu prvým spustením. Karta Dáta sa po odhlásení čisto vyprázdni a widget zostane neaktívny s dvoma pomlčkami (--); po prihlásení sa všetko hneď obnoví bez reštartu aplikácie.',
+          'Bezpečné kopírovanie prihlasovacích údajov: ak je kurzor v poli e-mail alebo heslo, hlavné okno sa pri prepnutí do správcu hesiel ani pri Alt+Tab samo nezavrie.',
+          'Zrozumiteľnejšie texty a rozloženie tlačidiel pri alarmoch: popisky odloženia alarmu presnejšie popisujú opätovné upozornenie až po návrate medzi nastavené prahy a pri banneri nízkeho aj vysokého alarmu sú tlačidlá odloženia na samostatnom riadku pod textom.',
+        ],
+      },
       {
         version: '1.3.23',
         bullets: [
@@ -1606,15 +1628,17 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmLowTitle: 'Alarm niskiej glikemii',
     alarmHighTitle: 'Alarm wysokiej glikemii',
     snoozeAlarm: 'Odłóż',
-    snoozeUntilNormalSub: 'Nie miga przy wahaniach za progiem; ponownie ostrzeże po ponownym przekroczeniu progu alarmu',
+    snoozeUntilNormalSub: 'Alarm ponownie ostrzeże dopiero po powrocie między ustawione progi alarmu i ponownym przekroczeniu progu alarmu',
     snoozeForMin: (m) => `Wycisz alarm na ${m} min`,
     btnSnoozeMinutesShort: (m) => `Wycisz na ${m} min`,
     snoozeForMinSub: 'Ponowi alert, jeśli wartość pozostanie poza progiem alarmu',
     openApp: 'Otwórz LibreBar 11',
     alarmSnoozedUntilNormalBanner: 'Alarm jest odłożony do kolejnego przekroczenia progu alarmu.',
     alarmSnoozedTimedBanner: (u, r) => `Alarm wyciszony do ${u} (przypomnienie za ok. ${r} min).`,
-    alarmBlinkingBanner: 'Miganie jest aktywne. Wybierz tryb wyciszenia lub kliknij widżet.',
-    alarmBannerSolidSub: 'Alert jest aktywny (widżet świeci). Wybierz tryb wyciszenia lub kliknij widżet.',
+    alarmBlinkingBanner: 'Alarm jest aktywny. Wycisz go na ustawiony czas lub do ponownego przekroczenia progu alarmu.',
+    alarmBannerSolidSub: 'Alarm jest aktywny (widżet świeci). Wycisz go na ustawiony czas lub do ponownego przekroczenia progu alarmu.',
+    btnSignIn: 'Zaloguj się',
+    btnLaunchWizard: 'Uruchom kreator pierwszego uruchomienia',
     predictiveBannerLow: (val, unit, min) => `▽ Prognoza niskiej glikemii (ok. ${val} ${unit} za ${min} min)`,
     predictiveBannerHigh: (val, unit, min) => `△ Prognoza wysokiej glikemii (ok. ${val} ${unit} za ${min} min)`,
     predictiveBannerSub: 'Odłożenie ukryje ostrzeżenie na 30 minut. Po przekroczeniu progu alarmu pojawi się alarm jak zwykle.',
@@ -1804,6 +1828,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.24',
+        bullets: [
+          'Ponowne logowanie bez restartu: po wylogowaniu w Ustawieniach pojawia się formularz logowania oraz przycisk uruchamiający kreator pierwszego uruchomienia. Karta Dane zostaje wyczyszczona, a widżet pokazuje dwie kreski (--); po zalogowaniu wszystko od razu wraca bez restartu aplikacji.',
+          'Wygodne kopiowanie danych logowania: gdy kursor znajduje się w polu e-mail lub hasło, główne okno nie zamyka się przy przełączeniu do menedżera haseł ani przy Alt+Tab.',
+          'Czytelniejsze opisy i układ przycisków alarmów: komunikaty wyciszenia precyzyjnie wyjaśniają ponowne ostrzeżenie po powrocie między progi, a w banerze niskiego i wysokiego alarmu przyciski są teraz w osobnym wierszu pod opisem.',
+        ],
+      },
       {
         version: '1.3.23',
         bullets: [
@@ -2185,15 +2217,17 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmLowTitle: 'Low glucose alarm',
     alarmHighTitle: 'High glucose alarm',
     snoozeAlarm: 'Snooze',
-    snoozeUntilNormalSub: 'Stays snoozed across threshold fluctuations; re-alerts after crossing back and exceeding again',
+    snoozeUntilNormalSub: 'The alarm will alert again only after returning between the configured alarm thresholds and crossing a threshold again',
     snoozeForMin: (m) => `Snooze alarm for ${m} min`,
     btnSnoozeMinutesShort: (m) => `Snooze ${m} min`,
     snoozeForMinSub: 'Alerts again if reading remains past the alarm threshold',
     openApp: 'Open LibreBar 11',
     alarmSnoozedUntilNormalBanner: 'Alarm is snoozed until the next alarm threshold crossing.',
     alarmSnoozedTimedBanner: (u, r) => `Alarm snoozed until ${u} (alerts again in ~${r} min).`,
-    alarmBlinkingBanner: 'Flashing is active. Choose a snooze mode or click the widget.',
-    alarmBannerSolidSub: 'Alert is active (widget is lit). Choose a snooze mode or click the widget.',
+    alarmBlinkingBanner: 'Alarm is active. Snooze it for the configured duration or until an alarm threshold is crossed again.',
+    alarmBannerSolidSub: 'Alarm is active (widget is lit). Snooze it for the configured duration or until an alarm threshold is crossed again.',
+    btnSignIn: 'Sign in',
+    btnLaunchWizard: 'Run setup wizard',
     predictiveBannerLow: (val, unit, min) => `▽ Low glucose prediction (approx. ${val} ${unit} in ${min} min)`,
     predictiveBannerHigh: (val, unit, min) => `△ High glucose prediction (approx. ${val} ${unit} in ${min} min)`,
     predictiveBannerSub: 'Snoozing hides this warning for 30 minutes. If an alarm threshold is crossed, the standard alarm triggers as usual.',
@@ -2383,6 +2417,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Update highlights',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.24',
+        bullets: [
+          'Sign in again without restarting: after logging out, Settings shows an inline login form alongside a button to launch the setup wizard on demand. The Data tab clears cleanly and the widget stays inactive with dashes (--); signing back in immediately resumes live data without restarting.',
+          'Safer credential copy-paste: while the email or password field has keyboard focus, the main window stays open when switching to a password manager or pressing Alt+Tab.',
+          'Clearer alarm copy and banner layout: snooze descriptions now clearly explain re-alerting after returning between thresholds, and action buttons on low/high alarm banners sit on their own row beneath the full-width description.',
+        ],
+      },
       {
         version: '1.3.23',
         bullets: [
@@ -2764,15 +2806,17 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmLowTitle: 'Niedrig-Alarm',
     alarmHighTitle: 'Hoch-Alarm',
     snoozeAlarm: 'Schlummern',
-    snoozeUntilNormalSub: 'Bleibt bei Schwankungen jenseits der Schwelle pausiert; erinnert erst nach erneutem Überschreiten',
+    snoozeUntilNormalSub: 'Der Alarm meldet sich erst wieder, wenn der Wert zwischen die eingestellten Alarmschwellen zurückkehrt und erneut überschritten wird',
     snoozeForMin: (m) => `Alarm für ${m} Min. schlummern`,
     btnSnoozeMinutesShort: (m) => `${m} Min. schlummern`,
     snoozeForMinSub: 'Erinnert erneut, falls der Wert jenseits der Alarmschwelle bleibt',
     openApp: 'LibreBar 11 öffnen',
     alarmSnoozedUntilNormalBanner: 'Alarm ist bis zum nächsten Überschreiten der Alarmschwelle pausiert.',
     alarmSnoozedTimedBanner: (u, r) => `Alarm pausiert bis ${u} (erneut in ca. ${r} Min.).`,
-    alarmBlinkingBanner: 'Blinken ist aktiv. Schlummermodus wählen oder Widget anklicken.',
-    alarmBannerSolidSub: 'Alarm ist aktiv (Widget leuchtet). Schlummermodus wählen oder Widget anklicken.',
+    alarmBlinkingBanner: 'Alarm ist aktiv. Stellen Sie ihn für die eingestellte Dauer oder bis zum erneuten Überschreiten der Alarmschwelle stumm.',
+    alarmBannerSolidSub: 'Alarm ist aktiv (Widget leuchtet). Stellen Sie ihn für die eingestellte Dauer oder bis zum erneuten Überschreiten der Alarmschwelle stumm.',
+    btnSignIn: 'Anmelden',
+    btnLaunchWizard: 'Einrichtungsassistent starten',
     predictiveBannerLow: (val, unit, min) => `▽ Vorhersage niedriger Glukose (ca. ${val} ${unit} in ${min} Min.)`,
     predictiveBannerHigh: (val, unit, min) => `△ Vorhersage hoher Glukose (ca. ${val} ${unit} in ${min} Min.)`,
     predictiveBannerSub: 'Durch Schlummern wird dieser Hinweis für 30 Minuten ausgeblendet. Bei Überschreiten einer Alarmschwelle erscheint der Alarm wie gewohnt.',
@@ -2961,6 +3005,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Übersicht der Neuerungen',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.24',
+        bullets: [
+          'Erneute Anmeldung ohne Neustart: Nach dem Abmelden zeigt die Einstellungsansicht direkt ein Anmeldeformular sowie eine Schaltfläche zum Starten des Einrichtungsassistenten. Der Tab Daten wird geleert und das Widget zeigt Bindestriche (--); nach dem Anmelden laufen die Live-Daten sofort weiter.',
+          'Sicheres Kopieren von Zugangsdaten: Solange der Fokus im E-Mail- oder Passwortfeld liegt, schließt sich das Hauptfenster beim Wechsel zum Passwortmanager oder per Alt+Tab nicht.',
+          'Klarere Alarmtexte und Schaltflächenanordnung: Die Schlummerhinweise beschreiben die erneute Meldung nach Rückkehr zwischen die Schwellen nun präzise, und die Schaltflächen im Niedrig-/Hoch-Alarmbanner stehen in einer eigenen Zeile unter dem Beschreibungstext.',
+        ],
+      },
       {
         version: '1.3.23',
         bullets: [
@@ -3342,15 +3394,17 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     alarmLowTitle: 'Alarma de glucosa baja',
     alarmHighTitle: 'Alarma de glucosa alta',
     snoozeAlarm: 'Posponer',
-    snoozeUntilNormalSub: 'Permanece pospuesta ante fluctuaciones; vuelve a avisar tras cruzar y superar de nuevo el umbral',
+    snoozeUntilNormalSub: 'La alarma volverá a avisar solo después de regresar entre los umbrales configurados y volver a superarlos',
     snoozeForMin: (m) => `Posponer alarma ${m} min`,
     btnSnoozeMinutesShort: (m) => `Posponer ${m} min`,
     snoozeForMinSub: 'Volverá a avisar si la lectura sigue superando el umbral de alarma',
     openApp: 'Abrir LibreBar 11',
     alarmSnoozedUntilNormalBanner: 'Alarma pospuesta hasta la próxima superación del umbral de alarma.',
     alarmSnoozedTimedBanner: (u, r) => `Alarma pospuesta hasta las ${u} (aviso en ~${r} min).`,
-    alarmBlinkingBanner: 'Parpadeo activo. Elige cómo posponer o pulsa el widget.',
-    alarmBannerSolidSub: 'La alerta está activa (widget iluminado). Elige cómo posponer o pulsa el widget.',
+    alarmBlinkingBanner: 'La alarma está activa. Pospóngala durante el tiempo configurado o hasta que se vuelva a superar un umbral.',
+    alarmBannerSolidSub: 'La alarma está activa (widget iluminado). Pospóngala durante el tiempo configurado o hasta que se vuelva a superar un umbral.',
+    btnSignIn: 'Iniciar sesión',
+    btnLaunchWizard: 'Ejecutar asistente inicial',
     predictiveBannerLow: (val, unit, min) => `▽ Predicción de glucosa baja (aprox. ${val} ${unit} en ${min} min)`,
     predictiveBannerHigh: (val, unit, min) => `△ Predicción de glucosa alta (aprox. ${val} ${unit} en ${min} min)`,
     predictiveBannerSub: 'Al posponer, el aviso se ocultará durante 30 minutos. Si se supera un umbral de alarma, sonará la alarma habitual.',
@@ -3539,6 +3593,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.24',
+        bullets: [
+          'Volver a iniciar sesión sin reiniciar: tras cerrar sesión, Ajustes muestra el formulario de inicio de sesión directo y un botón para abrir el asistente inicial. La pestaña Datos se limpia y el widget queda inactivo con guiones (--); al volver a acceder todo se reanuda al instante.',
+          'Copia segura de credenciales: mientras el campo de correo o contraseña tiene el foco, la ventana principal no se cierra al cambiar al gestor de contraseñas ni con Alt+Tab.',
+          'Textos y diseño de alarmas más claros: las descripciones de posposición explican mejor el nuevo aviso tras volver entre los umbrales y los botones del banner de alarma baja/alta pasan a una fila propia bajo el texto.',
+        ],
+      },
       {
         version: '1.3.23',
         bullets: [
