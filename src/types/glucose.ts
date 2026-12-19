@@ -51,6 +51,27 @@ export interface LibreSession {
   connections: Array<{ patientId: string; name: string }>;
 }
 
+export type GlucoseProviderType = 'librelinkup' | 'dexcom_share';
+
+export type ProfileNameMode = 'from_server' | 'custom';
+
+export interface GlucoseAccount {
+  accountId: string;
+  providerType: GlucoseProviderType;
+  username: string;
+  region: string;
+}
+
+export interface GlucoseProfile {
+  profileId: string;
+  accountId: string;
+  externalPatientId: string;
+  remoteName: string;
+  nameMode: ProfileNameMode;
+  customName: string;
+  showOnTaskbar: boolean;
+}
+
 export interface SensorMeta {
   serial: string;
   daysActive: number;
@@ -89,6 +110,7 @@ export interface WindowsAppConfig {
   showDeltaInTaskbar: boolean;
   showAgeInTaskbar: boolean;
   showPatientNameInHeader: boolean;
+  showProfileNameInWidget?: boolean;
   blinkOnAlarm: boolean;
   alarmVisualMode: AlarmVisualMode;
   enablePredictiveAlarms: boolean;

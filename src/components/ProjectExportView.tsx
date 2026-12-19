@@ -115,8 +115,8 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             <div className="text-xs font-mono text-cyan-700 font-semibold">KROK 3 · LIBRELINKUP ÚČET</div>
             <div className="text-sm font-medium text-slate-900 mt-1">Připojte sledování</div>
             <p className="text-xs text-slate-600 mt-2 leading-relaxed">
-              Po spuštění <span className="font-mono">.exe</span> zadejte e-mail a heslo účtu{' '}
-              <em>LibreLinkUP (účet sledujícího)</em>. Heslo se uloží šifrovaně přes Windows DPAPI.
+              Po spuštění <span className="font-mono">.exe</span> zadejte přihlašovací údaje účtu{' '}
+              <em>LibreLinkUP (účet sledujícího)</em>. Lze připojit více sledovaných osob i více účtů současně (hesla se ukládají šifrovaně přes Windows DPAPI).
             </p>
           </div>
         </div>

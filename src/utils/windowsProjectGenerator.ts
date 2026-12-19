@@ -86,7 +86,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar 11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre via LibreLinkUP</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.22-beta</Version>
+    <Version>1.3.23-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -98,12 +98,14 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.22.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.23.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
   const appConfigCs = `using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -124,11 +126,90 @@ namespace LibreBar11.Models
     public enum TrendArrowMode { Official, Extended }
     public enum AlarmVisualMode { Blink = 0, Solid = 1 }
     public enum PredictiveThresholdSource { AlarmThresholds = 0, TargetRange = 1 }
+    public enum GlucoseProviderType { LibreLinkUp = 0, DexcomShare = 1 }
+    public enum ProfileNameMode { FromServer = 0, Custom = 1 }
+
+    public sealed class GlucoseAccount
+    {
+        public string AccountId { get; set; } = Guid.NewGuid().ToString("D");
+        public GlucoseProviderType ProviderType { get; set; } = GlucoseProviderType.LibreLinkUp;
+        public string Username { get; set; } = string.Empty;
+        public string EncryptedPasswordBase64 { get; set; } = string.Empty;
+        public string Region { get; set; } = "auto";
+
+        public string GetPassword() => AppConfig.UnprotectPasswordBase64(EncryptedPasswordBase64);
+
+        public void SetPassword(string plainPassword)
+        {
+            EncryptedPasswordBase64 = AppConfig.ProtectPasswordBase64(plainPassword);
+        }
+
+        public GlucoseAccount Clone() => new GlucoseAccount
+        {
+            AccountId = AccountId,
+            ProviderType = ProviderType,
+            Username = Username,
+            EncryptedPasswordBase64 = EncryptedPasswordBase64,
+            Region = Region
+        };
+    }
+
+    public sealed class GlucoseProfile
+    {
+        public string ProfileId { get; set; } = Guid.NewGuid().ToString("D");
+        public string AccountId { get; set; } = string.Empty;
+        public string ExternalPatientId { get; set; } = string.Empty;
+        public string RemoteName { get; set; } = string.Empty;
+        public ProfileNameMode NameMode { get; set; } = ProfileNameMode.FromServer;
+        public string CustomName { get; set; } = string.Empty;
+        public bool ShowOnTaskbar { get; set; } = true;
+
+        [JsonIgnore]
+        public string DisplayName
+        {
+            get
+            {
+                if (NameMode == ProfileNameMode.Custom && !string.IsNullOrWhiteSpace(CustomName))
+                    return CustomName.Trim();
+                if (!string.IsNullOrWhiteSpace(RemoteName))
+                    return RemoteName.Trim();
+                if (!string.IsNullOrWhiteSpace(CustomName))
+                    return CustomName.Trim();
+                return string.Empty;
+            }
+        }
+
+        public string GetDisplayName(string? fallbackUsername)
+        {
+            string dn = DisplayName;
+            if (!string.IsNullOrWhiteSpace(dn))
+                return dn;
+            if (!string.IsNullOrWhiteSpace(fallbackUsername))
+                return fallbackUsername.Trim();
+            return "Libre 2+";
+        }
+
+        public GlucoseProfile Clone() => new GlucoseProfile
+        {
+            ProfileId = ProfileId,
+            AccountId = AccountId,
+            ExternalPatientId = ExternalPatientId,
+            RemoteName = RemoteName,
+            NameMode = NameMode,
+            CustomName = CustomName,
+            ShowOnTaskbar = ShowOnTaskbar
+        };
+    }
 
     public sealed class AppConfig
     {
         private bool _hasExplicitLeadMinutes;
         private int _predictiveLeadMinutes = ${predLeadSafe};
+
+        public List<GlucoseAccount> Accounts { get; set; } = new();
+        public List<GlucoseProfile> Profiles { get; set; } = new();
+        public string ActiveProfileId { get; set; } = string.Empty;
+        public bool ShowProfileNameInWidget { get; set; } = false;
 
         public string Email { get; set; } = string.Empty;
         public string EncryptedPasswordBase64 { get; set; } = string.Empty;
@@ -233,6 +314,10 @@ namespace LibreBar11.Models
 
         public void CopyFrom(AppConfig src)
         {
+            Accounts = src.Accounts != null ? src.Accounts.Select(a => a.Clone()).ToList() : new List<GlucoseAccount>();
+            Profiles = src.Profiles != null ? src.Profiles.Select(p => p.Clone()).ToList() : new List<GlucoseProfile>();
+            ActiveProfileId = src.ActiveProfileId ?? string.Empty;
+            ShowProfileNameInWidget = src.ShowProfileNameInWidget;
             Email = src.Email;
             EncryptedPasswordBase64 = src.EncryptedPasswordBase64;
             Region = src.Region;
@@ -298,14 +383,14 @@ namespace LibreBar11.Models
             ExpandAboutLinksSection = src.ExpandAboutLinksSection;
         }
 
-        public string GetPassword()
+        public static string UnprotectPasswordBase64(string? encryptedBase64)
         {
-            if (string.IsNullOrWhiteSpace(EncryptedPasswordBase64))
+            if (string.IsNullOrWhiteSpace(encryptedBase64))
                 return string.Empty;
             byte[]? plain = null;
             try
             {
-                byte[] encrypted = Convert.FromBase64String(EncryptedPasswordBase64);
+                byte[] encrypted = Convert.FromBase64String(encryptedBase64);
                 plain = DpapiHelper.Unprotect(encrypted);
                 return Encoding.UTF8.GetString(plain);
             }
@@ -320,24 +405,155 @@ namespace LibreBar11.Models
             }
         }
 
-        public void SetPassword(string plainPassword)
+        public static string ProtectPasswordBase64(string? plainPassword)
         {
             if (string.IsNullOrEmpty(plainPassword))
-            {
-                EncryptedPasswordBase64 = string.Empty;
-                return;
-            }
+                return string.Empty;
             byte[] plain = Encoding.UTF8.GetBytes(plainPassword);
             try
             {
                 byte[] encrypted = DpapiHelper.Protect(plain);
-                EncryptedPasswordBase64 = Convert.ToBase64String(encrypted);
+                return Convert.ToBase64String(encrypted);
             }
             finally
             {
                 CryptographicOperations.ZeroMemory(plain);
             }
         }
+
+        public string GetPassword() => UnprotectPasswordBase64(EncryptedPasswordBase64);
+
+        public void SetPassword(string plainPassword)
+        {
+            EncryptedPasswordBase64 = ProtectPasswordBase64(plainPassword);
+        }
+
+        public void EnsureMigrated()
+        {
+            if (Accounts == null) Accounts = new List<GlucoseAccount>();
+            if (Profiles == null) Profiles = new List<GlucoseProfile>();
+
+            if (Accounts.Count == 0 && !string.IsNullOrWhiteSpace(Email) && !string.IsNullOrWhiteSpace(EncryptedPasswordBase64))
+            {
+                var acc = new GlucoseAccount
+                {
+                    AccountId = Guid.NewGuid().ToString("D"),
+                    ProviderType = GlucoseProviderType.LibreLinkUp,
+                    Username = Email.Trim(),
+                    EncryptedPasswordBase64 = EncryptedPasswordBase64,
+                    Region = string.IsNullOrWhiteSpace(Region) ? "auto" : Region.Trim()
+                };
+                Accounts.Add(acc);
+
+                var prof = new GlucoseProfile
+                {
+                    ProfileId = Guid.NewGuid().ToString("D"),
+                    AccountId = acc.AccountId,
+                    ExternalPatientId = string.Empty,
+                    RemoteName = string.Empty,
+                    NameMode = ProfileNameMode.FromServer,
+                    CustomName = string.Empty,
+                    ShowOnTaskbar = true
+                };
+                Profiles.Add(prof);
+                ActiveProfileId = prof.ProfileId;
+            }
+
+            foreach (var acc in Accounts)
+            {
+                if (string.IsNullOrWhiteSpace(acc.AccountId))
+                    acc.AccountId = Guid.NewGuid().ToString("D");
+                if (string.IsNullOrWhiteSpace(acc.Region))
+                    acc.Region = "auto";
+            }
+
+            // Remove orphan profiles referencing missing accounts
+            var validAccountIds = new HashSet<string>(Accounts.Select(a => a.AccountId), StringComparer.OrdinalIgnoreCase);
+            Profiles.RemoveAll(p => string.IsNullOrWhiteSpace(p.AccountId) || !validAccountIds.Contains(p.AccountId));
+
+            foreach (var prof in Profiles)
+            {
+                if (string.IsNullOrWhiteSpace(prof.ProfileId))
+                    prof.ProfileId = Guid.NewGuid().ToString("D");
+                var ownerAcc = Accounts.FirstOrDefault(a => string.Equals(a.AccountId, prof.AccountId, StringComparison.OrdinalIgnoreCase));
+                if (ownerAcc != null && ownerAcc.ProviderType == GlucoseProviderType.DexcomShare)
+                {
+                    prof.RemoteName = string.Empty;
+                    prof.NameMode = ProfileNameMode.Custom;
+                }
+            }
+
+            if (Profiles.Count > 0)
+            {
+                if (string.IsNullOrWhiteSpace(ActiveProfileId) ||
+                    !Profiles.Any(p => string.Equals(p.ProfileId, ActiveProfileId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    ActiveProfileId = Profiles[0].ProfileId;
+                }
+
+                if (!Profiles.Any(p => p.ShowOnTaskbar))
+                {
+                    Profiles[0].ShowOnTaskbar = true;
+                }
+            }
+            else
+            {
+                ActiveProfileId = string.Empty;
+            }
+
+            SyncLegacyFromPrimaryAccount();
+        }
+
+        public void SyncLegacyFromPrimaryAccount()
+        {
+            if (Accounts != null && Accounts.Count > 0)
+            {
+                var primary = Accounts.FirstOrDefault(a => a.ProviderType == GlucoseProviderType.LibreLinkUp) ?? Accounts[0];
+                Email = primary.Username ?? string.Empty;
+                EncryptedPasswordBase64 = primary.EncryptedPasswordBase64 ?? string.Empty;
+                Region = string.IsNullOrWhiteSpace(primary.Region) ? "auto" : primary.Region;
+            }
+            else
+            {
+                Email = string.Empty;
+                EncryptedPasswordBase64 = string.Empty;
+            }
+        }
+
+        public GlucoseProfile? GetActiveProfile()
+        {
+            if (Profiles == null || Profiles.Count == 0) return null;
+            return Profiles.FirstOrDefault(p => string.Equals(p.ProfileId, ActiveProfileId, StringComparison.OrdinalIgnoreCase))
+                ?? Profiles[0];
+        }
+
+        public GlucoseAccount? GetAccountForProfile(GlucoseProfile? profile)
+        {
+            if (profile == null || Accounts == null) return null;
+            return Accounts.FirstOrDefault(a => string.Equals(a.AccountId, profile.AccountId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public List<GlucoseProfile> GetVisibleTaskbarProfiles()
+        {
+            if (Profiles == null || Profiles.Count == 0) return new List<GlucoseProfile>();
+            var visible = Profiles.Where(p => p.ShowOnTaskbar).ToList();
+            if (visible.Count == 0)
+            {
+                Profiles[0].ShowOnTaskbar = true;
+                visible.Add(Profiles[0]);
+            }
+            return visible;
+        }
+
+        public bool HasAnyCredentials()
+        {
+            if (Accounts != null && Accounts.Count > 0)
+                return Accounts.Any(a => !string.IsNullOrWhiteSpace(a.Username) && !string.IsNullOrWhiteSpace(a.EncryptedPasswordBase64));
+            return !string.IsNullOrWhiteSpace(Email) && !string.IsNullOrWhiteSpace(EncryptedPasswordBase64);
+        }
+
+        public bool HasLibreLinkUpAccounts() => Accounts != null && Accounts.Any(a => a.ProviderType == GlucoseProviderType.LibreLinkUp);
+        public bool HasDexcomAccounts() => Accounts != null && Accounts.Any(a => a.ProviderType == GlucoseProviderType.DexcomShare);
 
         public static int? ParseLegacyMonitorTargetNumber(string? raw)
         {
@@ -403,6 +619,7 @@ namespace LibreBar11.Models
                 {
                     string json = File.ReadAllText(sourcePath, Encoding.UTF8);
                     var loaded = JsonSerializer.Deserialize<AppConfig>(json) ?? new AppConfig();
+                    loaded.EnsureMigrated();
                     loaded.ClampValues();
                     if (string.IsNullOrWhiteSpace(loaded.LastSeenWhatsNewVersion) &&
                         !string.IsNullOrWhiteSpace(loaded.LastSeenChangelogVersion))
@@ -413,8 +630,7 @@ namespace LibreBar11.Models
                             : loaded.LastSeenChangelogVersion.Trim();
                     }
                     if (!json.Contains("HasCompletedOnboarding", StringComparison.OrdinalIgnoreCase) &&
-                        !string.IsNullOrWhiteSpace(loaded.Email) &&
-                        !string.IsNullOrWhiteSpace(loaded.EncryptedPasswordBase64))
+                        loaded.HasAnyCredentials())
                     {
                         loaded.HasCompletedOnboarding = true;
                     }
@@ -432,6 +648,7 @@ namespace LibreBar11.Models
 
         public void Save()
         {
+            SyncLegacyFromPrimaryAccount();
             ClampValues();
             Directory.CreateDirectory(ConfigDir);
             var options = new JsonSerializerOptions { WriteIndented = true };
@@ -1010,6 +1227,19 @@ namespace LibreBar11.Services
             _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36");
         }
 
+        public sealed class LluConnectionInfo
+        {
+            public string PatientId { get; init; } = string.Empty;
+            public string FirstName { get; init; } = string.Empty;
+        }
+
+        public sealed class LluBatchFetchResult
+        {
+            public List<LluConnectionInfo> Connections { get; } = new();
+            public Dictionary<string, GlucoseReading> ReadingsByPatientId { get; } = new(StringComparer.OrdinalIgnoreCase);
+            public Dictionary<string, Exception> ErrorsByPatientId { get; } = new(StringComparer.OrdinalIgnoreCase);
+        }
+
         public void ResetSession()
         {
             _token = string.Empty;
@@ -1188,13 +1418,11 @@ namespace LibreBar11.Services
             _accountIdHash = ComputeSha256Hex(userId);
         }
 
-        public async Task<GlucoseReading> FetchLatestAsync(string email, string password, string region, int sensorDurationDays = 15)
+        public async Task<LluBatchFetchResult> DiscoverAndFetchAllAsync(string email, string password, string region, int sensorDurationDays = 15)
         {
             int validDurationDays = sensorDurationDays == 14 ? 14 : 15;
+            var batch = new LluBatchFetchResult();
             JsonDocument? connDoc = null;
-            JsonDocument? graphDoc = null;
-            string patientName = "Libre 2+";
-            JsonElement first = default;
 
             for (int attempt = 0; attempt < 2; attempt++)
             {
@@ -1221,19 +1449,58 @@ namespace LibreBar11.Services
                         connArray.GetArrayLength() == 0)
                         throw new InvalidOperationException(L.T("ErrNoConn"));
 
-                    first = connArray[0];
-                    string patientId = first.GetProperty("patientId").GetString() ?? string.Empty;
-                    patientName = first.TryGetProperty("firstName", out var fn) ? (fn.GetString() ?? "Libre 2+") : "Libre 2+";
-
-                    graphDoc?.Dispose();
-                    graphDoc = await SendForJsonAsync(() =>
+                    var rawList = new List<(string PatientId, string FirstName, JsonElement ConnEl)>();
+                    foreach (var el in connArray.EnumerateArray())
                     {
-                        var req = new HttpRequestMessage(HttpMethod.Get, $"{_baseUrl}/llu/connections/{Uri.EscapeDataString(patientId)}/graph");
-                        req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {_token}");
-                        req.Headers.TryAddWithoutValidation("Account-Id", _accountIdHash);
-                        return req;
-                    }, throwOnUnauthorized: true);
-                    ValidateApiStatus(graphDoc.RootElement, requireStatusProperty: false);
+                        string pid = el.TryGetProperty("patientId", out var pidEl) ? (pidEl.GetString() ?? string.Empty) : string.Empty;
+                        if (string.IsNullOrWhiteSpace(pid)) continue;
+                        string fn = el.TryGetProperty("firstName", out var fnEl) ? (fnEl.GetString() ?? string.Empty) : string.Empty;
+                        rawList.Add((pid, fn, el));
+                    }
+
+                    if (rawList.Count == 0)
+                        throw new InvalidOperationException(L.T("ErrNoConn"));
+
+                    foreach (var item in rawList)
+                    {
+                        batch.Connections.Add(new LluConnectionInfo
+                        {
+                            PatientId = item.PatientId,
+                            FirstName = item.FirstName
+                        });
+                    }
+
+                    foreach (var item in rawList)
+                    {
+                        JsonDocument? graphDoc = null;
+                        try
+                        {
+                            graphDoc = await SendForJsonAsync(() =>
+                            {
+                                var req = new HttpRequestMessage(HttpMethod.Get, $"{_baseUrl}/llu/connections/{Uri.EscapeDataString(item.PatientId)}/graph");
+                                req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {_token}");
+                                req.Headers.TryAddWithoutValidation("Account-Id", _accountIdHash);
+                                return req;
+                            }, throwOnUnauthorized: true);
+                            ValidateApiStatus(graphDoc.RootElement, requireStatusProperty: false);
+
+                            string displayFallback = string.IsNullOrWhiteSpace(item.FirstName) ? "Libre 2+" : item.FirstName;
+                            var reading = ParseGraphReading(graphDoc.RootElement, item.ConnEl, displayFallback, validDurationDays);
+                            batch.ReadingsByPatientId[item.PatientId] = reading;
+                        }
+                        catch (UnauthorizedSessionException)
+                        {
+                            throw;
+                        }
+                        catch (Exception ex)
+                        {
+                            batch.ErrorsByPatientId[item.PatientId] = ex;
+                        }
+                        finally
+                        {
+                            graphDoc?.Dispose();
+                        }
+                    }
 
                     break;
                 }
@@ -1241,27 +1508,31 @@ namespace LibreBar11.Services
                 {
                     connDoc?.Dispose();
                     connDoc = null;
-                    graphDoc?.Dispose();
-                    graphDoc = null;
+                    batch.Connections.Clear();
+                    batch.ReadingsByPatientId.Clear();
+                    batch.ErrorsByPatientId.Clear();
                     ResetSession();
                 }
                 catch (UnauthorizedSessionException)
                 {
                     connDoc?.Dispose();
-                    graphDoc?.Dispose();
                     throw new InvalidOperationException(L.T("ErrNetworkConnection"));
                 }
             }
 
-            try
-            {
-            var dataEl = graphDoc!.RootElement.GetProperty("data");
+            connDoc?.Dispose();
+            return batch;
+        }
+
+        private static GlucoseReading ParseGraphReading(JsonElement graphRoot, JsonElement fallbackConnEl, string patientName, int validDurationDays)
+        {
+            var dataEl = graphRoot.GetProperty("data");
             var connectionEl = dataEl.GetProperty("connection");
 
             JsonElement currentEl;
             if (!connectionEl.TryGetProperty("glucoseMeasurement", out currentEl) &&
                 !connectionEl.TryGetProperty("glucoseItem", out currentEl) &&
-                !first.TryGetProperty("glucoseMeasurement", out currentEl))
+                !fallbackConnEl.TryGetProperty("glucoseMeasurement", out currentEl))
             {
                 throw new InvalidOperationException(L.T("ErrWarmup"));
             }
@@ -1380,12 +1651,19 @@ namespace LibreBar11.Services
             reading.UpdateDeltaFromHistory();
             reading.UpdateEffectiveTrend(TrendArrowMode.Official, 15, validDurationDays);
             return reading;
-            }
-            finally
-            {
-                connDoc?.Dispose();
-                graphDoc?.Dispose();
-            }
+        }
+
+        public async Task<GlucoseReading> FetchLatestAsync(string email, string password, string region, int sensorDurationDays = 15)
+        {
+            var batch = await DiscoverAndFetchAllAsync(email, password, region, sensorDurationDays);
+            if (batch.Connections.Count == 0)
+                throw new InvalidOperationException(L.T("ErrNoConn"));
+            string firstId = batch.Connections[0].PatientId;
+            if (batch.ReadingsByPatientId.TryGetValue(firstId, out var firstReading))
+                return firstReading;
+            if (batch.ErrorsByPatientId.TryGetValue(firstId, out var firstErr))
+                throw firstErr;
+            throw new InvalidOperationException(L.T("ErrWarmup"));
         }
 
         public void Dispose() => _http.Dispose();
@@ -1449,7 +1727,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.22-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.23-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -1457,7 +1735,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateDownloadHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.22-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.23-beta");
             return client;
         }
 
@@ -3703,7 +3981,8 @@ namespace LibreBar11.Services
             out int physTop,
             out int physWidth,
             out int physHeight,
-            out double tbScale)
+            out double tbScale,
+            int siblingOffsetPhysPx = 0)
         {
             physLeft = 0;
             physTop = 0;
@@ -3777,12 +4056,12 @@ namespace LibreBar11.Services
 
                 int clampedRightPhys = (int)Math.Round(Math.Clamp(rightOffsetPx, 0, 7680) * tbScale);
                 int minLeftPhys = rect.Left + (int)Math.Round(4.0 * tbScale);
-                physLeft = Math.Max(minLeftPhys, anchorLeftPhys - clampedRightPhys - physWidth);
+                physLeft = Math.Max(minLeftPhys, anchorLeftPhys - clampedRightPhys - siblingOffsetPhysPx - physWidth);
             }
             else
             {
                 int clampedLeftPhys = (int)Math.Round(Math.Clamp(leftOffsetPx, 0, 7680) * tbScale);
-                physLeft = rect.Left + clampedLeftPhys;
+                physLeft = rect.Left + clampedLeftPhys + siblingOffsetPhysPx;
             }
 
             if (window is TaskbarWidgetWindow tw)
@@ -3799,7 +4078,7 @@ namespace LibreBar11.Services
             return true;
         }
 
-        public static void PrePositionForTaskbar(Window window, IntPtr taskbarHwnd, TaskbarAlignment alignment, int leftOffsetPx, int rightOffsetPx)
+        public static void PrePositionForTaskbar(Window window, IntPtr taskbarHwnd, TaskbarAlignment alignment, int leftOffsetPx, int rightOffsetPx, int siblingOffsetPhysPx = 0)
         {
             if (taskbarHwnd == IntPtr.Zero)
                 taskbarHwnd = FindWindow("Shell_TrayWnd", null);
@@ -3809,7 +4088,7 @@ namespace LibreBar11.Services
                 ? tw.TargetMonitorHandle
                 : MonitorFromWindow(taskbarHwnd, MONITOR_DEFAULTTONEAREST);
 
-            if (TryComputeTaskbarAnchorPhysicalPosition(window, taskbarHwnd, targetMon, alignment, leftOffsetPx, rightOffsetPx, out int physLeft, out int physTop, out int physWidth, out int physHeight, out double _))
+            if (TryComputeTaskbarAnchorPhysicalPosition(window, taskbarHwnd, targetMon, alignment, leftOffsetPx, rightOffsetPx, out int physLeft, out int physTop, out int physWidth, out int physHeight, out double _, siblingOffsetPhysPx))
             {
                 uint sysDpi = GetDpiForSystem();
                 double sysScale = sysDpi > 0 ? sysDpi / 96.0 : 1.0;
@@ -3831,7 +4110,7 @@ namespace LibreBar11.Services
             }
         }
 
-        public static void AnchorToTaskbar(Window window, IntPtr taskbarHwnd, TaskbarAlignment alignment, int leftOffsetPx, int rightOffsetPx, bool allowReshowFallback = true)
+        public static void AnchorToTaskbar(Window window, IntPtr taskbarHwnd, TaskbarAlignment alignment, int leftOffsetPx, int rightOffsetPx, bool allowReshowFallback = true, int siblingOffsetPhysPx = 0)
         {
             if (taskbarHwnd == IntPtr.Zero)
                 taskbarHwnd = ResolveTaskbarForWindow(window, IntPtr.Zero);
@@ -3841,7 +4120,7 @@ namespace LibreBar11.Services
                 ? tw.TargetMonitorHandle
                 : MonitorFromWindow(taskbarHwnd, MONITOR_DEFAULTTONEAREST);
 
-            if (!TryComputeTaskbarAnchorPhysicalPosition(window, taskbarHwnd, targetMon, alignment, leftOffsetPx, rightOffsetPx, out int physLeft, out int physTop, out int physWidth, out int physHeight, out double _))
+            if (!TryComputeTaskbarAnchorPhysicalPosition(window, taskbarHwnd, targetMon, alignment, leftOffsetPx, rightOffsetPx, out int physLeft, out int physTop, out int physWidth, out int physHeight, out double _, siblingOffsetPhysPx))
                 return;
 
             var handle = new WindowInteropHelper(window).Handle;
@@ -4149,6 +4428,7 @@ namespace LibreBar11.Services
             BorderBrush="#3F495A">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
             <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#10B981" VerticalAlignment="Center" Margin="0,0,7,0"/>
+            <TextBlock x:Name="ProfileNameText" Text="" FontSize="10.5" FontWeight="SemiBold" LineHeight="13" LineStackingStrategy="BlockLineHeight" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,5,0" Visibility="Collapsed" MaxWidth="76" TextTrimming="CharacterEllipsis"/>
             <TextBlock x:Name="ValueText" Text="--.-" FontSize="15" FontWeight="Bold" LineHeight="18" LineStackingStrategy="BlockLineHeight" Padding="0" Foreground="#F8FAFC" VerticalAlignment="Center"/>
             <Grid x:Name="UnitDeltaSlot" VerticalAlignment="Center" Margin="4,0,0,0">
                 <Grid.RowDefinitions>
@@ -4204,6 +4484,7 @@ namespace LibreBar11.Views
         private static readonly Brush PredictiveValueFg = Freeze(Color.FromRgb(248, 250, 252));
         private static readonly Brush PredictiveMutedFg = Freeze(Color.FromRgb(226, 232, 240));
 
+        public string ProfileId { get; set; } = string.Empty;
         public IntPtr TargetTaskbarHwnd { get; set; }
         public IntPtr TargetMonitorHandle { get; set; }
         public int TargetDisplayNumber { get; set; }
@@ -4225,7 +4506,7 @@ namespace LibreBar11.Views
 
         public event Action<TaskbarWidgetWindow>? Clicked;
         public event Action<TaskbarWidgetWindow>? OpenSettingsRequested;
-        public event Action? AcknowledgeAlarmRequested;
+        public event Action<TaskbarWidgetWindow>? AcknowledgeAlarmRequested;
         public event Action? RefreshRequested;
         public event Action? ExitRequested;
         public event Action<TaskbarWidgetWindow>? WidgetSizeChanged;
@@ -4443,7 +4724,9 @@ namespace LibreBar11.Views
             bool alarmFlashInvert,
             bool hasUnackAlarm,
             bool showAlarmBorder,
-            bool isPredictiveAlarm = false)
+            bool isPredictiveAlarm = false,
+            string profileName = "",
+            bool showProfileName = false)
         {
             RefreshTranslations();
 
@@ -4460,7 +4743,13 @@ namespace LibreBar11.Views
             PillBorder.Padding = compact ? new Thickness(8, 0, 8, 0) : new Thickness(10, 0, 10, 0);
             StatusDot.Width = compact ? 6.5 : 8;
             StatusDot.Height = compact ? 6.5 : 8;
-            StatusDot.Margin = new Thickness(0, 0, compact ? 5 : 7, 0);
+            StatusDot.Margin = new Thickness(0, 0, compact ? 4 : 6, 0);
+            bool displayProfileName = showProfileName && !string.IsNullOrWhiteSpace(profileName);
+            ProfileNameText.Text = displayProfileName ? profileName.Trim() : string.Empty;
+            ProfileNameText.FontSize = compact ? 9.5 : 10.5;
+            ProfileNameText.LineHeight = compact ? 11.5 : 13;
+            ProfileNameText.Visibility = displayProfileName ? Visibility.Visible : Visibility.Collapsed;
+            ProfileNameText.Margin = new Thickness(0, 0, compact ? 4 : 5, 0);
             ValueText.FontSize = compact ? 13.5 : 15;
             ValueText.LineHeight = compact ? 16 : 18;
             TrendText.FontSize = compact ? 13.5 : 15;
@@ -4537,6 +4826,7 @@ namespace LibreBar11.Views
                 PillBorder.Background = statusBrush;
                 PillBorder.BorderBrush = WhiteBrush;
                 StatusDot.Fill = InvertDarkText;
+                ProfileNameText.Foreground = InvertDarkText;
                 ValueText.Foreground = InvertDarkText;
                 DeltaText.Foreground = InvertMutedText;
                 UnitText.Foreground = InvertMutedText;
@@ -4551,6 +4841,7 @@ namespace LibreBar11.Views
                 PillBorder.Background = darkTheme ? DarkPillBg : LightPillBg;
                 PillBorder.BorderBrush = darkTheme ? DarkPillBorder : LightPillBorder;
                 StatusDot.Fill = staleGray;
+                ProfileNameText.Foreground = staleGray;
                 ValueText.Foreground = staleGray;
                 DeltaText.Foreground = staleGray;
                 UnitText.Foreground = staleGray;
@@ -4564,6 +4855,7 @@ namespace LibreBar11.Views
                 PillBorder.Background = PredictivePillBg;
                 PillBorder.BorderBrush = PredictivePillBorder;
                 StatusDot.Fill = PredictiveValueFg;
+                ProfileNameText.Foreground = PredictiveValueFg;
                 ValueText.Foreground = PredictiveValueFg;
                 DeltaText.Foreground = PredictiveMutedFg;
                 UnitText.Foreground = PredictiveMutedFg;
@@ -4579,6 +4871,7 @@ namespace LibreBar11.Views
             {
                 PillBorder.Background = DarkPillBg;
                 PillBorder.BorderBrush = showAlarmBorder ? statusBrush : DarkPillBorder;
+                ProfileNameText.Foreground = DarkMutedFg;
                 ValueText.Foreground = DarkValueFg;
                 DeltaText.Foreground = DarkMutedFg;
                 UnitText.Foreground = DarkMutedFg;
@@ -4588,6 +4881,7 @@ namespace LibreBar11.Views
             {
                 PillBorder.Background = LightPillBg;
                 PillBorder.BorderBrush = showAlarmBorder ? statusBrush : LightPillBorder;
+                ProfileNameText.Foreground = LightMutedFg;
                 ValueText.Foreground = LightValueFg;
                 DeltaText.Foreground = LightMutedFg;
                 UnitText.Foreground = LightMutedFg;
@@ -4598,7 +4892,7 @@ namespace LibreBar11.Views
         private void OnWidgetClick(object sender, MouseButtonEventArgs e) => Clicked?.Invoke(this);
         private void OnMenuOpenData(object sender, RoutedEventArgs e) => Clicked?.Invoke(this);
         private void OnMenuOpenSettings(object sender, RoutedEventArgs e) => OpenSettingsRequested?.Invoke(this);
-        private void OnMenuAckAlarm(object sender, RoutedEventArgs e) => AcknowledgeAlarmRequested?.Invoke();
+        private void OnMenuAckAlarm(object sender, RoutedEventArgs e) => AcknowledgeAlarmRequested?.Invoke(this);
         private void OnMenuRefresh(object sender, RoutedEventArgs e) => RefreshRequested?.Invoke();
         private void OnMenuExit(object sender, RoutedEventArgs e) => ExitRequested?.Invoke();
     }
@@ -5762,11 +6056,18 @@ namespace LibreBar11.Views
                         </Border>
 
                         <Border Grid.Column="3" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1,0,0,0" Padding="12,0,0,0">
-                            <StackPanel>
-                                <TextBlock x:Name="KpiAgeTitleText" Text="Stáří hodnoty" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                                <TextBlock x:Name="KpiAgeText" Text="--" FontSize="{DynamicResource FsKpiAge}" FontWeight="Bold" Foreground="#2D5F8B" Margin="0,5,0,0"/>
-                                <TextBlock x:Name="KpiStaleNoteText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
-                            </StackPanel>
+                            <Grid>
+                                <StackPanel x:Name="KpiAgePanel">
+                                    <TextBlock x:Name="KpiAgeTitleText" Text="Stáří hodnoty" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="KpiAgeText" Text="--" FontSize="{DynamicResource FsKpiAge}" FontWeight="Bold" Foreground="#2D5F8B" Margin="0,5,0,0"/>
+                                    <TextBlock x:Name="KpiStaleNoteText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                </StackPanel>
+                                <Grid x:Name="ProfileSwitcherPanel" Visibility="Collapsed" VerticalAlignment="Center">
+                                    <Border Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="3">
+                                        <UniformGrid x:Name="ProfileSwitcherGrid" Rows="1"/>
+                                    </Border>
+                                </Grid>
+                            </Grid>
                         </Border>
                     </Grid>
                 </Border>
@@ -5783,7 +6084,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.22-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.23-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -5872,7 +6173,7 @@ namespace LibreBar11.Views
                 </Grid.RowDefinitions>
                 <ScrollViewer x:Name="SettingsScrollViewer" Grid.Row="0" VerticalScrollBarVisibility="Auto" Padding="18,14,14,12" PreviewMouseWheel="OnScrollViewerPreviewMouseWheel">
                     <StackPanel>
-                    <!-- 1. Připojení LibreLinkUP -->
+                    <!-- 1. Připojené účty a sledované osoby -->
                     <Expander x:Name="ConnectionExpander" Style="{StaticResource Win11Expander}" IsExpanded="False" Expanded="OnSettingsExpanderChanged" Collapsed="OnSettingsExpanderChanged" Margin="0,0,0,10">
                         <Expander.Header>
                             <Grid>
@@ -5881,7 +6182,7 @@ namespace LibreBar11.Views
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock x:Name="SecConnectionTitleText" Text="Připojení LibreLinkUP" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="SecConnectionTitleText" Text="Připojené účty a sledované osoby" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                     <Button x:Name="HelpConnectionBtn" Content="?" Click="OnHelpConnectionClick" Style="{StaticResource Win11HelpCircleButton}" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="ConnectionStatusBadge" Grid.Column="1" Text="Nepřipojeno" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="10,0,8,0"/>
@@ -5889,25 +6190,14 @@ namespace LibreBar11.Views
                         </Expander.Header>
 
                         <StackPanel>
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="10"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock x:Name="LblEmailText" Text="E-mail LibreLinkUP" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                    <TextBox x:Name="EmailBox" Style="{StaticResource Win11TextBox}"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock x:Name="LblPasswordText" Text="Heslo" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                    <PasswordBox x:Name="PasswordBox" Style="{StaticResource Win11PasswordBox}"/>
-                                </StackPanel>
-                            </Grid>
-
-                            <StackPanel Margin="0,0,0,10">
-                                <TextBlock x:Name="LblRegionText" Text="Region" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                <ComboBox x:Name="RegionCombo" Style="{StaticResource Win11ComboBox}">
+                            <!-- Legacy hidden bindings kept to preserve dirty/save logic cleanly -->
+                            <StackPanel Visibility="Collapsed">
+                                <TextBlock x:Name="LblEmailText" Text="E-mail LibreLinkUP"/>
+                                <TextBox x:Name="EmailBox"/>
+                                <TextBlock x:Name="LblPasswordText" Text="Heslo"/>
+                                <PasswordBox x:Name="PasswordBox"/>
+                                <TextBlock x:Name="LblRegionText" Text="Region"/>
+                                <ComboBox x:Name="RegionCombo">
                                     <ComboBoxItem Tag="auto" Content="Automaticky (doporučeno)"/>
                                     <ComboBoxItem Tag="eu" Content="eu"/>
                                     <ComboBoxItem Tag="eu2" Content="eu2"/>
@@ -5916,10 +6206,16 @@ namespace LibreBar11.Views
                                 </ComboBox>
                             </StackPanel>
 
-                            <CheckBox x:Name="ShowNameHeaderCheck" Content="Zobrazovat jméno v horním panelu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,10"/>
+                            <StackPanel x:Name="AccountsListPanel" Margin="0,0,0,8"/>
+                            <StackPanel x:Name="ProfilesListPanel" Margin="0,0,0,8"/>
 
+                            <CheckBox x:Name="ShowNameHeaderCheck" Content="Zobrazovat jméno v horním panelu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
+                            <CheckBox x:Name="ShowProfileNameWidgetCheck" Content="Zobrazovat jméno osoby ve widgetu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,10" Visibility="Collapsed"/>
+
+                            <TextBlock x:Name="SettingsProfilesErrorText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="#F43F5E" Margin="0,0,0,6" TextWrapping="Wrap" Visibility="Collapsed"/>
                             <TextBlock x:Name="ConnectionActionNotice" Text="" FontSize="{DynamicResource FsBody}" Foreground="#10B981" Margin="0,0,0,6" TextWrapping="Wrap" Visibility="Collapsed"/>
                             <WrapPanel Orientation="Horizontal">
+                                <Button x:Name="AddAccountBtn" Content="+ Přidat další účet" Click="OnAddAccountOpenClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,8" Margin="0,0,10,6"/>
                                 <Button x:Name="LogoutBtn" Content="Odhlásit se" Click="OnLogoutClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,8" Margin="0,0,10,6"/>
                                 <Button x:Name="ClearDataBtn" Content="Vymazat data aplikace" Click="OnClearDataClick" Style="{StaticResource Win11Button}" Padding="14,8" Margin="0,0,0,6"/>
                             </WrapPanel>
@@ -6166,6 +6462,7 @@ namespace LibreBar11.Views
                             </StackPanel>
                         </Expander.Header>
                         <StackPanel>
+                            <TextBlock x:Name="SettingsAlarmsSharedNote" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
                             <CheckBox x:Name="BlinkAlarmCheck" Content="Používat alarmy" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,8"/>
                             <StackPanel x:Name="AlarmSectionControlsPanel">
                                 <RadioButton x:Name="AlarmModeBlinkRadio" GroupName="SettingsAlarmVisualMode" Content="Blikat při překročení prahu alarmu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,5"/>
@@ -6246,6 +6543,7 @@ namespace LibreBar11.Views
                             </StackPanel>
                         </Expander.Header>
                         <StackPanel>
+                            <TextBlock x:Name="SettingsPredSharedNote" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
                             <CheckBox x:Name="PredictiveAlarmsCheck" Content="Používat prediktivní alarmy" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,8"/>
                             <Grid x:Name="PredictiveOptionsPanel">
                                 <Grid.ColumnDefinitions>
@@ -6388,7 +6686,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.22-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.23-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -6586,12 +6884,33 @@ namespace LibreBar11.Views
                         <Button x:Name="WizStep1Btn" Content="Pokračovat k přihlášení" Click="OnWizStep1NextClick" Style="{StaticResource Win11PrimaryButton}" Padding="16,10" HorizontalAlignment="Right"/>
                     </StackPanel>
 
-                    <!-- STEP 2: LibreLinkUP Follower Connect -->
+                    <!-- STEP 2: Multi-Provider Account Connect & Discovery -->
                     <StackPanel x:Name="WizStep2Panel" Visibility="Collapsed">
                         <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="18,16" Margin="0,0,0,14">
                             <StackPanel>
                                 <TextBlock x:Name="WizStep2TitleText" Text="Připojení k LibreLinkUP" FontSize="{DynamicResource FsWizStepTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
-                                <TextBlock x:Name="WizStep2SubText" Text="Zadejte přihlašovací údaje účtu sledujícího (Follower) vytvořeného v aplikaci LibreLinkUP." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,14" TextWrapping="Wrap"/>
+
+                                <TextBlock x:Name="WizLblProviderText" Text="Služba" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,4" TextWrapping="Wrap"/>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Background="{DynamicResource TabActiveBgBrush}" BorderBrush="#2D5F8B" BorderThickness="1" CornerRadius="6" Padding="10,7">
+                                        <TextBlock x:Name="WizProviderLluText" Text="FreeStyle Libre (LibreLinkUp)" FontSize="{DynamicResource FsControl}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Border Grid.Column="2" Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,7" Opacity="0.6">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock x:Name="WizProviderDexcomText" Text="Dexcom" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                            <Border Background="#3394A3B8" CornerRadius="4" Padding="5,1" Margin="6,0,0,0">
+                                                <TextBlock x:Name="WizProviderDexcomBadge" Text="V přípravě" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+
+                                <TextBlock x:Name="WizStep2SubText" Text="Zadejte přihlašovací údaje účtu sledujícího (LibreLinkUp). Jeden účet sledujícího může zobrazovat i více sledovaných osob najednou." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
 
                                 <TextBlock x:Name="WizLblEmailText" Text="E-mail LibreLinkUP" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                 <TextBox x:Name="WizEmailBox" Style="{StaticResource Win11TextBox}" Margin="0,0,0,10"/>
@@ -6610,11 +6929,24 @@ namespace LibreBar11.Views
                                 <TextBlock x:Name="WizRegionNoteText" Text="" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
 
                                 <TextBlock x:Name="WizErrorText" Text="" FontSize="{DynamicResource FsBody}" Foreground="#F43F5E" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+
+                                <StackPanel x:Name="WizDiscoveredHost" Visibility="Collapsed" Margin="0,12,0,0">
+                                    <Border Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                        <StackPanel>
+                                            <TextBlock x:Name="WizDiscoveredTitleText" Text="" FontSize="{DynamicResource FsBody}" FontWeight="SemiBold" Foreground="#10B981" Margin="0,0,0,6"/>
+                                            <StackPanel x:Name="WizDiscoveredProfilesPanel"/>
+                                            <Button x:Name="WizAddAnotherAccountBtn" Content="+ Přidat další účet" Click="OnWizAddAnotherAccountClick" Style="{StaticResource Win11Button}" Padding="10,6" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                         <Grid>
                             <Button x:Name="WizBack2Btn" Content="Zpět" Click="OnWizBack2Click" Style="{StaticResource Win11Button}" Padding="14,9" HorizontalAlignment="Left"/>
-                            <Button x:Name="WizConnectBtn" Content="Připojit a zobrazit hodnotu" Click="OnWizConnectClick" Style="{StaticResource Win11PrimaryButton}" Padding="16,10" HorizontalAlignment="Right"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button x:Name="WizConnectBtn" Content="Připojit a zobrazit hodnotu" Click="OnWizConnectClick" Style="{StaticResource Win11PrimaryButton}" Padding="16,10"/>
+                                <Button x:Name="WizContinue2Btn" Content="Pokračovat" Click="OnWizContinue2Click" Style="{StaticResource Win11PrimaryButton}" Padding="16,10" Margin="8,0,0,0" Visibility="Collapsed"/>
+                            </StackPanel>
                         </Grid>
                     </StackPanel>
 
@@ -6822,6 +7154,12 @@ namespace LibreBar11.Views
                                     <RadioButton x:Name="WizAlarmModeBlinkRadio" GroupName="WizAlarmVisualMode" Content="Blikat při překročení prahu alarmu" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizAlarmModeRadioChanged" Margin="0,0,0,5"/>
                                     <RadioButton x:Name="WizAlarmModeSolidRadio" GroupName="WizAlarmVisualMode" Content="Rozsvítit widget při překročení prahu alarmu" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizAlarmModeRadioChanged"/>
                                 </StackPanel>
+                                <Border x:Name="WizStep5ProviderNoticeBorder" Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,12,0,0" Visibility="Collapsed">
+                                    <TextBlock x:Name="WizStep5ProviderNoticeText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
+                                </Border>
+                                <Border x:Name="WizStep5MultiNoticeBorder" Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,8,0,0" Visibility="Collapsed">
+                                    <TextBlock x:Name="WizStep5MultiNoticeText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
+                                </Border>
                             </StackPanel>
                         </Border>
                         <Grid>
@@ -6865,6 +7203,9 @@ namespace LibreBar11.Views
                                         </ComboBox>
                                     </StackPanel>
                                 </Grid>
+                                <Border x:Name="WizStep6MultiNoticeBorder" Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,12,0,0" Visibility="Collapsed">
+                                    <TextBlock x:Name="WizStep6MultiNoticeText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
+                                </Border>
                             </StackPanel>
                         </Border>
                         <Grid>
@@ -7038,6 +7379,86 @@ namespace LibreBar11.Views
                     </StackPanel>
                 </Border>
             </Grid>
+
+            <!-- In-Window Add Account Modal -->
+            <Grid x:Name="AddAccountOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="#8C0B0F17" MouseLeftButtonDown="OnAddAccountOverlayBackdropClick">
+                <Border Width="430" VerticalAlignment="Center" HorizontalAlignment="Center"
+                        Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource WindowBorderBrush}"
+                        BorderThickness="1" CornerRadius="10" Padding="18,16"
+                        MouseLeftButtonDown="OnExitOverlayCardClick">
+                    <StackPanel>
+                        <TextBlock x:Name="AddAccountModalTitleText" Text="Přidat další účet" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="AddAccountLblProviderText" Text="Služba" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,4"/>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Background="{DynamicResource TabActiveBgBrush}" BorderBrush="#2D5F8B" BorderThickness="1" CornerRadius="6" Padding="10,7">
+                                <TextBlock x:Name="AddAccountProviderLluText" Text="FreeStyle Libre (LibreLinkUp)" FontSize="{DynamicResource FsControl}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                            </Border>
+                            <Border Grid.Column="2" Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,7" Opacity="0.6">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="AddAccountProviderDexcomText" Text="Dexcom" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                    <Border Background="#3394A3B8" CornerRadius="4" Padding="5,1" Margin="6,0,0,0">
+                                        <TextBlock x:Name="AddAccountProviderDexcomBadge" Text="V přípravě" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                        <TextBlock x:Name="AddAccountHintText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}" Margin="0,0,0,10"/>
+
+                        <TextBlock x:Name="AddAccountLblEmailText" Text="E-mail LibreLinkUP" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                        <TextBox x:Name="AddAccountEmailBox" Style="{StaticResource Win11TextBox}" Margin="0,0,0,8"/>
+
+                        <TextBlock x:Name="AddAccountLblPasswordText" Text="Heslo" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                        <PasswordBox x:Name="AddAccountPasswordBox" Style="{StaticResource Win11PasswordBox}" Margin="0,0,0,8"/>
+
+                        <TextBlock x:Name="AddAccountLblRegionText" Text="Region" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="AddAccountRegionCombo" Style="{StaticResource Win11ComboBox}" Margin="0,0,0,10">
+                            <ComboBoxItem Tag="auto" Content="Automaticky (doporučeno)"/>
+                            <ComboBoxItem Tag="eu" Content="eu"/>
+                            <ComboBoxItem Tag="eu2" Content="eu2"/>
+                            <ComboBoxItem Tag="de" Content="de"/>
+                            <ComboBoxItem Tag="us" Content="us"/>
+                        </ComboBox>
+
+                        <TextBlock x:Name="AddAccountErrorText" Text="" FontSize="{DynamicResource FsBody}" Foreground="#F43F5E" Margin="0,0,0,8" TextWrapping="Wrap" Visibility="Collapsed"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="AddAccountCancelBtn" Grid.Column="0" Content="Zrušit" Click="OnAddAccountCancelClick" Style="{StaticResource Win11Button}" Padding="12,8"/>
+                            <Button x:Name="AddAccountSubmitBtn" Grid.Column="2" Content="Připojit účet" Click="OnAddAccountSubmitClick" Style="{StaticResource Win11PrimaryButton}" Padding="16,8"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- In-Window Remove Account Confirmation Modal -->
+            <Grid x:Name="RemoveAccountConfirmOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="#8C0B0F17" MouseLeftButtonDown="OnRemoveAccountOverlayBackdropClick">
+                <Border Width="408" VerticalAlignment="Center" HorizontalAlignment="Center"
+                        Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource WindowBorderBrush}"
+                        BorderThickness="1" CornerRadius="10" Padding="18,16"
+                        MouseLeftButtonDown="OnExitOverlayCardClick">
+                    <StackPanel>
+                        <TextBlock x:Name="RemoveAccountConfirmTitleText" Text="Odebrat účet?" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="RemoveAccountConfirmBodyText" Text="" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}" Margin="0,10,0,16"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="RemoveAccountConfirmCancelBtn" Grid.Column="0" Content="Zrušit" Click="OnRemoveAccountConfirmCancelClick" Style="{StaticResource Win11Button}" Padding="12,8"/>
+                            <Button x:Name="RemoveAccountConfirmYesBtn" Grid.Column="2" Content="Odebrat účet" Click="OnRemoveAccountConfirmYesClick" Style="{StaticResource Win11PrimaryButton}" Padding="16,8"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
         </Grid>
         </Border>
     </Grid>
@@ -7050,6 +7471,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -7063,9 +7485,24 @@ using LibreBar11.Services;
 
 namespace LibreBar11.Views
 {
+    public sealed class ProfileUiSummary
+    {
+        public string ProfileId { get; init; } = string.Empty;
+        public string AccountId { get; init; } = string.Empty;
+        public string DisplayName { get; init; } = string.Empty;
+        public string DotColorHex { get; init; } = "#94A3B8";
+        public bool HasAlarm { get; init; }
+        public bool IsLowAlarm { get; init; }
+        public bool HasPredictive { get; init; }
+        public bool IsStale { get; init; }
+        public string ValueText { get; init; } = "--";
+        public string AgeLong { get; init; } = string.Empty;
+        public bool IsFetchError { get; init; }
+    }
+
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.22-beta";
+        public const string AppVersionLabel = "v1.3.23-beta";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion)
@@ -7173,6 +7610,13 @@ namespace LibreBar11.Views
         private string _lastChartSignature = string.Empty;
         private bool _lastRenderedExpired;
         private bool _lastRenderedStale;
+        private bool _lastIsFetchError;
+        private bool _wizardAddAccountMode;
+        private bool _isAddAccountSubmitting;
+        private string _pendingRemoveAccountId = string.Empty;
+        private string _lastWizardPreviewText = string.Empty;
+        private readonly List<ProfileUiSummary> _profileSummaries = new();
+        private bool _suppressProfileUiRebuild;
         private int _showSequence;
         private Window? _anchorWidget;
         private IntPtr _anchorMonitorHandle;
@@ -7215,6 +7659,10 @@ namespace LibreBar11.Views
         public event Action? WizardLivePreviewRequested;
         public event Action<AlarmVisualMode>? WizardAlarmDemoRequested;
         public event Action? WizardAlarmDemoStopped;
+        public event Action<string>? ActiveProfileSelected;
+        public event Action<string, string, string>? AddAccountRequested;
+        public event Action<string>? RemoveAccountRequested;
+        public event Action? ProfileSettingsChanged;
 
         public FlyoutWindow(AppConfig config)
         {
@@ -7573,7 +8021,9 @@ namespace LibreBar11.Views
         public void SetConnectionState(bool connected, string? statusText = null, bool isTransientError = false)
         {
             _isAccountConnected = connected || isTransientError;
-            LogoutBtn.Visibility = _isAccountConnected ? Visibility.Visible : Visibility.Collapsed;
+            bool hasMultipleAccounts = _config.Accounts != null && _config.Accounts.Count > 1;
+            LogoutBtn.Visibility = (_isAccountConnected && !hasMultipleAccounts) ? Visibility.Visible : Visibility.Collapsed;
+            AddAccountBtn.Visibility = Visibility.Visible;
             UpdateSaveButtonText();
             if (connected)
             {
@@ -7828,6 +8278,8 @@ namespace LibreBar11.Views
 
             ShowNameHeaderCheck.Checked += onVisualCheck;
             ShowNameHeaderCheck.Unchecked += onVisualCheck;
+            ShowProfileNameWidgetCheck.Checked += onVisualCheck;
+            ShowProfileNameWidgetCheck.Unchecked += onVisualCheck;
             ShowUnitCheck.Checked += onVisualCheck;
             ShowUnitCheck.Unchecked += onVisualCheck;
             ShowDeltaCheck.Checked += onVisualCheck;
@@ -8000,6 +8452,7 @@ namespace LibreBar11.Views
             if (!string.Equals(selectedRegion, _savedSnapshot.Region, StringComparison.OrdinalIgnoreCase)) return true;
 
             if ((ShowNameHeaderCheck.IsChecked == true) != _savedSnapshot.ShowPatientNameInHeader) return true;
+            if ((ShowProfileNameWidgetCheck.IsChecked == true) != _savedSnapshot.ShowProfileNameInWidget) return true;
             if ((WidgetSizeCombo.SelectedIndex == 1 ? WidgetSizeMode.Compact : WidgetSizeMode.Standard) != _savedSnapshot.WidgetSize) return true;
             if ((WidgetBorderWidthCombo.SelectedIndex == 1 ? WidgetBorderWidthMode.Standard : WidgetBorderWidthMode.Thin) != _savedSnapshot.WidgetBorderWidth) return true;
             var selPlacement = PlacementCombo.SelectedIndex switch
@@ -8105,10 +8558,16 @@ namespace LibreBar11.Views
 
         private void UpdateHeaderPatientVisibility()
         {
-            string formatted = _lastReading != null ? FormatPatientHeader(_lastReading.PatientName) : string.Empty;
+            var activeProfile = _config.GetActiveProfile();
+            var activeAccount = _config.GetAccountForProfile(activeProfile);
+            string profileDisplay = activeProfile != null
+                ? activeProfile.GetDisplayName(activeAccount?.Username)
+                : (_lastReading != null ? _lastReading.PatientName : string.Empty);
+            string formatted = FormatPatientHeader(profileDisplay);
+            bool hasReadingOrProfile = _lastReading != null || (_config.Profiles != null && _config.Profiles.Count > 1 && !string.IsNullOrEmpty(formatted));
             bool showName = _isWizardActive
-                ? (_lastReading != null && WizShowNameHeaderCheck.IsChecked == true && !string.IsNullOrEmpty(formatted))
-                : (_lastReading != null && _config.ShowPatientNameInHeader && !string.IsNullOrEmpty(formatted));
+                ? (hasReadingOrProfile && WizShowNameHeaderCheck.IsChecked == true && !string.IsNullOrEmpty(formatted))
+                : (hasReadingOrProfile && _config.ShowPatientNameInHeader && !string.IsNullOrEmpty(formatted));
             HeaderSourceText.Text = showName ? $"· {formatted}" : string.Empty;
             HeaderSourceText.Visibility = showName ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -8148,8 +8607,30 @@ namespace LibreBar11.Views
                 LblRegionText.Text = L.T("LblRegion");
                 SetComboItemText(RegionCombo, 0, L.T("RegionAuto"));
                 ShowNameHeaderCheck.Content = L.T("ChkShowNameHeader");
+                ShowProfileNameWidgetCheck.Content = L.T("ChkShowProfileNameInWidget");
+                AddAccountBtn.Content = (_config.Accounts != null && _config.Accounts.Count > 0)
+                    ? L.T("SettingsAddAccountBtn")
+                    : L.T("SettingsAddAccountShortBtn");
                 LogoutBtn.Content = L.T("BtnLogout");
                 ClearDataBtn.Content = L.T("BtnClearData");
+                AddAccountModalTitleText.Text = L.T("AddAccountModalTitle");
+                AddAccountLblProviderText.Text = L.T("LblProvider");
+                AddAccountProviderLluText.Text = L.T("ProviderLibreLinkUp");
+                AddAccountProviderDexcomText.Text = L.T("ProviderDexcom");
+                AddAccountProviderDexcomBadge.Text = L.T("BadgeComingSoon");
+                AddAccountHintText.Text = L.T("ProviderHintLibreLinkUp");
+                AddAccountLblEmailText.Text = L.T("LblEmail");
+                AddAccountLblPasswordText.Text = L.T("LblPassword");
+                AddAccountLblRegionText.Text = L.T("LblRegion");
+                SetComboItemText(AddAccountRegionCombo, 0, L.T("RegionAuto"));
+                AddAccountCancelBtn.Content = L.T("LogoutConfirmCancel");
+                AddAccountSubmitBtn.Content = _isAddAccountSubmitting ? L.T("WizConnecting") : L.T("AddAccountModalBtn");
+                RemoveAccountConfirmTitleText.Text = L.T("RemoveAccountConfirmTitle");
+                RemoveAccountConfirmCancelBtn.Content = L.T("LogoutConfirmCancel");
+                RemoveAccountConfirmYesBtn.Content = L.T("RemoveAccountConfirmYes");
+                UpdateSharedThresholdsNotes();
+                RebuildSettingsAccountsAndProfiles();
+                RebuildProfileSwitcher();
                 UpdateSaveButtonText();
                 ConnectionStatusBadge.Text = _isAccountConnected ? L.T("BadgeConnected") : L.T("BadgeDisconnected");
 
@@ -8338,14 +8819,22 @@ namespace LibreBar11.Views
                 WizStep1Btn.Content = L.T("WizStep1Btn");
 
                 WizStep2TitleText.Text = L.T("WizStep2Title");
-                WizStep2SubText.Text = L.T("WizStep2Sub");
+                WizLblProviderText.Text = L.T("LblProvider");
+                WizProviderLluText.Text = L.T("ProviderLibreLinkUp");
+                WizProviderDexcomText.Text = L.T("ProviderDexcom");
+                WizProviderDexcomBadge.Text = L.T("BadgeComingSoon");
+                WizStep2SubText.Text = L.T("ProviderHintLibreLinkUp");
                 WizLblEmailText.Text = L.T("LblEmail");
                 WizLblPasswordText.Text = L.T("LblPassword");
                 WizLblRegionText.Text = L.T("LblRegion");
                 SetComboItemText(WizRegionCombo, 0, L.T("RegionAuto"));
                 WizRegionNoteText.Text = L.T("WizRegionNote");
+                WizAddAnotherAccountBtn.Content = L.T("WizAddAnotherAccountBtn");
+                WizContinue2Btn.Content = L.T("WizContinueBtn");
                 WizBack2Btn.Content = L.T("WizBack");
                 WizConnectBtn.Content = _isWizardConnecting ? L.T("WizConnecting") : L.T("WizStep2Btn");
+                RebuildWizardDiscoveredProfiles();
+                UpdateWizardDisclaimers();
 
                 WizStep3TitleText.Text = L.T("WizStep3Title");
                 WizStep3SubText.Text = L.T("WizStep3Sub");
@@ -8951,6 +9440,10 @@ namespace LibreBar11.Views
             WizStep6Panel.Visibility = _wizardStep == 6 ? Visibility.Visible : Visibility.Collapsed;
             WizStep7Panel.Visibility = _wizardStep == 7 ? Visibility.Visible : Visibility.Collapsed;
             WizStep8Panel.Visibility = _wizardStep == 8 ? Visibility.Visible : Visibility.Collapsed;
+            if (_wizardStep == 2)
+                RebuildWizardDiscoveredProfiles();
+            if (_wizardStep == 5 || _wizardStep == 6)
+                UpdateWizardDisclaimers();
             WizardPanel.ScrollToTop();
             if (_wizardStep == 5 && WizBlinkAlarmCheck.IsChecked == true)
                 WizardAlarmDemoRequested?.Invoke(GetSelectedWizAlarmVisualMode());
@@ -8966,21 +9459,482 @@ namespace LibreBar11.Views
 
             if (success)
             {
+                _wizardAddAccountMode = false;
                 WizErrorText.Visibility = Visibility.Collapsed;
                 if (!string.IsNullOrEmpty(previewReadingText))
+                {
+                    _lastWizardPreviewText = previewReadingText;
                     WizStep3ReadingText.Text = $"✓ {previewReadingText}";
+                }
                 else
+                {
                     WizStep3ReadingText.Text = L.T("BadgeConnected");
-                SyncWizardInputsFromConfig();
+                }
                 _savedSnapshot.CopyFrom(_config);
                 LoadFromConfig();
-                SetWizardStep(3);
+                RebuildWizardDiscoveredProfiles();
+                UpdateWizardDisclaimers();
+                if (_config.Profiles.Count <= 1 && _config.Accounts.Count <= 1)
+                {
+                    // Still allow user to inspect/rename discovered person or add another account right inside Step 2
+                    WizContinue2Btn.Visibility = Visibility.Visible;
+                    WizDiscoveredHost.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    WizContinue2Btn.Visibility = Visibility.Visible;
+                    WizDiscoveredHost.Visibility = Visibility.Visible;
+                }
             }
             else
             {
                 WizErrorText.Text = string.IsNullOrWhiteSpace(errorMessage) ? L.T("ConnErrShort") : errorMessage;
                 WizErrorText.Visibility = Visibility.Visible;
             }
+        }
+
+        public void NotifyAddAccountResult(bool success, string? errorMessage)
+        {
+            _isAddAccountSubmitting = false;
+            AddAccountSubmitBtn.IsEnabled = true;
+            AddAccountCancelBtn.IsEnabled = true;
+            AddAccountSubmitBtn.Content = L.T("AddAccountModalBtn");
+            if (success)
+            {
+                AddAccountErrorText.Visibility = Visibility.Collapsed;
+                AddAccountOverlay.Visibility = Visibility.Collapsed;
+                AddAccountEmailBox.Text = string.Empty;
+                AddAccountPasswordBox.Password = string.Empty;
+                _savedSnapshot.CopyFrom(_config);
+                LoadFromConfig();
+                RebuildSettingsAccountsAndProfiles();
+                RebuildProfileSwitcher();
+                UpdateSharedThresholdsNotes();
+                UpdateWizardDisclaimers();
+            }
+            else
+            {
+                AddAccountErrorText.Text = string.IsNullOrWhiteSpace(errorMessage) ? L.T("ConnErrShort") : errorMessage;
+                AddAccountErrorText.Visibility = Visibility.Visible;
+            }
+        }
+
+        public void UpdateProfilesUi(IReadOnlyList<ProfileUiSummary> summaries)
+        {
+            _profileSummaries.Clear();
+            if (summaries != null)
+                _profileSummaries.AddRange(summaries);
+            RebuildProfileSwitcher();
+            UpdateSharedThresholdsNotes();
+            UpdateWizardDisclaimers();
+            if (!_suppressProfileUiRebuild)
+                RebuildSettingsAccountsAndProfiles();
+        }
+
+        private void UpdateSharedThresholdsNotes()
+        {
+            bool multi = _config.Profiles != null && _config.Profiles.Count >= 2;
+            string note = L.T("SettingsSharedThresholdsNote");
+            SettingsAlarmsSharedNote.Text = note;
+            SettingsAlarmsSharedNote.Visibility = multi ? Visibility.Visible : Visibility.Collapsed;
+            SettingsPredSharedNote.Text = note;
+            SettingsPredSharedNote.Visibility = multi ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void UpdateWizardDisclaimers()
+        {
+            bool multi = _config.Profiles != null && _config.Profiles.Count >= 2;
+            bool hasLlu = _config.HasLibreLinkUpAccounts();
+            bool hasDex = _config.HasDexcomAccounts();
+            if (!hasLlu && !hasDex)
+                hasLlu = true;
+
+            string providerNotice = (hasLlu && hasDex)
+                ? L.T("DisclaimerProviderMixed")
+                : hasDex
+                    ? L.T("DisclaimerProviderOnlyDexcom")
+                    : L.T("DisclaimerProviderOnlyLlu");
+
+            WizStep5ProviderNoticeText.Text = providerNotice;
+            WizStep5ProviderNoticeBorder.Visibility = Visibility.Visible;
+
+            string multiText = L.T("DisclaimerSharedAlarmsMulti");
+            WizStep5MultiNoticeText.Text = multiText;
+            WizStep5MultiNoticeBorder.Visibility = multi ? Visibility.Visible : Visibility.Collapsed;
+            WizStep6MultiNoticeText.Text = multiText;
+            WizStep6MultiNoticeBorder.Visibility = multi ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void RebuildProfileSwitcher()
+        {
+            bool showMulti = _config.Profiles != null && _config.Profiles.Count >= 2;
+            KpiAgePanel.Visibility = showMulti ? Visibility.Collapsed : Visibility.Visible;
+            ProfileSwitcherPanel.Visibility = showMulti ? Visibility.Visible : Visibility.Collapsed;
+            if (!showMulti) return;
+
+            ProfileSwitcherGrid.Children.Clear();
+            int count = _config.Profiles!.Count;
+            ProfileSwitcherGrid.Rows = count <= 2 ? 1 : 0;
+            ProfileSwitcherGrid.Columns = count <= 2 ? count : 2;
+            string activeId = _config.ActiveProfileId;
+
+            foreach (var profile in _config.Profiles)
+            {
+                var acc = _config.GetAccountForProfile(profile);
+                var sum = _profileSummaries.FirstOrDefault(s => string.Equals(s.ProfileId, profile.ProfileId, StringComparison.OrdinalIgnoreCase));
+                string label = profile.GetDisplayName(acc?.Username);
+                string dotHex = sum?.DotColorHex ?? "#94A3B8";
+                bool isActive = string.Equals(profile.ProfileId, activeId, StringComparison.OrdinalIgnoreCase);
+
+                var btn = new Button
+                {
+                    Cursor = Cursors.Hand,
+                    Margin = new Thickness(1),
+                    Padding = count == 2 ? new Thickness(6, 5, 6, 5) : new Thickness(4, 3, 4, 3),
+                    BorderThickness = new Thickness(1),
+                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    ToolTip = sum != null && !string.IsNullOrEmpty(sum.ValueText) ? $"{label} · {sum.ValueText}" : label
+                };
+                btn.SetResourceReference(Button.BackgroundProperty, isActive ? "TabActiveBgBrush" : "TransparentBrush");
+                btn.SetResourceReference(Button.BorderBrushProperty, isActive ? "BorderSubtleBrush" : "TransparentBrush");
+                if (!isActive)
+                    btn.Background = TransparentBrush;
+
+                var row = new Grid();
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                Color dotColor = Colors.SlateGray;
+                try { dotColor = (Color)ColorConverter.ConvertFromString(dotHex); } catch { }
+                var dot = new Ellipse
+                {
+                    Width = count <= 2 ? 7 : 6,
+                    Height = count <= 2 ? 7 : 6,
+                    Fill = Freeze(dotColor),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, count <= 2 ? 5 : 4, 0)
+                };
+                Grid.SetColumn(dot, 0);
+                row.Children.Add(dot);
+
+                var txt = new TextBlock
+                {
+                    Text = label,
+                    FontSize = count <= 2 ? 11.5 : 10.5,
+                    FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                txt.SetResourceReference(TextBlock.ForegroundProperty, isActive ? "TextPrimaryBrush" : "TextSecondaryBrush");
+                Grid.SetColumn(txt, 1);
+                row.Children.Add(txt);
+
+                btn.Content = row;
+                string capturedId = profile.ProfileId;
+                btn.Click += (_, _) =>
+                {
+                    if (string.Equals(_config.ActiveProfileId, capturedId, StringComparison.OrdinalIgnoreCase))
+                        return;
+                    ActiveProfileSelected?.Invoke(capturedId);
+                };
+                ProfileSwitcherGrid.Children.Add(btn);
+            }
+        }
+
+        private void RebuildSettingsAccountsAndProfiles()
+        {
+            AccountsListPanel.Children.Clear();
+            ProfilesListPanel.Children.Clear();
+            SettingsProfilesErrorText.Visibility = Visibility.Collapsed;
+
+            int accountCount = _config.Accounts?.Count ?? 0;
+            int profileCount = _config.Profiles?.Count ?? 0;
+            ShowProfileNameWidgetCheck.Visibility = profileCount >= 2 ? Visibility.Visible : Visibility.Collapsed;
+            LogoutBtn.Visibility = (_isAccountConnected && accountCount <= 1) ? Visibility.Visible : Visibility.Collapsed;
+            AddAccountBtn.Content = accountCount > 0 ? L.T("SettingsAddAccountBtn") : L.T("SettingsAddAccountShortBtn");
+
+            if (accountCount == 0)
+            {
+                var emptyTxt = new TextBlock
+                {
+                    Text = L.T("StatusNoProfiles"),
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 0, 0, 6)
+                };
+                emptyTxt.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+                emptyTxt.SetResourceReference(TextBlock.FontSizeProperty, "FsControl");
+                AccountsListPanel.Children.Add(emptyTxt);
+                return;
+            }
+
+            var accHeader = new TextBlock
+            {
+                Text = L.T("SettingsAccountsTitle"),
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+            accHeader.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+            accHeader.SetResourceReference(TextBlock.FontSizeProperty, "FsLabel");
+            AccountsListPanel.Children.Add(accHeader);
+
+            foreach (var acc in _config.Accounts!)
+            {
+                var card = new Border
+                {
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(10, 8, 10, 8),
+                    Margin = new Thickness(0, 0, 0, 6)
+                };
+                card.SetResourceReference(Border.BackgroundProperty, "SubPanelBgBrush");
+                card.SetResourceReference(Border.BorderBrushProperty, "BorderSubtleBrush");
+
+                var row = new Grid();
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                string providerLabel = acc.ProviderType == GlucoseProviderType.DexcomShare
+                    ? L.T("ProviderDexcom")
+                    : L.T("ProviderLibreLinkUp");
+                var titleTb = new TextBlock
+                {
+                    Text = string.IsNullOrWhiteSpace(acc.Username) ? providerLabel : acc.Username,
+                    FontWeight = FontWeights.SemiBold,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                };
+                titleTb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+                titleTb.SetResourceReference(TextBlock.FontSizeProperty, "FsControl");
+                info.Children.Add(titleTb);
+
+                var subTb = new TextBlock
+                {
+                    Text = L.F("AccountConnectedSummaryFmt", providerLabel, string.IsNullOrWhiteSpace(acc.Region) ? "auto" : acc.Region),
+                    Margin = new Thickness(0, 2, 0, 0)
+                };
+                subTb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+                subTb.SetResourceReference(TextBlock.FontSizeProperty, "FsCaption");
+                info.Children.Add(subTb);
+                Grid.SetColumn(info, 0);
+                row.Children.Add(info);
+
+                if (accountCount > 1 || profileCount > 1)
+                {
+                    var removeBtn = new Button
+                    {
+                        Content = L.T("SettingsRemoveAccountBtn"),
+                        Padding = new Thickness(10, 5, 10, 5),
+                        Margin = new Thickness(8, 0, 0, 0),
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    removeBtn.SetResourceReference(Button.StyleProperty, "Win11PrimaryButton");
+                    string capturedAccId = acc.AccountId;
+                    string capturedUser = acc.Username;
+                    removeBtn.Click += (_, _) =>
+                    {
+                        _pendingRemoveAccountId = capturedAccId;
+                        int linkedCount = _config.Profiles.Count(p => string.Equals(p.AccountId, capturedAccId, StringComparison.OrdinalIgnoreCase));
+                        RemoveAccountConfirmTitleText.Text = L.T("RemoveAccountConfirmTitle");
+                        RemoveAccountConfirmBodyText.Text = L.F("RemoveAccountConfirmBody", capturedUser, linkedCount);
+                        RemoveAccountConfirmOverlay.Visibility = Visibility.Visible;
+                    };
+                    Grid.SetColumn(removeBtn, 1);
+                    row.Children.Add(removeBtn);
+                }
+
+                card.Child = row;
+                AccountsListPanel.Children.Add(card);
+            }
+
+            if (profileCount == 0) return;
+
+            var profHeader = new TextBlock
+            {
+                Text = L.T("SettingsProfilesTitle"),
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 4, 0, 6)
+            };
+            profHeader.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+            profHeader.SetResourceReference(TextBlock.FontSizeProperty, "FsLabel");
+            ProfilesListPanel.Children.Add(profHeader);
+
+            foreach (var prof in _config.Profiles!)
+            {
+                var ownerAcc = _config.GetAccountForProfile(prof);
+                bool isDexcom = ownerAcc?.ProviderType == GlucoseProviderType.DexcomShare;
+                ProfilesListPanel.Children.Add(BuildProfileEditorCard(prof, ownerAcc, isDexcom, isWizard: false));
+            }
+        }
+
+        private void RebuildWizardDiscoveredProfiles()
+        {
+            if (_config.Profiles == null || _config.Profiles.Count == 0)
+            {
+                WizDiscoveredHost.Visibility = Visibility.Collapsed;
+                WizContinue2Btn.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            WizDiscoveredHost.Visibility = Visibility.Visible;
+            WizContinue2Btn.Visibility = Visibility.Visible;
+            WizDiscoveredTitleText.Text = L.F("WizDiscoveredProfilesFmt", _config.Profiles.Count);
+            WizDiscoveredProfilesPanel.Children.Clear();
+
+            foreach (var prof in _config.Profiles)
+            {
+                var ownerAcc = _config.GetAccountForProfile(prof);
+                bool isDexcom = ownerAcc?.ProviderType == GlucoseProviderType.DexcomShare;
+                WizDiscoveredProfilesPanel.Children.Add(BuildProfileEditorCard(prof, ownerAcc, isDexcom, isWizard: true));
+            }
+        }
+
+        private Border BuildProfileEditorCard(GlucoseProfile prof, GlucoseAccount? ownerAcc, bool isDexcom, bool isWizard)
+        {
+            var card = new Border
+            {
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 8, 10, 8),
+                Margin = new Thickness(0, 0, 0, 6)
+            };
+            card.SetResourceReference(Border.BackgroundProperty, isWizard ? "CardBgBrush" : "SubPanelBgBrush");
+            card.SetResourceReference(Border.BorderBrushProperty, "BorderSubtleBrush");
+
+            var stack = new StackPanel();
+            var headerRow = new Grid();
+            headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var nameHeader = new TextBlock
+            {
+                Text = prof.GetDisplayName(ownerAcc?.Username),
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            nameHeader.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+            nameHeader.SetResourceReference(TextBlock.FontSizeProperty, "FsControl");
+            Grid.SetColumn(nameHeader, 0);
+            headerRow.Children.Add(nameHeader);
+
+            var accTag = new TextBlock
+            {
+                Text = ownerAcc?.Username ?? string.Empty,
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            accTag.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            accTag.SetResourceReference(TextBlock.FontSizeProperty, "FsCaption");
+            Grid.SetColumn(accTag, 1);
+            headerRow.Children.Add(accTag);
+            stack.Children.Add(headerRow);
+
+            var nameLbl = new TextBlock
+            {
+                Text = isDexcom ? L.T("LblCustomNameDexcom") : L.T("LblDisplayName"),
+                Margin = new Thickness(0, 6, 0, 3)
+            };
+            nameLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            nameLbl.SetResourceReference(TextBlock.FontSizeProperty, "FsCaption");
+            stack.Children.Add(nameLbl);
+
+            var customBox = new TextBox
+            {
+                Text = prof.CustomName ?? string.Empty,
+                ToolTip = L.T("NameCustomPlaceholder"),
+                Margin = new Thickness(0, 0, 0, 6),
+                Visibility = (isDexcom || prof.NameMode == ProfileNameMode.Custom) ? Visibility.Visible : Visibility.Collapsed
+            };
+            customBox.SetResourceReference(TextBox.StyleProperty, "Win11TextBox");
+
+            if (!isDexcom)
+            {
+                var modeCombo = new ComboBox { Margin = new Thickness(0, 0, 0, 6) };
+                modeCombo.SetResourceReference(ComboBox.StyleProperty, "Win11ComboBox");
+                string remoteLabel = string.IsNullOrWhiteSpace(prof.RemoteName)
+                    ? L.T("ProfileDefaultLabel")
+                    : prof.RemoteName.Trim();
+                modeCombo.Items.Add(new ComboBoxItem { Content = L.F("NameModeFromServerFmt", remoteLabel), Tag = "server" });
+                modeCombo.Items.Add(new ComboBoxItem { Content = L.T("NameModeCustom"), Tag = "custom" });
+                modeCombo.SelectedIndex = prof.NameMode == ProfileNameMode.Custom ? 1 : 0;
+
+                modeCombo.SelectionChanged += (_, _) =>
+                {
+                    bool useCustom = modeCombo.SelectedIndex == 1;
+                    prof.NameMode = useCustom ? ProfileNameMode.Custom : ProfileNameMode.FromServer;
+                    customBox.Visibility = useCustom ? Visibility.Visible : Visibility.Collapsed;
+                    nameHeader.Text = prof.GetDisplayName(ownerAcc?.Username);
+                    _suppressProfileUiRebuild = true;
+                    try
+                    {
+                        _config.Save();
+                        _savedSnapshot.CopyFrom(_config);
+                        UpdateHeaderPatientVisibility();
+                        RebuildProfileSwitcher();
+                        ProfileSettingsChanged?.Invoke();
+                    }
+                    finally { _suppressProfileUiRebuild = false; }
+                };
+                stack.Children.Add(modeCombo);
+            }
+
+            customBox.LostFocus += (_, _) =>
+            {
+                prof.CustomName = customBox.Text.Trim();
+                nameHeader.Text = prof.GetDisplayName(ownerAcc?.Username);
+                _suppressProfileUiRebuild = true;
+                try
+                {
+                    _config.Save();
+                    _savedSnapshot.CopyFrom(_config);
+                    UpdateHeaderPatientVisibility();
+                    RebuildProfileSwitcher();
+                    ProfileSettingsChanged?.Invoke();
+                }
+                finally { _suppressProfileUiRebuild = false; }
+            };
+            stack.Children.Add(customBox);
+
+            if (!isWizard && (_config.Profiles?.Count ?? 0) >= 2)
+            {
+                var showChk = new CheckBox
+                {
+                    Content = L.T("ChkShowOnTaskbar"),
+                    IsChecked = prof.ShowOnTaskbar,
+                    Margin = new Thickness(0, 2, 0, 0)
+                };
+                showChk.SetResourceReference(CheckBox.ForegroundProperty, "TextCheckBrush");
+                RoutedEventHandler onShowChanged = (_, _) =>
+                {
+                    bool want = showChk.IsChecked == true;
+                    if (!want)
+                    {
+                        int otherVisible = _config.Profiles!.Count(p => !string.Equals(p.ProfileId, prof.ProfileId, StringComparison.OrdinalIgnoreCase) && p.ShowOnTaskbar);
+                        if (otherVisible == 0)
+                        {
+                            showChk.IsChecked = true;
+                            SettingsProfilesErrorText.Text = L.T("ErrLastVisibleProfile");
+                            SettingsProfilesErrorText.Visibility = Visibility.Visible;
+                            return;
+                        }
+                    }
+                    SettingsProfilesErrorText.Visibility = Visibility.Collapsed;
+                    prof.ShowOnTaskbar = want;
+                    _suppressProfileUiRebuild = true;
+                    try
+                    {
+                        _config.Save();
+                        _savedSnapshot.CopyFrom(_config);
+                        ProfileSettingsChanged?.Invoke();
+                    }
+                    finally { _suppressProfileUiRebuild = false; }
+                };
+                showChk.Checked += onShowChanged;
+                showChk.Unchecked += onShowChanged;
+                stack.Children.Add(showChk);
+            }
+
+            card.Child = stack;
+            return card;
         }
 
         private void LoadFromConfig()
@@ -9047,6 +10001,7 @@ namespace LibreBar11.Views
                 ShowOverFullscreenOnAlarmCheck.IsChecked = _config.ShowOverFullscreenOnAlarm;
                 KeepBorderOnTimedSnoozeCheck.IsChecked = _config.KeepBorderOnTimedSnooze;
                 ShowNameHeaderCheck.IsChecked = _config.ShowPatientNameInHeader;
+                ShowProfileNameWidgetCheck.IsChecked = _config.ShowProfileNameInWidget;
                 ShowUnitCheck.IsChecked = _config.ShowUnitInTaskbar;
                 ShowDeltaCheck.IsChecked = _config.ShowDeltaInTaskbar;
                 ShowAgeCheck.IsChecked = _config.ShowAgeInTaskbar;
@@ -9060,6 +10015,9 @@ namespace LibreBar11.Views
                 UpdateAlarmThresholdControlsEnabled();
                 SyncPredictiveLeadLabels();
                 RefreshThresholdInputs(_config.Unit == GlucoseUnit.MmolL);
+                UpdateSharedThresholdsNotes();
+                RebuildSettingsAccountsAndProfiles();
+                RebuildProfileSwitcher();
                 SetExpandersFromConfig();
                 ApplyFontScale(_config.FontSize);
             }
@@ -9540,9 +10498,12 @@ namespace LibreBar11.Views
                 return;
             }
 
-            _config.Email = email;
-            _config.SetPassword(password);
-            _config.Region = region;
+            if (!_wizardAddAccountMode && (_config.Accounts == null || _config.Accounts.Count == 0))
+            {
+                _config.Email = email;
+                _config.SetPassword(password);
+                _config.Region = region;
+            }
 
             WizErrorText.Visibility = Visibility.Collapsed;
             _isWizardConnecting = true;
@@ -9550,6 +10511,26 @@ namespace LibreBar11.Views
             WizConnectBtn.Content = L.T("WizConnecting");
 
             WizardConnectRequested?.Invoke(email, password, region);
+        }
+
+        private void OnWizAddAnotherAccountClick(object sender, RoutedEventArgs e)
+        {
+            _wizardAddAccountMode = true;
+            WizEmailBox.Text = string.Empty;
+            WizPasswordBox.Password = string.Empty;
+            WizRegionCombo.SelectedIndex = 0;
+            WizErrorText.Visibility = Visibility.Collapsed;
+            WizEmailBox.Focus();
+        }
+
+        private void OnWizContinue2Click(object sender, RoutedEventArgs e)
+        {
+            if (_config.Profiles == null || _config.Profiles.Count == 0)
+                return;
+            SyncWizardInputsFromConfig();
+            if (!string.IsNullOrEmpty(_lastWizardPreviewText))
+                WizStep3ReadingText.Text = $"✓ {_lastWizardPreviewText}";
+            SetWizardStep(3);
         }
 
         private void OnWizStartTourClick(object sender, RoutedEventArgs e)
@@ -9799,14 +10780,29 @@ namespace LibreBar11.Views
             _lastPredictiveDirection = predictiveAlarmDirection;
             _lastPredictiveMgDl = predictiveAlarmMgDl;
             _lastPredictiveMinutesToCross = predictiveMinutesToCross;
+            _lastIsFetchError = isFetchError;
 
             ApplyTheme(ResolveIsDarkTheme());
-            DataStatusFooter.Text = string.IsNullOrEmpty(statusNote) ? L.T("DataFooterReady") : statusNote;
+            bool multiProfile = _config.Profiles != null && _config.Profiles.Count >= 2;
+            if (multiProfile && reading != null && !isFetchError)
+            {
+                var localTs = reading.TimestampUtc.ToLocalTime();
+                string tsStr = localTs.Date == DateTime.Now.Date
+                    ? localTs.ToString("HH:mm", CultureInfo.InvariantCulture)
+                    : localTs.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
+                var footerAge = reading.FormatAge(_config.AgeFormat);
+                DataStatusFooter.Text = L.F("DataFooterUpdatedWithAge", tsStr, footerAge.Long);
+            }
+            else
+            {
+                DataStatusFooter.Text = string.IsNullOrEmpty(statusNote) ? L.T("DataFooterReady") : statusNote;
+            }
             if (isFetchError)
                 DataStatusFooter.Foreground = isAuthError ? RoseAccent : AmberAccent;
             else
                 DataStatusFooter.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
             UpdateHeaderPatientVisibility();
+            RebuildProfileSwitcher();
 
             if (reading == null)
             {
@@ -10163,6 +11159,17 @@ namespace LibreBar11.Views
 
             var age = reading.FormatAge(_config.AgeFormat);
             bool suppressVisual = isStale || isExpired;
+            bool multiProfile = _config.Profiles != null && _config.Profiles.Count >= 2;
+            if (multiProfile && !_lastIsFetchError)
+            {
+                var localTs = reading.TimestampUtc.ToLocalTime();
+                string tsStr = localTs.Date == DateTime.Now.Date
+                    ? localTs.ToString("HH:mm", CultureInfo.InvariantCulture)
+                    : localTs.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
+                string footerText = L.F("DataFooterUpdatedWithAge", tsStr, age.Long);
+                if (!string.Equals(DataStatusFooter.Text, footerText, StringComparison.Ordinal))
+                    DataStatusFooter.Text = footerText;
+            }
             string ageText = age.NoPrefix;
             if (!string.Equals(KpiAgeText.Text, ageText, StringComparison.Ordinal))
                 KpiAgeText.Text = ageText;
@@ -11284,18 +12291,22 @@ namespace LibreBar11.Views
             string prevEmail = _savedSnapshot.Email;
             string prevRegion = _savedSnapshot.Region;
             string prevPass = _savedSnapshot.GetPassword();
+            bool credentialsChanged = false;
 
-            _config.Email = EmailBox.Text.Trim();
-            if (!string.IsNullOrEmpty(PasswordBox.Password))
-                _config.SetPassword(PasswordBox.Password);
+            if (_config.Accounts == null || _config.Accounts.Count == 0)
+            {
+                _config.Email = EmailBox.Text.Trim();
+                if (!string.IsNullOrEmpty(PasswordBox.Password))
+                    _config.SetPassword(PasswordBox.Password);
 
-            if (RegionCombo.SelectedItem != null)
-                _config.Region = GetSelectedRegionTag(RegionCombo);
+                if (RegionCombo.SelectedItem != null)
+                    _config.Region = GetSelectedRegionTag(RegionCombo);
 
-            bool credentialsChanged =
-                !string.Equals(prevEmail, _config.Email, StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(prevRegion, _config.Region, StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(prevPass, _config.GetPassword(), StringComparison.Ordinal);
+                credentialsChanged =
+                    !string.Equals(prevEmail, _config.Email, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(prevRegion, _config.Region, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(prevPass, _config.GetPassword(), StringComparison.Ordinal);
+            }
 
             bool useMmol = UnitCombo.SelectedIndex == 0;
             _config.Unit = useMmol ? GlucoseUnit.MmolL : GlucoseUnit.MgDl;
@@ -11390,6 +12401,7 @@ namespace LibreBar11.Views
             _config.ShowOverFullscreenOnAlarm = ShowOverFullscreenOnAlarmCheck.IsChecked == true;
             _config.KeepBorderOnTimedSnooze = KeepBorderOnTimedSnoozeCheck.IsChecked == true;
             _config.ShowPatientNameInHeader = ShowNameHeaderCheck.IsChecked == true;
+            _config.ShowProfileNameInWidget = ShowProfileNameWidgetCheck.IsChecked == true;
             _config.ShowUnitInTaskbar = ShowUnitCheck.IsChecked == true;
             _config.ShowDeltaInTaskbar = ShowDeltaCheck.IsChecked == true;
             _config.ShowAgeInTaskbar = ShowAgeCheck.IsChecked == true;
@@ -11408,7 +12420,7 @@ namespace LibreBar11.Views
             _config.ExpandAboutContactSection = AboutContactExpander.IsExpanded;
             _config.ExpandAboutLinksSection = AboutLinksExpander.IsExpanded;
 
-            if (!string.IsNullOrWhiteSpace(_config.Email) && !string.IsNullOrWhiteSpace(_config.GetPassword()))
+            if (_config.HasAnyCredentials())
             {
                 if (!_config.HasCompletedOnboarding)
                 {
@@ -12036,6 +13048,9 @@ namespace LibreBar11.Views
             {
                 _isInitializing = prev;
             }
+            _profileSummaries.Clear();
+            _wizardAddAccountMode = false;
+            _lastWizardPreviewText = string.Empty;
             SetConnectionState(false);
             _saveFeedbackTimer.Stop();
             _showingSavedFeedback = false;
@@ -12052,6 +13067,71 @@ namespace LibreBar11.Views
         private void OnLogoutOverlayBackdropClick(object sender, MouseButtonEventArgs e)
         {
             LogoutConfirmOverlay.Visibility = Visibility.Collapsed;
+        }
+
+        private void OnAddAccountOpenClick(object sender, RoutedEventArgs e)
+        {
+            AddAccountEmailBox.Text = string.Empty;
+            AddAccountPasswordBox.Password = string.Empty;
+            AddAccountRegionCombo.SelectedIndex = 0;
+            AddAccountErrorText.Visibility = Visibility.Collapsed;
+            AddAccountSubmitBtn.IsEnabled = true;
+            AddAccountCancelBtn.IsEnabled = true;
+            AddAccountSubmitBtn.Content = L.T("AddAccountModalBtn");
+            AddAccountOverlay.Visibility = Visibility.Visible;
+            AddAccountEmailBox.Focus();
+        }
+
+        private void OnAddAccountOverlayBackdropClick(object sender, MouseButtonEventArgs e)
+        {
+            if (_isAddAccountSubmitting) return;
+            AddAccountOverlay.Visibility = Visibility.Collapsed;
+        }
+
+        private void OnAddAccountCancelClick(object sender, RoutedEventArgs e)
+        {
+            if (_isAddAccountSubmitting) return;
+            AddAccountOverlay.Visibility = Visibility.Collapsed;
+        }
+
+        private void OnAddAccountSubmitClick(object sender, RoutedEventArgs e)
+        {
+            string email = AddAccountEmailBox.Text.Trim();
+            string password = AddAccountPasswordBox.Password;
+            string region = GetSelectedRegionTag(AddAccountRegionCombo);
+            if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+            {
+                AddAccountErrorText.Text = L.T("ErrMissingCreds");
+                AddAccountErrorText.Visibility = Visibility.Visible;
+                return;
+            }
+            AddAccountErrorText.Visibility = Visibility.Collapsed;
+            _isAddAccountSubmitting = true;
+            AddAccountSubmitBtn.IsEnabled = false;
+            AddAccountCancelBtn.IsEnabled = false;
+            AddAccountSubmitBtn.Content = L.T("WizConnecting");
+            AddAccountRequested?.Invoke(email, password, region);
+        }
+
+        private void OnRemoveAccountOverlayBackdropClick(object sender, MouseButtonEventArgs e)
+        {
+            RemoveAccountConfirmOverlay.Visibility = Visibility.Collapsed;
+            _pendingRemoveAccountId = string.Empty;
+        }
+
+        private void OnRemoveAccountConfirmCancelClick(object sender, RoutedEventArgs e)
+        {
+            RemoveAccountConfirmOverlay.Visibility = Visibility.Collapsed;
+            _pendingRemoveAccountId = string.Empty;
+        }
+
+        private void OnRemoveAccountConfirmYesClick(object sender, RoutedEventArgs e)
+        {
+            string accId = _pendingRemoveAccountId;
+            _pendingRemoveAccountId = string.Empty;
+            RemoveAccountConfirmOverlay.Visibility = Visibility.Collapsed;
+            if (!string.IsNullOrWhiteSpace(accId))
+                RemoveAccountRequested?.Invoke(accId);
         }
 
         private void OnClearDataClick(object sender, RoutedEventArgs e)
@@ -12166,6 +13246,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -12195,6 +13276,28 @@ namespace LibreBar11
         [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern int SetCurrentProcessExplicitAppUserModelID([MarshalAs(UnmanagedType.LPWStr)] string appID);
 
+        private sealed class ProfileRuntimeState
+        {
+            public string ProfileId { get; init; } = string.Empty;
+            public Dictionary<long, (DateTimeOffset TimeUtc, int MgDl)> HistoryCache24h { get; } = new();
+            public GlucoseReading? LatestReading { get; set; }
+            public string LastStatusNote { get; set; } = string.Empty;
+            public AlarmKind ActiveAlarmKind { get; set; } = AlarmKind.None;
+            public int LastEvaluatedLowThresholdMgDl { get; set; }
+            public int LastEvaluatedHighThresholdMgDl { get; set; }
+            public bool IsLowAlarmSnoozedUntilNextCross { get; set; }
+            public bool IsHighAlarmSnoozedUntilNextCross { get; set; }
+            public DateTimeOffset? SnoozeUntilUtc { get; set; }
+            public PredictiveDirection ActivePredictiveDirection { get; set; } = PredictiveDirection.None;
+            public double ActivePredictiveMgDl { get; set; }
+            public int ActivePredictiveMinutesToCross { get; set; }
+            public DateTimeOffset? PredictiveCooldownUntilUtc { get; set; }
+            public bool LastFetchFailed { get; set; }
+            public bool LastFetchAuthError { get; set; }
+            public int ConsecutiveFetchFailures { get; set; }
+            public bool LastVisualSuppressed { get; set; }
+        }
+
         private Mutex? _singleInstanceMutex;
         private bool _ownsSingleInstanceMutex;
         private EventWaitHandle? _activateInstanceEvent;
@@ -12204,6 +13307,8 @@ namespace LibreBar11
         private DisclaimerDialogWindow? _activeDisclaimerDialog;
         private AppConfig _config = null!;
         private LibreLinkUpClient _client = null!;
+        private readonly Dictionary<string, LibreLinkUpClient> _clientsByAccount = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, ProfileRuntimeState> _profileStates = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<TaskbarWidgetWindow> _widgets = new();
         private readonly HashSet<TaskbarWidgetWindow> _anchoringWidgets = new();
         private FlyoutWindow _flyout = null!;
@@ -12447,6 +13552,258 @@ namespace LibreBar11
                 : local.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
         }
 
+        private void SyncProfileStatesAndClients()
+        {
+            _config.EnsureMigrated();
+
+            var validAccIds = new HashSet<string>(_config.Accounts.Select(a => a.AccountId), StringComparer.OrdinalIgnoreCase);
+            foreach (var staleAccId in _clientsByAccount.Keys.Where(k => !validAccIds.Contains(k)).ToList())
+            {
+                try { _clientsByAccount[staleAccId].Dispose(); } catch { }
+                _clientsByAccount.Remove(staleAccId);
+            }
+            foreach (var acc in _config.Accounts)
+            {
+                if (!_clientsByAccount.ContainsKey(acc.AccountId))
+                    _clientsByAccount[acc.AccountId] = new LibreLinkUpClient();
+            }
+
+            var validProfIds = new HashSet<string>(_config.Profiles.Select(p => p.ProfileId), StringComparer.OrdinalIgnoreCase);
+            foreach (var staleProfId in _profileStates.Keys.Where(k => !validProfIds.Contains(k)).ToList())
+                _profileStates.Remove(staleProfId);
+            foreach (var prof in _config.Profiles)
+            {
+                if (!_profileStates.ContainsKey(prof.ProfileId))
+                    _profileStates[prof.ProfileId] = new ProfileRuntimeState { ProfileId = prof.ProfileId };
+            }
+        }
+
+        private ProfileRuntimeState GetOrCreateProfileState(string profileId)
+        {
+            if (!_profileStates.TryGetValue(profileId, out var st))
+            {
+                st = new ProfileRuntimeState { ProfileId = profileId };
+                _profileStates[profileId] = st;
+            }
+            return st;
+        }
+
+        private ProfileRuntimeState? GetActiveProfileState()
+        {
+            var active = _config.GetActiveProfile();
+            if (active == null) return null;
+            return GetOrCreateProfileState(active.ProfileId);
+        }
+
+        private void SyncActiveStateToLegacyFields()
+        {
+            var st = GetActiveProfileState();
+            if (st == null)
+            {
+                _latestReading = null;
+                _activeAlarmKind = AlarmKind.None;
+                _isLowAlarmSnoozedUntilNextCross = false;
+                _isHighAlarmSnoozedUntilNextCross = false;
+                _snoozeUntilUtc = null;
+                _activePredictiveDirection = PredictiveDirection.None;
+                _activePredictiveMgDl = 0;
+                _activePredictiveMinutesToCross = 0;
+                _predictiveCooldownUntilUtc = null;
+                _lastFetchFailed = false;
+                _lastFetchAuthError = false;
+                _lastVisualSuppressed = true;
+                return;
+            }
+            _latestReading = st.LatestReading;
+            _lastStatusNote = st.LastStatusNote;
+            _activeAlarmKind = st.ActiveAlarmKind;
+            _lastEvaluatedLowThresholdMgDl = st.LastEvaluatedLowThresholdMgDl;
+            _lastEvaluatedHighThresholdMgDl = st.LastEvaluatedHighThresholdMgDl;
+            _isLowAlarmSnoozedUntilNextCross = st.IsLowAlarmSnoozedUntilNextCross;
+            _isHighAlarmSnoozedUntilNextCross = st.IsHighAlarmSnoozedUntilNextCross;
+            _snoozeUntilUtc = st.SnoozeUntilUtc;
+            _activePredictiveDirection = st.ActivePredictiveDirection;
+            _activePredictiveMgDl = st.ActivePredictiveMgDl;
+            _activePredictiveMinutesToCross = st.ActivePredictiveMinutesToCross;
+            _predictiveCooldownUntilUtc = st.PredictiveCooldownUntilUtc;
+            _lastFetchFailed = st.LastFetchFailed;
+            _lastFetchAuthError = st.LastFetchAuthError;
+            _lastVisualSuppressed = st.LastVisualSuppressed;
+        }
+
+        private static bool IsProfileAlarmSnoozedUntilNextCross(ProfileRuntimeState st) => st.ActiveAlarmKind switch
+        {
+            AlarmKind.CriticalLow or AlarmKind.Low => st.IsLowAlarmSnoozedUntilNextCross,
+            AlarmKind.High => st.IsHighAlarmSnoozedUntilNextCross,
+            _ => false
+        };
+
+        private bool IsProfileAlarmVisualAlertActive(ProfileRuntimeState st) =>
+            !IsAlarmSuppressed(st.LatestReading) &&
+            st.ActiveAlarmKind != AlarmKind.None &&
+            !IsProfileAlarmSnoozedUntilNextCross(st) &&
+            (!st.SnoozeUntilUtc.HasValue || DateTimeOffset.UtcNow >= st.SnoozeUntilUtc.Value) &&
+            _config.BlinkOnAlarm;
+
+        private bool IsProfilePredictiveAlarmActive(ProfileRuntimeState st) =>
+            !IsAlarmSuppressed(st.LatestReading) &&
+            st.ActiveAlarmKind == AlarmKind.None &&
+            _config.EnablePredictiveAlarms &&
+            (!st.PredictiveCooldownUntilUtc.HasValue || DateTimeOffset.UtcNow >= st.PredictiveCooldownUntilUtc.Value) &&
+            st.ActivePredictiveDirection != PredictiveDirection.None;
+
+        private bool IsAnyVisibleProfileAlarmVisualAlertActive()
+        {
+            if (!_config.BlinkOnAlarm) return false;
+            foreach (var p in _config.GetVisibleTaskbarProfiles())
+            {
+                if (_profileStates.TryGetValue(p.ProfileId, out var st) && IsProfileAlarmVisualAlertActive(st))
+                    return true;
+            }
+            return false;
+        }
+
+        private void UpdateAlarmStateForProfile(ProfileRuntimeState st)
+        {
+            st.LastEvaluatedLowThresholdMgDl = _config.LowThresholdMgDl;
+            st.LastEvaluatedHighThresholdMgDl = _config.HighThresholdMgDl;
+            if (st.LatestReading == null)
+            {
+                st.ActiveAlarmKind = AlarmKind.None;
+                st.IsLowAlarmSnoozedUntilNextCross = false;
+                st.IsHighAlarmSnoozedUntilNextCross = false;
+                st.SnoozeUntilUtc = null;
+                return;
+            }
+            if (IsAlarmSuppressed(st.LatestReading))
+            {
+                st.IsLowAlarmSnoozedUntilNextCross = false;
+                st.IsHighAlarmSnoozedUntilNextCross = false;
+                st.SnoozeUntilUtc = null;
+                st.ActiveAlarmKind = AlarmKind.None;
+                return;
+            }
+            AlarmKind newAlarm = EvaluateAlarm(st.LatestReading.ValueMgDl);
+            if (!IsLowAlarmKind(newAlarm)) st.IsLowAlarmSnoozedUntilNextCross = false;
+            if (newAlarm != AlarmKind.High) st.IsHighAlarmSnoozedUntilNextCross = false;
+            if (newAlarm == AlarmKind.None) st.SnoozeUntilUtc = null;
+            st.ActiveAlarmKind = newAlarm;
+        }
+
+        private void UpdatePredictiveStateForProfile(ProfileRuntimeState st)
+        {
+            if (st.LatestReading == null ||
+                IsAlarmSuppressed(st.LatestReading) ||
+                st.ActiveAlarmKind != AlarmKind.None ||
+                !_config.EnablePredictiveAlarms)
+            {
+                st.ActivePredictiveDirection = PredictiveDirection.None;
+                st.ActivePredictiveMgDl = 0;
+                st.ActivePredictiveMinutesToCross = 0;
+                st.PredictiveCooldownUntilUtc = null;
+                return;
+            }
+            if (st.PredictiveCooldownUntilUtc.HasValue)
+            {
+                if (DateTimeOffset.UtcNow < st.PredictiveCooldownUntilUtc.Value)
+                {
+                    st.ActivePredictiveDirection = PredictiveDirection.None;
+                    st.ActivePredictiveMgDl = 0;
+                    st.ActivePredictiveMinutesToCross = 0;
+                    return;
+                }
+                st.PredictiveCooldownUntilUtc = null;
+            }
+            if (st.LatestReading.TryEvaluatePredictiveAlert(
+                    _config.PredictiveThresholdSource,
+                    _config.PredictiveLeadMinutes,
+                    _config.LowThresholdMgDl,
+                    _config.HighThresholdMgDl,
+                    _config.TargetLowMgDl,
+                    _config.TargetHighMgDl,
+                    out int direction,
+                    out int minutesToCross,
+                    out double predictedMgDl))
+            {
+                st.ActivePredictiveDirection = direction < 0 ? PredictiveDirection.Low : PredictiveDirection.High;
+                st.ActivePredictiveMgDl = predictedMgDl;
+                st.ActivePredictiveMinutesToCross = minutesToCross;
+            }
+            else
+            {
+                st.ActivePredictiveDirection = PredictiveDirection.None;
+                st.ActivePredictiveMgDl = 0;
+                st.ActivePredictiveMinutesToCross = 0;
+            }
+        }
+
+        private void MergeHistory24hForProfile(ProfileRuntimeState st, GlucoseReading reading)
+        {
+            var cutoff24h = DateTimeOffset.UtcNow.AddHours(-24);
+            foreach (var pt in reading.History)
+            {
+                if (pt.TimeUtc < cutoff24h) continue;
+                long minuteKey = pt.TimeUtc.ToUnixTimeSeconds() / 60;
+                st.HistoryCache24h[minuteKey] = pt;
+            }
+            var staleKeys = new List<long>();
+            foreach (var kv in st.HistoryCache24h)
+            {
+                if (kv.Value.TimeUtc < cutoff24h)
+                    staleKeys.Add(kv.Key);
+            }
+            foreach (long k in staleKeys)
+                st.HistoryCache24h.Remove(k);
+
+            reading.History.Clear();
+            reading.History.AddRange(st.HistoryCache24h.Values);
+            reading.History.Sort((a, b) => a.TimeUtc.CompareTo(b.TimeUtc));
+            reading.UpdateDeltaFromHistory();
+            reading.UpdateEffectiveTrend(_config.TrendArrowMode, _config.StaleMinutes, _config.SensorDurationDays);
+        }
+
+        private List<ProfileUiSummary> BuildProfileSummaries()
+        {
+            bool useMmol = _config.Unit == GlucoseUnit.MmolL;
+            var list = new List<ProfileUiSummary>();
+            foreach (var p in _config.Profiles)
+            {
+                var acc = _config.GetAccountForProfile(p);
+                var st = GetOrCreateProfileState(p.ProfileId);
+                var r = st.LatestReading;
+                bool isExpired = r != null && r.IsSensorExpired(_config.SensorDurationDays);
+                bool isStale = r != null && _config.EnableStaleGrayout && r.AgeMinutes >= _config.StaleMinutes;
+                bool suppressed = r == null || isExpired || isStale;
+                bool hasAlarm = !suppressed && _config.BlinkOnAlarm && st.ActiveAlarmKind != AlarmKind.None;
+                bool isLowAlarm = hasAlarm && IsLowAlarmKind(st.ActiveAlarmKind);
+                bool isHighAlarm = hasAlarm && st.ActiveAlarmKind == AlarmKind.High;
+                bool showLow = isLowAlarm || (!isHighAlarm && r != null && r.ValueMgDl < _config.TargetLowMgDl);
+                bool showHigh = !isLowAlarm && (isHighAlarm || (r != null && r.ValueMgDl > _config.TargetHighMgDl));
+                string dotHex = suppressed
+                    ? "#94A3B8"
+                    : showLow
+                        ? "#F43F5E"
+                        : showHigh
+                            ? "#F59E0B"
+                            : "#10B981";
+                list.Add(new ProfileUiSummary
+                {
+                    ProfileId = p.ProfileId,
+                    AccountId = p.AccountId,
+                    DisplayName = p.GetDisplayName(acc?.Username),
+                    DotColorHex = dotHex,
+                    HasAlarm = hasAlarm,
+                    IsLowAlarm = isLowAlarm,
+                    HasPredictive = IsProfilePredictiveAlarmActive(st),
+                    IsStale = suppressed,
+                    ValueText = r != null ? $"{r.FormatValue(useMmol)} {(useMmol ? "mmol/l" : "mg/dl")}" : "--",
+                    AgeLong = r != null ? r.FormatAge(_config.AgeFormat).Long : string.Empty,
+                    IsFetchError = st.LastFetchFailed
+                });
+            }
+            return list;
+        }
+
         private bool IsAlarmVisualAlertActive =>
             !IsAlarmSuppressed(_latestReading) &&
             _activeAlarmKind != AlarmKind.None &&
@@ -12456,7 +13813,7 @@ namespace LibreBar11
 
         private bool ShouldBlinkTimerRun =>
             (_wizardDemoActive && _wizardDemoMode == AlarmVisualMode.Blink) ||
-            (!_wizardDemoActive && IsAlarmVisualAlertActive && _config.AlarmVisualMode == AlarmVisualMode.Blink);
+            (!_wizardDemoActive && _config.AlarmVisualMode == AlarmVisualMode.Blink && IsAnyVisibleProfileAlarmVisualAlertActive());
 
         private void SyncBlinkTimerState()
         {
@@ -12524,10 +13881,11 @@ namespace LibreBar11
             }
         }
 
-        private TaskbarWidgetWindow CreateWidgetWindow(MonitorDisplayInfo display)
+        private TaskbarWidgetWindow CreateWidgetWindow(MonitorDisplayInfo display, string profileId)
         {
             var w = new TaskbarWidgetWindow
             {
+                ProfileId = profileId,
                 TargetTaskbarHwnd = display.TaskbarHwnd,
                 TargetMonitorHandle = display.MonitorHandle,
                 TargetDisplayNumber = display.DisplayNumber,
@@ -12538,6 +13896,13 @@ namespace LibreBar11
             w.Clicked += src => HandlePrimaryOverlayClick(src);
             w.OpenSettingsRequested += src =>
             {
+                if (!string.IsNullOrWhiteSpace(src.ProfileId) && !string.Equals(_config.ActiveProfileId, src.ProfileId, StringComparison.OrdinalIgnoreCase))
+                {
+                    _config.ActiveProfileId = src.ProfileId;
+                    try { _config.Save(); } catch { }
+                    SyncActiveStateToLegacyFields();
+                    RenderVisualState();
+                }
                 if (_flyout.IsWizardActive)
                 {
                     if (!_flyout.IsVisible)
@@ -12548,11 +13913,11 @@ namespace LibreBar11
                 }
                 ShowFlyout(src, targetTab: "settings");
             };
-            w.AcknowledgeAlarmRequested += AcknowledgeUntilNormal;
+            w.AcknowledgeAlarmRequested += src => AcknowledgeUntilNormalForWidget(src);
             w.RefreshRequested += async () => await RefreshDataAsync();
             w.ExitRequested += ShutdownApp;
-            w.WidgetSizeChanged += src => UpdateSingleWidgetPosition(src, forceAnchor: true);
-            w.ReanchorRequested += src => UpdateSingleWidgetPosition(src, forceAnchor: true);
+            w.WidgetSizeChanged += src => UpdateTaskbarPosition(forceAnchor: true);
+            w.ReanchorRequested += src => UpdateTaskbarPosition(forceAnchor: true);
             return w;
         }
 
@@ -12562,6 +13927,7 @@ namespace LibreBar11
             _isSyncingWidgets = true;
             try
             {
+                SyncProfileStatesAndClients();
                 bool clearedTempFallback = false;
                 var targets = _config.Placement == PlacementMode.TrayOnly
                     ? new List<MonitorDisplayInfo>()
@@ -12573,6 +13939,12 @@ namespace LibreBar11
                     _flyout?.SyncDisplaySelectionFromConfig();
                 }
 
+                var visibleProfiles = _config.GetVisibleTaskbarProfiles();
+                if (visibleProfiles.Count == 0)
+                {
+                    visibleProfiles.Add(new GlucoseProfile { ProfileId = string.Empty, ShowOnTaskbar = true });
+                }
+
                 var remainingExisting = new List<TaskbarWidgetWindow>(_widgets);
                 var nextWidgets = new List<TaskbarWidgetWindow>();
                 bool changed = false;
@@ -12580,47 +13952,51 @@ namespace LibreBar11
                 foreach (var display in targets)
                 {
                     uint targetDpi = Win32TaskbarHelper.GetMonitorEffectiveDpi(display.MonitorHandle, display.TaskbarHwnd);
-                    TaskbarWidgetWindow? match = null;
-                    for (int i = 0; i < remainingExisting.Count; i++)
+                    foreach (var prof in visibleProfiles)
                     {
-                        var candidate = remainingExisting[i];
-                        bool dpiVisualMatches = true;
-                        var ps = PresentationSource.FromVisual(candidate);
-                        if (ps?.CompositionTarget != null)
+                        TaskbarWidgetWindow? match = null;
+                        for (int i = 0; i < remainingExisting.Count; i++)
                         {
-                            double m22 = ps.CompositionTarget.TransformToDevice.M22;
-                            if (m22 > 0.1 && double.IsFinite(m22))
+                            var candidate = remainingExisting[i];
+                            bool dpiVisualMatches = true;
+                            var ps = PresentationSource.FromVisual(candidate);
+                            if (ps?.CompositionTarget != null)
                             {
-                                uint visualDpi = (uint)Math.Max(96, Math.Round(m22 * 96.0));
-                                if (Math.Abs((int)visualDpi - (int)targetDpi) >= 4)
-                                    dpiVisualMatches = false;
+                                double m22 = ps.CompositionTarget.TransformToDevice.M22;
+                                if (m22 > 0.1 && double.IsFinite(m22))
+                                {
+                                    uint visualDpi = (uint)Math.Max(96, Math.Round(m22 * 96.0));
+                                    if (Math.Abs((int)visualDpi - (int)targetDpi) >= 4)
+                                        dpiVisualMatches = false;
+                                }
+                            }
+
+                            if (candidate.TargetTaskbarHwnd == display.TaskbarHwnd &&
+                                candidate.TargetMonitorHandle == display.MonitorHandle &&
+                                string.Equals(candidate.TargetHardwareId, display.HardwareId, StringComparison.OrdinalIgnoreCase) &&
+                                string.Equals(candidate.ProfileId, prof.ProfileId, StringComparison.OrdinalIgnoreCase) &&
+                                candidate.TargetMonitorDpi == targetDpi &&
+                                dpiVisualMatches)
+                            {
+                                match = candidate;
+                                remainingExisting.RemoveAt(i);
+                                break;
                             }
                         }
 
-                        if (candidate.TargetTaskbarHwnd == display.TaskbarHwnd &&
-                            candidate.TargetMonitorHandle == display.MonitorHandle &&
-                            string.Equals(candidate.TargetHardwareId, display.HardwareId, StringComparison.OrdinalIgnoreCase) &&
-                            candidate.TargetMonitorDpi == targetDpi &&
-                            dpiVisualMatches)
+                        if (match != null)
                         {
-                            match = candidate;
-                            remainingExisting.RemoveAt(i);
-                            break;
+                            match.TargetDisplayNumber = display.DisplayNumber;
+                            match.IsSecondaryTaskbar = !display.IsPrimary;
+                            match.RefreshTranslations();
+                            nextWidgets.Add(match);
                         }
-                    }
-
-                    if (match != null)
-                    {
-                        match.TargetDisplayNumber = display.DisplayNumber;
-                        match.IsSecondaryTaskbar = !display.IsPrimary;
-                        match.RefreshTranslations();
-                        nextWidgets.Add(match);
-                    }
-                    else
-                    {
-                        var created = CreateWidgetWindow(display);
-                        nextWidgets.Add(created);
-                        changed = true;
+                        else
+                        {
+                            var created = CreateWidgetWindow(display, prof.ProfileId);
+                            nextWidgets.Add(created);
+                            changed = true;
+                        }
                     }
                 }
 
@@ -12709,7 +14085,18 @@ namespace LibreBar11
             bool useMmol = _config.Unit == GlucoseUnit.MmolL;
             string unitStr = useMmol ? "mmol/l" : "mg/dl";
 
-            if (_latestReading == null)
+            var visibleProfiles = _config.GetVisibleTaskbarProfiles();
+            var profile = _config.Profiles.FirstOrDefault(p => string.Equals(p.ProfileId, widget.ProfileId, StringComparison.OrdinalIgnoreCase));
+            var account = _config.GetAccountForProfile(profile);
+            bool showProfileName = _config.ShowProfileNameInWidget && visibleProfiles.Count >= 2 && profile != null;
+            string profileName = profile != null ? profile.GetDisplayName(account?.Username) : string.Empty;
+
+            ProfileRuntimeState? st = !string.IsNullOrWhiteSpace(widget.ProfileId) && _profileStates.TryGetValue(widget.ProfileId, out var foundSt)
+                ? foundSt
+                : GetActiveProfileState();
+            GlucoseReading? reading = st?.LatestReading ?? (_config.Profiles.Count <= 1 ? _latestReading : null);
+
+            if (reading == null)
             {
                 bool demoInvertNull = _wizardDemoActive && (_wizardDemoMode == AlarmVisualMode.Solid || _blinkPhase);
                 Media.Color nullColor = _wizardDemoActive ? Media.Color.FromRgb(245, 158, 11) : Media.Color.FromRgb(148, 163, 184);
@@ -12729,27 +14116,36 @@ namespace LibreBar11
                     !_wizardDemoActive,
                     demoInvertNull,
                     _wizardDemoActive,
-                    _wizardDemoActive);
+                    _wizardDemoActive,
+                    false,
+                    profileName,
+                    showProfileName);
                 return;
             }
 
-            string valueStr = _latestReading.FormatValue(useMmol);
-            var age = _latestReading.FormatAge(_config.AgeFormat);
-            bool isGrayed = !_wizardDemoActive && IsAlarmSuppressed(_latestReading);
-            bool showDelta = _config.ShowDeltaInTaskbar && _latestReading.HasDelta && !isGrayed;
-            string deltaStr = showDelta ? _latestReading.FormatDeltaWidget(useMmol) : string.Empty;
-            bool hasExceedingAlarm = !isGrayed && _config.BlinkOnAlarm && _activeAlarmKind != AlarmKind.None;
-            bool hasUnackAlarm = hasExceedingAlarm && !IsCurrentAlarmSnoozedUntilNextCross();
-            bool isAlarmLow = hasExceedingAlarm && IsLowAlarmKind(_activeAlarmKind);
-            bool isAlarmHigh = hasExceedingAlarm && _activeAlarmKind == AlarmKind.High;
-            bool showLowColor = isAlarmLow || (!isAlarmHigh && _latestReading.ValueMgDl < _config.TargetLowMgDl);
-            bool showHighColor = !isAlarmLow && (isAlarmHigh || _latestReading.ValueMgDl > _config.TargetHighMgDl);
-            bool isTimedSnoozed = hasUnackAlarm && _snoozeUntilUtc.HasValue && _snoozeUntilUtc.Value > DateTimeOffset.UtcNow;
+            string valueStr = reading.FormatValue(useMmol);
+            var age = reading.FormatAge(_config.AgeFormat);
+            bool isGrayed = !_wizardDemoActive && IsAlarmSuppressed(reading);
+            bool showDelta = _config.ShowDeltaInTaskbar && reading.HasDelta && !isGrayed;
+            string deltaStr = showDelta ? reading.FormatDeltaWidget(useMmol) : string.Empty;
+            AlarmKind pAlarm = st?.ActiveAlarmKind ?? _activeAlarmKind;
+            bool pSnoozed = st != null ? IsProfileAlarmSnoozedUntilNextCross(st) : IsCurrentAlarmSnoozedUntilNextCross();
+            DateTimeOffset? pSnoozeUntil = st != null ? st.SnoozeUntilUtc : _snoozeUntilUtc;
+            bool pVisualAlert = st != null ? IsProfileAlarmVisualAlertActive(st) : IsAlarmVisualAlertActive;
+            bool pPred = st != null ? IsProfilePredictiveAlarmActive(st) : IsPredictiveAlarmActive;
+
+            bool hasExceedingAlarm = !isGrayed && _config.BlinkOnAlarm && pAlarm != AlarmKind.None;
+            bool hasUnackAlarm = hasExceedingAlarm && !pSnoozed;
+            bool isAlarmLow = hasExceedingAlarm && IsLowAlarmKind(pAlarm);
+            bool isAlarmHigh = hasExceedingAlarm && pAlarm == AlarmKind.High;
+            bool showLowColor = isAlarmLow || (!isAlarmHigh && reading.ValueMgDl < _config.TargetLowMgDl);
+            bool showHighColor = !isAlarmLow && (isAlarmHigh || reading.ValueMgDl > _config.TargetHighMgDl);
+            bool isTimedSnoozed = hasUnackAlarm && pSnoozeUntil.HasValue && pSnoozeUntil.Value > DateTimeOffset.UtcNow;
             bool showAlarmBorder = _wizardDemoActive || (hasUnackAlarm && (!isTimedSnoozed || _config.KeepBorderOnTimedSnooze));
             bool flashInvert = _wizardDemoActive
                 ? (_wizardDemoMode == AlarmVisualMode.Solid || _blinkPhase)
-                : (IsAlarmVisualAlertActive && (_config.AlarmVisualMode == AlarmVisualMode.Solid || _blinkPhase));
-            bool isPredictiveAlarm = !_wizardDemoActive && IsPredictiveAlarmActive;
+                : (pVisualAlert && (_config.AlarmVisualMode == AlarmVisualMode.Solid || _blinkPhase));
+            bool isPredictiveAlarm = !_wizardDemoActive && pPred;
 
             Media.Color wpfColor = _wizardDemoActive
                 ? (showLowColor ? Media.Color.FromRgb(244, 63, 94) : Media.Color.FromRgb(245, 158, 11))
@@ -12759,7 +14155,7 @@ namespace LibreBar11
                         ? Media.Color.FromRgb(245, 158, 11)
                         : Media.Color.FromRgb(16, 185, 129));
 
-            int effectiveTrendCode = _latestReading.EffectiveTrendCode;
+            int effectiveTrendCode = reading.EffectiveTrendCode;
             string trendSymbol = GlucoseReading.GetTrendSymbol(effectiveTrendCode);
 
             widget.UpdateDisplay(
@@ -12779,7 +14175,9 @@ namespace LibreBar11
                 flashInvert,
                 _wizardDemoActive || hasUnackAlarm,
                 showAlarmBorder,
-                isPredictiveAlarm);
+                isPredictiveAlarm,
+                profileName,
+                showProfileName);
         }
 
         private void OnDisplayTopologyChanged()
@@ -13065,9 +14463,17 @@ namespace LibreBar11
                 _consecutiveFetchFailures = 0;
                 _pollTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(_config.PollIntervalSeconds, 60, 300));
                 if (shouldReconnect)
+                {
                     _client.ResetSession();
-                ReevaluateAlarmAfterThresholdChange();
-                UpdatePredictiveAlarmState();
+                    foreach (var c in _clientsByAccount.Values)
+                        c.ResetSession();
+                }
+                foreach (var st in _profileStates.Values)
+                {
+                    UpdateAlarmStateForProfile(st);
+                    UpdatePredictiveStateForProfile(st);
+                }
+                SyncActiveStateToLegacyFields();
                 if (_latestReading != null && !_lastFetchFailed)
                 {
                     _lastStatusNote = L.F("DataFooterUpdated", FormatReadingTimeForFooter(_latestReading.TimestampUtc));
@@ -13111,52 +14517,34 @@ namespace LibreBar11
 
             _flyout.WizardConnectRequested += async (email, password, region) =>
             {
-                _config.Email = email;
-                _config.SetPassword(password);
-                _config.Region = region;
-                _client.ResetSession();
+                await HandleConnectOrAddAccountAsync(email, password, region, fromWizard: true);
+            };
 
-                try
-                {
-                    var reading = await _client.FetchLatestAsync(_config.Email, password, _config.Region, _config.SensorDurationDays);
-                    MergeHistory24h(reading);
-                    bool patientChanged = _latestReading != null &&
-                        !string.IsNullOrWhiteSpace(_latestReading.PatientName) &&
-                        !string.IsNullOrWhiteSpace(reading.PatientName) &&
-                        !string.Equals(_latestReading.PatientName.Trim(), reading.PatientName.Trim(), StringComparison.OrdinalIgnoreCase);
-                    if (patientChanged)
-                        ResetAllPredictiveAcks(clearCooldown: true);
-                    _latestReading = reading;
-                    _config.Save();
-                    _flyout.SyncSavedSnapshotFromConfig();
-                    _flyout.SetConnectionState(true);
+            _flyout.AddAccountRequested += async (email, password, region) =>
+            {
+                await HandleConnectOrAddAccountAsync(email, password, region, fromWizard: false);
+            };
 
-                    UpdateAlarmStateForLatestReading();
-                    UpdatePredictiveAlarmState();
-                    _lastFetchFailed = false;
-                    _lastFetchAuthError = false;
-                    _consecutiveFetchFailures = 0;
-                    _pollTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(_config.PollIntervalSeconds, 60, 300));
-                    _lastStatusNote = L.F("DataFooterUpdated", FormatReadingTimeForFooter(_latestReading.TimestampUtc));
-                    _lastWidgetSignature = string.Empty;
-                    _lastTraySignature = string.Empty;
-                    RenderVisualState();
-                    UpdateTaskbarPosition(forceAnchor: true);
+            _flyout.RemoveAccountRequested += HandleRemoveAccountRequested;
 
-                    bool useMmol = _config.Unit == GlucoseUnit.MmolL;
-                    string unitStr = useMmol ? "mmol/l" : "mg/dl";
-                    int effectiveTrendCode = _latestReading.EffectiveTrendCode;
-                    string preview = $"{_latestReading.FormatValue(useMmol)} {unitStr} {GlucoseReading.GetTrendSymbol(effectiveTrendCode)}";
-                    _flyout.NotifyWizardConnectResult(true, null, preview);
-                }
-                catch (Exception ex)
-                {
-                    string badgeErr = ex is LibreLinkUpClient.LibreLinkUpAuthException
-                        ? L.T("ConnAuthErrShort")
-                        : L.T("ConnErrShort");
-                    _flyout.SetConnectionState(false, badgeErr);
-                    _flyout.NotifyWizardConnectResult(false, ex.Message, null);
-                }
+            _flyout.ActiveProfileSelected += profileId =>
+            {
+                if (string.IsNullOrWhiteSpace(profileId)) return;
+                if (!_config.Profiles.Any(p => string.Equals(p.ProfileId, profileId, StringComparison.OrdinalIgnoreCase))) return;
+                _config.ActiveProfileId = profileId;
+                try { _config.Save(); } catch { }
+                SyncActiveStateToLegacyFields();
+                RenderVisualState();
+            };
+
+            _flyout.ProfileSettingsChanged += () =>
+            {
+                SyncProfileStatesAndClients();
+                SyncWidgetInstances();
+                _lastWidgetSignature = string.Empty;
+                _lastTraySignature = string.Empty;
+                RenderVisualState();
+                UpdateTaskbarPosition(forceAnchor: true);
             };
 
             _flyout.CheckUpdatesRequested += async () => await RunManualUpdateCheckAsync();
@@ -13282,7 +14670,8 @@ namespace LibreBar11
                 ShowFlyout(activeWidget, preferTrayIfNull: false);
             };
 
-            bool hasSavedCreds = !string.IsNullOrWhiteSpace(_config.Email) && !string.IsNullOrWhiteSpace(_config.GetPassword());
+            SyncProfileStatesAndClients();
+            bool hasSavedCreds = _config.HasAnyCredentials();
             if (!hasSavedCreds || !_config.HasCompletedOnboarding)
             {
                 _flyout.SetConnectionState(hasSavedCreds);
@@ -13345,14 +14734,207 @@ namespace LibreBar11
             }
         }
 
+        private async Task HandleConnectOrAddAccountAsync(string email, string password, string region, bool fromWizard)
+        {
+            string trimmedEmail = (email ?? string.Empty).Trim();
+            string cleanRegion = string.IsNullOrWhiteSpace(region) ? "auto" : region.Trim();
+            using var tempClient = new LibreLinkUpClient();
+            try
+            {
+                var batch = await tempClient.DiscoverAndFetchAllAsync(trimmedEmail, password, cleanRegion, _config.SensorDurationDays);
+
+                int prevProfileCount = _config.Profiles.Count;
+                var existingAcc = _config.Accounts.FirstOrDefault(a =>
+                    a.ProviderType == GlucoseProviderType.LibreLinkUp &&
+                    string.Equals(a.Username, trimmedEmail, StringComparison.OrdinalIgnoreCase));
+
+                if (existingAcc == null)
+                {
+                    existingAcc = new GlucoseAccount
+                    {
+                        AccountId = Guid.NewGuid().ToString("D"),
+                        ProviderType = GlucoseProviderType.LibreLinkUp,
+                        Username = trimmedEmail,
+                        Region = cleanRegion
+                    };
+                    existingAcc.SetPassword(password);
+                    _config.Accounts.Add(existingAcc);
+                }
+                else
+                {
+                    existingAcc.SetPassword(password);
+                    existingAcc.Region = cleanRegion;
+                }
+
+                if (!_clientsByAccount.TryGetValue(existingAcc.AccountId, out var accClient))
+                {
+                    accClient = new LibreLinkUpClient();
+                    _clientsByAccount[existingAcc.AccountId] = accClient;
+                }
+                accClient.ResetSession();
+
+                GlucoseReading? firstReading = null;
+                foreach (var conn in batch.Connections)
+                {
+                    var prof = _config.Profiles.FirstOrDefault(p =>
+                        string.Equals(p.AccountId, existingAcc.AccountId, StringComparison.OrdinalIgnoreCase) &&
+                        (string.Equals(p.ExternalPatientId, conn.PatientId, StringComparison.OrdinalIgnoreCase) ||
+                         string.IsNullOrWhiteSpace(p.ExternalPatientId)));
+                    if (prof == null)
+                    {
+                        prof = new GlucoseProfile
+                        {
+                            ProfileId = Guid.NewGuid().ToString("D"),
+                            AccountId = existingAcc.AccountId,
+                            ExternalPatientId = conn.PatientId,
+                            RemoteName = conn.FirstName ?? string.Empty,
+                            NameMode = ProfileNameMode.FromServer,
+                            ShowOnTaskbar = true
+                        };
+                        _config.Profiles.Add(prof);
+                    }
+                    else
+                    {
+                        prof.ExternalPatientId = conn.PatientId;
+                        if (!string.IsNullOrWhiteSpace(conn.FirstName))
+                            prof.RemoteName = conn.FirstName;
+                    }
+
+                    var st = GetOrCreateProfileState(prof.ProfileId);
+                    if (batch.ReadingsByPatientId.TryGetValue(conn.PatientId, out var reading))
+                    {
+                        MergeHistory24hForProfile(st, reading);
+                        st.LatestReading = reading;
+                        st.LastFetchFailed = false;
+                        st.LastFetchAuthError = false;
+                        st.ConsecutiveFetchFailures = 0;
+                        st.LastStatusNote = L.F("DataFooterUpdated", FormatReadingTimeForFooter(reading.TimestampUtc));
+                        UpdateAlarmStateForProfile(st);
+                        UpdatePredictiveStateForProfile(st);
+                        firstReading ??= reading;
+                    }
+                }
+
+                if (prevProfileCount <= 1 && _config.Profiles.Count >= 2)
+                    _config.ShowProfileNameInWidget = true;
+
+                if (string.IsNullOrWhiteSpace(_config.ActiveProfileId) ||
+                    !_config.Profiles.Any(p => string.Equals(p.ProfileId, _config.ActiveProfileId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _config.ActiveProfileId = _config.Profiles.FirstOrDefault()?.ProfileId ?? string.Empty;
+                }
+
+                _config.SyncLegacyFromPrimaryAccount();
+                _config.Save();
+                SyncProfileStatesAndClients();
+                SyncActiveStateToLegacyFields();
+                _flyout.SyncSavedSnapshotFromConfig();
+                _flyout.SetConnectionState(true);
+
+                _pollTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(_config.PollIntervalSeconds, 60, 300));
+                _lastWidgetSignature = string.Empty;
+                _lastTraySignature = string.Empty;
+                SyncWidgetInstances();
+                RenderVisualState();
+                UpdateTaskbarPosition(forceAnchor: true);
+
+                if (fromWizard)
+                {
+                    bool useMmol = _config.Unit == GlucoseUnit.MmolL;
+                    string unitStr = useMmol ? "mmol/l" : "mg/dl";
+                    string preview = firstReading != null
+                        ? $"{firstReading.FormatValue(useMmol)} {unitStr} {GlucoseReading.GetTrendSymbol(firstReading.EffectiveTrendCode)}"
+                        : string.Empty;
+                    _flyout.NotifyWizardConnectResult(true, null, preview);
+                }
+                else
+                {
+                    _flyout.NotifyAddAccountResult(true, null);
+                }
+            }
+            catch (Exception ex)
+            {
+                string msg = L.F("WizardErrorAccountFmt", trimmedEmail, ex.Message);
+                if (fromWizard)
+                {
+                    string badgeErr = ex is LibreLinkUpClient.LibreLinkUpAuthException
+                        ? L.T("ConnAuthErrShort")
+                        : L.T("ConnErrShort");
+                    if (!_config.HasAnyCredentials())
+                        _flyout.SetConnectionState(false, badgeErr);
+                    _flyout.NotifyWizardConnectResult(false, msg, null);
+                }
+                else
+                {
+                    _flyout.NotifyAddAccountResult(false, msg);
+                }
+            }
+        }
+
+        private void HandleRemoveAccountRequested(string accountId)
+        {
+            if (string.IsNullOrWhiteSpace(accountId)) return;
+            _config.Accounts.RemoveAll(a => string.Equals(a.AccountId, accountId, StringComparison.OrdinalIgnoreCase));
+            var removedProfileIds = _config.Profiles
+                .Where(p => string.Equals(p.AccountId, accountId, StringComparison.OrdinalIgnoreCase))
+                .Select(p => p.ProfileId)
+                .ToList();
+            _config.Profiles.RemoveAll(p => string.Equals(p.AccountId, accountId, StringComparison.OrdinalIgnoreCase));
+            foreach (var pid in removedProfileIds)
+                _profileStates.Remove(pid);
+            if (_clientsByAccount.TryGetValue(accountId, out var oldClient))
+            {
+                try { oldClient.Dispose(); } catch { }
+                _clientsByAccount.Remove(accountId);
+            }
+
+            if (_config.Profiles.Count == 0)
+            {
+                HandleLogoutRequested();
+                return;
+            }
+
+            if (!_config.Profiles.Any(p => string.Equals(p.ProfileId, _config.ActiveProfileId, StringComparison.OrdinalIgnoreCase)))
+                _config.ActiveProfileId = _config.Profiles[0].ProfileId;
+            if (!_config.Profiles.Any(p => p.ShowOnTaskbar))
+                _config.Profiles[0].ShowOnTaskbar = true;
+            if (_config.Profiles.Count <= 1)
+                _config.ShowProfileNameInWidget = false;
+
+            _config.SyncLegacyFromPrimaryAccount();
+            _config.Save();
+            SyncProfileStatesAndClients();
+            SyncActiveStateToLegacyFields();
+            _flyout.SyncSavedSnapshotFromConfig();
+            _lastWidgetSignature = string.Empty;
+            _lastTraySignature = string.Empty;
+            SyncWidgetInstances();
+            RenderVisualState();
+            UpdateTaskbarPosition(forceAnchor: true);
+        }
+
         private void HandleLogoutRequested()
         {
             var diskCfg = AppConfig.Load();
+            diskCfg.Accounts.Clear();
+            diskCfg.Profiles.Clear();
+            diskCfg.ActiveProfileId = string.Empty;
+            diskCfg.ShowProfileNameInWidget = false;
             diskCfg.Email = string.Empty;
             diskCfg.SetPassword(string.Empty);
             diskCfg.Save();
+            _config.Accounts.Clear();
+            _config.Profiles.Clear();
+            _config.ActiveProfileId = string.Empty;
+            _config.ShowProfileNameInWidget = false;
             _config.Email = string.Empty;
             _config.SetPassword(string.Empty);
+            foreach (var c in _clientsByAccount.Values)
+            {
+                try { c.Dispose(); } catch { }
+            }
+            _clientsByAccount.Clear();
+            _profileStates.Clear();
             _flyout.ClearSavedCredentialsSnapshot();
             _client.ResetSession();
             _resumeRetrySequence++;
@@ -13374,6 +14956,7 @@ namespace LibreBar11
             _lastWidgetSignature = string.Empty;
             _lastTraySignature = string.Empty;
             UpdateAgeTimerInterval();
+            SyncWidgetInstances();
 
             bool darkTheme = ResolveIsDarkTheme();
             foreach (var w in _widgets.ToArray())
@@ -13385,6 +14968,7 @@ namespace LibreBar11
             _lastTooltip = Truncate63(L.T("TrayWaiting"));
             _trayIcon.Text = _lastTooltip;
 
+            _flyout.UpdateProfilesUi(new List<ProfileUiSummary>());
             _flyout.RenderReading(null, _lastStatusNote, false, false, null, 0, 0);
             _flyout.StartWizard(2);
         }
@@ -13444,14 +15028,14 @@ namespace LibreBar11
             reading.UpdateEffectiveTrend(_config.TrendArrowMode, _config.StaleMinutes, _config.SensorDurationDays);
         }
 
-        private void UpdateSingleWidgetPosition(TaskbarWidgetWindow w, bool forceAnchor)
+        private void UpdateSingleWidgetPosition(TaskbarWidgetWindow w, bool forceAnchor, int siblingOffsetPhysPx = 0)
         {
             if (_isShuttingDown) return;
             if (_anchoringWidgets.Contains(w)) return;
             _anchoringWidgets.Add(w);
             try
             {
-                bool allowOverFullscreen = _config.ShowOverFullscreenOnAlarm && IsAlarmVisualAlertActive;
+                bool allowOverFullscreen = _config.ShowOverFullscreenOnAlarm && IsAnyVisibleProfileAlarmVisualAlertActive();
                 bool showWidget = _config.Placement != PlacementMode.TrayOnly &&
                                   (allowOverFullscreen || !Win32TaskbarHelper.IsFullscreenAppActive(w.TargetMonitorHandle));
                 if (showWidget)
@@ -13459,10 +15043,10 @@ namespace LibreBar11
                     if (!w.IsVisible)
                     {
                         ApplyCurrentStateToWidget(w);
-                        Win32TaskbarHelper.PrePositionForTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx);
+                        Win32TaskbarHelper.PrePositionForTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, siblingOffsetPhysPx);
                         w.Show();
                         w.UpdateLayout();
-                        Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false);
+                        Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false, siblingOffsetPhysPx: siblingOffsetPhysPx);
                         w.RevealAfterAnchor();
                     }
                     else
@@ -13470,7 +15054,7 @@ namespace LibreBar11
                         if (forceAnchor)
                         {
                             w.UpdateLayout();
-                            Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false);
+                            Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false, siblingOffsetPhysPx: siblingOffsetPhysPx);
                         }
                         if (w.Opacity < 0.99 && !w.IsRevealInProgress)
                             w.RevealAfterAnchor();
@@ -13513,9 +15097,22 @@ namespace LibreBar11
                         SyncWidgetInstances();
                     }
 
-                    foreach (var w in _widgets.ToArray())
+                    const int siblingGapPhysPx = 2;
+                    var groups = _widgets.ToArray().GroupBy(x => x.TargetTaskbarHwnd);
+                    foreach (var grp in groups)
                     {
-                        UpdateSingleWidgetPosition(w, nextForce);
+                        int cumulativeOffsetPhysPx = 0;
+                        foreach (var w in grp)
+                        {
+                            UpdateSingleWidgetPosition(w, nextForce, cumulativeOffsetPhysPx);
+                            if (w.IsVisible)
+                            {
+                                double dpiScale = w.TargetMonitorDpi > 0 ? w.TargetMonitorDpi / 96.0 : 1.0;
+                                double logicalW = w.ActualWidth > 1 ? w.ActualWidth : (w.DesiredSize.Width > 1 ? w.DesiredSize.Width : 96.0);
+                                int physW = (int)Math.Ceiling(logicalW * dpiScale);
+                                cumulativeOffsetPhysPx += physW + siblingGapPhysPx;
+                            }
+                        }
                     }
 
                     bool wantTray = _config.Placement != PlacementMode.TaskbarLeftOnly;
@@ -13547,16 +15144,20 @@ namespace LibreBar11
             return AlarmKind.None;
         }
 
-        private void AcknowledgeUntilNormal()
+        private void AcknowledgeUntilNormalForWidget(TaskbarWidgetWindow? sourceWidget)
         {
-            if (_activeAlarmKind == AlarmKind.None || IsAlarmSuppressed(_latestReading)) return;
-            if (IsLowAlarmKind(_activeAlarmKind))
-                _isLowAlarmSnoozedUntilNextCross = true;
-            else if (_activeAlarmKind == AlarmKind.High)
-                _isHighAlarmSnoozedUntilNextCross = true;
-            _snoozeUntilUtc = null;
+            ProfileRuntimeState? st = (sourceWidget != null && !string.IsNullOrWhiteSpace(sourceWidget.ProfileId) && _profileStates.TryGetValue(sourceWidget.ProfileId, out var found))
+                ? found
+                : GetActiveProfileState();
+            if (st == null || st.ActiveAlarmKind == AlarmKind.None || IsAlarmSuppressed(st.LatestReading)) return;
+            if (IsLowAlarmKind(st.ActiveAlarmKind))
+                st.IsLowAlarmSnoozedUntilNextCross = true;
+            else if (st.ActiveAlarmKind == AlarmKind.High)
+                st.IsHighAlarmSnoozedUntilNextCross = true;
+            st.SnoozeUntilUtc = null;
+            SyncActiveStateToLegacyFields();
             _blinkPhase = false;
-            _blinkTimer.Stop();
+            SyncBlinkTimerState();
             _lastWidgetSignature = string.Empty;
             _lastTraySignature = string.Empty;
             UpdateAgeTimerInterval();
@@ -13564,16 +15165,20 @@ namespace LibreBar11
             UpdateTaskbarPosition();
         }
 
+        private void AcknowledgeUntilNormal() => AcknowledgeUntilNormalForWidget(null);
+
         private void SnoozeForConfiguredMinutes()
         {
-            if (_activeAlarmKind == AlarmKind.None || IsAlarmSuppressed(_latestReading)) return;
-            if (IsLowAlarmKind(_activeAlarmKind))
-                _isLowAlarmSnoozedUntilNextCross = false;
-            else if (_activeAlarmKind == AlarmKind.High)
-                _isHighAlarmSnoozedUntilNextCross = false;
-            _snoozeUntilUtc = DateTimeOffset.UtcNow.AddMinutes(Math.Max(1, _config.SnoozeMinutes));
+            var st = GetActiveProfileState();
+            if (st == null || st.ActiveAlarmKind == AlarmKind.None || IsAlarmSuppressed(st.LatestReading)) return;
+            if (IsLowAlarmKind(st.ActiveAlarmKind))
+                st.IsLowAlarmSnoozedUntilNextCross = false;
+            else if (st.ActiveAlarmKind == AlarmKind.High)
+                st.IsHighAlarmSnoozedUntilNextCross = false;
+            st.SnoozeUntilUtc = DateTimeOffset.UtcNow.AddMinutes(Math.Max(1, _config.SnoozeMinutes));
+            SyncActiveStateToLegacyFields();
             _blinkPhase = false;
-            _blinkTimer.Stop();
+            SyncBlinkTimerState();
             _lastWidgetSignature = string.Empty;
             _lastTraySignature = string.Empty;
             UpdateAgeTimerInterval();
@@ -13619,8 +15224,13 @@ namespace LibreBar11
         private async Task<bool> RefreshDataCoreAsync()
         {
             int baseSeconds = Math.Clamp(_config.PollIntervalSeconds, 60, 300);
-            string password = _config.GetPassword();
-            if (string.IsNullOrWhiteSpace(_config.Email) || string.IsNullOrWhiteSpace(password))
+            SyncProfileStatesAndClients();
+            var lluAccounts = _config.Accounts.Where(a =>
+                a.ProviderType == GlucoseProviderType.LibreLinkUp &&
+                !string.IsNullOrWhiteSpace(a.Username) &&
+                !string.IsNullOrWhiteSpace(a.EncryptedPasswordBase64)).ToList();
+
+            if (lluAccounts.Count == 0)
             {
                 _consecutiveFetchFailures = 0;
                 _lastFetchFailed = false;
@@ -13628,32 +15238,146 @@ namespace LibreBar11
                 _pollTimer.Interval = TimeSpan.FromSeconds(baseSeconds);
                 _flyout.SetConnectionState(false);
                 _lastStatusNote = L.T("DataFooterFillCreds");
+                _flyout.UpdateProfilesUi(new List<ProfileUiSummary>());
                 _flyout.RenderReading(null, _lastStatusNote, false, false, null, 0, 0);
                 return false;
             }
 
-            try
+            int prevProfileCount = _config.Profiles.Count;
+            bool anySuccess = false;
+            bool anyAuthError = false;
+            bool anyRateLimited = false;
+            bool configChanged = false;
+            string? firstErrorMsg = null;
+
+            var fetchTasks = lluAccounts.Select(async acc =>
             {
-                var reading = await _client.FetchLatestAsync(_config.Email, password, _config.Region, _config.SensorDurationDays);
-                MergeHistory24h(reading);
-                bool patientChanged = _latestReading != null &&
-                    !string.IsNullOrWhiteSpace(_latestReading.PatientName) &&
-                    !string.IsNullOrWhiteSpace(reading.PatientName) &&
-                    !string.Equals(_latestReading.PatientName.Trim(), reading.PatientName.Trim(), StringComparison.OrdinalIgnoreCase);
-                if (patientChanged)
-                    ResetAllPredictiveAcks(clearCooldown: true);
-                _latestReading = reading;
+                var client = _clientsByAccount[acc.AccountId];
+                string pwd = acc.GetPassword();
+                try
+                {
+                    var batch = await client.DiscoverAndFetchAllAsync(acc.Username, pwd, acc.Region, _config.SensorDurationDays);
+                    return (Account: acc, Batch: (LibreLinkUpClient.LluBatchFetchResult?)batch, Error: (Exception?)null);
+                }
+                catch (Exception ex)
+                {
+                    return (Account: acc, Batch: (LibreLinkUpClient.LluBatchFetchResult?)null, Error: (Exception?)ex);
+                }
+            }).ToList();
+
+            var results = await Task.WhenAll(fetchTasks);
+
+            foreach (var res in results)
+            {
+                var acc = res.Account;
+                if (res.Batch != null)
+                {
+                    anySuccess = true;
+                    foreach (var conn in res.Batch.Connections)
+                    {
+                        var prof = _config.Profiles.FirstOrDefault(p =>
+                            string.Equals(p.AccountId, acc.AccountId, StringComparison.OrdinalIgnoreCase) &&
+                            (string.Equals(p.ExternalPatientId, conn.PatientId, StringComparison.OrdinalIgnoreCase) ||
+                             string.IsNullOrWhiteSpace(p.ExternalPatientId)));
+                        if (prof == null)
+                        {
+                            prof = new GlucoseProfile
+                            {
+                                ProfileId = Guid.NewGuid().ToString("D"),
+                                AccountId = acc.AccountId,
+                                ExternalPatientId = conn.PatientId,
+                                RemoteName = conn.FirstName ?? string.Empty,
+                                NameMode = ProfileNameMode.FromServer,
+                                ShowOnTaskbar = true
+                            };
+                            _config.Profiles.Add(prof);
+                            configChanged = true;
+                        }
+                        else
+                        {
+                            if (string.IsNullOrWhiteSpace(prof.ExternalPatientId))
+                            {
+                                prof.ExternalPatientId = conn.PatientId;
+                                configChanged = true;
+                            }
+                            if (!string.IsNullOrWhiteSpace(conn.FirstName) && !string.Equals(prof.RemoteName, conn.FirstName, StringComparison.Ordinal))
+                            {
+                                prof.RemoteName = conn.FirstName;
+                                configChanged = true;
+                            }
+                        }
+
+                        var st = GetOrCreateProfileState(prof.ProfileId);
+                        if (res.Batch.ReadingsByPatientId.TryGetValue(conn.PatientId, out var reading))
+                        {
+                            MergeHistory24hForProfile(st, reading);
+                            st.LatestReading = reading;
+                            st.LastFetchFailed = false;
+                            st.LastFetchAuthError = false;
+                            st.ConsecutiveFetchFailures = 0;
+                            st.LastStatusNote = L.F("DataFooterUpdated", FormatReadingTimeForFooter(reading.TimestampUtc));
+                            UpdateAlarmStateForProfile(st);
+                            UpdatePredictiveStateForProfile(st);
+                        }
+                        else if (res.Batch.ErrorsByPatientId.TryGetValue(conn.PatientId, out var pEx))
+                        {
+                            st.LastFetchFailed = true;
+                            st.LastFetchAuthError = pEx is LibreLinkUpClient.LibreLinkUpAuthException;
+                            st.ConsecutiveFetchFailures = Math.Min(st.ConsecutiveFetchFailures + 1, 10);
+                            st.LastStatusNote = L.F("DataFooterError", pEx.Message);
+                            firstErrorMsg ??= pEx.Message;
+                        }
+                    }
+                }
+                else if (res.Error != null)
+                {
+                    bool isAuth = res.Error is LibreLinkUpClient.LibreLinkUpAuthException;
+                    bool isRate = res.Error is LibreLinkUpClient.LibreLinkUpRateLimitException;
+                    if (isAuth) anyAuthError = true;
+                    if (isRate) anyRateLimited = true;
+                    firstErrorMsg ??= res.Error.Message;
+                    foreach (var prof in _config.Profiles.Where(p => string.Equals(p.AccountId, acc.AccountId, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        var st = GetOrCreateProfileState(prof.ProfileId);
+                        st.LastFetchFailed = true;
+                        st.LastFetchAuthError = isAuth;
+                        st.ConsecutiveFetchFailures = Math.Min(st.ConsecutiveFetchFailures + 1, 10);
+                        st.LastStatusNote = L.F("DataFooterError", res.Error.Message);
+                        if (st.LatestReading != null && IsAlarmSuppressed(st.LatestReading))
+                        {
+                            st.IsLowAlarmSnoozedUntilNextCross = false;
+                            st.IsHighAlarmSnoozedUntilNextCross = false;
+                            st.SnoozeUntilUtc = null;
+                            st.ActiveAlarmKind = AlarmKind.None;
+                        }
+                    }
+                }
+            }
+
+            if (prevProfileCount <= 1 && _config.Profiles.Count >= 2)
+            {
+                _config.ShowProfileNameInWidget = true;
+                configChanged = true;
+            }
+
+            if (configChanged)
+            {
+                if (string.IsNullOrWhiteSpace(_config.ActiveProfileId) ||
+                    !_config.Profiles.Any(p => string.Equals(p.ProfileId, _config.ActiveProfileId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _config.ActiveProfileId = _config.Profiles.FirstOrDefault()?.ProfileId ?? string.Empty;
+                }
+                try { _config.Save(); } catch { }
+                SyncWidgetInstances();
+            }
+
+            SyncActiveStateToLegacyFields();
+
+            if (anySuccess)
+            {
                 _consecutiveFetchFailures = 0;
                 _pollTimer.Interval = TimeSpan.FromSeconds(baseSeconds);
                 _flyout.SetConnectionState(true);
-
-                UpdateAlarmStateForLatestReading();
-                UpdatePredictiveAlarmState();
-
-                string readingTimeStr = FormatReadingTimeForFooter(_latestReading.TimestampUtc);
-                _lastFetchFailed = false;
-                _lastFetchAuthError = false;
-                _lastStatusNote = L.F("DataFooterUpdated", readingTimeStr);
                 _lastWidgetSignature = string.Empty;
                 _lastTraySignature = string.Empty;
                 UpdateAgeTimerInterval();
@@ -13661,30 +15385,23 @@ namespace LibreBar11
                 UpdateTaskbarPosition(forceAnchor: true);
                 return true;
             }
-            catch (Exception ex)
+            else
             {
-                bool isAuthError = ex is LibreLinkUpClient.LibreLinkUpAuthException;
-                bool isRateLimited = ex is LibreLinkUpClient.LibreLinkUpRateLimitException;
                 _lastFetchFailed = true;
-                _lastFetchAuthError = isAuthError;
+                _lastFetchAuthError = anyAuthError;
                 _consecutiveFetchFailures = Math.Min(_consecutiveFetchFailures + 1, 10);
-                _pollTimer.Interval = ComputePollInterval(baseSeconds, isRateLimited);
-                if (isAuthError)
+                _pollTimer.Interval = ComputePollInterval(baseSeconds, anyRateLimited);
+                if (anyAuthError)
                     _flyout.SetConnectionState(false, L.T("ConnAuthErrShort"), isTransientError: false);
                 else
                     _flyout.SetConnectionState(false, L.T("ConnErrShort"), isTransientError: true);
-                _lastStatusNote = L.F("DataFooterError", ex.Message);
-                if (_latestReading != null && IsAlarmSuppressed(_latestReading))
-                {
-                    ResetAllAlarmSnoozes();
-                    ResetAllPredictiveAcks(clearCooldown: true);
-                    _activeAlarmKind = AlarmKind.None;
-                }
+                _lastStatusNote = L.F("DataFooterError", firstErrorMsg ?? L.T("ConnErrShort"));
+                _flyout.UpdateProfilesUi(BuildProfileSummaries());
                 bool hasAlarm = _config.BlinkOnAlarm && !IsAlarmSuppressed(_latestReading) && _activeAlarmKind != AlarmKind.None;
                 bool isAck = hasAlarm && IsCurrentAlarmSnoozedUntilNextCross();
                 int predDir = IsPredictiveAlarmActive ? (int)_activePredictiveDirection : 0;
                 int predEta = IsPredictiveAlarmActive ? _activePredictiveMinutesToCross : 0;
-                _flyout.RenderReading(_latestReading, _lastStatusNote, hasAlarm, isAck, _snoozeUntilUtc, predDir, _activePredictiveMgDl, predEta, isFetchError: true, isAuthError: isAuthError);
+                _flyout.RenderReading(_latestReading, _lastStatusNote, hasAlarm, isAck, _snoozeUntilUtc, predDir, _activePredictiveMgDl, predEta, isFetchError: true, isAuthError: anyAuthError);
                 if (!_flyout.IsWizardActive)
                 {
                     _lastTooltip = Truncate63(L.T("TrayError"));
@@ -13701,7 +15418,7 @@ namespace LibreBar11
             {
                 await Task.Delay(retryDelaysMs[i]);
                 if (_isShuttingDown || seq != _resumeRetrySequence) return;
-                if (string.IsNullOrWhiteSpace(_config.Email) || string.IsNullOrWhiteSpace(_config.GetPassword()))
+                if (!_config.HasAnyCredentials())
                     return;
                 bool ok = await RefreshDataAsync(allowCoalesce: true);
                 if (ok || _isShuttingDown || seq != _resumeRetrySequence || _lastFetchAuthError)
@@ -14196,23 +15913,31 @@ namespace LibreBar11
 
         private void RenderVisualState()
         {
-            _latestReading?.UpdateEffectiveTrend(_config.TrendArrowMode, _config.StaleMinutes, _config.SensorDurationDays);
-            _lastVisualSuppressed = IsAlarmSuppressed(_latestReading);
-            if (_lastVisualSuppressed)
+            foreach (var st in _profileStates.Values)
             {
-                ResetAllAlarmSnoozes();
-                ResetAllPredictiveAcks(clearCooldown: true);
-                _activeAlarmKind = AlarmKind.None;
+                st.LatestReading?.UpdateEffectiveTrend(_config.TrendArrowMode, _config.StaleMinutes, _config.SensorDurationDays);
+                st.LastVisualSuppressed = IsAlarmSuppressed(st.LatestReading);
+                if (st.LastVisualSuppressed)
+                {
+                    st.IsLowAlarmSnoozedUntilNextCross = false;
+                    st.IsHighAlarmSnoozedUntilNextCross = false;
+                    st.SnoozeUntilUtc = null;
+                    st.ActiveAlarmKind = AlarmKind.None;
+                    st.ActivePredictiveDirection = PredictiveDirection.None;
+                    st.ActivePredictiveMgDl = 0;
+                    st.ActivePredictiveMinutesToCross = 0;
+                }
+                UpdateAlarmStateForProfile(st);
+                UpdatePredictiveStateForProfile(st);
             }
-            UpdatePredictiveAlarmState();
-            bool hasAlarm = _config.BlinkOnAlarm && _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed;
-            bool isAck = hasAlarm && IsCurrentAlarmSnoozedUntilNextCross();
+            SyncActiveStateToLegacyFields();
             SyncBlinkTimerState();
 
             UpdateAgeTimerInterval();
             int predDir = IsPredictiveAlarmActive ? (int)_activePredictiveDirection : 0;
             int predEta = IsPredictiveAlarmActive ? _activePredictiveMinutesToCross : 0;
-            _flyout.RenderReading(_latestReading, _lastStatusNote, hasAlarm, isAck, _snoozeUntilUtc, predDir, _activePredictiveMgDl, predEta, isFetchError: _lastFetchFailed, isAuthError: _lastFetchAuthError);
+            _flyout.UpdateProfilesUi(BuildProfileSummaries());
+            _flyout.RenderReading(_latestReading, _lastStatusNote, _config.BlinkOnAlarm && _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed, _config.BlinkOnAlarm && _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed && IsCurrentAlarmSnoozedUntilNextCross(), _snoozeUntilUtc, predDir, _activePredictiveMgDl, predEta, isFetchError: _lastFetchFailed, isAuthError: _lastFetchAuthError);
             RenderTaskbarAndTrayOnly();
         }
 
@@ -14222,27 +15947,42 @@ namespace LibreBar11
             bool useMmol = _config.Unit == GlucoseUnit.MmolL;
             string unitStr = useMmol ? "mmol/l" : "mg/dl";
 
+            if (_config.Placement != PlacementMode.TrayOnly && _widgets.Count > 0)
+            {
+                var sigBuilder = new StringBuilder();
+                sigBuilder.Append(darkTheme).Append('|').Append(useMmol).Append('|')
+                    .Append(_config.WidgetSize).Append('|').Append(_config.WidgetBorderWidth).Append('|')
+                    .Append(_config.ShowUnitInTaskbar).Append('|').Append(_config.ShowDeltaInTaskbar).Append('|')
+                    .Append(_config.ShowAgeInTaskbar).Append('|').Append(_config.ShowProfileNameInWidget).Append('|')
+                    .Append(_config.AlarmVisualMode).Append('|').Append(_wizardDemoActive).Append('|')
+                    .Append(_wizardDemoMode).Append('|').Append(_blinkPhase).Append('|').Append(_widgets.Count);
+                foreach (var w in _widgets.ToArray())
+                {
+                    ProfileRuntimeState? pst = !string.IsNullOrWhiteSpace(w.ProfileId) && _profileStates.TryGetValue(w.ProfileId, out var foundSt) ? foundSt : GetActiveProfileState();
+                    var pr = pst?.LatestReading;
+                    var pProf = _config.Profiles.FirstOrDefault(p => string.Equals(p.ProfileId, w.ProfileId, StringComparison.OrdinalIgnoreCase));
+                    sigBuilder.Append(';').Append(w.ProfileId).Append(':')
+                        .Append(pr?.ValueMgDl ?? -1).Append(':')
+                        .Append(pr?.EffectiveTrendCode ?? 0).Append(':')
+                        .Append(pr != null ? pr.FormatAge(_config.AgeFormat).Compact : "").Append(':')
+                        .Append(pst?.ActiveAlarmKind ?? AlarmKind.None).Append(':')
+                        .Append(pst != null && IsProfileAlarmVisualAlertActive(pst)).Append(':')
+                        .Append(pst != null && IsProfilePredictiveAlarmActive(pst)).Append(':')
+                        .Append(pProf?.DisplayName ?? "");
+                }
+                string widgetSig = sigBuilder.ToString();
+                if (widgetSig != _lastWidgetSignature)
+                {
+                    _lastWidgetSignature = widgetSig;
+                    foreach (var w in _widgets.ToArray())
+                        ApplyCurrentStateToWidget(w);
+                    UpdateTaskbarPosition(forceAnchor: false);
+                }
+            }
+
             if (_latestReading == null)
             {
                 bool demoInvertNull = _wizardDemoActive && (_wizardDemoMode == AlarmVisualMode.Solid || _blinkPhase);
-                if (_config.Placement != PlacementMode.TrayOnly && _widgets.Count > 0)
-                {
-                    string widgetSig = $"--|{unitStr}|{_config.ShowUnitInTaskbar}|{_config.ShowAgeInTaskbar}|{_config.WidgetSize}|{_config.WidgetBorderWidth}|{darkTheme}|{_wizardDemoActive}|{_wizardDemoMode}|{demoInvertNull}|{_widgets.Count}";
-                    if (widgetSig != _lastWidgetSignature)
-                    {
-                        _lastWidgetSignature = widgetSig;
-                        foreach (var w in _widgets.ToArray())
-                        {
-                            ApplyCurrentStateToWidget(w);
-                            if (w.IsVisible)
-                            {
-                                w.UpdateLayout();
-                                Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false);
-                            }
-                        }
-                    }
-                }
-
                 if (_config.Placement != PlacementMode.TaskbarLeftOnly)
                 {
                     string traySig = $"--|--|{_config.TrayStyle}|{darkTheme}|{_wizardDemoActive}|{_wizardDemoMode}|{demoInvertNull}";
@@ -14268,64 +16008,14 @@ namespace LibreBar11
             bool showLowColor = isAlarmLow || (!isAlarmHigh && _latestReading.ValueMgDl < _config.TargetLowMgDl);
             bool showHighColor = !isAlarmLow && (isAlarmHigh || _latestReading.ValueMgDl > _config.TargetHighMgDl);
             if (_menuAckItem != null) _menuAckItem.Enabled = hasUnackAlarm;
-            bool isTimedSnoozed = hasUnackAlarm && _snoozeUntilUtc.HasValue && _snoozeUntilUtc.Value > DateTimeOffset.UtcNow;
-            bool showAlarmBorder = _wizardDemoActive || (hasUnackAlarm && (!isTimedSnoozed || _config.KeepBorderOnTimedSnooze));
             bool flashInvert = _wizardDemoActive
                 ? (_wizardDemoMode == AlarmVisualMode.Solid || _blinkPhase)
                 : (IsAlarmVisualAlertActive && (_config.AlarmVisualMode == AlarmVisualMode.Solid || _blinkPhase));
-            bool isPredictiveAlarm = !_wizardDemoActive && IsPredictiveAlarmActive;
-
             int effectiveTrendCode = _latestReading.EffectiveTrendCode;
-            string trendSymbol = GlucoseReading.GetTrendSymbol(effectiveTrendCode);
             string trayTrendSymbol = GlucoseReading.GetTrendSymbol(effectiveTrendCode);
             char colorCode = _wizardDemoActive
                 ? (showLowColor ? 'L' : 'H')
                 : (showLowColor ? 'L' : showHighColor ? 'H' : 'N');
-            bool showDelta = _config.ShowDeltaInTaskbar && _latestReading.HasDelta && !isGrayed;
-            string deltaStr = showDelta ? _latestReading.FormatDeltaWidget(useMmol) : string.Empty;
-
-            if (_config.Placement != PlacementMode.TrayOnly && _widgets.Count > 0)
-            {
-                string widgetSig = $"{valueStr}|{unitStr}|{deltaStr}|{effectiveTrendCode}|{trendSymbol}|{age.Compact}|{colorCode}|{_config.ShowUnitInTaskbar}|{_config.ShowDeltaInTaskbar}|{_config.ShowAgeInTaskbar}|{_config.WidgetSize}|{_config.WidgetBorderWidth}|{_config.AlarmVisualMode}|{_wizardDemoActive}|{_wizardDemoMode}|{darkTheme}|{isGrayed}|{flashInvert}|{hasUnackAlarm}|{showAlarmBorder}|{isPredictiveAlarm}|{_widgets.Count}";
-                if (widgetSig != _lastWidgetSignature)
-                {
-                    _lastWidgetSignature = widgetSig;
-                    Media.Color wpfColor = _wizardDemoActive
-                        ? (showLowColor ? Media.Color.FromRgb(244, 63, 94) : Media.Color.FromRgb(245, 158, 11))
-                        : (showLowColor
-                            ? Media.Color.FromRgb(244, 63, 94)
-                            : showHighColor
-                                ? Media.Color.FromRgb(245, 158, 11)
-                                : Media.Color.FromRgb(16, 185, 129));
-
-                    foreach (var w in _widgets.ToArray())
-                    {
-                        w.UpdateDisplay(
-                            valueStr,
-                            unitStr,
-                            deltaStr,
-                            trendSymbol,
-                            age.Compact,
-                            wpfColor,
-                            _config.WidgetSize,
-                            _config.WidgetBorderWidth,
-                            _config.ShowUnitInTaskbar,
-                            showDelta,
-                            _config.ShowAgeInTaskbar,
-                            darkTheme,
-                            isGrayed,
-                            flashInvert,
-                            _wizardDemoActive || hasUnackAlarm,
-                            showAlarmBorder,
-                            isPredictiveAlarm);
-                        if (w.IsVisible)
-                        {
-                            w.UpdateLayout();
-                            Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false);
-                        }
-                    }
-                }
-            }
 
             if (_config.Placement != PlacementMode.TaskbarLeftOnly)
             {
@@ -14379,6 +16069,16 @@ namespace LibreBar11
 
         private void HandlePrimaryOverlayClick(TaskbarWidgetWindow? sourceWidget)
         {
+            if (sourceWidget != null && !string.IsNullOrWhiteSpace(sourceWidget.ProfileId) &&
+                !string.Equals(_config.ActiveProfileId, sourceWidget.ProfileId, StringComparison.OrdinalIgnoreCase) &&
+                _config.Profiles.Any(p => string.Equals(p.ProfileId, sourceWidget.ProfileId, StringComparison.OrdinalIgnoreCase)))
+            {
+                _config.ActiveProfileId = sourceWidget.ProfileId;
+                try { _config.Save(); } catch { }
+                SyncActiveStateToLegacyFields();
+                RenderVisualState();
+            }
+
             if (_flyout.IsWizardActive)
             {
                 if (!_flyout.IsVisible)
@@ -14541,6 +16241,11 @@ namespace LibreBar11
                 _trayIcon.Visible = false;
                 _trayIcon.Dispose();
             }
+            foreach (var c in _clientsByAccount.Values)
+            {
+                try { c.Dispose(); } catch { }
+            }
+            _clientsByAccount.Clear();
             _client?.Dispose();
             Shutdown();
         }
@@ -14610,7 +16315,8 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.22-beta)
+4. FUNKCE APLIKACE (v1.3.23-beta)
+   - Plná podpora více sledovaných osob a více přihlašovacích účtů (jeden účet LibreLinkUP s více navázanými pacienty i kombinace samostatných účtů) s architektonickým základem pro budoucí přidání Dexcomu („V přípravě“): samostatné widgety na hlavním panelu s přesnou 2px mezerou, přepínač osob na kartě Data se stavovými tečkami a přesunem stáří hodnoty do patičky, izolované alarmy i potvrzení na úrovni každé osoby, paralelní dotazování účtů na pozadí (1 volání /llu/connections na účet) a přepracovaná sekce „Připojené účty a sledované osoby“ v Nastavení i Průvodci včetně úpravy zobrazovaných jmen a upozornění na sdílené prahy.
    - Přirozenější 60minutová predikce glykémie pomocí váženého trendu z posledních 12–15 minut s plynulým exponenciálním útlumem rychlosti v čase (včasná reakce v prvních 15–20 minutách bez přehnaného úletu na konci 1hodinové zóny), jednotné vyhodnocení času překročení prahu pro horní banner přesně podle vykreslené křivky a opravený výpočet času v rozmezí (TIR) vážený skutečným časem s lineární interpolací přechodů, vyloučením výpadků senzoru nad 20 minut a zobrazením „--“ při nedostatku dat.
    - Zpřehledněné Nastavení (rozdělení sekcí „Alarmy“ a „Prediktivní alarmy“ s vlastními nápovědami ?, sloučení volby trendových šipek do sekce „Cílové rozmezí, graf a průběh glykémie“, úprava záhlaví „Připojení LibreLinkUP“ s kontextovou nápovědou ? vlevo a stavovým štítkem vpravo bez tečky, přesun výběru obrazovky přes celou šířku a automatické zašednutí formátu stáří při jeho skrytí), nový režim „Rozsvítit widget při překročení prahu alarmu“ (trvalé podbarvení widgetu bez blikání) včetně živé 2,5s ukázky v Průvodci prvním spuštěním, jednotné barevné zvýraznění hodnoty, šipky i stavu při překročení prahu alarmu na kartě Data i ve widgetu po celou dobu překročení a kompaktní horní banner alarmu.
    - Čitelnější časové popisky predikce v grafu („+30 m“ a „+1 h“ bez vzájemného překrývání či kolize s dělicí čárou aktuálního času), okamžité přepnutí stavu aktualizace po stažení na „Připravuji spuštění nové verze“ bez zastavení na 100 %, zjednodušený popisek předstihu predikce („Upozornit s předstihem“) a přepracovaná sekce účtu v Nastavení s oddělenými tlačítky „Odhlásit se“ a „Vymazat data aplikace“ včetně vlastních potvrzovacích dialogů a rychlého otevření složky s LibreBar11.exe.

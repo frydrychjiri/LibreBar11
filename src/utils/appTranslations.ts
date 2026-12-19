@@ -95,6 +95,35 @@ export interface AppStrings {
   helpConnectionTitle: string;
   helpConnectionLead: string;
   helpConnectionBody: string;
+  dataFooterUpdatedWithAge: (timeStr: string, ageStr: string) => string;
+  settingsAccountsTitle: string;
+  settingsProfilesTitle: string;
+  settingsAddAccountBtn: string;
+  settingsAddAccountShortBtn: string;
+  settingsRemoveAccountBtn: string;
+  removeAccountConfirmTitle: string;
+  removeAccountConfirmBody: (email: string, count: number) => string;
+  lblDisplayName: string;
+  nameModeFromServerFmt: (remote: string) => string;
+  nameModeCustom: string;
+  lblCustomNameDexcom: string;
+  nameCustomPlaceholder: string;
+  chkShowOnTaskbar: string;
+  chkShowProfileNameInWidget: string;
+  errLastVisibleProfile: string;
+  lblProvider: string;
+  providerLibreLinkUp: string;
+  providerDexcom: string;
+  badgeComingSoon: string;
+  providerHintLibreLinkUp: string;
+  providerHintDexcom: string;
+  addAccountModalTitle: string;
+  wizDiscoveredProfilesFmt: (count: number) => string;
+  disclaimerSharedAlarmsMulti: string;
+  disclaimerProviderOnlyLlu: string;
+  disclaimerProviderOnlyDexcom: string;
+  disclaimerProviderMixed: string;
+  settingsSharedThresholdsNote: string;
   connected: string;
   disconnected: string;
   email: string;
@@ -434,11 +463,40 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     predictiveBannerSub: 'Odložením se upozornění skryje na 30 minut. Při překročení prahu alarmu se zobrazí alarm jako obvykle.',
     chartNowLabel: 'Teď',
     confirmBtn: 'Potvrdit',
-    secConnectionTitle: 'Připojení LibreLinkUP',
-    helpConnectionTitle: 'Připojení LibreLinkUP',
-    helpConnectionLead: 'Účet sledujícího a zabezpečení hesla',
+    secConnectionTitle: 'Připojené účty a sledované osoby',
+    helpConnectionTitle: 'Připojené účty a sledované osoby',
+    helpConnectionLead: 'Více účtů, osob a zabezpečení hesla',
     helpConnectionBody:
-      'Zadejte přihlašovací údaje účtu sledujícího (follower), který jste si vytvořili v mobilní aplikaci LibreLinkUP a na který vám osoba se senzorem sdílí data z aplikace FreeStyle LibreLink.\n\nVaše heslo je bezpečně šifrováno lokálně přímo ve Windows (DPAPI) a aplikace jej nikdy neodesílá nikam jinam než přímo na oficiální servery služby LibreLinkUP.',
+      'FreeStyle Libre (LibreLinkUp): Zadejte přihlašovací údaje účtu sledujícího (LibreLinkUp). Jeden účet sledujícího může zobrazovat i více sledovaných osob najednou.\n\nDexcom (v přípravě): Budoucí propojení bude používat hlavní účet Dexcom se zapnutou funkcí Share a alespoň jedním pozvaným sledujícím ve Follow.\n\nVšechna hesla jsou bezpečně šifrována lokálně přímo ve Windows (DPAPI) a aplikace je odesílá pouze přímo na oficiální servery dané služby.',
+    dataFooterUpdatedWithAge: (t, a) => `Aktualizováno ${t}, stáří hodnoty ${a}`,
+    settingsAccountsTitle: 'Připojené účty',
+    settingsProfilesTitle: 'Sledované osoby',
+    settingsAddAccountBtn: '+ Přidat další účet',
+    settingsAddAccountShortBtn: '+ Přidat účet',
+    settingsRemoveAccountBtn: 'Odebrat účet',
+    removeAccountConfirmTitle: 'Odebrat účet?',
+    removeAccountConfirmBody: (email, n) => `Opravdu chcete odebrat účet ${email} a všechny na něj navázané sledované osoby (${n})?`,
+    lblDisplayName: 'Zobrazované jméno',
+    nameModeFromServerFmt: (remote) => `Ze serveru (${remote})`,
+    nameModeCustom: 'Vlastní',
+    lblCustomNameDexcom: 'Vlastní pojmenování sledované osoby',
+    nameCustomPlaceholder: 'Např. Nikolka',
+    chkShowOnTaskbar: 'Zobrazovat widget na hlavním panelu',
+    chkShowProfileNameInWidget: 'Zobrazovat jméno osoby ve widgetu',
+    errLastVisibleProfile: 'Alespoň jedna sledovaná osoba musí zůstat zobrazená na hlavním panelu.',
+    lblProvider: 'Služba',
+    providerLibreLinkUp: 'FreeStyle Libre (LibreLinkUp)',
+    providerDexcom: 'Dexcom',
+    badgeComingSoon: 'V přípravě',
+    providerHintLibreLinkUp: 'Zadejte přihlašovací údaje účtu sledujícího (LibreLinkUp). Jeden účet sledujícího může zobrazovat i více sledovaných osob najednou.',
+    providerHintDexcom: 'Zadejte přihlašovací údaje hlavního účtu Dexcom (účtu z hlavní aplikace pro senzor – přihlášení přes účet Dexcom Follow není podporováno). Aby se data odesílala na server, musíte mít v mobilní aplikaci Dexcom zapnutou funkci Share a pozvaného alespoň jednoho sledujícího. Pokud si aplikaci nastavujete pro sebe a nikdo vás nesleduje, jednoduše v aplikaci Dexcom pozvěte do Follow svůj jiný e-mail.',
+    addAccountModalTitle: 'Přidat další účet',
+    wizDiscoveredProfilesFmt: (n) => `Nalezeno sledovaných osob: ${n}`,
+    disclaimerSharedAlarmsMulti: 'Aktuálně se prahy alarmů a cílové rozmezí nastavují společně pro všechny sledované osoby. Pokud vám to nevyhovuje a uvítali byste individuální nastavení pro každého zvlášť, dejte nám prosím vědět.',
+    disclaimerProviderOnlyLlu: 'Výchozí hodnoty cílového rozmezí i prahů alarmů byly automaticky převzaty z vašeho účtu LibreLinkUp (z hlavní aplikace FreeStyle LibreLink) – můžete si je zde libovolně upravit. Automatické převzetí funguje pouze u účtů LibreLinkUp, u propojení přes Dexcom se tyto hodnoty nepřenášejí.',
+    disclaimerProviderOnlyDexcom: 'Propojení přes Dexcom nepřenáší cílové rozmezí ani prahy alarmů z hlavní aplikace – nastavte si je zde prosím podle svých potřeb. (Automatické převzetí těchto hodnot funguje pouze u účtů LibreLinkUp.)',
+    disclaimerProviderMixed: 'Výchozí hodnoty byly převzaty z připojeného účtu LibreLinkUp (u účtů Dexcom se cílové rozmezí ani prahy alarmů nepřenášejí) a platí společně pro všechny sledované osoby – můžete si je zde libovolně upravit.',
+    settingsSharedThresholdsNote: 'Prahy alarmů a cílové rozmezí jsou v této verzi společné pro všechny sledované osoby.',
     connected: 'Připojeno',
     disconnected: 'Nepřipojeno',
     email: 'E-mail LibreLinkUP',
@@ -588,6 +646,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Přehled změn po aktualizaci',
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.23',
+        bullets: [
+          'Plná podpora více sledovaných osob a více účtů: můžete připojit jeden účet LibreLinkUp s více navázanými osobami i více samostatných účtů vedle sebe. Každá sledovaná osoba má oddělená data, historii grafu, alarmy i vlastní samostatný widget na hlavním panelu s přehlednou 2px mezerou.',
+          'Rychlé přepínání osob na kartě Data: při 2 a více osobách se stáří hodnoty přesouvá do spodní lišty a v horní kartě přibyl kompaktní přepínač osob s barevným stavovým bodem. Kliknutí na widget na liště otevře přímo kartu dané osoby.',
+          'Správa účtů, vlastních jmen a příprava na Dexcom: v Nastavení i Průvodci můžete přidávat/odebírat účty, nastavit jméno ze serveru nebo vlastní přezdívku (např. Nikolka) a zvolit viditelnost na hlavním panelu. Formulář je připraven na budoucí podporu služby Dexcom.',
+        ],
+      },
       {
         version: '1.3.22',
         bullets: [
@@ -975,11 +1041,40 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     predictiveBannerSub: 'Odložením sa upozornenie skryje na 30 minút. Pri prekročení prahu alarmu sa zobrazí alarm ako obvykle.',
     chartNowLabel: 'Teraz',
     confirmBtn: 'Potvrdiť',
-    secConnectionTitle: 'Pripojenie LibreLinkUP',
-    helpConnectionTitle: 'Pripojenie LibreLinkUP',
-    helpConnectionLead: 'Účet sledujúceho a zabezpečenie hesla',
+    secConnectionTitle: 'Pripojené účty a sledované osoby',
+    helpConnectionTitle: 'Pripojené účty a sledované osoby',
+    helpConnectionLead: 'Viac účtov, osôb a zabezpečenie hesla',
     helpConnectionBody:
-      'Zadajte prihlasovacie údaje účtu sledujúceho (follower), ktorý ste si vytvorili v mobilnej aplikácii LibreLinkUP a na ktorý vám osoba so senzorom zdieľa dáta z aplikácie FreeStyle LibreLink.\n\nVaše heslo je bezpečne šifrované lokálne priamo vo Windows (DPAPI) a aplikácia ho nikdy neodosiela nikam inam než priamo na oficiálne servery služby LibreLinkUP.',
+      'FreeStyle Libre (LibreLinkUp): Zadajte prihlasovacie údaje účtu sledujúceho (LibreLinkUp). Jeden účet sledujúceho môže zobrazovať aj viac sledovaných osôb naraz.\n\nDexcom (v príprave): Budúce prepojenie bude používať hlavný účet Dexcom so zapnutou funkciou Share a aspoň jedným pozvaným sledujúcim vo Follow.\n\nVšetky heslá sú bezpečne šifrované lokálne priamo vo Windows (DPAPI) a aplikácia ich odosiela iba priamo na oficiálne servery danej služby.',
+    dataFooterUpdatedWithAge: (t, a) => `Aktualizované ${t}, vek hodnoty ${a}`,
+    settingsAccountsTitle: 'Pripojené účty',
+    settingsProfilesTitle: 'Sledované osoby',
+    settingsAddAccountBtn: '+ Pridať ďalší účet',
+    settingsAddAccountShortBtn: '+ Pridať účet',
+    settingsRemoveAccountBtn: 'Odobrať účet',
+    removeAccountConfirmTitle: 'Odobrať účet?',
+    removeAccountConfirmBody: (email, n) => `Naozaj chcete odobrať účet ${email} a všetky naň naviazané sledované osoby (${n})?`,
+    lblDisplayName: 'Zobrazované meno',
+    nameModeFromServerFmt: (remote) => `Zo servera (${remote})`,
+    nameModeCustom: 'Vlastné',
+    lblCustomNameDexcom: 'Vlastné pomenovanie sledovanej osoby',
+    nameCustomPlaceholder: 'Napr. Nikolka',
+    chkShowOnTaskbar: 'Zobrazovať widget na hlavnom paneli',
+    chkShowProfileNameInWidget: 'Zobrazovať meno osoby vo widgete',
+    errLastVisibleProfile: 'Aspoň jedna sledovaná osoba musí zostať zobrazená na hlavnom paneli.',
+    lblProvider: 'Služba',
+    providerLibreLinkUp: 'FreeStyle Libre (LibreLinkUp)',
+    providerDexcom: 'Dexcom',
+    badgeComingSoon: 'V príprave',
+    providerHintLibreLinkUp: 'Zadajte prihlasovacie údaje účtu sledujúceho (LibreLinkUp). Jeden účet sledujúceho môže zobrazovať aj viac sledovaných osôb naraz.',
+    providerHintDexcom: 'Zadajte prihlasovacie údaje hlavného účtu Dexcom (účtu z hlavnej aplikácie pre senzor – prihlásenie cez účet Dexcom Follow nie je podporované). Aby sa dáta odosielali na server, musíte mať v mobilnej aplikácii Dexcom zapnutú funkciu Share a pozvaného aspoň jedného sledujúceho. Ak si aplikáciu nastavujete pre seba a nikto vás nesleduje, jednoducho v aplikácii Dexcom pozvite do Follow svoj iný e-mail.',
+    addAccountModalTitle: 'Pridať ďalší účet',
+    wizDiscoveredProfilesFmt: (n) => `Nájdených sledovaných osôb: ${n}`,
+    disclaimerSharedAlarmsMulti: 'Aktuálne sa prahy alarmov a cieľové rozmedzie nastavujú spoločne pre všetky sledované osoby. Ak vám to nevyhovuje a uvítali by ste individuálne nastavenie pre každého zvlášť, dajte nám prosím vedieť.',
+    disclaimerProviderOnlyLlu: 'Predvolené hodnoty cieľového rozmedzia aj prahov alarmov boli automaticky prevzaté z vášho účtu LibreLinkUp (z hlavnej aplikácie FreeStyle LibreLink) – môžete si ich tu ľubovoľne upraviť. Automatické prevzatie funguje iba pri účtoch LibreLinkUp, pri prepojení cez Dexcom sa tieto hodnoty neprenášajú.',
+    disclaimerProviderOnlyDexcom: 'Prepojenie cez Dexcom neprenáša cieľové rozmedzie ani prahy alarmov z hlavnej aplikácie – nastavte si ich tu prosím podľa svojich potrieb. (Automatické prevzatie týchto hodnôt funguje iba pri účtoch LibreLinkUp.)',
+    disclaimerProviderMixed: 'Predvolené hodnoty boli prevzaté z pripojeného účtu LibreLinkUp (pri účtoch Dexcom sa cieľové rozmedzie ani prahy alarmov neprenášajú) a platia spoločne pre všetky sledované osoby – môžete si ich tu ľubovoľne upraviť.',
+    settingsSharedThresholdsNote: 'Prahy alarmov a cieľové rozmedzie sú v tejto verzii spoločné pre všetky sledované osoby.',
     connected: 'Pripojené',
     disconnected: 'Nepripojené',
     email: 'E-mail LibreLinkUP',
@@ -1130,6 +1225,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.23',
+        bullets: [
+          'Plná podpora viacerých sledovaných osôb a účtov: môžete pripojiť jeden účet LibreLinkUp s viacerými naviazanými osobami aj viac samostatných účtov vedľa seba. Každá sledovaná osoba má oddelené dáta, históriu grafu, alarmy aj vlastný samostatný widget na hlavnom paneli s 2px medzerou.',
+          'Rýchle prepínanie osôb na karte Dáta: pri 2 a viacerých osobách sa vek hodnoty presúva do spodnej lišty a v hornej karte pribudol kompaktný prepínač osôb s farebným stavovým bodom. Kliknutie na widget otvorí priamo kartu danej osoby.',
+          'Správa účtov, vlastných mien a príprava na Dexcom: v Nastaveniach aj Sprievodcovi môžete pridávať či odoberať účty, nastaviť meno zo servera alebo vlastnú prezývku (napr. Nikolka) a zvoliť viditeľnosť na paneli. Formulár je pripravený na budúcu podporu Dexcomu.',
+        ],
+      },
       {
         version: '1.3.22',
         bullets: [
@@ -1517,11 +1620,40 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     predictiveBannerSub: 'Odłożenie ukryje ostrzeżenie na 30 minut. Po przekroczeniu progu alarmu pojawi się alarm jak zwykle.',
     chartNowLabel: 'Teraz',
     confirmBtn: 'Potwierdź',
-    secConnectionTitle: 'Połączenie LibreLinkUP',
-    helpConnectionTitle: 'Połączenie LibreLinkUP',
-    helpConnectionLead: 'Konto obserwującego i bezpieczeństwo hasła',
+    secConnectionTitle: 'Połączone konta i obserwowane osoby',
+    helpConnectionTitle: 'Połączone konta i obserwowane osoby',
+    helpConnectionLead: 'Wiele kont, osób i bezpieczeństwo hasła',
     helpConnectionBody:
-      'Wpisz dane logowania konta obserwującego (follower) utworzonego w aplikacji mobilnej LibreLinkUP, któremu osoba z sensorem udostępnia odczyty z aplikacji FreeStyle LibreLink.\n\nTwoje hasło jest bezpiecznie szyfrowane lokalnie bezpośrednio w systemie Windows (DPAPI) i aplikacja nigdy nie wysyła go nigdzie indziej niż bezpośrednio na oficjalne serwery LibreLinkUP.',
+      'FreeStyle Libre (LibreLinkUp): Wpisz dane logowania konta obserwującego (LibreLinkUp). Jedno konto może wyświetlać wiele obserwowanych osób jednocześnie.\n\nDexcom (w przygotowaniu): Przyszłe połączenie użyje głównego konta Dexcom z włączoną funkcją Share i co najmniej jednym zaproszonym obserwującym w Follow.\n\nWszystkie hasła są bezpiecznie szyfrowane lokalnie w systemie Windows (DPAPI) i wysyłane wyłącznie na oficjalne serwery danej usługi.',
+    dataFooterUpdatedWithAge: (t, a) => `Zaktualizowano ${t}, wiek odczytu ${a}`,
+    settingsAccountsTitle: 'Połączone konta',
+    settingsProfilesTitle: 'Obserwowane osoby',
+    settingsAddAccountBtn: '+ Dodaj kolejne konto',
+    settingsAddAccountShortBtn: '+ Dodaj konto',
+    settingsRemoveAccountBtn: 'Usuń konto',
+    removeAccountConfirmTitle: 'Usunąć konto?',
+    removeAccountConfirmBody: (email, n) => `Czy na pewno chcesz usunąć konto ${email} oraz wszystkie powiązane z nim obserwowane osoby (${n})?`,
+    lblDisplayName: 'Wyświetlana nazwa',
+    nameModeFromServerFmt: (remote) => `Z serwera (${remote})`,
+    nameModeCustom: 'Własna',
+    lblCustomNameDexcom: 'Własna nazwa obserwowanej osoby',
+    nameCustomPlaceholder: 'Np. Nikola',
+    chkShowOnTaskbar: 'Pokaż widżet na pasku zadań',
+    chkShowProfileNameInWidget: 'Pokaż imię osoby na widżecie',
+    errLastVisibleProfile: 'Co najmniej jedna obserwowana osoba musi pozostać widoczna na pasku zadań.',
+    lblProvider: 'Usługa',
+    providerLibreLinkUp: 'FreeStyle Libre (LibreLinkUp)',
+    providerDexcom: 'Dexcom',
+    badgeComingSoon: 'W przygotowaniu',
+    providerHintLibreLinkUp: 'Wpisz dane logowania konta obserwującego (LibreLinkUp). Jedno konto może wyświetlać wiele obserwowanych osób jednocześnie.',
+    providerHintDexcom: 'Wpisz dane logowania głównego konta Dexcom (z głównej aplikacji sensora – logowanie przez Dexcom Follow nie jest obsługiwane). Aby dane trafiały na serwer, musisz mieć włączoną funkcję Share i zaprosić co najmniej jedną osobę do Follow (może to być Twój drugi e-mail).',
+    addAccountModalTitle: 'Dodaj kolejne konto',
+    wizDiscoveredProfilesFmt: (n) => `Znaleziono obserwowanych osób: ${n}`,
+    disclaimerSharedAlarmsMulti: 'Obecnie progi alarmów i zakres docelowy są ustawiane wspólnie dla wszystkich obserwowanych osób. Jeśli wolisz indywidualne ustawienia dla każdej osoby, daj nam znać.',
+    disclaimerProviderOnlyLlu: 'Domyślne wartości zakresu docelowego i progów alarmów zostały automatycznie pobrane z Twojego konta LibreLinkUp (z aplikacji FreeStyle LibreLink) – możesz je tu dowolnie zmienić. Automatyczne pobieranie działa tylko dla kont LibreLinkUp; w Dexcom te wartości nie są przenoszone.',
+    disclaimerProviderOnlyDexcom: 'Połączenie przez Dexcom nie przenosi zakresu docelowego ani progów alarmów z głównej aplikacji – ustaw je tutaj według własnych potrzeb. (Automatyczne pobieranie działa tylko dla kont LibreLinkUp.)',
+    disclaimerProviderMixed: 'Domyślne wartości zostały pobrane z połączonego konta LibreLinkUp (konta Dexcom nie przenoszą zakresu ani progów alarmów) i dotyczą wspólnie wszystkich obserwowanych osób – możesz je tu dowolnie zmienić.',
+    settingsSharedThresholdsNote: 'Progi alarmów i zakres docelowy są w tej wersji wspólne dla wszystkich obserwowanych osób.',
     connected: 'Połączono',
     disconnected: 'Rozłączono',
     email: 'E-mail LibreLinkUP',
@@ -1672,6 +1804,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.23',
+        bullets: [
+          'Pełna obsługa wielu obserwowanych osób i wielu kont: możesz podłączyć jedno konto LibreLinkUp z wieloma osobami oraz kilka osobnych kont jednocześnie. Każda osoba ma odseparowane dane, historię wykresu, alarmy i własny widżet na pasku zadań z odstępem 2 px.',
+          'Szybkie przełączanie osób w karcie Dane: przy 2 lub więcej osobach wiek odczytu przenosi się do stopki, a w czwartej karcie pojawia się kompaktowy przełącznik z kolorową kropką statusu. Kliknięcie widżetu otwiera bezpośrednio wybraną osobę.',
+          'Zarządzanie kontami, własnymi nazwami i gotowość na Dexcom: w Ustawieniach i Kreatorze możesz dodawać/usuwać konta, ustawić nazwę z serwera lub własną oraz kontrolować widoczność na pasku zadań. Formularz jest przygotowany na przyszłą obsługę Dexcom.',
+        ],
+      },
       {
         version: '1.3.22',
         bullets: [
@@ -2059,11 +2199,40 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     predictiveBannerSub: 'Snoozing hides this warning for 30 minutes. If an alarm threshold is crossed, the standard alarm triggers as usual.',
     chartNowLabel: 'Now',
     confirmBtn: 'Confirm',
-    secConnectionTitle: 'LibreLinkUP Connection',
-    helpConnectionTitle: 'LibreLinkUP Connection',
-    helpConnectionLead: 'Follower account & password security',
+    secConnectionTitle: 'Connected accounts & profiles',
+    helpConnectionTitle: 'Connected accounts & profiles',
+    helpConnectionLead: 'Multiple accounts, profiles & password security',
     helpConnectionBody:
-      'Enter the login credentials for the follower account created in the LibreLinkUP mobile app that receives shared readings from the FreeStyle LibreLink app.\n\nYour password is encrypted locally using Windows Data Protection (DPAPI) and is never sent anywhere other than directly to the official LibreLinkUP servers.',
+      "FreeStyle Libre (LibreLinkUp): Enter the login credentials for a follower account (LibreLinkUp). One follower account can monitor multiple people at once.\n\nDexcom (coming soon): Future support will use the main Dexcom account with Share enabled and at least one Follow subscriber invited.\n\nAll passwords are encrypted locally using Windows Data Protection (DPAPI) and sent only directly to the provider's official servers.",
+    dataFooterUpdatedWithAge: (t, a) => `Updated ${t}, reading age ${a}`,
+    settingsAccountsTitle: 'Connected accounts',
+    settingsProfilesTitle: 'Monitored people',
+    settingsAddAccountBtn: '+ Add another account',
+    settingsAddAccountShortBtn: '+ Add account',
+    settingsRemoveAccountBtn: 'Remove account',
+    removeAccountConfirmTitle: 'Remove account?',
+    removeAccountConfirmBody: (email, n) => `Are you sure you want to remove account ${email} and all linked monitored people (${n})?`,
+    lblDisplayName: 'Display name',
+    nameModeFromServerFmt: (remote) => `From server (${remote})`,
+    nameModeCustom: 'Custom',
+    lblCustomNameDexcom: 'Custom name for monitored person',
+    nameCustomPlaceholder: 'e.g. Alex',
+    chkShowOnTaskbar: 'Show widget on taskbar',
+    chkShowProfileNameInWidget: "Show person's name in widget",
+    errLastVisibleProfile: 'At least one monitored person must remain visible on the taskbar.',
+    lblProvider: 'Service',
+    providerLibreLinkUp: 'FreeStyle Libre (LibreLinkUp)',
+    providerDexcom: 'Dexcom',
+    badgeComingSoon: 'Coming soon',
+    providerHintLibreLinkUp: 'Enter the credentials for a follower account (LibreLinkUp). A single follower account can monitor multiple people at once.',
+    providerHintDexcom: 'Enter your main Dexcom account credentials (the account from the main sensor app – Dexcom Follow login is not supported). Make sure Share is enabled in the Dexcom mobile app with at least one follower invited. If you monitor yourself and nobody follows you, simply invite your own secondary email to Follow.',
+    addAccountModalTitle: 'Add another account',
+    wizDiscoveredProfilesFmt: (n) => `Monitored people found: ${n}`,
+    disclaimerSharedAlarmsMulti: 'Currently, alarm thresholds and target range are shared across all monitored people. If you would prefer separate settings for each person, please let us know.',
+    disclaimerProviderOnlyLlu: 'Default target range and alarm thresholds were imported automatically from your LibreLinkUp account (from the main FreeStyle LibreLink app) – you can adjust them freely here. Automatic import works only for LibreLinkUp accounts; Dexcom does not transfer these values.',
+    disclaimerProviderOnlyDexcom: 'Dexcom connections do not transfer target range or alarm thresholds from the main app – please configure them here as needed. (Automatic import is supported only for LibreLinkUp accounts.)',
+    disclaimerProviderMixed: 'Default values were imported from the connected LibreLinkUp account (Dexcom accounts do not transfer target range or alarm thresholds) and apply to all monitored people – you can adjust them freely here.',
+    settingsSharedThresholdsNote: 'In this version, alarm thresholds and target range are shared across all monitored people.',
     connected: 'Connected',
     disconnected: 'Disconnected',
     email: 'LibreLinkUP E-mail',
@@ -2214,6 +2383,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Update highlights',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.23',
+        bullets: [
+          "Full multi-account and multi-profile support: connect one LibreLinkUp account with multiple people or combine several separate accounts side by side. Each monitored person has isolated readings, chart history, alarms, and an independent taskbar widget with a 2 px gap.",
+          "One-click profile switcher in Data tab: when 2+ profiles exist, reading age moves to the footer and the 4th KPI card becomes a compact segmented switcher with color status dots. Clicking a widget opens that exact person's view.",
+          "Account management, custom names & Dexcom readiness: add or remove accounts in Settings or the Setup Wizard, choose server or custom display names, and toggle taskbar visibility. The login flow is ready for future Dexcom Share support.",
+        ],
+      },
       {
         version: '1.3.22',
         bullets: [
@@ -2601,10 +2778,39 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     predictiveBannerSub: 'Durch Schlummern wird dieser Hinweis für 30 Minuten ausgeblendet. Bei Überschreiten einer Alarmschwelle erscheint der Alarm wie gewohnt.',
     chartNowLabel: 'Jetzt',
     confirmBtn: 'Bestätigen',
-    secConnectionTitle: 'LibreLinkUP-Verbindung',
-    helpConnectionTitle: 'LibreLinkUP-Verbindung',
-    helpConnectionLead: 'Follower-Konto & Passwortsicherheit',
-    helpConnectionBody: 'Geben Sie die Zugangsdaten des Follower-Kontos ein, das Sie in der mobilen LibreLinkUP-App erstellt haben und für das die Daten aus der FreeStyle LibreLink-App freigegeben wurden.\n\nIhr Passwort wird lokal direkt in Windows (DPAPI) sicher verschlüsselt und niemals an andere Server als die offiziellen LibreLinkUP-Server gesendet.',
+    secConnectionTitle: 'Verbundene Konten und Personen',
+    helpConnectionTitle: 'Verbundene Konten und Personen',
+    helpConnectionLead: 'Mehrere Konten, Personen & Passwortsicherheit',
+    helpConnectionBody: 'FreeStyle Libre (LibreLinkUp): Geben Sie die Zugangsdaten eines Follower-Kontos (LibreLinkUp) ein. Ein Konto kann mehrere überwachte Personen gleichzeitig anzeigen.\n\nDexcom (in Vorbereitung): Künftige Unterstützung nutzt das Haupt-Dexcom-Konto mit aktiviertem Share und mindestens einem eingeladenen Follower.\n\nAlle Passwörter werden lokal in Windows (DPAPI) verschlüsselt und ausschließlich direkt an die offiziellen Server des jeweiligen Dienstes gesendet.',
+    dataFooterUpdatedWithAge: (t, a) => `Aktualisiert ${t}, Alter ${a}`,
+    settingsAccountsTitle: 'Verbundene Konten',
+    settingsProfilesTitle: 'Überwachte Personen',
+    settingsAddAccountBtn: '+ Weiteres Konto hinzufügen',
+    settingsAddAccountShortBtn: '+ Konto hinzufügen',
+    settingsRemoveAccountBtn: 'Konto entfernen',
+    removeAccountConfirmTitle: 'Konto entfernen?',
+    removeAccountConfirmBody: (email, n) => `Möchten Sie das Konto ${email} und alle verknüpften Personen (${n}) wirklich entfernen?`,
+    lblDisplayName: 'Anzeigename',
+    nameModeFromServerFmt: (remote) => `Vom Server (${remote})`,
+    nameModeCustom: 'Eigener',
+    lblCustomNameDexcom: 'Eigener Name für die Person',
+    nameCustomPlaceholder: 'z. B. Lukas',
+    chkShowOnTaskbar: 'Widget auf der Taskleiste anzeigen',
+    chkShowProfileNameInWidget: 'Namen im Widget anzeigen',
+    errLastVisibleProfile: 'Mindestens eine Person muss auf der Taskleiste sichtbar bleiben.',
+    lblProvider: 'Dienst',
+    providerLibreLinkUp: 'FreeStyle Libre (LibreLinkUp)',
+    providerDexcom: 'Dexcom',
+    badgeComingSoon: 'In Vorbereitung',
+    providerHintLibreLinkUp: 'Geben Sie die Zugangsdaten des Follower-Kontos (LibreLinkUp) ein. Ein Follower-Konto kann mehrere Personen gleichzeitig anzeigen.',
+    providerHintDexcom: 'Geben Sie die Zugangsdaten Ihres Haupt-Dexcom-Kontos ein (aus der Sensor-App – Dexcom Follow wird nicht unterstützt). Aktivieren Sie Share in der Dexcom-App und laden Sie mindestens einen Follower ein (bei Bedarf einfach Ihre eigene zweite E-Mail).',
+    addAccountModalTitle: 'Weiteres Konto hinzufügen',
+    wizDiscoveredProfilesFmt: (n) => `Gefundene Personen: ${n}`,
+    disclaimerSharedAlarmsMulti: 'Aktuell gelten Alarmschwellen und Zielbereich gemeinsam für alle überwachten Personen. Wenn Sie individuelle Einstellungen pro Person wünschen, geben Sie uns gerne Bescheid.',
+    disclaimerProviderOnlyLlu: 'Standardwerte für Zielbereich und Alarmschwellen wurden automatisch aus Ihrem LibreLinkUp-Konto (aus FreeStyle LibreLink) übernommen und können hier angepasst werden. Dies funktioniert nur bei LibreLinkUp; Dexcom überträgt diese Werte nicht.',
+    disclaimerProviderOnlyDexcom: 'Dexcom überträgt keinen Zielbereich und keine Alarmschwellen aus der Haupt-App – bitte stellen Sie diese hier nach Bedarf ein. (Die automatische Übernahme funktioniert nur bei LibreLinkUp.)',
+    disclaimerProviderMixed: 'Standardwerte wurden aus dem verbundenen LibreLinkUp-Konto übernommen (Dexcom überträgt diese Werte nicht) und gelten gemeinsam für alle überwachten Personen – hier frei anpassbar.',
+    settingsSharedThresholdsNote: 'Alarmschwellen und Zielbereich gelten in dieser Version gemeinsam für alle überwachten Personen.',
     connected: 'Verbunden',
     disconnected: 'Getrennt',
     email: 'LibreLinkUP E-Mail',
@@ -2755,6 +2961,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Übersicht der Neuerungen',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.23',
+        bullets: [
+          'Volle Unterstützung für mehrere Personen und Konten: Verbinden Sie ein LibreLinkUp-Konto mit mehreren Personen oder kombinieren Sie mehrere separate Konten. Jede Person besitzt getrennte Daten, Diagrammhistorie, Alarme und ein eigenes Taskleisten-Widget mit 2 px Abstand.',
+          'Schneller Personenwechsel im Tab Daten: Ab 2 Personen wandert das Alter in die Fußzeile und die vierte KPI-Karte wird zum kompakten Umschalter mit farbigem Statuspunkt. Ein Klick auf ein Widget öffnet direkt diese Person.',
+          'Kontoverwaltung, eigene Namen & Dexcom-Vorbereitung: Konten in Einstellungen oder Assistent hinzufügen/entfernen, Server- oder Wunschnamen wählen und Sichtbarkeit steuern. Der Anmeldedialog ist bereits für künftiges Dexcom Share vorbereitet.',
+        ],
+      },
       {
         version: '1.3.22',
         bullets: [
@@ -3142,10 +3356,39 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     predictiveBannerSub: 'Al posponer, el aviso se ocultará durante 30 minutos. Si se supera un umbral de alarma, sonará la alarma habitual.',
     chartNowLabel: 'Ahora',
     confirmBtn: 'Confirmar',
-    secConnectionTitle: 'Conexión LibreLinkUP',
-    helpConnectionTitle: 'Conexión LibreLinkUP',
-    helpConnectionLead: 'Cuenta de seguidor y seguridad de la contraseña',
-    helpConnectionBody: 'Introduce los datos de inicio de sesión de la cuenta de seguidor (follower) creada en la app móvil LibreLinkUP que recibe las lecturas compartidas desde FreeStyle LibreLink.\n\nTu contraseña se cifra de forma segura localmente en Windows (DPAPI) y nunca se envía a ningún otro destino que no sean los servidores oficiales de LibreLinkUP.',
+    secConnectionTitle: 'Cuentas conectadas y personas',
+    helpConnectionTitle: 'Cuentas conectadas y personas',
+    helpConnectionLead: 'Varias cuentas, personas y seguridad',
+    helpConnectionBody: 'FreeStyle Libre (LibreLinkUp): Introduce los datos de una cuenta de seguidor (LibreLinkUp). Una sola cuenta puede mostrar varias personas a la vez.\n\nDexcom (próximamente): El soporte futuro usará la cuenta principal de Dexcom con Share activado y al menos un seguidor invitado en Follow.\n\nTodas las contraseñas se cifran localmente en Windows (DPAPI) y solo se envían directamente a los servidores oficiales de cada servicio.',
+    dataFooterUpdatedWithAge: (t, a) => `Actualizado ${t}, antigüedad ${a}`,
+    settingsAccountsTitle: 'Cuentas conectadas',
+    settingsProfilesTitle: 'Personas monitorizadas',
+    settingsAddAccountBtn: '+ Añadir otra cuenta',
+    settingsAddAccountShortBtn: '+ Añadir cuenta',
+    settingsRemoveAccountBtn: 'Quitar cuenta',
+    removeAccountConfirmTitle: '¿Quitar cuenta?',
+    removeAccountConfirmBody: (email, n) => `¿Seguro que quieres quitar la cuenta ${email} y todas las personas vinculadas (${n})?`,
+    lblDisplayName: 'Nombre visible',
+    nameModeFromServerFmt: (remote) => `Del servidor (${remote})`,
+    nameModeCustom: 'Personalizado',
+    lblCustomNameDexcom: 'Nombre personalizado de la persona',
+    nameCustomPlaceholder: 'p. ej. Lucía',
+    chkShowOnTaskbar: 'Mostrar widget en la barra de tareas',
+    chkShowProfileNameInWidget: 'Mostrar nombre en el widget',
+    errLastVisibleProfile: 'Al menos una persona debe permanecer visible en la barra de tareas.',
+    lblProvider: 'Servicio',
+    providerLibreLinkUp: 'FreeStyle Libre (LibreLinkUp)',
+    providerDexcom: 'Dexcom',
+    badgeComingSoon: 'Próximamente',
+    providerHintLibreLinkUp: 'Introduce las credenciales de una cuenta de seguidor (LibreLinkUp). Una sola cuenta puede mostrar varias personas a la vez.',
+    providerHintDexcom: 'Introduce las credenciales de tu cuenta principal de Dexcom (la de la app del sensor; no se admite Dexcom Follow). Activa Share en la app móvil Dexcom e invita al menos a un seguidor (si es para ti mismo, invita tu otro correo a Follow).',
+    addAccountModalTitle: 'Añadir otra cuenta',
+    wizDiscoveredProfilesFmt: (n) => `Personas encontradas: ${n}`,
+    disclaimerSharedAlarmsMulti: 'Actualmente los umbrales de alarma y el rango objetivo se configuran en común para todas las personas. Si prefieres ajustes individuales, cuéntanoslo.',
+    disclaimerProviderOnlyLlu: 'Los valores iniciales del rango objetivo y los umbrales de alarma se importaron automáticamente desde tu cuenta de LibreLinkUp (FreeStyle LibreLink) y puedes ajustarlos aquí. La importación automática solo funciona con LibreLinkUp; Dexcom no transfiere estos valores.',
+    disclaimerProviderOnlyDexcom: 'Dexcom no transfiere el rango objetivo ni los umbrales de alarma desde la app principal; configúralos aquí según tus necesidades. (La importación automática solo funciona con LibreLinkUp.)',
+    disclaimerProviderMixed: 'Los valores iniciales se importaron desde la cuenta de LibreLinkUp conectada (Dexcom no transfiere estos valores) y se aplican a todas las personas; puedes ajustarlos aquí libremente.',
+    settingsSharedThresholdsNote: 'En esta versión, los umbrales de alarma y el rango objetivo son comunes para todas las personas.',
     connected: 'Conectado',
     disconnected: 'Desconectado',
     email: 'Correo LibreLinkUP',
@@ -3296,6 +3539,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.23',
+        bullets: [
+          'Soporte completo para varias personas y cuentas: conecta una cuenta LibreLinkUp con varias personas o combina varias cuentas independientes. Cada persona tiene datos, historial de gráfica, alarmas y su propio widget en la barra de tareas con 2 px de separación.',
+          'Cambio rápido en la pestaña Datos: con 2 o más personas, la antigüedad pasa al pie y la 4.ª tarjeta se convierte en un selector compacto con punto de estado. Hacer clic en un widget abre directamente esa persona.',
+          'Gestión de cuentas, nombres y preparación para Dexcom: añade o quita cuentas en Ajustes o en el Asistente, elige nombre del servidor o personalizado y controla la visibilidad. El formulario está listo para el futuro soporte de Dexcom.',
+        ],
+      },
       {
         version: '1.3.22',
         bullets: [

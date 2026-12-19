@@ -4,6 +4,20 @@
 
 ---
 
+## [1.3.23-beta] - 2026-12-19
+- **Podpora více sledovaných osob i více přihlašovacích účtů současně**
+  - `AppConfig` odděluje přihlašovací účty (`GlucoseAccount`: `AccountId`, `ProviderType` s hodnotami `LibreLinkUp` a přípravou pro `DexcomShare`, `Username`, `EncryptedPassword` přes DPAPI, `Region`) od jednotlivých sledovaných osob (`GlucoseProfile`: `ProfileId`, `AccountId`, `ExternalPatientId`, `RemoteName`, `NameMode`, `CustomName`, `ShowOnTaskbar`, `DisplayName`), včetně `ActiveProfileId`, `ShowProfileNameInWidget` a automatické migrace dosavadních údajů (`EnsureMigrated` / `SyncLegacyFromPrimaryAccount`).
+  - `LibreLinkUpClient.DiscoverAndFetchAllAsync` provádí pro každý účet v paralelním `Task.WhenAll` přesně jedno volání `/llu/connections` na cyklus, automaticky rozpozná všechny navázané pacienty, bezpečně ukládá jejich stav izolovaně v `ProfileRuntimeState` (`_profileStates`, `_clientsByAccount`) a udržuje pro každého nezávislou 24h historii i stav standardních a prediktivních alarmů.
+- **Samostatné widgety na hlavním panelu a rychlé přepínání osob na kartě Data**
+  - `App.SyncWidgetInstances` vytváří nezávislé okno `TaskbarWidgetWindow` pro každou sledovanou osobu se zapnutou volbou `ShowOnTaskbar`; widgety sedí vedle sebe na zvolené straně lišty s přesnou mezerou `2 px` (`siblingOffsetPhysPx`), nezávisle blikají či svítí při alarmu, po kliknutí otevřou okno přímo na dané osobě a při zapnutém `ShowProfileNameInWidget` (automaticky aktivovaném při nalezení 2+ osob) zobrazují krátké jméno osoby.
+  - Čtvrtá KPI karta na záložce *Data* se při 2 a více sledovaných osobách přepíná na segmentovaný přepínač osob (`ProfileSwitcherPanel`) a čas stáří posledního měření se čistě zobrazuje v patičce grafu (`DataFooterUpdatedWithAge`).
+- **Nová sekce správy účtů a sledovaných osob v Nastavení**
+  - Sekce `Připojené účty a sledované osoby` zobrazuje seznam připojených účtů s možností přidat další účet (`AddAccountOverlay`), bezpečně účet odebrat (`RemoveAccountConfirmOverlay`) i upravovat každou sledovanou osobu zvlášť (přepínač jména ze serveru vs. vlastní přezdívka, viditelnost widgetu na liště s pojistkou, aby vždy zůstal aktivní alespoň jeden widget) a v dialogu přidání účtu připravuje budoucí volbu poskytovatele `Dexcom` (označenou jako `V přípravě`).
+  - V sekcích *Alarmy* a *Prediktivní alarmy* jsou zobrazeny poznámky potvrzující sdílení prahů napříč osobami (`SettingsAlarmsSharedNote`, `SettingsPredSharedNote`).
+- **Aktualizovaný Průvodce prvním spuštěním a kompletní 6jazyčná lokalizace**
+  - Krok 2 Průvodce obsahuje výběr poskytovatele (`FreeStyle Libre (LibreLinkUp)` aktivní, `Dexcom` neaktivní s označením `V přípravě`), po přihlášení zobrazuje všechny nalezené osoby s editací zobrazených jmen i volbou widgetu na liště, umožňuje připojit další účet (`+ Přidat další účet`) a Kroky 5 a 6 upozorňují na sdílené prahy alarmů.
+  - Všech `36` nových textových klíčů, přehled novinek `WhatsNew_1_3_23` i aktualizované nápovědy připojení byly doplněny do všech 6 jazykových mutací (`cs`, `sk`, `pl`, `en`, `de`, `es`).
+
 ## [1.3.22-beta] - 2026-12-19
 - **Přirozenější 60minutová predikce glykémie s plynulým útlumem rychlosti v čase**
   - `GlucoseReading.TryComputeWeightedSlopeMgDlPerMin` nahrazuje původní čistě lineární regresi váženým průměrem rychlostí změn z posledních cca `12–15 min` (řídký fallback do `32 min` pro 5–15min kadenci) s exponenciálními váhami `exp(-midAgeMin / 5.5)` bez tvrdého nulování při krátkodobém `Delta ±0.0` nebo šipce `→` a s bezpečnostním zastropováním na `±0,25 mmol/l/min` (`±4,50455 mg/dl/min`).
