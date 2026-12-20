@@ -4,6 +4,22 @@
 
 ---
 
+## [1.3.27-beta] - 2026-12-20
+- **Přesnější chování oken, widgetů a ikony v oznamovací oblasti**
+  - `Win32TaskbarHelper.ApplyPopupPositionAboveSource` ukotvuje okno aplikace při zarovnání hlavního panelu vlevo vždy k levému okraji monitoru (`mi.rcWork.Left + 4 px`) bez ohledu na to, na který widget uživatel klikl.
+  - `App.HandlePrimaryOverlayClick` přepíná mezi více widgety jediným kliknutím bez zavření okna (obchází 250ms debounce při změně osoby a nechává okno otevřené pro nově zvolený profil); `FlyoutWindow.BringToForeground` opravuje chování volby `CloseWindowOnlyWithX` přes `BringWindowToNormalTopNoActivate` a respektuje Settings Draft Pattern bez předčasného zápisu do konfigurace.
+  - Nová dávková metoda `Win32TaskbarHelper.EnsureWidgetsAboveTaskbar` udržuje všechny widgety nad hlavním panelem atomicky v jednom průchodu bez blikání a `IsTaskbarWindowClass` již nezaměňuje okno skrytých ikon (`NotifyIconOverflowWindow`) za hlavní panel.
+  - `App.UpdateSingleWidgetPosition` při aktivním alarmu nad celoobrazovkovou aplikací zobrazuje pouze widget zasažené osoby (`IsWidgetAlarmVisualAlertActive`), nikoliv všechny widgety; `StartupSplashWindow` garantuje minimální dobu zobrazení `1350 ms`.
+  - Při 2 a více účtech vykresluje `TrayIconRenderer.RenderStatusDotIcon` v oznamovací oblasti jednobarevný kruh bez čísla s víceřádkovým tooltipem (`SetTrayTooltipSafe` s podporou 127 znaků), kontextovým menu se seznamem aktivních osob a položkou *Zkontrolovat aktualizace* (`MenuCheckUpdates`) a prioritním řazením barvy i levého kliknutí **červená → modrá (predikce) → oranžová → zelená**.
+- **Přepracovaná správa účtů a sledovaných osob s přísným dodržením Settings Draft Pattern**
+  - `FlyoutWindow.RebuildSettingsAccountsAndProfiles` seskupuje sledované osoby pod jejich mateřský účet, zobrazuje tlačítko *Odebrat účet* pouze při `2+` účtech (a spodní *Odhlásit se* pouze při `1` účtu) a přidává tlačítka `▲`/`▼` s pořadovým štítkem `#N` (`MoveDraftProfile`) pro změnu pořadí osob promítanou na lištu i do přepínače.
+  - Volba zobrazení jména osoby ve widgetu se přesouvá na úroveň jednotlivé osoby (`GlucoseProfile.ShowNameInWidget`, výchozí vypnuto pro 1 osobu a zapnuto pro 2+ osob) do *Nastavení* i *Kroku 2 Průvodce*; přepínače zapisují výhradně do dočasného stavu (`_draftProfiles`), okamžitě aktualizují živý náhled a ukládají se až po kliknutí na *Uložit*.
+  - Spuštění Průvodce z *Nastavení* (`OnLaunchWizardClick`) předvyplní rozpracované přihlašovací údaje (poskytovatele, e-mail, heslo, region i vlastní jméno) přímo do *Kroku 2* a kliknutí na osobu či widget ukládá pouze `ActiveProfileId` (`SaveOnlyActiveProfileId`) bez nechtěného uložení neuložených změn v *Nastavení*.
+- **Přehlednější karta Data, přerušení grafu při výpadku senzoru a konzervativnější predikce**
+  - Přepínač osob (`ProfileSwitcherPanel`) na kartě *Data* je zvětšený pro snazší čitelnost a ovládání, párová tlačítka ve všech potvrzovacích dialozích i v `InlineLoginPanel` mají sjednocenou šířku (`UniformGrid Columns="2"`) a patička sjednocuje formát **`Aktualizováno HH:mm | Stáří hodnoty: před X min`** ve všech 6 jazycích (`cs`, `sk`, `pl`, `en`, `de`, `es`).
+  - `FlyoutWindow.DrawChart` přerušuje křivku grafu při mezeře mezi po sobě jdoucími měřeními delší než `20 minut` (shodně s výpočtem TIR) a izolované body vykresluje samostatnou tečkou.
+  - Predikce glykémie v `GlucoseReading` byla zjemněna konzervativnějším exponenciálním útlumem (`PredictiveDampingTauMin = 18.0`, limit rychlosti `0,14 mmol/l/min`, maximální celková odchylka `3,2 mmol/l`, hladší váha `exp(-midAgeMin / 11.0)` a tlumení podle směru trendové šipky).
+
 ## [1.3.25-beta] - 2026-12-20
 - **Plná podpora účtů Dexcom (G6, G7, ONE+) přes Dexcom Share**
   - Nová služba `Services/DexcomShareService.cs` zajišťuje dvoukrokové přihlášení (`AuthenticatePublisherAccount` → `LoginPublisherAccountById`) pro uživatelské jméno, e-mail i telefonní číslo, výběr regionu (`Mimo USA` → `shareous1.dexcom.com` jako výchozí, `USA` → `share2.dexcom.com`), čtení živých dat přes `ReadPublisherLatestGlucoseValues` (`Value`, `Trend`, `WT`/`ST`/`DT`) a tiché obnovení session při vypršení.

@@ -180,12 +180,19 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [clearDataConfirmOpen, setClearDataConfirmOpen] = useState(false);
   const [clearDataHintVisible, setClearDataHintVisible] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.24' | '1.3.23' | '1.3.22' | '1.3.21' | '1.3.20' | '1.3.19' | '1.3.18' | '1.3.17' | '1.3.16' | '1.3.15' | '1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.24');
+  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.25' | '1.3.24' | '1.3.23' | '1.3.22' | '1.3.21' | '1.3.20' | '1.3.19' | '1.3.18' | '1.3.17' | '1.3.16' | '1.3.15' | '1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.25');
   const [simProfileCount, setSimProfileCount] = useState<1 | 2 | 3>(1);
   const [simActiveProfileIdx, setSimActiveProfileIdx] = useState<number>(0);
   const [simProfileNames, setSimProfileNames] = useState<string[]>(['Michael', 'Nikolka', 'Lucie']);
   const [simProfileVisible, setSimProfileVisible] = useState<boolean[]>([true, true, true]);
   const [simProfileError, setSimProfileError] = useState<string>('');
+  const [simProviderMode, setSimProviderMode] = useState<'libre' | 'dexcom' | 'mixed'>('libre');
+  const [simShareDataMissing, setSimShareDataMissing] = useState(false);
+  const [shareHelpOpen, setShareHelpOpen] = useState(false);
+  const [simInlineProvider, setSimInlineProvider] = useState<'libre' | 'dexcom'>('libre');
+  const [simWizProvider, setSimWizProvider] = useState<'libre' | 'dexcom'>('libre');
+  const [simDexcomRegion, setSimDexcomRegion] = useState<'ous' | 'us'>('ous');
+  const [simDexcomCustomName, setSimDexcomCustomName] = useState('');
   const [simUpdateAvailable, setSimUpdateAvailable] = useState(false);
   const [simUpdateSnoozedThisOpen, setSimUpdateSnoozedThisOpen] = useState(false);
   const [simSkippedUpdateVersion, setSimSkippedUpdateVersion] = useState('');
@@ -367,7 +374,14 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
         : simSensorDemoMode === 'expired'
           ? nowMs - effectiveDurationDays * 86_400_000 - 15 * 60_000
           : sensorActivationTimeMs;
-  const sensorExpired = isSensorExpired(effectiveActivationTimeMs, effectiveDurationDays, nowMs);
+  const simHasDexcom = simProviderMode === 'dexcom' || simProviderMode === 'mixed';
+  const simDexcomOnly = simProviderMode === 'dexcom';
+  const simMinStaleMinutes = simHasDexcom
+    ? Math.max(10, clampPollMinutes(config.pollIntervalSec / 60) + 1)
+    : clampPollMinutes(config.pollIntervalSec / 60) + 1;
+  const sensorExpired = simDexcomOnly
+    ? false
+    : isSensorExpired(effectiveActivationTimeMs, effectiveDurationDays, nowMs);
 
   const valStr = formatGlucoseValue(currentMgDl, config.unit);
   const unitStr = unitLabel(config.unit);
@@ -388,11 +402,18 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     history: points,
     staleMinutes: config.staleMinutes,
     ageMinutes: age.minutes,
-    mode: config.trendArrowMode,
+    mode: simDexcomOnly ? 'extended' : config.trendArrowMode,
     sensorExpired,
   });
-  const isExtendedTrend = config.trendArrowMode === 'extended';
+  const isExtendedTrend = simDexcomOnly || config.trendArrowMode === 'extended';
   const trend = getTrendInfo(effectiveTrendCode, isExtendedTrend);
+  const displayArrow = simDexcomOnly
+    ? effectiveTrendCode === 6
+      ? '⇈'
+      : effectiveTrendCode === 0
+        ? '⇊'
+        : trend.arrow
+    : trend.arrow;
   const localizedTrendLabel =
     effectiveTrendCode === 0
       ? s.trendExtDownFast
@@ -438,6 +459,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
         enablePredictiveAlarms: config.enablePredictiveAlarms,
         isSuppressed: suppressVisual,
         hasActiveStandardAlarm: effectiveActiveAlarm !== 'none',
+        trendCode: effectiveTrendCode,
       }),
     [
       currentMgDl,
@@ -452,6 +474,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
       config.enablePredictiveAlarms,
       suppressVisual,
       effectiveActiveAlarm,
+      effectiveTrendCode,
     ],
   );
 
@@ -985,14 +1008,22 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     const name = simProfileNames[idx] || `Osoba ${idx + 1}`;
     const isPrimary = idx === 0;
     const pMgdl = isPrimary ? currentMgDl : idx === 1 ? 214 : 112;
-    const pArrow = !simAccountConnected ? '' : isPrimary ? trend.arrow : idx === 1 ? '↗' : '→';
+    const pArrow = !simAccountConnected
+      ? ''
+      : isPrimary
+        ? displayArrow
+        : idx === 1
+          ? simProviderMode === 'mixed'
+            ? '⇈'
+            : '↗'
+          : '→';
     const pAlarmLow = !simAccountConnected ? false : isPrimary ? (effectiveActiveAlarm !== 'none' && isAlarmLowDir) : false;
     const pAlarmHigh = !simAccountConnected ? false : isPrimary ? (effectiveActiveAlarm !== 'none' && !isAlarmLowDir) : (idx === 1 && config.blinkOnAlarm && pMgdl >= config.highThresholdMgDl);
     const pHasAlarm = pAlarmLow || pAlarmHigh;
     const pStale = !simAccountConnected ? true : isPrimary ? suppressVisual : false;
     const pDotHex = pStale ? '#94A3B8' : pAlarmLow ? '#F43F5E' : pAlarmHigh ? '#F59E0B' : pMgdl < config.targetLowMgDl ? '#F43F5E' : pMgdl > config.targetHighMgDl ? '#F59E0B' : '#10B981';
     const pVal = !simAccountConnected ? '--' : config.unit === 'mmol' ? (pMgdl / 18.0182).toFixed(1) : String(Math.round(pMgdl));
-    const pAge = !simAccountConnected ? '' : isPrimary ? age.compact : idx === 1 ? '1 m' : '2 m';
+    const pAge = !simAccountConnected ? '' : isPrimary ? age.compact : simProviderMode === 'dexcom' || (simProviderMode === 'mixed' && idx === 1) ? '5 m' : idx === 1 ? '1 m' : '2 m';
     const pFlash = !simAccountConnected ? false : isPrimary ? flashInvert : (pHasAlarm && !pStale && (config.alarmVisualMode === 'solid' || blinkPhase));
     return { idx, name, pMgdl, pArrow, pAlarmLow, pAlarmHigh, pHasAlarm, pStale, pDotHex, pVal, pAge, pFlash, visible: simProfileVisible[idx] !== false };
   });
@@ -1171,7 +1202,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.3.25-beta')}
+              {s.whatsNewBadge('v1.3.27-beta')}
             </button>
             <button
               type="button"
@@ -1205,16 +1236,63 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
             <select
               aria-label="Simulace stavu senzoru"
               value={simSensorDemoMode}
+              disabled={simDexcomOnly}
               onChange={(e) =>
                 setSimSensorDemoMode(e.target.value as 'default' | 'lastHours' | 'lastMinutes' | 'expired')
               }
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 cursor-pointer disabled:opacity-50"
             >
               <option value="default">Senzor: běžný běh</option>
               <option value="lastHours">Senzor: zbývá 5 hod</option>
               <option value="lastMinutes">Senzor: zbývá 18 min</option>
               <option value="expired">Senzor: skončil</option>
             </select>
+
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+              {([
+                { id: 'libre', label: 'LibreLinkUP' },
+                { id: 'dexcom', label: 'Dexcom Share' },
+                { id: 'mixed', label: 'Libre + Dexcom' },
+              ] as const).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setSimProviderMode(opt.id);
+                    if (opt.id !== 'libre' && config.staleMinutes < 10) {
+                      onConfigChange({ staleMinutes: 10 });
+                    }
+                    if (opt.id === 'mixed' && simProfileCount < 2) {
+                      setSimProfileCount(2);
+                    }
+                    if (opt.id === 'libre') {
+                      setSimShareDataMissing(false);
+                      setShareHelpOpen(false);
+                    }
+                  }}
+                  className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    simProviderMode === opt.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {simHasDexcom && (
+              <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-xs text-amber-900 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={simShareDataMissing}
+                  onChange={(e) => {
+                    setSimShareDataMissing(e.target.checked);
+                    if (!e.target.checked) setShareHelpOpen(false);
+                  }}
+                  className="rounded border-amber-400 accent-amber-600"
+                />
+                <span>{s.shareMissingFooter}</span>
+              </label>
+            )}
 
             <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
               <button
@@ -1911,11 +1989,40 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                             {s.wizStep2Sub}
                           </div>
                         </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSimWizProvider('libre')}
+                            className={`py-1.5 px-2.5 rounded-md border ${fs.control} font-semibold cursor-pointer transition-colors ${
+                              simWizProvider === 'libre'
+                                ? 'bg-[#2D5F8B] border-[#4782B5] text-white'
+                                : isDarkTaskbar
+                                  ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                  : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                            }`}
+                          >
+                            {s.providerLibreLinkUp}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSimWizProvider('dexcom')}
+                            className={`py-1.5 px-2.5 rounded-md border ${fs.control} font-semibold cursor-pointer transition-colors ${
+                              simWizProvider === 'dexcom'
+                                ? 'bg-[#2D5F8B] border-[#4782B5] text-white'
+                                : isDarkTaskbar
+                                  ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                  : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                            }`}
+                          >
+                            {s.providerDexcom}
+                          </button>
+                        </div>
                         <div className="grid grid-cols-3 gap-2">
                           <input
                             type="text"
-                            defaultValue="sledujici@example.cz"
-                            aria-label={s.email}
+                            defaultValue={simWizProvider === 'dexcom' ? '' : 'sledujici@example.cz'}
+                            placeholder={simWizProvider === 'dexcom' ? s.lblDexcomUsername : 'sledujici@example.cz'}
+                            aria-label={simWizProvider === 'dexcom' ? s.lblDexcomUsername : s.email}
                             className={`h-8.5 px-2.5 rounded-md border ${fs.control} ${
                               isDarkTaskbar
                                 ? 'bg-[#141820] border-[#333C4D] text-slate-100'
@@ -1932,30 +2039,77 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 : 'bg-slate-50 border-slate-200 text-slate-900'
                             }`}
                           />
-                          <select
-                            value={config.region}
-                            onChange={(e) => onConfigChange({ region: e.target.value })}
-                            className={`h-8.5 px-2.5 rounded-md border ${fs.control} ${
-                              isDarkTaskbar
-                                ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                : 'bg-slate-50 border-slate-200 text-slate-900'
-                            }`}
-                          >
-                            <option value="auto">{s.regionAuto}</option>
-                            <option value="eu">eu</option>
-                            <option value="eu2">eu2</option>
-                            <option value="de">de</option>
-                            <option value="us">us</option>
-                          </select>
+                          {simWizProvider === 'dexcom' ? (
+                            <select
+                              value={simDexcomRegion}
+                              onChange={(e) => setSimDexcomRegion(e.target.value as 'ous' | 'us')}
+                              className={`h-8.5 px-2.5 rounded-md border ${fs.control} ${
+                                isDarkTaskbar
+                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                  : 'bg-slate-50 border-slate-200 text-slate-900'
+                              }`}
+                            >
+                              <option value="ous">{s.regionDexcomOus}</option>
+                              <option value="us">{s.regionDexcomUs}</option>
+                            </select>
+                          ) : (
+                            <select
+                              value={config.region}
+                              onChange={(e) => onConfigChange({ region: e.target.value })}
+                              className={`h-8.5 px-2.5 rounded-md border ${fs.control} ${
+                                isDarkTaskbar
+                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                  : 'bg-slate-50 border-slate-200 text-slate-900'
+                              }`}
+                            >
+                              <option value="auto">{s.regionAuto}</option>
+                              <option value="eu">eu</option>
+                              <option value="eu2">eu2</option>
+                              <option value="de">de</option>
+                              <option value="us">us</option>
+                            </select>
+                          )}
                         </div>
+                        {simWizProvider === 'dexcom' && (
+                          <div className="space-y-1">
+                            <div className={`${fs.caption} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                              {s.lblCustomNameDexcom}
+                            </div>
+                            <input
+                              type="text"
+                              value={simDexcomCustomName}
+                              onChange={(e) => setSimDexcomCustomName(e.target.value)}
+                              placeholder={s.nameCustomPlaceholder}
+                              className={`w-full h-8.5 px-2.5 rounded-md border ${fs.control} ${
+                                isDarkTaskbar
+                                  ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                  : 'bg-slate-50 border-slate-200 text-slate-900'
+                              }`}
+                            />
+                          </div>
+                        )}
                         <div
-                          className={`rounded-md border p-2.5 ${
+                          className={`rounded-md border p-2.5 space-y-1 ${
                             isDarkTaskbar ? 'bg-[#141820] border-white/10' : 'bg-slate-50 border-slate-200'
                           }`}
                         >
-                          <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
-                            {s.wizRegionNote}
-                          </div>
+                          {simWizProvider === 'dexcom' ? (
+                            <>
+                              <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-700'}`}>
+                                {s.providerHintDexcom}
+                              </div>
+                              <div className={`${fs.caption} leading-relaxed ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                                • {s.dexcomDisclaimerOne}
+                              </div>
+                              <div className={`${fs.caption} leading-relaxed ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                                • {s.dexcomDisclaimerPrediction}
+                              </div>
+                            </>
+                          ) : (
+                            <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                              {s.wizRegionNote}
+                            </div>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center justify-between">
@@ -1992,7 +2146,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         }`}
                       >
                         <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 text-emerald-500 font-mono font-bold">
-                          ✓ {valStr} {unitStr} {trend.arrow}
+                          ✓ {valStr} {unitStr} {displayArrow}
                         </div>
                         <div className={`${fs.wizTitle} font-bold`}>{s.wizStep3Title}</div>
                         <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -2837,7 +2991,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   className={`${fs.kpiSmall} font-bold`}
                                   style={{ color: effectiveAccentHex }}
                                 >
-                                  {trend.arrow}
+                                  {displayArrow}
                                 </span>
                               </div>
                               <div
@@ -2961,10 +3115,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       >
                         {simUpdateAvailable &&
                         !simUpdateSnoozedThisOpen &&
-                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.25-beta' : '1.4.0') ? (
+                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.27-beta' : '1.4.0') ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.25-beta' : '1.4.0')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.27-beta' : '1.4.0')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -3005,7 +3159,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   type="button"
                                   disabled={simUpdateStage !== 'idle'}
                                   onClick={() => {
-                                    const targetVer = config.includeBetaUpdates ? '1.3.25-beta' : '1.4.0';
+                                    const targetVer = config.includeBetaUpdates ? '1.3.27-beta' : '1.4.0';
                                     setSimSkippedUpdateVersion(targetVer);
                                     setSimShowSkippedUpdateHint(true);
                                     setSimUpdateSnoozedThisOpen(false);
@@ -3050,10 +3204,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                                {s.whatsNewBadge('v1.3.25-beta')}
+                                {s.whatsNewBadge('v1.3.27-beta')}
                               </span>
                               <div className="flex items-center gap-1 text-[10px] flex-wrap justify-end">
-                                {(['1.3.24', '1.3.23', '1.3.22', '1.3.21', '1.3.20', '1.3.19', '1.3.18', '1.3.17', '1.3.16', '1.3.15', '1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
+                                {(['1.3.25', '1.3.24', '1.3.23', '1.3.22', '1.3.21', '1.3.20', '1.3.19', '1.3.18', '1.3.17', '1.3.16', '1.3.15', '1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
                                   <button
                                     key={ver}
                                     type="button"
@@ -3078,7 +3232,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'
                               }`}
                             >
-                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.25').map((entry) => (
+                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.27').map((entry) => (
                                 <div key={entry.version} className="space-y-1">
                                   <div className={`font-semibold ${isDarkTaskbar ? 'text-[#60A5FA]' : 'text-[#2D5F8B]'}`}>
                                     {s.whatsNewVersionHeader(entry.version)}
@@ -3283,23 +3437,48 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'
                         }`}
                       >
-                        <span className="truncate">
-                          {simShowSkippedUpdateHint
-                            ? s.updateSkippedLaterHint
-                            : simProfileCount >= 2
-                              ? s.dataFooterUpdatedWithAge(formatFooterTimestamp(effectiveTimestamp, nowMs), age.long)
-                              : s.dataFooterUpdated(formatFooterTimestamp(effectiveTimestamp, nowMs))}
-                        </span>
-                        <span className="font-mono tabular-nums whitespace-nowrap shrink-0">
-                          {formatSensorStatus(
-                            config.language,
-                            effectiveActivationTimeMs,
-                            sensorDaysActive,
-                            effectiveDurationDays,
-                            sensorSerial,
-                            nowMs,
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className={`truncate ${
+                              simHasDexcom && simShareDataMissing ? 'text-amber-500 font-medium' : ''
+                            }`}
+                          >
+                            {simHasDexcom && simShareDataMissing
+                              ? s.shareMissingFooter
+                              : simShowSkippedUpdateHint
+                                ? s.updateSkippedLaterHint
+                                : simProfileCount >= 2
+                                  ? s.dataFooterUpdatedWithAge(formatFooterTimestamp(effectiveTimestamp, nowMs), age.long)
+                                  : s.dataFooterUpdated(formatFooterTimestamp(effectiveTimestamp, nowMs))}
+                          </span>
+                          {simHasDexcom && simShareDataMissing && (
+                            <button
+                              type="button"
+                              onClick={() => setShareHelpOpen(true)}
+                              title={s.shareHelpTitle}
+                              aria-label={s.shareHelpTitle}
+                              className={`w-[18px] h-[18px] rounded-full border text-[11px] font-bold leading-none flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                isDarkTaskbar
+                                  ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                  : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                              }`}
+                            >
+                              ?
+                            </button>
                           )}
-                        </span>
+                        </div>
+                        {!simDexcomOnly && (
+                          <span className="font-mono tabular-nums whitespace-nowrap shrink-0">
+                            {formatSensorStatus(
+                              config.language,
+                              effectiveActivationTimeMs,
+                              sensorDaysActive,
+                              effectiveDurationDays,
+                              sensorSerial,
+                              nowMs,
+                            )}
+                          </span>
+                        )}
                       </div>
                     </div>
                   )}
@@ -3359,14 +3538,42 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           <div className="px-3 pb-3 space-y-2.5">
                             {!simAccountConnected ? (
                               <div className="space-y-2">
+                                <div className="grid grid-cols-2 gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSimInlineProvider('libre')}
+                                    className={`py-1.5 px-2.5 rounded-md border ${fs.control} font-semibold cursor-pointer transition-colors ${
+                                      simInlineProvider === 'libre'
+                                        ? 'bg-[#2D5F8B] border-[#4782B5] text-white'
+                                        : isDarkTaskbar
+                                          ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                          : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    {s.providerLibreLinkUp}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setSimInlineProvider('dexcom')}
+                                    className={`py-1.5 px-2.5 rounded-md border ${fs.control} font-semibold cursor-pointer transition-colors ${
+                                      simInlineProvider === 'dexcom'
+                                        ? 'bg-[#2D5F8B] border-[#4782B5] text-white'
+                                        : isDarkTaskbar
+                                          ? 'bg-[#2A313D] border-[#3C4556] text-slate-200 hover:bg-[#363F4E]'
+                                          : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    {s.providerDexcom}
+                                  </button>
+                                </div>
                                 <div className={`${fs.caption} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
-                                  {s.providerHintLibreLinkUp}
+                                  {simInlineProvider === 'dexcom' ? s.providerHintDexcom : s.providerHintLibreLinkUp}
                                 </div>
                                 <div className="grid grid-cols-3 gap-2">
                                   <input
                                     type="text"
-                                    placeholder="sledujici@example.cz"
-                                    aria-label={s.email}
+                                    placeholder={simInlineProvider === 'dexcom' ? s.lblDexcomUsername : 'sledujici@example.cz'}
+                                    aria-label={simInlineProvider === 'dexcom' ? s.lblDexcomUsername : s.email}
                                     className={`h-8.5 px-2.5 rounded-md border ${fs.control} ${
                                       isDarkTaskbar
                                         ? 'bg-[#141820] border-[#333C4D] text-slate-100'
@@ -3383,26 +3590,67 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                         : 'bg-slate-50 border-slate-200 text-slate-900'
                                     }`}
                                   />
-                                  <select
-                                    value={config.region}
-                                    onChange={(e) => onConfigChange({ region: e.target.value })}
-                                    className={`h-8.5 px-2.5 rounded-md border ${fs.control} ${
-                                      isDarkTaskbar
-                                        ? 'bg-[#141820] border-[#333C4D] text-slate-100'
-                                        : 'bg-slate-50 border-slate-200 text-slate-900'
-                                    }`}
-                                  >
-                                    <option value="auto">{s.regionAuto}</option>
-                                    <option value="eu">eu</option>
-                                    <option value="eu2">eu2</option>
-                                    <option value="de">de</option>
-                                    <option value="us">us</option>
-                                  </select>
+                                  {simInlineProvider === 'dexcom' ? (
+                                    <select
+                                      value={simDexcomRegion}
+                                      onChange={(e) => setSimDexcomRegion(e.target.value as 'ous' | 'us')}
+                                      className={`h-8.5 px-2.5 rounded-md border ${fs.control} ${
+                                        isDarkTaskbar
+                                          ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                          : 'bg-slate-50 border-slate-200 text-slate-900'
+                                      }`}
+                                    >
+                                      <option value="ous">{s.regionDexcomOus}</option>
+                                      <option value="us">{s.regionDexcomUs}</option>
+                                    </select>
+                                  ) : (
+                                    <select
+                                      value={config.region}
+                                      onChange={(e) => onConfigChange({ region: e.target.value })}
+                                      className={`h-8.5 px-2.5 rounded-md border ${fs.control} ${
+                                        isDarkTaskbar
+                                          ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                          : 'bg-slate-50 border-slate-200 text-slate-900'
+                                      }`}
+                                    >
+                                      <option value="auto">{s.regionAuto}</option>
+                                      <option value="eu">eu</option>
+                                      <option value="eu2">eu2</option>
+                                      <option value="de">de</option>
+                                      <option value="us">us</option>
+                                    </select>
+                                  )}
                                 </div>
+                                {simInlineProvider === 'dexcom' && (
+                                  <>
+                                    <input
+                                      type="text"
+                                      value={simDexcomCustomName}
+                                      onChange={(e) => setSimDexcomCustomName(e.target.value)}
+                                      placeholder={s.nameCustomPlaceholder}
+                                      aria-label={s.lblCustomNameDexcom}
+                                      className={`w-full h-8.5 px-2.5 rounded-md border ${fs.control} ${
+                                        isDarkTaskbar
+                                          ? 'bg-[#141820] border-[#333C4D] text-slate-100'
+                                          : 'bg-slate-50 border-slate-200 text-slate-900'
+                                      }`}
+                                    />
+                                    <div className={`${fs.caption} leading-relaxed space-y-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                                      <div>• {s.dexcomDisclaimerOne}</div>
+                                      <div>• {s.dexcomDisclaimerPrediction}</div>
+                                    </div>
+                                  </>
+                                )}
                                 <div className="flex flex-wrap items-center gap-2">
                                   <button
                                     type="button"
                                     onClick={() => {
+                                      if (simInlineProvider === 'dexcom') {
+                                        setSimProviderMode('dexcom');
+                                        if (config.staleMinutes < 10) onConfigChange({ staleMinutes: 10 });
+                                      } else {
+                                        setSimProviderMode('libre');
+                                      }
                                       setSimAccountConnected(true);
                                       setFlyoutTab('data');
                                     }}
@@ -3432,11 +3680,15 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   <div className="min-w-0">
                                     <div className={`${fs.control} font-semibold truncate`}>sledujici@example.cz</div>
                                     <div className={`${fs.caption} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
-                                      {`${s.providerLibreLinkUp} · ${config.region || 'auto'}`}
+                                      {simDexcomOnly
+                                        ? `${s.providerDexcom} (Share) · ${simDexcomRegion}`
+                                        : simProviderMode === 'mixed'
+                                          ? `${s.providerLibreLinkUp} + ${s.providerDexcom} (Share)`
+                                          : `${s.providerLibreLinkUp} · ${config.region || 'auto'}`}
                                     </div>
                                   </div>
-                                  <span className={`px-2 py-0.5 rounded border text-[10px] shrink-0 ${isDarkTaskbar ? 'border-white/10 text-slate-400' : 'border-slate-300 text-slate-500'}`}>
-                                    {s.providerDexcom} (Share)
+                                  <span className={`px-2 py-0.5 rounded border text-[10px] shrink-0 ${isDarkTaskbar ? 'border-white/10 text-slate-300' : 'border-slate-300 text-slate-600'}`}>
+                                    {simDexcomOnly ? 'Share 5 min' : simProviderMode === 'mixed' ? '1 + 5 min' : '1 min'}
                                   </span>
                                 </div>
 
@@ -3851,11 +4103,14 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   disabled={!config.enableStaleGrayout}
                                   value={config.staleMinutes}
                                   step={1}
-                                  min={clampPollMinutes(config.pollIntervalSec / 60) + 1}
+                                  min={simMinStaleMinutes}
                                   max={180}
                                   onCommit={(v) =>
                                     onConfigChange({
-                                      staleMinutes: clampStaleMinutes(v, clampPollMinutes(config.pollIntervalSec / 60)),
+                                      staleMinutes: Math.max(
+                                        simMinStaleMinutes,
+                                        clampStaleMinutes(v, clampPollMinutes(config.pollIntervalSec / 60)),
+                                      ),
                                     })
                                   }
                                 />
@@ -4009,11 +4264,12 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 </button>
                               </div>
                               <select
-                                value={config.trendArrowMode}
+                                value={simDexcomOnly ? 'extended' : config.trendArrowMode}
+                                disabled={simDexcomOnly}
                                 onChange={(e) =>
                                   onConfigChange({ trendArrowMode: e.target.value as TrendArrowMode })
                                 }
-                                className={`w-full h-8.5 px-2.5 rounded-md border ${fs.control} ${
+                                className={`w-full h-8.5 px-2.5 rounded-md border ${fs.control} disabled:opacity-50 ${
                                   isDarkTaskbar
                                     ? 'bg-[#141820] border-[#333C4D] text-slate-100'
                                     : 'bg-white border-slate-200 text-slate-900'
@@ -4022,6 +4278,11 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 <option value="official">{s.trendModeOfficial}</option>
                                 <option value="extended">{s.trendModeExtended}</option>
                               </select>
+                              {simHasDexcom && (
+                                <div className={`${fs.caption} mt-1 leading-relaxed ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
+                                  {simDexcomOnly ? s.trendArrowDexcomOnlyNote : s.trendArrowMixedNote}
+                                </div>
+                              )}
                             </div>
                           </div>
                         )}
@@ -4542,7 +4803,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 : settingsHelpTopic === 'widgetProps'
                                   ? s.helpWidgetTitle
                                   : settingsHelpTopic === 'trendArrowMode'
-                                    ? s.helpTrendTitle
+                                    ? simDexcomOnly
+                                      ? s.helpTrendDexcomTitle
+                                      : s.helpTrendTitle
                                     : settingsHelpTopic === 'staleMinutes'
                                       ? s.helpStaleTitle
                                       : settingsHelpTopic === 'alarms'
@@ -4672,27 +4935,55 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               </>
                             ) : settingsHelpTopic === 'trendArrowMode' ? (
                               <>
-                                <div
-                                  className={`rounded-lg border p-3 space-y-1 ${
-                                    isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
-                                  }`}
-                                >
-                                  <div className={`${fs.control} font-semibold`}>{s.helpTrendOfficialLead}</div>
-                                  <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
-                                    {s.helpTrendOfficialBody}
+                                {simProviderMode === 'mixed' && (
+                                  <div className={`${fs.caption} font-bold uppercase tracking-wide ${isDarkTaskbar ? 'text-sky-400' : 'text-[#2D5F8B]'}`}>
+                                    {s.helpTrendLibreSection}
                                   </div>
-                                </div>
+                                )}
+                                {!simDexcomOnly && (
+                                  <>
+                                    <div
+                                      className={`rounded-lg border p-3 space-y-1 ${
+                                        isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                      }`}
+                                    >
+                                      <div className={`${fs.control} font-semibold`}>{s.helpTrendOfficialLead}</div>
+                                      <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                        {s.helpTrendOfficialBody}
+                                      </div>
+                                    </div>
 
-                                <div
-                                  className={`rounded-lg border p-3 space-y-1 ${
-                                    isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
-                                  }`}
-                                >
-                                  <div className={`${fs.control} font-semibold`}>{s.helpTrendExtendedLead}</div>
-                                  <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
-                                    {s.helpTrendExtendedBody}
-                                  </div>
-                                </div>
+                                    <div
+                                      className={`rounded-lg border p-3 space-y-1 ${
+                                        isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                      }`}
+                                    >
+                                      <div className={`${fs.control} font-semibold`}>{s.helpTrendExtendedLead}</div>
+                                      <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                        {s.helpTrendExtendedBody}
+                                      </div>
+                                    </div>
+                                  </>
+                                )}
+                                {simHasDexcom && (
+                                  <>
+                                    {simProviderMode === 'mixed' && (
+                                      <div className={`${fs.caption} font-bold uppercase tracking-wide pt-1 ${isDarkTaskbar ? 'text-sky-400' : 'text-[#2D5F8B]'}`}>
+                                        {s.helpTrendDexcomSection}
+                                      </div>
+                                    )}
+                                    <div
+                                      className={`rounded-lg border p-3 space-y-1 ${
+                                        isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                      }`}
+                                    >
+                                      <div className={`${fs.control} font-semibold`}>{s.helpTrendDexcomLead}</div>
+                                      <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                        {s.helpTrendDexcomBody}
+                                      </div>
+                                    </div>
+                                  </>
+                                )}
 
                                 <div
                                   className={`rounded-lg border p-3 space-y-2 ${
@@ -4710,22 +5001,22 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   </div>
                                   {(config.unit === 'mmol'
                                     ? [
-                                        { arrow: '↑↑', label: s.trendExtUpFast, c15: '> +2,5 mmol/l', cMin: '> +0,17 mmol/l', fast: true },
+                                        { arrow: simDexcomOnly ? '⇈' : '↑↑', label: s.trendExtUpFast, c15: '> +2,5 mmol/l', cMin: '> +0,17 mmol/l', fast: true },
                                         { arrow: '↑', label: s.trendExtUp, c15: `${s.helpTrendRangeFmt('+1,7', '+2,5')} mmol/l`, cMin: `${s.helpTrendRangeFmt('+0,11', '+0,17')} mmol/l`, fast: false },
                                         { arrow: '↗', label: s.trend4, c15: `${s.helpTrendRangeFmt('+0,8', '+1,7')} mmol/l`, cMin: `${s.helpTrendRangeFmt('+0,06', '+0,11')} mmol/l`, fast: false },
                                         { arrow: '→', label: s.trend3, c15: '±0,8 mmol/l', cMin: '±0,06 mmol/l', fast: false },
                                         { arrow: '↘', label: s.trend2, c15: `${s.helpTrendRangeFmt('−0,8', '−1,7')} mmol/l`, cMin: `${s.helpTrendRangeFmt('−0,06', '−0,11')} mmol/l`, fast: false },
                                         { arrow: '↓', label: s.trendExtDown, c15: `${s.helpTrendRangeFmt('−1,7', '−2,5')} mmol/l`, cMin: `${s.helpTrendRangeFmt('−0,11', '−0,17')} mmol/l`, fast: false },
-                                        { arrow: '↓↓', label: s.trendExtDownFast, c15: '< −2,5 mmol/l', cMin: '< −0,17 mmol/l', fast: true },
+                                        { arrow: simDexcomOnly ? '⇊' : '↓↓', label: s.trendExtDownFast, c15: '< −2,5 mmol/l', cMin: '< −0,17 mmol/l', fast: true },
                                       ]
                                     : [
-                                        { arrow: '↑↑', label: s.trendExtUpFast, c15: '> +45 mg/dl', cMin: '> +3,1 mg/dl', fast: true },
+                                        { arrow: simDexcomOnly ? '⇈' : '↑↑', label: s.trendExtUpFast, c15: '> +45 mg/dl', cMin: '> +3,1 mg/dl', fast: true },
                                         { arrow: '↑', label: s.trendExtUp, c15: `${s.helpTrendRangeFmt('+30', '+45')} mg/dl`, cMin: `${s.helpTrendRangeFmt('+2,0', '+3,1')} mg/dl`, fast: false },
                                         { arrow: '↗', label: s.trend4, c15: `${s.helpTrendRangeFmt('+15', '+30')} mg/dl`, cMin: `${s.helpTrendRangeFmt('+1,0', '+2,0')} mg/dl`, fast: false },
                                         { arrow: '→', label: s.trend3, c15: '±15 mg/dl', cMin: '±1,0 mg/dl', fast: false },
                                         { arrow: '↘', label: s.trend2, c15: `${s.helpTrendRangeFmt('−15', '−30')} mg/dl`, cMin: `${s.helpTrendRangeFmt('−1,0', '−2,0')} mg/dl`, fast: false },
                                         { arrow: '↓', label: s.trendExtDown, c15: `${s.helpTrendRangeFmt('−30', '−45')} mg/dl`, cMin: `${s.helpTrendRangeFmt('−2,0', '−3,1')} mg/dl`, fast: false },
-                                        { arrow: '↓↓', label: s.trendExtDownFast, c15: '< −45 mg/dl', cMin: '< −3,1 mg/dl', fast: true },
+                                        { arrow: simDexcomOnly ? '⇊' : '↓↓', label: s.trendExtDownFast, c15: '< −45 mg/dl', cMin: '< −3,1 mg/dl', fast: true },
                                       ]
                                   ).map((row, idx, arr) => (
                                     <div
@@ -4930,7 +5221,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.3.25-beta <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.3.27-beta <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -4961,7 +5252,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                         ? s.updateStatusVerifying
                                         : simUpdateStage === 'restarting'
                                           ? s.updateStatusRestarting
-                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.25-beta' : 'v1.4.0')}
+                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.27-beta' : 'v1.4.0')}
                                   </div>
                                   <button
                                     type="button"
@@ -4988,7 +5279,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               </>
                             ) : config.includeBetaUpdates ? (
                               <div className="text-emerald-500 font-medium">
-                                {s.updateUpToDate('v1.3.25-beta')}
+                                {s.updateUpToDate('v1.3.27-beta')}
                               </div>
                             ) : (
                               <>
@@ -4996,7 +5287,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   {s.updateUpToDateMainOnly('v1.3.0')}
                                 </div>
                                 <div className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}>
-                                  {s.updateBetaAvailableHint('v1.3.25-beta')}
+                                  {s.updateBetaAvailableHint('v1.3.27-beta')}
                                 </div>
                               </>
                             )}
@@ -5573,6 +5864,35 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           {s.clearDataConfirmCancel}
                         </button>
                       </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+              {shareHelpOpen && (
+                <div
+                  onClick={() => setShareHelpOpen(false)}
+                  className="absolute inset-0 z-30 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className={`w-full max-w-[390px] rounded-xl border p-4 shadow-2xl space-y-2.5 ${
+                      isDarkTaskbar
+                        ? 'bg-[#1E232D] border-white/15 text-slate-100'
+                        : 'bg-white border-slate-200 text-slate-900'
+                    }`}
+                  >
+                    <div className={`${fs.section} font-bold`}>{s.shareHelpTitle}</div>
+                    <div className={`${fs.body} leading-relaxed whitespace-pre-line ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                      {s.shareHelpBody}
+                    </div>
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setShareHelpOpen(false)}
+                        className={`px-3.5 py-1.5 rounded-md ${fs.control} font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60 cursor-pointer`}
+                      >
+                        {s.shareHelpCloseBtn}
+                      </button>
                     </div>
                   </div>
                 </div>

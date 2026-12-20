@@ -119,6 +119,22 @@ export interface AppStrings {
   badgeComingSoon: string;
   providerHintLibreLinkUp: string;
   providerHintDexcom: string;
+  lblDexcomUsername: string;
+  regionDexcomOus: string;
+  regionDexcomUs: string;
+  dexcomDisclaimerOne: string;
+  dexcomDisclaimerPrediction: string;
+  trendArrowDexcomOnlyNote: string;
+  trendArrowMixedNote: string;
+  helpTrendDexcomTitle: string;
+  helpTrendDexcomLead: string;
+  helpTrendDexcomBody: string;
+  helpTrendLibreSection: string;
+  helpTrendDexcomSection: string;
+  shareMissingFooter: string;
+  shareHelpTitle: string;
+  shareHelpBody: string;
+  shareHelpCloseBtn: string;
   addAccountModalTitle: string;
   wizDiscoveredProfilesFmt: (count: number) => string;
   disclaimerSharedAlarmsMulti: string;
@@ -472,7 +488,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpConnectionLead: 'Více účtů, osob a zabezpečení hesla',
     helpConnectionBody:
       'FreeStyle Libre (LibreLinkUp): Zadejte přihlašovací údaje účtu sledujícího (LibreLinkUp). Jeden účet sledujícího může zobrazovat i více sledovaných osob najednou.\n\nDexcom (G6, G7, ONE+): Zadejte údaje hlavního účtu Dexcom (přihlašovací jméno, e-mail nebo telefon) se zapnutou funkcí Share a alespoň jedním pozvaným sledujícím ve Follow.\n\nVšechna hesla jsou bezpečně šifrována lokálně přímo ve Windows (DPAPI) a aplikace je odesílá pouze přímo na oficiální servery dané služby.',
-    dataFooterUpdatedWithAge: (t, a) => `Aktualizováno ${t}, stáří hodnoty ${a}`,
+    dataFooterUpdatedWithAge: (t, a) => `Aktualizováno ${t} | Stáří hodnoty: ${a}`,
     settingsAccountsTitle: 'Připojené účty',
     settingsProfilesTitle: 'Sledované osoby',
     settingsAddAccountBtn: '+ Přidat další účet',
@@ -494,6 +510,22 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     badgeComingSoon: 'V přípravě',
     providerHintLibreLinkUp: 'Zadejte přihlašovací údaje účtu sledujícího (LibreLinkUp). Jeden účet sledujícího může zobrazovat i více sledovaných osob najednou.',
     providerHintDexcom: 'Zadejte přihlašovací údaje hlavního účtu Dexcom (účtu z hlavní aplikace pro senzor – přihlášení přes účet Dexcom Follow není podporováno). Aby se data odesílala na server, musíte mít v mobilní aplikaci Dexcom zapnutou funkci Share a pozvaného alespoň jednoho sledujícího. Pokud si aplikaci nastavujete pro sebe a nikdo vás nesleduje, jednoduše v aplikaci Dexcom pozvěte do Follow svůj jiný e-mail.',
+    lblDexcomUsername: 'Uživatelské jméno, e-mail nebo telefon',
+    regionDexcomOus: 'Mimo USA (Evropa a ostatní)',
+    regionDexcomUs: 'USA',
+    dexcomDisclaimerOne: 'Dexcom Share poskytuje data s 5minutovým intervalem a bez informací o stáří či sériovém čísle senzoru.',
+    dexcomDisclaimerPrediction: 'Prediktivní alarmy a křivka předpovědi pracují u Dexcomu s menší přesností než u 1minutového FreeStyle Libre.',
+    trendArrowDexcomOnlyNote: 'U účtů Dexcom se vždy používá nativní 7stupňová škála šipek (včetně ⇈ a ⇊).',
+    trendArrowMixedNote: 'U účtů LibreLinkUP platí zvolený režim; účty Dexcom vždy používají nativní 7stupňové šipky (včetně ⇈ a ⇊).',
+    helpTrendDexcomTitle: 'Trendové šipky Dexcom',
+    helpTrendDexcomLead: 'Nativní šipky Dexcom (7 stupňů)',
+    helpTrendDexcomBody: 'Dexcom Share dodává vlastní oficiální 7stupňové hodnocení trendu přímo ze senzoru (včetně dvojitých šipek ⇈ a ⇊). Toto nastavení proto nelze u účtů Dexcom přepnout.',
+    helpTrendLibreSection: 'FreeStyle Libre (LibreLinkUP)',
+    helpTrendDexcomSection: 'Dexcom (G6, G7, ONE+)',
+    shareMissingFooter: 'Žádná data z Dexcom Share',
+    shareHelpTitle: 'Proč nejsou k dispozici data z Dexcom Share?',
+    shareHelpBody: '1. V mobilní aplikaci Dexcom ověřte, že je zapnutá funkce Share.\n2. Ujistěte se, že máte pozvaného a aktivního alespoň jednoho sledujícího v aplikaci Dexcom Follow.\n3. Zkontrolujte připojení telefonu k internetu a zda senzor právě neměří první zahřívací úsek.',
+    shareHelpCloseBtn: 'Zavřít',
     addAccountModalTitle: 'Přidat další účet',
     wizDiscoveredProfilesFmt: (n) => `Nalezeno sledovaných osob: ${n}`,
     disclaimerSharedAlarmsMulti: 'Aktuálně se prahy alarmů a cílové rozmezí nastavují společně pro všechny sledované osoby. Pokud vám to nevyhovuje a uvítali byste individuální nastavení pro každého zvlášť, dejte nám prosím vědět.',
@@ -650,6 +682,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Přehled změn po aktualizaci',
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.27',
+        bullets: [
+          'Přesnější chování oken, widgetů a ikony u hodin: hlavní okno se na panelu vlevo vždy otevírá zcela vlevo, mezi widgety lze přepínat jediným kliknutím a widgety zůstávají stabilně viditelné nad lištou i po otevření nabídky Start nebo skrytých ikon. Při více účtech zobrazuje oznamovací oblast barevný kruh s prioritním řazením, víceřádkovým přehledem a rychlým přepínáním osob.',
+          'Přehlednější správa účtů a sledovaných osob: osoby jsou seskupeny pod svým účtem s možností změny pořadí (▲/▼) a samostatnou volbou zobrazení jména ve widgetu u každé osoby. Všechna nastavení se nyní ukládají až tlačítkem Uložit a rozpracované údaje se přenesou do Průvodce.',
+          'Přehlednější graf a konzervativnější predikce: čára grafu se při výpadku senzoru nad 20 minut přeruší, predikční křivka je klidnější a patička grafu sjednocuje formát Aktualizováno HH:mm | Stáří hodnoty: před X min.',
+        ],
+      },
       {
         version: '1.3.25',
         bullets: [
@@ -1068,7 +1108,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpConnectionLead: 'Viac účtov, osôb a zabezpečenie hesla',
     helpConnectionBody:
       'FreeStyle Libre (LibreLinkUp): Zadajte prihlasovacie údaje účtu sledujúceho (LibreLinkUp). Jeden účet sledujúceho môže zobrazovať aj viac sledovaných osôb naraz.\n\nDexcom (G6, G7, ONE+): Zadajte údaje hlavného účtu Dexcom (používateľské meno, e-mail alebo telefón) so zapnutou funkciou Share a aspoň jedným pozvaným sledujúcim vo Follow.\n\nVšetky heslá sú bezpečne šifrované lokálne priamo vo Windows (DPAPI) a aplikácia ich odosiela iba priamo na oficiálne servery danej služby.',
-    dataFooterUpdatedWithAge: (t, a) => `Aktualizované ${t}, vek hodnoty ${a}`,
+    dataFooterUpdatedWithAge: (t, a) => `Aktualizované ${t} | Vek hodnoty: ${a}`,
     settingsAccountsTitle: 'Pripojené účty',
     settingsProfilesTitle: 'Sledované osoby',
     settingsAddAccountBtn: '+ Pridať ďalší účet',
@@ -1090,6 +1130,22 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     badgeComingSoon: 'V príprave',
     providerHintLibreLinkUp: 'Zadajte prihlasovacie údaje účtu sledujúceho (LibreLinkUp). Jeden účet sledujúceho môže zobrazovať aj viac sledovaných osôb naraz.',
     providerHintDexcom: 'Zadajte prihlasovacie údaje hlavného účtu Dexcom (účtu z hlavnej aplikácie pre senzor – prihlásenie cez účet Dexcom Follow nie je podporované). Aby sa dáta odosielali na server, musíte mať v mobilnej aplikácii Dexcom zapnutú funkciu Share a pozvaného aspoň jedného sledujúceho. Ak si aplikáciu nastavujete pre seba a nikto vás nesleduje, jednoducho v aplikácii Dexcom pozvite do Follow svoj iný e-mail.',
+    lblDexcomUsername: 'Používateľské meno, e-mail alebo telefón',
+    regionDexcomOus: 'Mimo USA (Európa a ostatné)',
+    regionDexcomUs: 'USA',
+    dexcomDisclaimerOne: 'Dexcom Share poskytuje dáta v 5-minútovom intervale a bez informácií o veku či sériovom čísle senzora.',
+    dexcomDisclaimerPrediction: 'Prediktívne alarmy a krivka predpovede pracujú pri Dexcome s menšou presnosťou ako pri 1-minútovom FreeStyle Libre.',
+    trendArrowDexcomOnlyNote: 'Pri účtoch Dexcom sa vždy používa natívna 7-stupňová škála šípok (vrátane ⇈ a ⇊).',
+    trendArrowMixedNote: 'Pri účtoch LibreLinkUP platí zvolený režim; účty Dexcom vždy používajú natívne 7-stupňové šípky (vrátane ⇈ a ⇊).',
+    helpTrendDexcomTitle: 'Trendové šípky Dexcom',
+    helpTrendDexcomLead: 'Natívne šípky Dexcom (7 stupňov)',
+    helpTrendDexcomBody: 'Dexcom Share dodáva vlastné oficiálne 7-stupňové hodnotenie trendu priamo zo senzora (vrátane dvojitých šípok ⇈ a ⇊). Toto nastavenie preto nemožno pri účtoch Dexcom prepnúť.',
+    helpTrendLibreSection: 'FreeStyle Libre (LibreLinkUP)',
+    helpTrendDexcomSection: 'Dexcom (G6, G7, ONE+)',
+    shareMissingFooter: 'Žiadne dáta z Dexcom Share',
+    shareHelpTitle: 'Prečo nie sú k dispozícii dáta z Dexcom Share?',
+    shareHelpBody: '1. V mobilnej aplikácii Dexcom overte, že je zapnutá funkcia Share.\n2. Uistite sa, že máte pozvaného a aktívneho aspoň jedného sledujúceho v aplikácii Dexcom Follow.\n3. Skontrolujte pripojenie telefónu na internet a či sa senzor práve nezahrieva.',
+    shareHelpCloseBtn: 'Zavrieť',
     addAccountModalTitle: 'Pridať ďalší účet',
     wizDiscoveredProfilesFmt: (n) => `Nájdených sledovaných osôb: ${n}`,
     disclaimerSharedAlarmsMulti: 'Aktuálne sa prahy alarmov a cieľové rozmedzie nastavujú spoločne pre všetky sledované osoby. Ak vám to nevyhovuje a uvítali by ste individuálne nastavenie pre každého zvlášť, dajte nám prosím vedieť.',
@@ -1247,6 +1303,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.27',
+        bullets: [
+          'Presnejšie správanie okien, widgetov a ikony pri hodinách: hlavné okno sa na paneli vľavo vždy otvára celkom vľavo, medzi widgetmi možno prepínať jediným kliknutím a widgety zostávajú stabilne nad lištou aj po otvorení ponuky Štart alebo skrytých ikon. Pri viacerých účtoch zobrazuje oznamovacia oblasť farebný kruh s prioritným radením, viacriadkovým prehľadom a rýchlym prepínaním osôb.',
+          'Prehľadnejšia správa účtov a sledovaných osôb: osoby sú zoskupené pod svojím účtom s možnosťou zmeny poradia (▲/▼) a samostatnou voľbou zobrazenia mena vo widgete pre každú osobu. Všetky nastavenia sa teraz ukladajú až tlačidlom Uložiť a rozpracované údaje sa prenesú do Sprievodcu.',
+          'Prehľadnejší graf a konzervatívnejšia predikcia: čiara grafu sa pri výpadku senzora nad 20 minút preruší, predikčná krivka je pokojnejšia a pätička grafu zjednocuje formát Aktualizované HH:mm | Vek hodnoty: pred X min.',
+        ],
+      },
       {
         version: '1.3.25',
         bullets: [
@@ -1665,7 +1729,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpConnectionLead: 'Wiele kont, osób i bezpieczeństwo hasła',
     helpConnectionBody:
       'FreeStyle Libre (LibreLinkUp): Wpisz dane logowania konta obserwującego (LibreLinkUp). Jedno konto może wyświetlać wiele obserwowanych osób jednocześnie.\n\nDexcom (G6, G7, ONE+): Wpisz dane głównego konta Dexcom (nazwa użytkownika, e-mail lub telefon) z włączoną funkcją Share i co najmniej jednym zaproszonym obserwującym w Follow.\n\nWszystkie hasła są bezpiecznie szyfrowane lokalnie w systemie Windows (DPAPI) i wysyłane wyłącznie na oficjalne serwery danej usługi.',
-    dataFooterUpdatedWithAge: (t, a) => `Zaktualizowano ${t}, wiek odczytu ${a}`,
+    dataFooterUpdatedWithAge: (t, a) => `Zaktualizowano ${t} | Wiek odczytu: ${a}`,
     settingsAccountsTitle: 'Połączone konta',
     settingsProfilesTitle: 'Obserwowane osoby',
     settingsAddAccountBtn: '+ Dodaj kolejne konto',
@@ -1687,6 +1751,22 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     badgeComingSoon: 'W przygotowaniu',
     providerHintLibreLinkUp: 'Wpisz dane logowania konta obserwującego (LibreLinkUp). Jedno konto może wyświetlać wiele obserwowanych osób jednocześnie.',
     providerHintDexcom: 'Wpisz dane logowania głównego konta Dexcom (z głównej aplikacji sensora – logowanie przez Dexcom Follow nie jest obsługiwane). Aby dane trafiały na serwer, musisz mieć włączoną funkcję Share i zaprosić co najmniej jedną osobę do Follow (może to być Twój drugi e-mail).',
+    lblDexcomUsername: 'Nazwa użytkownika, e-mail lub telefon',
+    regionDexcomOus: 'Poza USA (Europa i inne)',
+    regionDexcomUs: 'USA',
+    dexcomDisclaimerOne: 'Dexcom Share dostarcza dane co 5 minut bez informacji o wieku i numerze seryjnym sensora.',
+    dexcomDisclaimerPrediction: 'Alarmy predykcyjne i krzywa prognozy dla Dexcom mają mniejszą dokładność niż dla 1-minutowego FreeStyle Libre.',
+    trendArrowDexcomOnlyNote: 'Dla kont Dexcom zawsze używana jest natywna 7-stopniowa skala strzałek (w tym ⇈ i ⇊).',
+    trendArrowMixedNote: 'Dla kont LibreLinkUP obowiązuje wybrany tryb; konta Dexcom zawsze używają natywnych 7-stopniowych strzałek (w tym ⇈ i ⇊).',
+    helpTrendDexcomTitle: 'Strzałki trendu Dexcom',
+    helpTrendDexcomLead: 'Natywne strzałki Dexcom (7 stopni)',
+    helpTrendDexcomBody: 'Dexcom Share dostarcza własną oficjalną 7-stopniową ocenę trendu bezpośrednio z sensora (w tym podwójne strzałki ⇈ i ⇊). Dlatego dla kont Dexcom tego trybu nie można przełączyć.',
+    helpTrendLibreSection: 'FreeStyle Libre (LibreLinkUP)',
+    helpTrendDexcomSection: 'Dexcom (G6, G7, ONE+)',
+    shareMissingFooter: 'Brak danych z Dexcom Share',
+    shareHelpTitle: 'Dlaczego brak danych z Dexcom Share?',
+    shareHelpBody: '1. W aplikacji mobilnej Dexcom sprawdź, czy funkcja Share jest włączona.\n2. Upewnij się, że zaproszono i aktywowano co najmniej jednego obserwującego w Dexcom Follow.\n3. Sprawdź połączenie telefonu z internetem i czy sensor nie jest w trakcie rozgrzewania.',
+    shareHelpCloseBtn: 'Zamknij',
     addAccountModalTitle: 'Dodaj kolejne konto',
     wizDiscoveredProfilesFmt: (n) => `Znaleziono obserwowanych osób: ${n}`,
     disclaimerSharedAlarmsMulti: 'Obecnie progi alarmów i zakres docelowy są ustawiane wspólnie dla wszystkich obserwowanych osób. Jeśli wolisz indywidualne ustawienia dla każdej osoby, daj nam znać.',
@@ -1844,6 +1924,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.27',
+        bullets: [
+          'Ulepszone działanie okien, widżetów i ikony w zasobniku: główne okno zawsze otwiera się skrajnie po lewej na lewym pasku, między widżetami można przełączać się jednym kliknięciem, a widżety pozostają stabilnie nad paskiem także po otwarciu menu Start lub ukrytych ikon. Przy wielu kontach zasobnik pokazuje kolorowe kółko z priorytetem, wielowierszowym opisem i listą osób.',
+          'Wygodniejsze zarządzanie kontami i osobami: osoby są zgrupowane pod swoim kontem z możliwością zmiany kolejności (▲/▼) i osobną opcją nazwy na widżecie dla każdej osoby. Wszystkie zmiany ustawień zapisują się dopiero przyciskiem Zapisz, a wpisane dane przenoszą się do Kreatora.',
+          'Czytelniejszy wykres i spokojniejsza predykcja: linia wykresu przerywa się przy przerwie dłuższej niż 20 min, krzywa predykcji jest bardziej konserwatywna, a stopka ma jednolity format Zaktualizowano HH:mm | Wiek odczytu: X min temu.',
+        ],
+      },
       {
         version: '1.3.25',
         bullets: [
@@ -2262,7 +2350,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpConnectionLead: 'Multiple accounts, profiles & password security',
     helpConnectionBody:
       "FreeStyle Libre (LibreLinkUp): Enter the login credentials for a follower account (LibreLinkUp). One follower account can monitor multiple people at once.\n\nDexcom (G6, G7, ONE+): Enter your primary Dexcom account credentials (username, email, or phone) with Share enabled and at least one Follow subscriber invited.\n\nAll passwords are encrypted locally using Windows Data Protection (DPAPI) and sent only directly to the provider's official servers.",
-    dataFooterUpdatedWithAge: (t, a) => `Updated ${t}, reading age ${a}`,
+    dataFooterUpdatedWithAge: (t, a) => `Updated ${t} | Reading age: ${a}`,
     settingsAccountsTitle: 'Connected accounts',
     settingsProfilesTitle: 'Monitored people',
     settingsAddAccountBtn: '+ Add another account',
@@ -2284,6 +2372,22 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     badgeComingSoon: 'Coming soon',
     providerHintLibreLinkUp: 'Enter the credentials for a follower account (LibreLinkUp). A single follower account can monitor multiple people at once.',
     providerHintDexcom: 'Enter your main Dexcom account credentials (the account from the main sensor app – Dexcom Follow login is not supported). Make sure Share is enabled in the Dexcom mobile app with at least one follower invited. If you monitor yourself and nobody follows you, simply invite your own secondary email to Follow.',
+    lblDexcomUsername: 'Username, email, or phone number',
+    regionDexcomOus: 'Outside US (Europe & others)',
+    regionDexcomUs: 'US',
+    dexcomDisclaimerOne: 'Dexcom Share provides readings at 5-minute intervals without sensor age or serial number details.',
+    dexcomDisclaimerPrediction: 'Predictive alarms and the forecast curve have lower precision on Dexcom than on 1-minute FreeStyle Libre data.',
+    trendArrowDexcomOnlyNote: 'Dexcom accounts always use the native 7-level arrow scale (including ⇈ and ⇊).',
+    trendArrowMixedNote: 'LibreLinkUP accounts follow the selected mode; Dexcom accounts always use native 7-level arrows (including ⇈ and ⇊).',
+    helpTrendDexcomTitle: 'Dexcom trend arrows',
+    helpTrendDexcomLead: 'Native Dexcom arrows (7 levels)',
+    helpTrendDexcomBody: 'Dexcom Share provides its own official 7-level trend rating directly from the sensor (including double arrows ⇈ and ⇊). This setting cannot be switched for Dexcom accounts.',
+    helpTrendLibreSection: 'FreeStyle Libre (LibreLinkUP)',
+    helpTrendDexcomSection: 'Dexcom (G6, G7, ONE+)',
+    shareMissingFooter: 'No data from Dexcom Share',
+    shareHelpTitle: 'Why is Dexcom Share data missing?',
+    shareHelpBody: '1. In the Dexcom mobile app, confirm that Share is turned on.\n2. Make sure at least one follower is invited and active in Dexcom Follow.\n3. Verify the phone has internet access and that the sensor is not currently warming up.',
+    shareHelpCloseBtn: 'Close',
     addAccountModalTitle: 'Add another account',
     wizDiscoveredProfilesFmt: (n) => `Monitored people found: ${n}`,
     disclaimerSharedAlarmsMulti: 'Currently, alarm thresholds and target range are shared across all monitored people. If you would prefer separate settings for each person, please let us know.',
@@ -2441,6 +2545,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Update highlights',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.27',
+        bullets: [
+          'Refined window, widget, and tray behavior: the popup always opens flush left on a left-aligned taskbar, switching between widgets works in a single click, and widgets stay stably above the taskbar after opening Start or hidden tray icons. With 2+ accounts, the tray shows a priority-colored dot with a multi-line tooltip and a context menu listing every person.',
+          'Cleaner account and profile management: people are grouped under their parent account with reorder buttons (▲/▼) and a per-person name toggle on the widget. All Settings toggles now save strictly on Save with live preview, and inline credentials carry over to the Wizard.',
+          'Clearer chart and calmer prediction: chart lines break across sensor gaps longer than 20 minutes, the damped prediction curve is more conservative, and the footer uses the unified Updated HH:mm | Reading age: X min ago format.',
+        ],
+      },
       {
         version: '1.3.25',
         bullets: [
@@ -2858,7 +2970,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpConnectionTitle: 'Verbundene Konten und Personen',
     helpConnectionLead: 'Mehrere Konten, Personen & Passwortsicherheit',
     helpConnectionBody: 'FreeStyle Libre (LibreLinkUp): Geben Sie die Zugangsdaten eines Follower-Kontos (LibreLinkUp) ein. Ein Konto kann mehrere überwachte Personen gleichzeitig anzeigen.\n\nDexcom (G6, G7, ONE+): Geben Sie die Daten Ihres Haupt-Dexcom-Kontos (Benutzername, E-Mail oder Telefon) mit aktiviertem Share und mindestens einem eingeladenen Follower ein.\n\nAlle Passwörter werden lokal in Windows (DPAPI) verschlüsselt und ausschließlich direkt an die offiziellen Server des jeweiligen Dienstes gesendet.',
-    dataFooterUpdatedWithAge: (t, a) => `Aktualisiert ${t}, Alter ${a}`,
+    dataFooterUpdatedWithAge: (t, a) => `Aktualisiert ${t} | Alter: ${a}`,
     settingsAccountsTitle: 'Verbundene Konten',
     settingsProfilesTitle: 'Überwachte Personen',
     settingsAddAccountBtn: '+ Weiteres Konto hinzufügen',
@@ -2880,6 +2992,22 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     badgeComingSoon: 'In Vorbereitung',
     providerHintLibreLinkUp: 'Geben Sie die Zugangsdaten des Follower-Kontos (LibreLinkUp) ein. Ein Follower-Konto kann mehrere Personen gleichzeitig anzeigen.',
     providerHintDexcom: 'Geben Sie die Zugangsdaten Ihres Haupt-Dexcom-Kontos ein (aus der Sensor-App – Dexcom Follow wird nicht unterstützt). Aktivieren Sie Share in der Dexcom-App und laden Sie mindestens einen Follower ein (bei Bedarf einfach Ihre eigene zweite E-Mail).',
+    lblDexcomUsername: 'Benutzername, E-Mail oder Telefon',
+    regionDexcomOus: 'Außerhalb USA (Europa u. a.)',
+    regionDexcomUs: 'USA',
+    dexcomDisclaimerOne: 'Dexcom Share liefert Daten im 5-Minuten-Intervall ohne Angaben zu Sensoralter oder Seriennummer.',
+    dexcomDisclaimerPrediction: 'Prädiktive Alarme und die Prognosekurve sind bei Dexcom weniger genau als bei 1-minütigen FreeStyle-Libre-Daten.',
+    trendArrowDexcomOnlyNote: 'Bei Dexcom-Konten wird immer die native 7-stufige Pfeilskala (inkl. ⇈ und ⇊) verwendet.',
+    trendArrowMixedNote: 'Für LibreLinkUP-Konten gilt der gewählte Modus; Dexcom-Konten nutzen immer native 7-stufige Pfeile (inkl. ⇈ und ⇊).',
+    helpTrendDexcomTitle: 'Dexcom-Trendpfeile',
+    helpTrendDexcomLead: 'Native Dexcom-Pfeile (7 Stufen)',
+    helpTrendDexcomBody: 'Dexcom Share liefert eine eigene offizielle 7-stufige Trendbewertung direkt vom Sensor (einschließlich Doppelpfeilen ⇈ und ⇊). Diese Einstellung ist bei Dexcom-Konten fest vorgegeben.',
+    helpTrendLibreSection: 'FreeStyle Libre (LibreLinkUP)',
+    helpTrendDexcomSection: 'Dexcom (G6, G7, ONE+)',
+    shareMissingFooter: 'Keine Daten von Dexcom Share',
+    shareHelpTitle: 'Warum fehlen Daten von Dexcom Share?',
+    shareHelpBody: '1. Prüfen Sie in der Dexcom-App, ob Share eingeschaltet ist.\n2. Stellen Sie sicher, dass mindestens ein Follower in Dexcom Follow eingeladen und aktiv ist.\n3. Prüfen Sie die Internetverbindung des Telefons und ob der Sensor noch aufwärmt.',
+    shareHelpCloseBtn: 'Schließen',
     addAccountModalTitle: 'Weiteres Konto hinzufügen',
     wizDiscoveredProfilesFmt: (n) => `Gefundene Personen: ${n}`,
     disclaimerSharedAlarmsMulti: 'Aktuell gelten Alarmschwellen und Zielbereich gemeinsam für alle überwachten Personen. Wenn Sie individuelle Einstellungen pro Person wünschen, geben Sie uns gerne Bescheid.',
@@ -3037,6 +3165,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Übersicht der Neuerungen',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.27',
+        bullets: [
+          'Verbessertes Fenster-, Widget- und Tray-Verhalten: Bei links ausgerichteter Taskleiste öffnet das Fenster immer ganz links, der Wechsel zwischen Widgets klappt mit einem Klick, und Widgets bleiben auch nach Startmenü oder ausgeblendeten Symbolen stabil sichtbar. Ab 2 Konten zeigt der Infobereich einen priorisierten Farbpunkt mit mehrzeiligem Tooltip und Personenliste im Kontextmenü.',
+          'Übersichtlichere Konten- und Personenverwaltung: Personen werden unter ihrem Konto gruppiert, lassen sich per ▲/▼ umsortieren und haben eine eigene Option für den Namen im Widget. Alle Einstellungen werden erst per Speichern übernommen, und eingegebene Zugangsdaten wandern direkt in den Assistenten.',
+          'Klareres Diagramm und ruhigere Prognose: Bei Sensorausfällen über 20 Min. wird die Linie unterbrochen, die gedämpfte Prognose verläuft konservativer und die Fußzeile nutzt das Format Aktualisiert HH:mm | Alter: vor X Min.',
+        ],
+      },
       {
         version: '1.3.25',
         bullets: [
@@ -3454,7 +3590,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpConnectionTitle: 'Cuentas conectadas y personas',
     helpConnectionLead: 'Varias cuentas, personas y seguridad',
     helpConnectionBody: 'FreeStyle Libre (LibreLinkUp): Introduce los datos de una cuenta de seguidor (LibreLinkUp). Una sola cuenta puede mostrar varias personas a la vez.\n\nDexcom (G6, G7, ONE+): Introduce los datos de tu cuenta principal de Dexcom (usuario, correo o teléfono) con Share activado y al menos un seguidor invitado en Follow.\n\nTodas las contraseñas se cifran localmente en Windows (DPAPI) y solo se envían directamente a los servidores oficiales de cada servicio.',
-    dataFooterUpdatedWithAge: (t, a) => `Actualizado ${t}, antigüedad ${a}`,
+    dataFooterUpdatedWithAge: (t, a) => `Actualizado ${t} | Antigüedad: ${a}`,
     settingsAccountsTitle: 'Cuentas conectadas',
     settingsProfilesTitle: 'Personas monitorizadas',
     settingsAddAccountBtn: '+ Añadir otra cuenta',
@@ -3476,6 +3612,22 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     badgeComingSoon: 'Próximamente',
     providerHintLibreLinkUp: 'Introduce las credenciales de una cuenta de seguidor (LibreLinkUp). Una sola cuenta puede mostrar varias personas a la vez.',
     providerHintDexcom: 'Introduce las credenciales de tu cuenta principal de Dexcom (la de la app del sensor; no se admite Dexcom Follow). Activa Share en la app móvil Dexcom e invita al menos a un seguidor (si es para ti mismo, invita tu otro correo a Follow).',
+    lblDexcomUsername: 'Usuario, correo electrónico o teléfono',
+    regionDexcomOus: 'Fuera de EE. UU. (Europa y otros)',
+    regionDexcomUs: 'EE. UU.',
+    dexcomDisclaimerOne: 'Dexcom Share ofrece datos cada 5 minutos sin información sobre la antigüedad ni el número de serie del sensor.',
+    dexcomDisclaimerPrediction: 'Las alarmas predictivas y la curva de pronóstico tienen menor precisión en Dexcom que en FreeStyle Libre de 1 minuto.',
+    trendArrowDexcomOnlyNote: 'En cuentas Dexcom siempre se usa la escala nativa de 7 flechas (incluyendo ⇈ y ⇊).',
+    trendArrowMixedNote: 'En cuentas LibreLinkUP se aplica el modo elegido; las cuentas Dexcom siempre usan flechas nativas de 7 niveles (incluyendo ⇈ y ⇊).',
+    helpTrendDexcomTitle: 'Flechas de tendencia de Dexcom',
+    helpTrendDexcomLead: 'Flechas nativas de Dexcom (7 niveles)',
+    helpTrendDexcomBody: 'Dexcom Share envía su propia clasificación oficial de tendencia en 7 niveles directamente desde el sensor (incluyendo dobles flechas ⇈ y ⇊). Esta opción no se puede cambiar en cuentas Dexcom.',
+    helpTrendLibreSection: 'FreeStyle Libre (LibreLinkUP)',
+    helpTrendDexcomSection: 'Dexcom (G6, G7, ONE+)',
+    shareMissingFooter: 'Sin datos de Dexcom Share',
+    shareHelpTitle: '¿Por qué faltan datos de Dexcom Share?',
+    shareHelpBody: '1. En la app móvil Dexcom, confirma que Share esté activado.\n2. Asegúrate de tener al menos un seguidor invitado y activo en Dexcom Follow.\n3. Verifica la conexión a internet del teléfono y que el sensor no esté en fase de calentamiento.',
+    shareHelpCloseBtn: 'Cerrar',
     addAccountModalTitle: 'Añadir otra cuenta',
     wizDiscoveredProfilesFmt: (n) => `Personas encontradas: ${n}`,
     disclaimerSharedAlarmsMulti: 'Actualmente los umbrales de alarma y el rango objetivo se configuran en común para todas las personas. Si prefieres ajustes individuales, cuéntanoslo.',
@@ -3633,6 +3785,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.27',
+        bullets: [
+          'Mejor comportamiento de ventanas, widgets e icono de bandeja: con la barra a la izquierda la ventana siempre se abre pegada a la izquierda, se cambia entre widgets con un clic y permanecen estables sobre la barra tras abrir Inicio o los iconos ocultos. Con 2 o más cuentas la bandeja muestra un círculo de color por prioridad con descripción multilínea y lista de personas.',
+          'Gestión más clara de cuentas y personas: las personas se agrupan bajo su cuenta con reordenación (▲/▼) y opción individual para mostrar su nombre en el widget. Todos los ajustes se guardan solo al pulsar Guardar y las credenciales escritas pasan al Asistente.',
+          'Gráfico más claro y predicción más conservadora: la línea se corta en huecos mayores de 20 min, la curva amortiguada es más prudente y el pie unifica el formato Actualizado HH:mm | Antigüedad: hace X min.',
+        ],
+      },
       {
         version: '1.3.25',
         bullets: [

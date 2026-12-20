@@ -490,6 +490,18 @@ export default function App() {
       setSnoozeUntilMs(Date.now() + Math.max(1, config.snoozeMinutes) * 60_000);
     }
   }, [activeAlarm, config.snoozeMinutes]);
+  const effectiveTrendCode = computeEffectiveTrendCode({
+    officialTrend: trendCode,
+    currentMgDl,
+    currentTimestampMs: currentPoint ? currentPoint.timestamp : sensorMeta.lastUpdatedAt,
+    history: points,
+    staleMinutes: config.staleMinutes,
+    ageMinutes: age.minutes,
+    mode: config.trendArrowMode,
+    sensorExpired,
+  });
+  const trend = getTrendInfo(effectiveTrendCode, config.trendArrowMode === 'extended');
+
   const prediction = useMemo(
     () =>
       computeGlucosePrediction({
@@ -505,6 +517,7 @@ export default function App() {
         enablePredictiveAlarms: config.enablePredictiveAlarms,
         isSuppressed: suppressVisualAlarm,
         hasActiveStandardAlarm: activeAlarm !== 'none',
+        trendCode: effectiveTrendCode,
       }),
     [
       currentMgDl,
@@ -520,6 +533,7 @@ export default function App() {
       config.enablePredictiveAlarms,
       suppressVisualAlarm,
       activeAlarm,
+      effectiveTrendCode,
     ],
   );
 
@@ -554,18 +568,6 @@ export default function App() {
   }, [suppressVisualAlarm, activeAlarm, activePredictiveDirection]);
 
   const s = useMemo(() => getAppStrings(config.language), [config.language]);
-
-  const effectiveTrendCode = computeEffectiveTrendCode({
-    officialTrend: trendCode,
-    currentMgDl,
-    currentTimestampMs: currentPoint ? currentPoint.timestamp : sensorMeta.lastUpdatedAt,
-    history: points,
-    staleMinutes: config.staleMinutes,
-    ageMinutes: age.minutes,
-    mode: config.trendArrowMode,
-    sensorExpired,
-  });
-  const trend = getTrendInfo(effectiveTrendCode, config.trendArrowMode === 'extended');
 
   const visiblePoints = useMemo(
     () => filterPointsByHours(points, config.chartHours, nowMs),
