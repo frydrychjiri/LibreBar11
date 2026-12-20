@@ -23,6 +23,100 @@ export function mmolToMgdl(mmol: number): number {
 export const MIN_THRESHOLD_MGDL = 18; // 1.0 mmol/l
 export const MAX_THRESHOLD_MGDL = 270; // 15.0 mmol/l
 
+export interface GlucoseYAxisResult {
+  minMg: number;
+  maxMg: number;
+  yTicks: Array<{ mg: number; label: string }>;
+}
+
+/**
+ * Decouples plot canvas bounds (padding around actual data, target range, alarms, and prediction)
+ * from fixed readable grid steps (2.0 mmol/l or 40 mg/dl), hiding labels closer than 0.3 mmol/l
+ * (5 mg/dl) to either canvas edge while snapping real hypoglycemia onto the 2.0 mmol/l (40 mg/dl) anchor.
+ */
+export function computeGlucoseYAxis(params: {
+  dataValuesMgDl: number[];
+  predictionValuesMgDl?: number[];
+  unit: GlucoseUnit;
+  targetLowMgDl: number;
+  targetHighMgDl: number;
+  lowThresholdMgDl?: number;
+  highThresholdMgDl?: number;
+}): GlucoseYAxisResult {
+  const validData = params.dataValuesMgDl.filter((v) => Number.isFinite(v) && v > 0);
+  const validPred = (params.predictionValuesMgDl ?? []).filter((v) => Number.isFinite(v) && v > 0);
+
+  const minDataMg = validData.length > 0 ? Math.min(...validData) : params.targetLowMgDl;
+  const maxDataMg = validData.length > 0 ? Math.max(...validData) : params.targetHighMgDl;
+
+  const minAllCandidates = [minDataMg, params.targetLowMgDl];
+  const maxAllCandidates = [maxDataMg, params.targetHighMgDl];
+  if (typeof params.lowThresholdMgDl === 'number' && Number.isFinite(params.lowThresholdMgDl) && params.lowThresholdMgDl > 0) {
+    minAllCandidates.push(params.lowThresholdMgDl);
+  }
+  if (typeof params.highThresholdMgDl === 'number' && Number.isFinite(params.highThresholdMgDl) && params.highThresholdMgDl > 0) {
+    maxAllCandidates.push(params.highThresholdMgDl);
+  }
+  if (validPred.length > 0) {
+    minAllCandidates.push(Math.min(...validPred));
+    maxAllCandidates.push(Math.max(...validPred));
+  }
+
+  const rawMinAll = Math.min(...minAllCandidates);
+  const rawMaxAll = Math.max(...maxAllCandidates);
+
+  if (params.unit === 'mmol') {
+    const minDataMmol = minDataMg / 18.0182;
+    const isHypo = minDataMmol <= 3.5;
+    const yMinMmol = isHypo
+      ? Math.max(0.0, Math.min(2.0, minDataMmol - 0.5))
+      : Math.max(0.0, rawMinAll / 18.0182 - 0.5);
+    const yMaxMmol = Math.max(yMinMmol + 1.0, rawMaxAll / 18.0182 + 0.6);
+
+    const step = 2.0;
+    const edgeGuard = 0.3;
+    const yTicks: Array<{ mg: number; label: string }> = [];
+    const firstTick = Math.max(0, Math.ceil((yMinMmol - 1e-6) / step) * step);
+    for (let v = firstTick; v <= yMaxMmol + 1e-6; v += step) {
+      const isHypoAnchor = isHypo && Math.abs(v - 2.0) < 0.01;
+      const farFromBottom = v >= yMinMmol + edgeGuard - 1e-6 || isHypoAnchor;
+      const farFromTop = v <= yMaxMmol - edgeGuard + 1e-6;
+      if (farFromBottom && farFromTop) {
+        yTicks.push({ mg: v * 18.0182, label: v.toFixed(1) });
+      }
+    }
+    return {
+      minMg: yMinMmol * 18.0182,
+      maxMg: yMaxMmol * 18.0182,
+      yTicks,
+    };
+  }
+
+  const isHypoMg = minDataMg <= 63.0;
+  const yMinMg = isHypoMg
+    ? Math.max(0.0, Math.min(40.0, minDataMg - 10.0))
+    : Math.max(0.0, rawMinAll - 10.0);
+  const yMaxMg = Math.max(yMinMg + 20.0, rawMaxAll + 11.0);
+
+  const stepMg = 40.0;
+  const edgeGuardMg = 5.0;
+  const yTicks: Array<{ mg: number; label: string }> = [];
+  const firstTickMg = Math.max(0, Math.ceil((yMinMg - 1e-6) / stepMg) * stepMg);
+  for (let v = firstTickMg; v <= yMaxMg + 1e-6; v += stepMg) {
+    const isHypoAnchor = isHypoMg && Math.abs(v - 40.0) < 0.01;
+    const farFromBottom = v >= yMinMg + edgeGuardMg - 1e-6 || isHypoAnchor;
+    const farFromTop = v <= yMaxMg - edgeGuardMg + 1e-6;
+    if (farFromBottom && farFromTop) {
+      yTicks.push({ mg: v, label: String(Math.round(v)) });
+    }
+  }
+  return {
+    minMg: yMinMg,
+    maxMg: yMaxMg,
+    yTicks,
+  };
+}
+
 export function clampThresholdLowMgDl(mgdl: number): number {
   return Math.max(MIN_THRESHOLD_MGDL, Math.min(261, Math.round(mgdl)));
 }

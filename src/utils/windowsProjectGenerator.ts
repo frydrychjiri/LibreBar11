@@ -12237,12 +12237,27 @@ namespace LibreBar11.Views
             double futurePlotW = showFutureZone ? (plotW - histPlotW) : 0.0;
             double dividerX = padLeft + histPlotW;
 
-            double rawMin = _config.TargetLowMgDl;
-            double rawMax = _config.TargetHighMgDl;
+            double minDataMg = double.MaxValue;
+            double maxDataMg = double.MinValue;
             foreach (var pt in history)
             {
-                if (pt.MgDl < rawMin) rawMin = pt.MgDl;
-                if (pt.MgDl > rawMax) rawMax = pt.MgDl;
+                if (pt.MgDl <= 0) continue;
+                if (pt.MgDl < minDataMg) minDataMg = pt.MgDl;
+                if (pt.MgDl > maxDataMg) maxDataMg = pt.MgDl;
+            }
+            if (minDataMg == double.MaxValue) minDataMg = _config.TargetLowMgDl;
+            if (maxDataMg == double.MinValue) maxDataMg = _config.TargetHighMgDl;
+
+            double rawMinAll = Math.Min(minDataMg, Math.Min(_config.TargetLowMgDl, _config.LowThresholdMgDl));
+            double rawMaxAll = Math.Max(maxDataMg, Math.Max(_config.TargetHighMgDl, _config.HighThresholdMgDl));
+            if (predAvailable && predCurve != null)
+            {
+                foreach (var pPt in predCurve)
+                {
+                    if (pPt.MgDl <= 0) continue;
+                    if (pPt.MgDl < rawMinAll) rawMinAll = pPt.MgDl;
+                    if (pPt.MgDl > rawMaxAll) rawMaxAll = pPt.MgDl;
+                }
             }
 
             double minVal;
@@ -12251,84 +12266,49 @@ namespace LibreBar11.Views
 
             if (useMmol)
             {
-                double floorCapMmol = rawMin < 2.0 * 18.0182 ? 1.0 : rawMin < 3.0 * 18.0182 ? 2.0 : 3.0;
-                double minMmolRaw = Math.Max(floorCapMmol, rawMin / 18.0182 - 0.15);
-                double maxMmolRaw = rawMax / 18.0182 + 0.15;
+                double minDataMmol = minDataMg / 18.0182;
+                bool isHypo = minDataMmol <= 3.5;
+                double yMinMmol = isHypo
+                    ? Math.Max(0.0, Math.Min(2.0, minDataMmol - 0.5))
+                    : Math.Max(0.0, rawMinAll / 18.0182 - 0.5);
+                double yMaxMmol = Math.Max(yMinMmol + 1.0, rawMaxAll / 18.0182 + 0.6);
 
-                double[] candidates = { 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0 };
-                double bestMin = floorCapMmol;
-                double bestStep = 2.0;
-                int bestTicks = 5;
-                double bestExcess = double.MaxValue;
-                bool foundInTargetRange = false;
+                minVal = yMinMmol * 18.0182;
+                maxVal = yMaxMmol * 18.0182;
 
-                foreach (double candStep in candidates)
+                const double step = 2.0;
+                const double edgeGuard = 0.3;
+                double firstTick = Math.Max(0.0, Math.Ceiling((yMinMmol - 1e-6) / step) * step);
+                for (double v = firstTick; v <= yMaxMmol + 1e-6; v += step)
                 {
-                    double candMin = Math.Max(floorCapMmol, Math.Floor(minMmolRaw / candStep) * candStep);
-                    if (minMmolRaw - candMin > candStep * 0.85 && candMin + 1.0 <= minMmolRaw)
-                        candMin = Math.Max(floorCapMmol, Math.Floor(minMmolRaw));
-                    int candTicks = Math.Max(3, (int)Math.Ceiling((maxMmolRaw - candMin) / candStep));
-                    double candMax = candMin + candTicks * candStep;
-                    double excess = candMax - maxMmolRaw;
-                    bool inRange = candTicks >= 3 && candTicks <= 6;
-                    if ((inRange && !foundInTargetRange) ||
-                        (inRange == foundInTargetRange && excess < bestExcess - 1e-6))
-                    {
-                        foundInTargetRange = inRange;
-                        bestMin = candMin;
-                        bestStep = candStep;
-                        bestTicks = candTicks;
-                        bestExcess = excess;
-                    }
-                }
-
-                minVal = bestMin * 18.0182;
-                maxVal = (bestMin + bestTicks * bestStep) * 18.0182;
-                for (int i = 0; i <= bestTicks; i++)
-                {
-                    double v = bestMin + i * bestStep;
-                    yTicks.Add((v * 18.0182, v.ToString("0.0", CultureInfo.InvariantCulture)));
+                    bool isHypoAnchor = isHypo && Math.Abs(v - 2.0) < 0.01;
+                    bool farFromBottom = v >= yMinMmol + edgeGuard - 1e-6 || isHypoAnchor;
+                    bool farFromTop = v <= yMaxMmol - edgeGuard + 1e-6;
+                    if (farFromBottom && farFromTop)
+                        yTicks.Add((v * 18.0182, v.ToString("0.0", CultureInfo.InvariantCulture)));
                 }
             }
             else
             {
-                double floorCapMg = rawMin < 36.0 ? 20.0 : rawMin < 54.0 ? 36.0 : 54.0;
-                double minMgRaw = Math.Max(floorCapMg, rawMin - 4.0);
-                double maxMgRaw = rawMax + 5.0;
+                bool isHypoMg = minDataMg <= 63.0;
+                double yMinMg = isHypoMg
+                    ? Math.Max(0.0, Math.Min(40.0, minDataMg - 10.0))
+                    : Math.Max(0.0, rawMinAll - 10.0);
+                double yMaxMg = Math.Max(yMinMg + 20.0, rawMaxAll + 11.0);
 
-                double[] candidates = { 20.0, 25.0, 30.0, 40.0, 50.0, 75.0, 100.0 };
-                double bestMin = floorCapMg;
-                double bestStep = 30.0;
-                int bestTicks = 5;
-                double bestExcess = double.MaxValue;
-                bool foundInTargetRange = false;
+                minVal = yMinMg;
+                maxVal = yMaxMg;
 
-                foreach (double candStep in candidates)
+                const double stepMg = 40.0;
+                const double edgeGuardMg = 5.0;
+                double firstTickMg = Math.Max(0.0, Math.Ceiling((yMinMg - 1e-6) / stepMg) * stepMg);
+                for (double v = firstTickMg; v <= yMaxMg + 1e-6; v += stepMg)
                 {
-                    double candMin = Math.Max(floorCapMg, Math.Floor(minMgRaw / candStep) * candStep);
-                    if (minMgRaw - candMin > candStep * 0.85 && candMin + 10.0 <= minMgRaw)
-                        candMin = Math.Max(floorCapMg, Math.Floor(minMgRaw / 10.0) * 10.0);
-                    int candTicks = Math.Max(3, (int)Math.Ceiling((maxMgRaw - candMin) / candStep));
-                    double candMax = candMin + candTicks * candStep;
-                    double excess = candMax - maxMgRaw;
-                    bool inRange = candTicks >= 3 && candTicks <= 6;
-                    if ((inRange && !foundInTargetRange) ||
-                        (inRange == foundInTargetRange && excess < bestExcess - 1e-6))
-                    {
-                        foundInTargetRange = inRange;
-                        bestMin = candMin;
-                        bestStep = candStep;
-                        bestTicks = candTicks;
-                        bestExcess = excess;
-                    }
-                }
-
-                minVal = bestMin;
-                maxVal = bestMin + bestTicks * bestStep;
-                for (int i = 0; i <= bestTicks; i++)
-                {
-                    double v = bestMin + i * bestStep;
-                    yTicks.Add((v, ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture)));
+                    bool isHypoAnchor = isHypoMg && Math.Abs(v - 40.0) < 0.01;
+                    bool farFromBottom = v >= yMinMg + edgeGuardMg - 1e-6 || isHypoAnchor;
+                    bool farFromTop = v <= yMaxMg - edgeGuardMg + 1e-6;
+                    if (farFromBottom && farFromTop)
+                        yTicks.Add((v, ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture)));
                 }
             }
 
@@ -12384,6 +12364,22 @@ namespace LibreBar11.Views
             Canvas.SetLeft(band, padLeft);
             Canvas.SetTop(band, targetHighY);
             TrendCanvas.Children.Add(band);
+
+            // Subtle top/bottom canvas boundary lines visually weaker than main even-step grid lines
+            TrendCanvas.Children.Add(new Line
+            {
+                X1 = padLeft, Y1 = padTop, X2 = w - padRight, Y2 = padTop,
+                Stroke = gridBrush,
+                StrokeThickness = 0.75,
+                Opacity = 0.35
+            });
+            TrendCanvas.Children.Add(new Line
+            {
+                X1 = padLeft, Y1 = padTop + plotH, X2 = w - padRight, Y2 = padTop + plotH,
+                Stroke = gridBrush,
+                StrokeThickness = 0.75,
+                Opacity = 0.35
+            });
 
             foreach (var tick in yTicks)
             {

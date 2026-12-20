@@ -20,6 +20,14 @@
   - `FlyoutWindow.DrawChart` přerušuje křivku grafu při mezeře mezi po sobě jdoucími měřeními delší než `20 minut` (shodně s výpočtem TIR) a izolované body vykresluje samostatnou tečkou.
   - Predikce glykémie v `GlucoseReading` byla zjemněna konzervativnějším exponenciálním útlumem (`PredictiveDampingTauMin = 18.0`, limit rychlosti `0,14 mmol/l/min`, maximální celková odchylka `3,2 mmol/l`, hladší váha `exp(-midAgeMin / 11.0)` a tlumení podle směru trendové šipky).
 
+## [1.3.26-beta] - 2026-12-18
+- **Přehlednější měřítko osy Y hlavního grafu bez pevného stropu**
+  - `FlyoutWindow.DrawChart` odděluje výpočet hranic plátna grafu (`yMin`, `yMax`) od krokování vodorovné mřížky; horní okraj se počítá bez pevného stropu jako maximum ze skutečně vykreslených dat, predikce, horní hranice cílového rozmezí a horního alarmu s odstupem `+0,6 mmol/l` (`+11 mg/dl`).
+  - Spodní okraj při běžných hodnotách (`minData > 3,5 mmol/l`, resp. `> 63 mg/dl`) těsně sleduje minimum z dat, cíle a dolního alarmu s odstupem `-0,5 mmol/l` (`-10 mg/dl`); při skutečné hypoglykémii (`<= 3,5 mmol/l` / `<= 63 mg/dl`) se dno ukotví na `min(2,0, minData - 0,5)` mmol/l (`min(40, minData - 10)` mg/dl).
+- **Čitelné sudé čáry mřížky po 2,0 mmol/l a ochrana proti oříznutí popisků**
+  - Vodorovná mřížka a popisky používají fixní sudý krok `2,0 mmol/l` (`40 mg/dl`) pro všechny násobky uvnitř `[yMin, yMax]` namísto krokování po `1,5 mmol/l`.
+  - Popisky a čáry blíže než `0,3 mmol/l` (`5 mg/dl`) od horního či dolního okraje plátna se skrývají proti oříznutí (s výjimkou ukotvené hypoglykemické hranice `2,0 mmol/l` / `40 mg/dl`); skutečné hranice plátna nahoře i dole zvýrazňují jemné pomocné linky (`StrokeThickness = 0.75`, `Opacity = 0.35`).
+
 ## [1.3.25-beta] - 2026-12-20
 - **Plná podpora účtů Dexcom (G6, G7, ONE+) přes Dexcom Share**
   - Nová služba `Services/DexcomShareService.cs` zajišťuje dvoukrokové přihlášení (`AuthenticatePublisherAccount` → `LoginPublisherAccountById`) pro uživatelské jméno, e-mail i telefonní číslo, výběr regionu (`Mimo USA` → `shareous1.dexcom.com` jako výchozí, `USA` → `share2.dexcom.com`), čtení živých dat přes `ReadPublisherLatestGlucoseValues` (`Value`, `Trend`, `WT`/`ST`/`DT`) a tiché obnovení session při vypršení.

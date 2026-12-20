@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import type { GlucosePoint, GlucoseUnit } from '../types/glucose';
 import {
   buildSmoothChartPath,
+  computeGlucoseYAxis,
   filterPointsByHours,
   formatGlucoseValue,
   type GlucosePredictionResult,
@@ -57,95 +58,19 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
 
   const predAvailable = Boolean(showFutureZone && visiblePoints.length >= 2 && prediction?.available);
 
-  const { minMg, maxMg, yTicks } = useMemo(() => {
-    const values = visiblePoints.map((p) => p.mgdl);
-    values.push(targetLowMgDl, targetHighMgDl);
-
-    const rawMin = Math.min(...values);
-    const rawMax = Math.max(...values);
-
-    if (unit === 'mmol') {
-      const floorCapMmol = rawMin < 2.0 * 18.0182 ? 1.0 : rawMin < 3.0 * 18.0182 ? 2.0 : 3.0;
-      const minMmolRaw = Math.max(floorCapMmol, rawMin / 18.0182 - 0.15);
-      const maxMmolRaw = rawMax / 18.0182 + 0.15;
-      const candidates = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0];
-      let bestStep = 2.0;
-      let bestMin = floorCapMmol;
-      let bestTicks = 5;
-      let bestExcess = Number.POSITIVE_INFINITY;
-      let foundInRange = false;
-
-      for (const candStep of candidates) {
-        let candMin = Math.max(floorCapMmol, Math.floor(minMmolRaw / candStep) * candStep);
-        if (minMmolRaw - candMin > candStep * 0.85 && candMin + 1.0 <= minMmolRaw) {
-          candMin = Math.max(floorCapMmol, Math.floor(minMmolRaw));
-        }
-        const candTicks = Math.max(3, Math.ceil((maxMmolRaw - candMin) / candStep));
-        const candMax = candMin + candTicks * candStep;
-        const excess = candMax - maxMmolRaw;
-        const inRange = candTicks >= 3 && candTicks <= 6;
-
-        if ((inRange && !foundInRange) || (inRange === foundInRange && excess < bestExcess - 1e-6)) {
-          foundInRange = inRange;
-          bestExcess = excess;
-          bestStep = candStep;
-          bestMin = candMin;
-          bestTicks = candTicks;
-        }
-      }
-
-      const ticks: Array<{ mg: number; label: string }> = [];
-      for (let i = 0; i <= bestTicks; i++) {
-        const v = bestMin + i * bestStep;
-        ticks.push({ mg: v * 18.0182, label: v.toFixed(1) });
-      }
-      return {
-        minMg: bestMin * 18.0182,
-        maxMg: (bestMin + bestTicks * bestStep) * 18.0182,
-        yTicks: ticks,
-      };
-    }
-
-    const floorCapMg = rawMin < 36.0 ? 20.0 : rawMin < 54.0 ? 36.0 : 54.0;
-    const minMgRaw = Math.max(floorCapMg, rawMin - 4.0);
-    const maxMgRaw = rawMax + 5.0;
-    const candidatesMg = [20.0, 25.0, 30.0, 40.0, 50.0, 75.0, 100.0];
-    let bestStepMg = 30.0;
-    let bestMinMg = floorCapMg;
-    let bestTicksMg = 5;
-    let bestExcessMg = Number.POSITIVE_INFINITY;
-    let foundInRangeMg = false;
-
-    for (const candStep of candidatesMg) {
-      let candMin = Math.max(floorCapMg, Math.floor(minMgRaw / candStep) * candStep);
-      if (minMgRaw - candMin > candStep * 0.85 && candMin + 10.0 <= minMgRaw) {
-        candMin = Math.max(floorCapMg, Math.floor(minMgRaw / 10.0) * 10.0);
-      }
-      const candTicks = Math.max(3, Math.ceil((maxMgRaw - candMin) / candStep));
-      const candMax = candMin + candTicks * candStep;
-      const excess = candMax - maxMgRaw;
-      const inRange = candTicks >= 3 && candTicks <= 6;
-
-      if ((inRange && !foundInRangeMg) || (inRange === foundInRangeMg && excess < bestExcessMg - 1e-6)) {
-        foundInRangeMg = inRange;
-        bestExcessMg = excess;
-        bestStepMg = candStep;
-        bestMinMg = candMin;
-        bestTicksMg = candTicks;
-      }
-    }
-
-    const ticks: Array<{ mg: number; label: string }> = [];
-    for (let i = 0; i <= bestTicksMg; i++) {
-      const v = bestMinMg + i * bestStepMg;
-      ticks.push({ mg: v, label: String(Math.round(v)) });
-    }
-    return {
-      minMg: bestMinMg,
-      maxMg: bestMinMg + bestTicksMg * bestStepMg,
-      yTicks: ticks,
-    };
-  }, [visiblePoints, unit, targetLowMgDl, targetHighMgDl]);
+  const { minMg, maxMg, yTicks } = useMemo(
+    () =>
+      computeGlucoseYAxis({
+        dataValuesMgDl: visiblePoints.map((p) => p.mgdl),
+        predictionValuesMgDl: predAvailable && prediction ? prediction.curvePoints.map((p) => p.mgdl) : undefined,
+        unit,
+        targetLowMgDl,
+        targetHighMgDl,
+        lowThresholdMgDl,
+        highThresholdMgDl,
+      }),
+    [visiblePoints, predAvailable, prediction, unit, targetLowMgDl, targetHighMgDl, lowThresholdMgDl, highThresholdMgDl],
+  );
 
   const { windowStart, windowEnd } = useMemo(() => {
     const lastTs = visiblePoints.length > 0 ? visiblePoints[visiblePoints.length - 1].timestamp : Date.now();
@@ -364,7 +289,27 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
           fillOpacity={0.09}
         />
 
-        {/* Horizontal grid lines & dynamic Y axis labels */}
+        {/* Subtle canvas top/bottom boundaries */}
+        <line
+          x1={padLeft}
+          y1={padTop}
+          x2={width - padRight}
+          y2={padTop}
+          stroke="#CBD5E1"
+          strokeWidth={0.75}
+          strokeOpacity={0.45}
+        />
+        <line
+          x1={padLeft}
+          y1={padTop + plotH}
+          x2={width - padRight}
+          y2={padTop + plotH}
+          stroke="#CBD5E1"
+          strokeWidth={0.75}
+          strokeOpacity={0.45}
+        />
+
+        {/* Horizontal grid lines & fixed even Y axis labels */}
         {yTicks.map((tick) => {
           const y = yForMg(tick.mg);
           return (

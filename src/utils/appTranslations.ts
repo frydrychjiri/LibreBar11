@@ -691,6 +691,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
         ],
       },
       {
+        version: '1.3.26',
+        bullets: [
+          'Přehlednější svislá osa Y v grafu: mřížka se vrací k dobře čitelným sudým krokům po 2,0 mmol/l (40 mg/dl) místo nepraktického krokování po 1,5 mmol/l.',
+          'Těsnější okraje bez pevného stropu: horní i dolní hranice plátna grafu se počítají přímo ze skutečných dat s malým odstupem a bez zbytečného prázdného prostoru; při skutečné hypoglykémii se dno ukotví na 2,0 mmol/l (40 mg/dl).',
+          'Čistší okraje mřížky: popisky příliš blízko horního či dolního okraje se skryjí, aby nebyly oříznuté, a hranice plátna doplňují jemné vodorovné linky.',
+        ],
+      },
+      {
         version: '1.3.25',
         bullets: [
           'Plná podpora Dexcom (G6, G7, ONE+): v Průvodci i při přidávání účtu v Nastavení můžete nově připojit účet Dexcom přes rozhraní Dexcom Share (server Mimo USA nebo USA), s možností zadat vlastní název osoby.',
@@ -1309,6 +1317,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
           'Presnejšie správanie okien, widgetov a ikony pri hodinách: hlavné okno sa na paneli vľavo vždy otvára celkom vľavo, medzi widgetmi možno prepínať jediným kliknutím a widgety zostávajú stabilne nad lištou aj po otvorení ponuky Štart alebo skrytých ikon. Pri viacerých účtoch zobrazuje oznamovacia oblasť farebný kruh s prioritným radením, viacriadkovým prehľadom a rýchlym prepínaním osôb.',
           'Prehľadnejšia správa účtov a sledovaných osôb: osoby sú zoskupené pod svojím účtom s možnosťou zmeny poradia (▲/▼) a samostatnou voľbou zobrazenia mena vo widgete pre každú osobu. Všetky nastavenia sa teraz ukladajú až tlačidlom Uložiť a rozpracované údaje sa prenesú do Sprievodcu.',
           'Prehľadnejší graf a konzervatívnejšia predikcia: čiara grafu sa pri výpadku senzora nad 20 minút preruší, predikčná krivka je pokojnejšia a pätička grafu zjednocuje formát Aktualizované HH:mm | Vek hodnoty: pred X min.',
+        ],
+      },
+      {
+        version: '1.3.26',
+        bullets: [
+          'Prehľadnejšia zvislá os Y v grafe: mriežka sa vracia k dobre čitateľným párnym krokom po 2,0 mmol/l (40 mg/dl) namiesto nepraktického krokovania po 1,5 mmol/l.',
+          'Tesnejšie okraje bez pevného stropu: horná aj dolná hranica plátna grafu sa počítajú priamo zo skutočných dát s malým odstupom a bez zbytočného prázdneho priestoru; pri skutočnej hypoglykémii sa spodok ukotví na 2,0 mmol/l (40 mg/dl).',
+          'Čistejšie okraje mriežky: popisky príliš blízko horného či dolného okraja sa skryjú, aby neboli orezané, a hranice plátna dopĺňajú jemné vodorovné linky.',
         ],
       },
       {
@@ -1933,6 +1949,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
         ],
       },
       {
+        version: '1.3.26',
+        bullets: [
+          'Czytelniejsza oś Y wykresu: siatka wraca do przejrzystych parzystych kroków co 2,0 mmol/l (40 mg/dl) zamiast niepraktycznego kroku 1,5 mmol/l.',
+          'Ciaśniejsze marginesy bez sztywnego limitu: górna i dolna granica wykresu są wyliczane z rzeczywistych danych z niewielkim zapasem i bez zbędnej pustej przestrzeni; przy rzeczywistej hipoglikemii dół kotwiczy się na 2,0 mmol/l (40 mg/dl).',
+          'Czystsze krawędzie siatki: etykiety położone zbyt blisko górnej lub dolnej krawędzi są ukrywane, aby uniknąć przycięcia, a granice płótna podkreślają delikatne poziome linie.',
+        ],
+      },
+      {
         version: '1.3.25',
         bullets: [
           'Pełna obsługa Dexcom (G6, G7, ONE+): w Kreatorze i przy dodawaniu konta w Ustawieniach możesz teraz połączyć konto Dexcom przez Dexcom Share (serwer Poza USA lub USA) z własną nazwą osoby.',
@@ -2551,6 +2575,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
           'Refined window, widget, and tray behavior: the popup always opens flush left on a left-aligned taskbar, switching between widgets works in a single click, and widgets stay stably above the taskbar after opening Start or hidden tray icons. With 2+ accounts, the tray shows a priority-colored dot with a multi-line tooltip and a context menu listing every person.',
           'Cleaner account and profile management: people are grouped under their parent account with reorder buttons (▲/▼) and a per-person name toggle on the widget. All Settings toggles now save strictly on Save with live preview, and inline credentials carry over to the Wizard.',
           'Clearer chart and calmer prediction: chart lines break across sensor gaps longer than 20 minutes, the damped prediction curve is more conservative, and the footer uses the unified Updated HH:mm | Reading age: X min ago format.',
+        ],
+      },
+      {
+        version: '1.3.26',
+        bullets: [
+          'Clearer Y-axis scaling: chart grid lines return to readable even steps of 2.0 mmol/l (40 mg/dl) instead of awkward 1.5 mmol/l increments.',
+          'Tighter margins without a fixed ceiling: top and bottom canvas bounds follow the actual data with minimal padding and no wasted space, anchoring the bottom at 2.0 mmol/l (40 mg/dl) only during real hypoglycemia.',
+          'Cleaner grid edges: labels too close to the top or bottom boundary are hidden to prevent clipping, complemented by subtle horizontal boundary lines.',
         ],
       },
       {
@@ -3174,6 +3206,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
         ],
       },
       {
+        version: '1.3.26',
+        bullets: [
+          'Klarere Y-Achsen-Skalierung: Das Raster kehrt zu gut lesbaren geraden Schritten von 2,0 mmol/l (40 mg/dl) statt unpraktischer 1,5-mmol/l-Schritte zurück.',
+          'Engere Ränder ohne feste Obergrenze: Obere und untere Diagrammgrenzen folgen den tatsächlichen Daten mit knappem Abstand und ohne Leerflächen; bei echter Hypoglykämie ankert die Untergrenze bei 2,0 mmol/l (40 mg/dl).',
+          'Saubere Rasterkanten: Beschriftungen zu nah am oberen oder unteren Rand werden gegen Abschneiden ausgeblendet, ergänzt durch dezente Randlinien.',
+        ],
+      },
+      {
         version: '1.3.25',
         bullets: [
           'Volle Dexcom-Unterstützung (G6, G7, ONE+): Im Assistenten und beim Hinzufügen eines Kontos in den Einstellungen können Sie jetzt ein Dexcom-Konto über Dexcom Share (Außerhalb USA oder USA) mit eigenem Namen verbinden.',
@@ -3791,6 +3831,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
           'Mejor comportamiento de ventanas, widgets e icono de bandeja: con la barra a la izquierda la ventana siempre se abre pegada a la izquierda, se cambia entre widgets con un clic y permanecen estables sobre la barra tras abrir Inicio o los iconos ocultos. Con 2 o más cuentas la bandeja muestra un círculo de color por prioridad con descripción multilínea y lista de personas.',
           'Gestión más clara de cuentas y personas: las personas se agrupan bajo su cuenta con reordenación (▲/▼) y opción individual para mostrar su nombre en el widget. Todos los ajustes se guardan solo al pulsar Guardar y las credenciales escritas pasan al Asistente.',
           'Gráfico más claro y predicción más conservadora: la línea se corta en huecos mayores de 20 min, la curva amortiguada es más prudente y el pie unifica el formato Actualizado HH:mm | Antigüedad: hace X min.',
+        ],
+      },
+      {
+        version: '1.3.26',
+        bullets: [
+          'Escala más clara en el eje Y: la cuadrícula vuelve a pasos pares legibles de 2,0 mmol/l (40 mg/dl) en lugar de los incómodos incrementos de 1,5 mmol/l.',
+          'Márgenes ajustados sin techo fijo: los límites superior e inferior del gráfico siguen los datos reales con poco margen y sin espacio vacío innecesario, anclando el fondo en 2,0 mmol/l (40 mg/dl) solo en hipoglucemia real.',
+          'Bordes de cuadrícula más limpios: las etiquetas demasiado cerca del borde superior o inferior se ocultan para evitar recortes, junto con líneas horizontales sutiles de contorno.',
         ],
       },
       {

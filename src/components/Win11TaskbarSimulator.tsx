@@ -12,6 +12,7 @@ import {
   classifyGlycemia,
   computeEffectiveTrendCode,
   computeGlucosePrediction,
+  computeGlucoseYAxis,
   computeTimeInRange,
   filterPointsByHours,
   formatDeltaValue,
@@ -180,7 +181,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [clearDataConfirmOpen, setClearDataConfirmOpen] = useState(false);
   const [clearDataHintVisible, setClearDataHintVisible] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.25' | '1.3.24' | '1.3.23' | '1.3.22' | '1.3.21' | '1.3.20' | '1.3.19' | '1.3.18' | '1.3.17' | '1.3.16' | '1.3.15' | '1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.25');
+  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.26' | '1.3.25' | '1.3.24' | '1.3.23' | '1.3.22' | '1.3.21' | '1.3.20' | '1.3.19' | '1.3.18' | '1.3.17' | '1.3.16' | '1.3.15' | '1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.25');
   const [simProfileCount, setSimProfileCount] = useState<1 | 2 | 3>(1);
   const [simActiveProfileIdx, setSimActiveProfileIdx] = useState<number>(0);
   const [simProfileNames, setSimProfileNames] = useState<string[]>(['Michael', 'Nikolka', 'Lucie']);
@@ -627,88 +628,15 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
 
     const predAvailable = Boolean(showFutureZone && !suppressVisual && visibleSeries.length >= 2 && simPrediction.available);
 
-    const vals = visibleSeries.map((p) => p.mgdl);
-    vals.push(config.targetLowMgDl, config.targetHighMgDl);
-    const rawMin = Math.min(...vals);
-    const rawMax = Math.max(...vals);
-
-    let minMg: number;
-    let maxMg: number;
-    const rawTicks: Array<{ mg: number; label: string }> = [];
-
-    if (config.unit === 'mmol') {
-      const floorCapMmol = rawMin < 2.0 * 18.0182 ? 1.0 : rawMin < 3.0 * 18.0182 ? 2.0 : 3.0;
-      const minMmolRaw = Math.max(floorCapMmol, rawMin / 18.0182 - 0.15);
-      const maxMmolRaw = rawMax / 18.0182 + 0.15;
-      const candidates = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0];
-      let bestStep = 2.0;
-      let bestMin = floorCapMmol;
-      let bestTicks = 5;
-      let bestExcess = Number.POSITIVE_INFINITY;
-      let foundInRange = false;
-
-      for (const candStep of candidates) {
-        let candMin = Math.max(floorCapMmol, Math.floor(minMmolRaw / candStep) * candStep);
-        if (minMmolRaw - candMin > candStep * 0.85 && candMin + 1.0 <= minMmolRaw) {
-          candMin = Math.max(floorCapMmol, Math.floor(minMmolRaw));
-        }
-        const candTicks = Math.max(3, Math.ceil((maxMmolRaw - candMin) / candStep));
-        const candMax = candMin + candTicks * candStep;
-        const excess = candMax - maxMmolRaw;
-        const inRange = candTicks >= 3 && candTicks <= 6;
-
-        if ((inRange && !foundInRange) || (inRange === foundInRange && excess < bestExcess - 1e-6)) {
-          foundInRange = inRange;
-          bestExcess = excess;
-          bestStep = candStep;
-          bestMin = candMin;
-          bestTicks = candTicks;
-        }
-      }
-
-      minMg = bestMin * 18.0182;
-      maxMg = (bestMin + bestTicks * bestStep) * 18.0182;
-      for (let i = 0; i <= bestTicks; i++) {
-        const v = bestMin + i * bestStep;
-        rawTicks.push({ mg: v * 18.0182, label: v.toFixed(1) });
-      }
-    } else {
-      const floorCapMg = rawMin < 36.0 ? 20.0 : rawMin < 54.0 ? 36.0 : 54.0;
-      const minMgRaw = Math.max(floorCapMg, rawMin - 4.0);
-      const maxMgRaw = rawMax + 5.0;
-      const candidatesMg = [20.0, 25.0, 30.0, 40.0, 50.0, 75.0, 100.0];
-      let bestStepMg = 30.0;
-      let bestMinMg = floorCapMg;
-      let bestTicksMg = 5;
-      let bestExcessMg = Number.POSITIVE_INFINITY;
-      let foundInRangeMg = false;
-
-      for (const candStep of candidatesMg) {
-        let candMin = Math.max(floorCapMg, Math.floor(minMgRaw / candStep) * candStep);
-        if (minMgRaw - candMin > candStep * 0.85 && candMin + 10.0 <= minMgRaw) {
-          candMin = Math.max(floorCapMg, Math.floor(minMgRaw / 10.0) * 10.0);
-        }
-        const candTicks = Math.max(3, Math.ceil((maxMgRaw - candMin) / candStep));
-        const candMax = candMin + candTicks * candStep;
-        const excess = candMax - maxMgRaw;
-        const inRange = candTicks >= 3 && candTicks <= 6;
-
-        if ((inRange && !foundInRangeMg) || (inRange === foundInRangeMg && excess < bestExcessMg - 1e-6)) {
-          foundInRangeMg = inRange;
-          bestExcessMg = excess;
-          bestStepMg = candStep;
-          bestMinMg = candMin;
-          bestTicksMg = candTicks;
-        }
-      }
-
-      minMg = bestMinMg;
-      maxMg = bestMinMg + bestTicksMg * bestStepMg;
-      for (let i = 0; i <= bestTicksMg; i++) {
-        const v = bestMinMg + i * bestStepMg;
-        rawTicks.push({ mg: v, label: String(Math.round(v)) });
-      }
-    }
+    const { minMg, maxMg, yTicks: rawTicks } = computeGlucoseYAxis({
+      dataValuesMgDl: visibleSeries.map((p) => p.mgdl),
+      predictionValuesMgDl: predAvailable ? simPrediction.curvePoints.map((p) => p.mgdl) : undefined,
+      unit: config.unit,
+      targetLowMgDl: config.targetLowMgDl,
+      targetHighMgDl: config.targetHighMgDl,
+      lowThresholdMgDl: config.lowThresholdMgDl,
+      highThresholdMgDl: config.highThresholdMgDl,
+    });
 
     const lastTs = visibleSeries.length > 0 ? visibleSeries[visibleSeries.length - 1].timestamp : nowMs;
     const endTs = Math.max(nowMs, lastTs);
@@ -3207,7 +3135,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 {s.whatsNewBadge('v1.3.27-beta')}
                               </span>
                               <div className="flex items-center gap-1 text-[10px] flex-wrap justify-end">
-                                {(['1.3.25', '1.3.24', '1.3.23', '1.3.22', '1.3.21', '1.3.20', '1.3.19', '1.3.18', '1.3.17', '1.3.16', '1.3.15', '1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
+                                {(['1.3.26', '1.3.25', '1.3.24', '1.3.23', '1.3.22', '1.3.21', '1.3.20', '1.3.19', '1.3.18', '1.3.17', '1.3.16', '1.3.15', '1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
                                   <button
                                     key={ver}
                                     type="button"
@@ -3355,12 +3283,25 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 </text>
                               </g>
                             )}
-                            {miniChart.yTicks.map((tick, i) => {
-                              const showLabel =
-                                miniChart.yTicks.length <= 5 ||
-                                i === 0 ||
-                                i === miniChart.yTicks.length - 1 ||
-                                i % 2 === 0;
+                            <line
+                              x1={miniChart.padL}
+                              y1={miniChart.padT}
+                              x2={miniChart.w - miniChart.padR}
+                              y2={miniChart.padT}
+                              stroke={isDarkTaskbar ? '#293241' : '#E2E8F0'}
+                              strokeWidth={0.75}
+                              strokeOpacity={0.35}
+                            />
+                            <line
+                              x1={miniChart.padL}
+                              y1={miniChart.padT + miniChart.plotH}
+                              x2={miniChart.w - miniChart.padR}
+                              y2={miniChart.padT + miniChart.plotH}
+                              stroke={isDarkTaskbar ? '#293241' : '#E2E8F0'}
+                              strokeWidth={0.75}
+                              strokeOpacity={0.35}
+                            />
+                            {miniChart.yTicks.map((tick) => {
                               return (
                                 <g key={tick.label}>
                                   <line
@@ -3371,15 +3312,13 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                     stroke={isDarkTaskbar ? '#293241' : '#E2E8F0'}
                                     strokeDasharray="2 3"
                                   />
-                                  {showLabel && (
-                                    <text
-                                      x={2}
-                                      y={Math.max(miniChart.padT + 7, Math.min(miniChart.h - miniChart.padB, tick.y + 3))}
-                                      className={`fill-slate-400 ${fs.axis} font-mono`}
-                                    >
-                                      {tick.label}
-                                    </text>
-                                  )}
+                                  <text
+                                    x={2}
+                                    y={Math.max(miniChart.padT + 7, Math.min(miniChart.h - miniChart.padB, tick.y + 3))}
+                                    className={`fill-slate-400 ${fs.axis} font-mono`}
+                                  >
+                                    {tick.label}
+                                  </text>
                                 </g>
                               );
                             })}
