@@ -1106,9 +1106,12 @@ namespace LibreBar11.Services
                 if (!double.IsFinite(rawRate)) return false;
 
                 // Blend conservatively with official/effective trend direction to suppress exaggerated plunges on flat arrows
+                int fallbackTrendCode = ProviderType == GlucoseProviderType.DexcomShare && DirectTrendCode.HasValue
+                    ? Math.Clamp(DirectTrendCode.Value, 0, 6)
+                    : Math.Clamp(TrendArrow, 1, 5);
                 int trendCode = EffectiveTrendCode >= 0 && EffectiveTrendCode <= 6
                     ? EffectiveTrendCode
-                    : OfficialTrendCode;
+                    : fallbackTrendCode;
                 if (trendCode == 3)
                 {
                     rawRate *= 0.35;
