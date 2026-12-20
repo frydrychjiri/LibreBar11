@@ -4,6 +4,20 @@
 
 ---
 
+## [1.3.25-beta] - 2026-12-20
+- **Plná podpora účtů Dexcom (G6, G7, ONE+) přes Dexcom Share**
+  - Nová služba `Services/DexcomShareService.cs` zajišťuje dvoukrokové přihlášení (`AuthenticatePublisherAccount` → `LoginPublisherAccountById`) pro uživatelské jméno, e-mail i telefonní číslo, výběr regionu (`Mimo USA` → `shareous1.dexcom.com` jako výchozí, `USA` → `share2.dexcom.com`), čtení živých dat přes `ReadPublisherLatestGlucoseValues` (`Value`, `Trend`, `WT`/`ST`/`DT`) a tiché obnovení session při vypršení.
+  - V přímém přihlášení po odhlášení (`InlineLoginPanel`), v Kroku 2 Průvodce (`WizStep2Panel`) i v dialogu přidání účtu (`AddAccountOverlay`) bylo aktivováno tlačítko **`Dexcom`** včetně výběru regionu, pole pro vlastní pojmenování sledované osoby s viditelným zástupným textem a upozornění k fungování služby Share.
+- **Adaptivní 5minutové dotazování, minimální čas zešednutí a skrytí stáří senzoru u Dexcomu**
+  - `App.xaml.cs` přidává samostatný adaptivní časovač `_dexcomPollTimer` a rozvrh `DexcomAccountSchedule`, který plánuje další dotaz na ~`315 s` po posledním měření s pozvolnými opakovacími kroky (`+30 s`, `+60 s`, limit `300 s`) a automatickým resetem po probuzení počítače ze spánku (`OnPowerModeChanged`).
+  - Při existenci alespoň jednoho účtu Dexcom vynucuje `FlyoutWindow` (`GetMinStaleMinutes()`) i připojení účtu minimální čas zešednutí **`10 min`**. Pro čtení typu `DexcomShare` je skryta patička se stářím senzoru (`DataSensorFooter`) a `IsSensorExpired()` vždy vrací `false`.
+- **Nativní 7stupňové trendové šipky Dexcom a sjednocená nápověda**
+  - `GlucoseReading` ukládá `ProviderType` a `DirectTrendCode` (rozsah `0–6`), takže u účtů Dexcom vykresluje nativní 7stupňové šipky včetně **`⇈`** a **`⇊`** (`FormatTrendSymbol()`) shodně na kartě *Data*, ve widgetu na hlavním panelu i v tooltipu ikony u hodin.
+  - Volba `TrendArrowMode` v Nastavení (`UpdateTrendArrowModeControls`) se dynamicky přizpůsobuje připojeným službám (zobrazuje poznámku pro čistý Dexcom nebo smíšenou kombinaci účtů) a kontextová nápověda `?` (`SettingsHelpTopic.TrendArrowMode`) nabízí odpovídající tabulku i popis pro Libre, Dexcom i kombinované účty.
+- **Upozornění při chybějících datech ze služby Dexcom Share a aktualizace všech 6 jazyků**
+  - Pokud Dexcom Share dočasně nevrací žádné měření (`ShareDataMissing`), zobrazí patička grafu varovný text (`ShareMissingFooter`) spolu s tlačítkem **`?`** (`FooterShareHelpBtn`), které otevře nápovědu `ShareHelpOverlay` s postupem kontroly funkce Share a pozvání sledujícího ve Follow.
+  - Všech 20 nových textových klíčů, upravené nápovědy připojení, právního souhlasu a intervalu obnovy i přehled novinek `WhatsNew_1_3_25` byly synchronně doplněny do všech 6 jazyků (`cs`, `sk`, `pl`, `en`, `de`, `es`).
+
 ## [1.3.24-beta] - 2026-12-17
 - **Opětovné přihlášení po odhlášení bez restartu aplikace**
   - `App.HandleLogoutRequested` po odhlášení zastaví dotazování serveru (`_pollTimer.Stop()`), vymaže uložené účty, profily, mezipaměť i aktivní alarmy a místo automatického otevření průvodce přepne hlavní okno do sekce nastavení (`PrepareLoggedOutSettingsView`); widget na hlavním panelu zůstává zašedlý se dvěma pomlčkami (`--`) bez textu „Nepřihlášeno“.

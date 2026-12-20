@@ -471,7 +471,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpConnectionTitle: 'Připojené účty a sledované osoby',
     helpConnectionLead: 'Více účtů, osob a zabezpečení hesla',
     helpConnectionBody:
-      'FreeStyle Libre (LibreLinkUp): Zadejte přihlašovací údaje účtu sledujícího (LibreLinkUp). Jeden účet sledujícího může zobrazovat i více sledovaných osob najednou.\n\nDexcom (v přípravě): Budoucí propojení bude používat hlavní účet Dexcom se zapnutou funkcí Share a alespoň jedním pozvaným sledujícím ve Follow.\n\nVšechna hesla jsou bezpečně šifrována lokálně přímo ve Windows (DPAPI) a aplikace je odesílá pouze přímo na oficiální servery dané služby.',
+      'FreeStyle Libre (LibreLinkUp): Zadejte přihlašovací údaje účtu sledujícího (LibreLinkUp). Jeden účet sledujícího může zobrazovat i více sledovaných osob najednou.\n\nDexcom (G6, G7, ONE+): Zadejte údaje hlavního účtu Dexcom (přihlašovací jméno, e-mail nebo telefon) se zapnutou funkcí Share a alespoň jedním pozvaným sledujícím ve Follow.\n\nVšechna hesla jsou bezpečně šifrována lokálně přímo ve Windows (DPAPI) a aplikace je odesílá pouze přímo na oficiální servery dané služby.',
     dataFooterUpdatedWithAge: (t, a) => `Aktualizováno ${t}, stáří hodnoty ${a}`,
     settingsAccountsTitle: 'Připojené účty',
     settingsProfilesTitle: 'Sledované osoby',
@@ -650,6 +650,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Přehled změn po aktualizaci',
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.25',
+        bullets: [
+          'Plná podpora Dexcom (G6, G7, ONE+): v Průvodci i při přidávání účtu v Nastavení můžete nově připojit účet Dexcom přes rozhraní Dexcom Share (server Mimo USA nebo USA), s možností zadat vlastní název osoby.',
+          'Přizpůsobení pro 5minutová data Dexcom: aplikace využívá adaptivní dotazování na nové měření, nativní 7stupňové šipky včetně ⇈ / ⇊, automaticky skrývá řádek stáří senzoru a hlídá minimální čas zešednutí 10 min.',
+          'Nápověda při chybějících datech ze Share: pokud Dexcom Share dočasně neposkytuje žádné měření, patička grafu zobrazí jasné upozornění s tlačítkem ? a postupem nápravy.',
+        ],
+      },
       {
         version: '1.3.24',
         bullets: [
@@ -889,7 +897,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
       'Po dokončení nastavení poběží LibreBar 11 nenápadně přímo na hlavním panelu Windows 11 a v oznamovací oblasti u hodin.\n\n• Levým kliknutím na widget nebo ikonu u hodin otevřete přehled, graf i nastavení.\n• Pravým kliknutím zobrazíte rychlou nabídku pro aktualizaci dat, nastavení nebo ukončení.\n• Při sledování videa nebo hraní přes celou obrazovku se widget automaticky skryje.',
     startupInfoContinueBtn: 'Pokračovat',
     disclaimerModalTitle: 'Důležité upozornění před prvním použitím',
-    disclaimerModalBody: 'LibreBar11 není zdravotnický prostředek a zobrazené hodnoty mohou být zpožděné nebo nedostupné. Nikdy podle nich nedávkujte inzulín – před každým léčebným rozhodnutím vždy ověřte glykémii oficiální aplikací, čtečkou nebo glukometrem. Vaše přihlašovací údaje slouží pouze pro přímé spojení se službou LibreLinkUp a nikam se neodesílají.',
+    disclaimerModalBody: 'LibreBar11 není zdravotnický prostředek a zobrazené hodnoty mohou být zpožděné nebo nedostupné. Nikdy podle nich nedávkujte inzulín – před každým léčebným rozhodnutím vždy ověřte glykémii oficiální aplikací, čtečkou nebo glukometrem. Vaše přihlašovací údaje slouží pouze pro přímé spojení se službami LibreLinkUp a Dexcom Share a nikam se neodesílají.',
     disclaimerModalButton: 'Rozumím a souhlasím',
     disclaimerModalCountdownButton: (sec) => `Rozumím a souhlasím (${sec} s)`,
     legalTitle: 'Právní upozornění, ochrana soukromí a vyloučení odpovědnosti',
@@ -963,7 +971,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpTrendNote: '',
     helpPollTitle: 'Interval obnovy dat (1–5 min)',
     helpPollRecLead: 'Doporučený interval: 1 minuta',
-    helpPollRecBody: 'Senzory FreeStyle Libre 2+ aktualizují naměřenou glykémii každou minutu. Interval 1 min zajišťuje, že widget na liště ukazuje nejčerstvější dostupnou hodnotu a včas spustí případný alarm.',
+    helpPollRecBody: 'Senzory FreeStyle Libre 2+ aktualizují naměřenou glykémii každou minutu (interval 1 min zajistí nejčerstvější data). Účty Dexcom Share se dotazují automaticky přibližně každých 5 minut podle času posledního měření.',
     helpPollWhenLead: 'Kdy zvolit 2–5 minut',
     helpPollWhenBody: 'Delší interval šetří přenos dat při připojení přes mobilní hotspot, omezuje síťové požadavky při použití více sledovacích aplikací současně nebo snižuje síťovou aktivitu při běhu na baterii.',
     helpPollMaxLead: 'Proč je maximum 5 minut',
@@ -1059,7 +1067,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpConnectionTitle: 'Pripojené účty a sledované osoby',
     helpConnectionLead: 'Viac účtov, osôb a zabezpečenie hesla',
     helpConnectionBody:
-      'FreeStyle Libre (LibreLinkUp): Zadajte prihlasovacie údaje účtu sledujúceho (LibreLinkUp). Jeden účet sledujúceho môže zobrazovať aj viac sledovaných osôb naraz.\n\nDexcom (v príprave): Budúce prepojenie bude používať hlavný účet Dexcom so zapnutou funkciou Share a aspoň jedným pozvaným sledujúcim vo Follow.\n\nVšetky heslá sú bezpečne šifrované lokálne priamo vo Windows (DPAPI) a aplikácia ich odosiela iba priamo na oficiálne servery danej služby.',
+      'FreeStyle Libre (LibreLinkUp): Zadajte prihlasovacie údaje účtu sledujúceho (LibreLinkUp). Jeden účet sledujúceho môže zobrazovať aj viac sledovaných osôb naraz.\n\nDexcom (G6, G7, ONE+): Zadajte údaje hlavného účtu Dexcom (používateľské meno, e-mail alebo telefón) so zapnutou funkciou Share a aspoň jedným pozvaným sledujúcim vo Follow.\n\nVšetky heslá sú bezpečne šifrované lokálne priamo vo Windows (DPAPI) a aplikácia ich odosiela iba priamo na oficiálne servery danej služby.',
     dataFooterUpdatedWithAge: (t, a) => `Aktualizované ${t}, vek hodnoty ${a}`,
     settingsAccountsTitle: 'Pripojené účty',
     settingsProfilesTitle: 'Sledované osoby',
@@ -1239,6 +1247,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.25',
+        bullets: [
+          'Plná podpora Dexcom (G6, G7, ONE+): v Sprievodcovi aj pri pridávaní účtu v Nastaveniach môžete novo pripojiť účet Dexcom cez rozhranie Dexcom Share (server Mimo USA alebo USA), s možnosťou zadať vlastný názov osoby.',
+          'Prispôsobenie pre 5-minútové dáta Dexcom: aplikácia využíva adaptívne dopytovanie na nové meranie, natívne 7-stupňové šípky vrátane ⇈ / ⇊, automaticky skrýva riadok veku senzora a stráži minimálny čas zošednutia 10 min.',
+          'Pomocník pri chýbajúcich dátach zo Share: ak Dexcom Share dočasne neposkytuje žiadne meranie, pätička grafu zobrazí jasné upozornenie s tlačidlom ? a postupom nápravy.',
+        ],
+      },
       {
         version: '1.3.24',
         bullets: [
@@ -1478,7 +1494,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
       'Po dokončení nastavenia bude LibreBar 11 bežať nenápadne priamo na hlavnom paneli Windows 11 a v oznamovacej oblasti pri hodinách.\n\n• Ľavým kliknutím na widget alebo ikonu pri hodinách otvoríte prehľad, graf aj nastavenia.\n• Pravým kliknutím zobrazíte rýchlu ponuku na obnovenie dát, nastavenia alebo ukončenie.\n• Pri sledovaní videa alebo hraní cez celú obrazovku sa widget automaticky skryje.',
     startupInfoContinueBtn: 'Pokračovať',
     disclaimerModalTitle: 'Dôležité upozornenie pred prvým použitím',
-    disclaimerModalBody: 'LibreBar11 nie je zdravotnícka pomôcka a zobrazené hodnoty môžu byť oneskorené alebo nedostupné. Nikdy podľa nich nedávkujte inzulín – pred každým liečebným rozhodnutím vždy overte glykémiu oficiálnou aplikáciou, čítačkou alebo glukomerom. Vaše prihlasovacie údaje slúžia len na priame spojenie so službou LibreLinkUp a nikam sa neodosielajú.',
+    disclaimerModalBody: 'LibreBar11 nie je zdravotnícka pomôcka a zobrazené hodnoty môžu byť oneskorené alebo nedostupné. Nikdy podľa nich nedávkujte inzulín – pred každým liečebným rozhodnutím vždy overte glykémiu oficiálnou aplikáciou, čítačkou alebo glukomerom. Vaše prihlasovacie údaje slúžia len na priame spojenie so službami LibreLinkUp a Dexcom Share a nikam sa neodosielajú.',
     disclaimerModalButton: 'Rozumiem a súhlasím',
     disclaimerModalCountdownButton: (sec) => `Rozumiem a súhlasím (${sec} s)`,
     legalTitle: 'Právne upozornenie, ochrana súkromia a vylúčenie zodpovednosti',
@@ -1552,7 +1568,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpTrendNote: '',
     helpPollTitle: 'Interval obnovy dát (1–5 min)',
     helpPollRecLead: 'Odporúčaný interval: 1 minúta',
-    helpPollRecBody: 'Senzory FreeStyle Libre 2+ aktualizujú nameranú glykémiu každú minútu. Interval 1 min zaručuje, že widget na lište zobrazuje najčerstvejšiu dostupnú hodnotu a včas spustí prípadný alarm.',
+    helpPollRecBody: 'Senzory FreeStyle Libre 2+ aktualizujú nameranú glykémiu každú minútu (interval 1 min zaručuje najčerstvejšie dáta). Účty Dexcom Share sa dopytujú automaticky približne každých 5 minút podľa času posledného merania.',
     helpPollWhenLead: 'Kedy zvoliť 2–5 minút',
     helpPollWhenBody: 'Dlhší interval šetrí dáta pri pripojení cez mobilný hotspot, obmedzuje sieťové požiadavky pri používaní viacerých sledovacích aplikácií naraz alebo znižuje sieťovú aktivitu na batérii.',
     helpPollMaxLead: 'Prečo je maximum 5 minút',
@@ -1648,7 +1664,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpConnectionTitle: 'Połączone konta i obserwowane osoby',
     helpConnectionLead: 'Wiele kont, osób i bezpieczeństwo hasła',
     helpConnectionBody:
-      'FreeStyle Libre (LibreLinkUp): Wpisz dane logowania konta obserwującego (LibreLinkUp). Jedno konto może wyświetlać wiele obserwowanych osób jednocześnie.\n\nDexcom (w przygotowaniu): Przyszłe połączenie użyje głównego konta Dexcom z włączoną funkcją Share i co najmniej jednym zaproszonym obserwującym w Follow.\n\nWszystkie hasła są bezpiecznie szyfrowane lokalnie w systemie Windows (DPAPI) i wysyłane wyłącznie na oficjalne serwery danej usługi.',
+      'FreeStyle Libre (LibreLinkUp): Wpisz dane logowania konta obserwującego (LibreLinkUp). Jedno konto może wyświetlać wiele obserwowanych osób jednocześnie.\n\nDexcom (G6, G7, ONE+): Wpisz dane głównego konta Dexcom (nazwa użytkownika, e-mail lub telefon) z włączoną funkcją Share i co najmniej jednym zaproszonym obserwującym w Follow.\n\nWszystkie hasła są bezpiecznie szyfrowane lokalnie w systemie Windows (DPAPI) i wysyłane wyłącznie na oficjalne serwery danej usługi.',
     dataFooterUpdatedWithAge: (t, a) => `Zaktualizowano ${t}, wiek odczytu ${a}`,
     settingsAccountsTitle: 'Połączone konta',
     settingsProfilesTitle: 'Obserwowane osoby',
@@ -1828,6 +1844,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.25',
+        bullets: [
+          'Pełna obsługa Dexcom (G6, G7, ONE+): w Kreatorze i przy dodawaniu konta w Ustawieniach możesz teraz połączyć konto Dexcom przez Dexcom Share (serwer Poza USA lub USA) z własną nazwą osoby.',
+          'Dostosowanie do danych 5-minutowych Dexcom: adaptacyjne odpytywanie o nowy pomiar, natywne 7-stopniowe strzałki z ⇈ / ⇊, automatyczne ukrywanie wiersza wieku sensora oraz minimum wyszarzenia 10 min.',
+          'Pomoc przy braku danych z Share: gdy Dexcom Share chwilowo nie udostępnia pomiarów, stopka wykresu wyświetla ostrzeżenie z przyciskiem ? i wskazówkami.',
+        ],
+      },
       {
         version: '1.3.24',
         bullets: [
@@ -2067,7 +2091,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
       'Po zakończeniu konfiguracji LibreBar 11 będzie działać dyskretnie bezpośrednio na pasku zadań Windows 11 i w zasobniku obok zegara.\n\n• Kliknij widżet lub ikonę przy zegarze lewym przyciskiem myszy, aby otworzyć podgląd, wykres i ustawienia.\n• Kliknij prawym przyciskiem myszy, aby otworzyć szybkie menu odświeżania danych, ustawień lub zamknięcia.\n• Podczas oglądania wideo lub grania na pełnym ekranie widżet ukrywa się automatycznie.',
     startupInfoContinueBtn: 'Dalej',
     disclaimerModalTitle: 'Ważna informacja przed pierwszym użyciem',
-    disclaimerModalBody: 'LibreBar11 nie jest wyrobem medycznym, a wyświetlane wartości mogą być opóźnione lub niedostępne. Nigdy nie dawkuj insuliny na ich podstawie – przed każdą decyzją terapeutyczną zawsze sprawdź wynik w oficjalnej aplikacji, czytniku lub glukometrze. Twoje dane logowania służą wyłącznie do bezpośredniego połączenia z usługą LibreLinkUp i nie są nigdzie wysyłane.',
+    disclaimerModalBody: 'LibreBar11 nie jest wyrobem medycznym, a wyświetlane wartości mogą być opóźnione lub niedostępne. Nigdy nie dawkuj insuliny na ich podstawie – przed każdą decyzją terapeutyczną zawsze sprawdź wynik w oficjalnej aplikacji, czytniku lub glukometrze. Twoje dane logowania służą wyłącznie do bezpośredniego połączenia z usługami LibreLinkUp i Dexcom Share i nie są nigdzie wysyłane.',
     disclaimerModalButton: 'Rozumiem i akceptuję',
     disclaimerModalCountdownButton: (sec) => `Rozumiem i akceptuję (${sec} s)`,
     legalTitle: 'Nota prawna, prywatność i wyłączenie odpowiedzialności',
@@ -2141,7 +2165,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpTrendNote: '',
     helpPollTitle: 'Interwał odświeżania danych (1–5 min)',
     helpPollRecLead: 'Zalecany interwał: 1 minuta',
-    helpPollRecBody: 'Sensory FreeStyle Libre 2+ aktualizują pomiar glikemii co minutę. Interwał 1 min gwarantuje, że widżet na pasku pokazuje najświeższą dostępną wartość i szybko uruchomi ewentualny alarm.',
+    helpPollRecBody: 'Sensory FreeStyle Libre 2+ aktualizują pomiar glikemii co minutę (interwał 1 min zapewnia najświeższe dane). Konta Dexcom Share są odpytywane automatycznie mniej więcej co 5 minut zgodnie z czasem ostatniego pomiaru.',
     helpPollWhenLead: 'Kiedy wybrać 2–5 minut',
     helpPollWhenBody: 'Dłuższy interwał oszczędza transfer danych przy połączeniu przez hotspot mobilny, ogranicza liczbę zapytań przy używaniu kilku aplikacji monitorujących naraz lub zmniejsza aktywność sieciową na baterii.',
     helpPollMaxLead: 'Dlaczego maksimum to 5 minut',
@@ -2237,7 +2261,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpConnectionTitle: 'Connected accounts & profiles',
     helpConnectionLead: 'Multiple accounts, profiles & password security',
     helpConnectionBody:
-      "FreeStyle Libre (LibreLinkUp): Enter the login credentials for a follower account (LibreLinkUp). One follower account can monitor multiple people at once.\n\nDexcom (coming soon): Future support will use the main Dexcom account with Share enabled and at least one Follow subscriber invited.\n\nAll passwords are encrypted locally using Windows Data Protection (DPAPI) and sent only directly to the provider's official servers.",
+      "FreeStyle Libre (LibreLinkUp): Enter the login credentials for a follower account (LibreLinkUp). One follower account can monitor multiple people at once.\n\nDexcom (G6, G7, ONE+): Enter your primary Dexcom account credentials (username, email, or phone) with Share enabled and at least one Follow subscriber invited.\n\nAll passwords are encrypted locally using Windows Data Protection (DPAPI) and sent only directly to the provider's official servers.",
     dataFooterUpdatedWithAge: (t, a) => `Updated ${t}, reading age ${a}`,
     settingsAccountsTitle: 'Connected accounts',
     settingsProfilesTitle: 'Monitored people',
@@ -2417,6 +2441,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Update highlights',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.25',
+        bullets: [
+          'Full Dexcom support (G6, G7, ONE+): connect your Dexcom account via Dexcom Share (Outside US or US server) in the setup wizard or when adding an account in Settings, with a custom person label.',
+          'Tailored for 5-minute Dexcom data: uses adaptive polling aligned to each new reading, native 7-level trend arrows including ⇈ / ⇊, hides the sensor age footer, and enforces a 10-min stale minimum.',
+          'Missing Share data guidance: when Dexcom Share temporarily returns no reading, the chart footer shows a warning with a ? button explaining how to fix it.',
+        ],
+      },
       {
         version: '1.3.24',
         bullets: [
@@ -2656,7 +2688,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
       'Once set up, LibreBar 11 runs quietly right on the Windows 11 taskbar and in the notification area near the clock.\n\n• Left-click the widget or tray icon to open the overview, chart, and settings.\n• Right-click for the quick menu to refresh data, open settings, or exit.\n• The widget automatically hides while watching fullscreen videos or playing games.',
     startupInfoContinueBtn: 'Continue',
     disclaimerModalTitle: 'Important Notice Before First Use',
-    disclaimerModalBody: 'LibreBar11 is not a medical device, and displayed glucose values may be delayed or unavailable. Never use this app for insulin dosing – always verify readings with an official app, reader, or blood glucose meter before making any treatment decisions. Your credentials are used solely for direct connection to LibreLinkUp and are never sent elsewhere.',
+    disclaimerModalBody: 'LibreBar11 is not a medical device, and displayed glucose values may be delayed or unavailable. Never use this app for insulin dosing – always verify readings with an official app, reader, or blood glucose meter before making any treatment decisions. Your credentials are used solely for direct connection to LibreLinkUp and Dexcom Share and are never sent elsewhere.',
     disclaimerModalButton: 'I Understand and Agree',
     disclaimerModalCountdownButton: (sec) => `I Understand and Agree (${sec} s)`,
     legalTitle: 'Legal Disclaimer, Privacy & Limitation of Liability',
@@ -2730,7 +2762,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpTrendNote: '',
     helpPollTitle: 'Refresh interval (1–5 min)',
     helpPollRecLead: 'Recommended interval: 1 minute',
-    helpPollRecBody: 'FreeStyle Libre 2+ sensors update glucose readings every minute. A 1-min interval ensures the taskbar widget shows the freshest available reading and triggers alarms promptly.',
+    helpPollRecBody: 'FreeStyle Libre 2+ sensors update glucose readings every minute (1-min polling keeps data freshest). Dexcom Share accounts are polled adaptively about every 5 minutes based on the latest reading timestamp.',
     helpPollWhenLead: 'When to choose 2–5 minutes',
     helpPollWhenBody: 'A longer interval saves data on a mobile hotspot, limits network requests when running multiple tracking apps, or reduces network activity on battery power.',
     helpPollMaxLead: 'Why the maximum is 5 minutes',
@@ -2825,7 +2857,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     secConnectionTitle: 'Verbundene Konten und Personen',
     helpConnectionTitle: 'Verbundene Konten und Personen',
     helpConnectionLead: 'Mehrere Konten, Personen & Passwortsicherheit',
-    helpConnectionBody: 'FreeStyle Libre (LibreLinkUp): Geben Sie die Zugangsdaten eines Follower-Kontos (LibreLinkUp) ein. Ein Konto kann mehrere überwachte Personen gleichzeitig anzeigen.\n\nDexcom (in Vorbereitung): Künftige Unterstützung nutzt das Haupt-Dexcom-Konto mit aktiviertem Share und mindestens einem eingeladenen Follower.\n\nAlle Passwörter werden lokal in Windows (DPAPI) verschlüsselt und ausschließlich direkt an die offiziellen Server des jeweiligen Dienstes gesendet.',
+    helpConnectionBody: 'FreeStyle Libre (LibreLinkUp): Geben Sie die Zugangsdaten eines Follower-Kontos (LibreLinkUp) ein. Ein Konto kann mehrere überwachte Personen gleichzeitig anzeigen.\n\nDexcom (G6, G7, ONE+): Geben Sie die Daten Ihres Haupt-Dexcom-Kontos (Benutzername, E-Mail oder Telefon) mit aktiviertem Share und mindestens einem eingeladenen Follower ein.\n\nAlle Passwörter werden lokal in Windows (DPAPI) verschlüsselt und ausschließlich direkt an die offiziellen Server des jeweiligen Dienstes gesendet.',
     dataFooterUpdatedWithAge: (t, a) => `Aktualisiert ${t}, Alter ${a}`,
     settingsAccountsTitle: 'Verbundene Konten',
     settingsProfilesTitle: 'Überwachte Personen',
@@ -3005,6 +3037,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Übersicht der Neuerungen',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.25',
+        bullets: [
+          'Volle Dexcom-Unterstützung (G6, G7, ONE+): Im Assistenten und beim Hinzufügen eines Kontos in den Einstellungen können Sie jetzt ein Dexcom-Konto über Dexcom Share (Außerhalb USA oder USA) mit eigenem Namen verbinden.',
+          'Angepasst für 5-Minuten-Daten von Dexcom: Nutzt adaptives Abfragen neuer Messwerte, native 7-stufige Trendpfeile inkl. ⇈ / ⇊, blendet die Sensorlaufzeit aus und setzt mindestens 10 Min. für veraltete Werte.',
+          'Hilfe bei fehlenden Share-Daten: Wenn Dexcom Share vorübergehend keine Daten liefert, zeigt die Fußzeile einen Hinweis mit ?-Schaltfläche zur Fehlerbehebung.',
+        ],
+      },
       {
         version: '1.3.24',
         bullets: [
@@ -3244,7 +3284,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
       'Nach der Einrichtung läuft LibreBar 11 dezent direkt in der Windows-11-Taskleiste und im Infobereich neben der Uhr.\n\n• Klicken Sie mit der linken Maustaste auf das Widget oder Tray-Symbol, um Übersicht, Diagramm und Einstellungen zu öffnen.\n• Ein Rechtsklick öffnet das Schnellmenü zum Aktualisieren, für Einstellungen oder zum Beenden.\n• Bei Vollbildvideos oder Spielen blendet sich das Widget automatisch aus.',
     startupInfoContinueBtn: 'Weiter',
     disclaimerModalTitle: 'Wichtiger Hinweis vor der ersten Verwendung',
-    disclaimerModalBody: 'LibreBar11 ist kein Medizinprodukt und die angezeigten Werte können verzögert oder nicht verfügbar sein. Dosieren Sie Insulin niemals auf Grundlage dieser Anzeige – überprüfen Sie den Wert vor jeder Therapieentscheidung immer mit einer offiziellen App, einem Lesegerät oder einem Blutzuckermessgerät. Ihre Zugangsdaten dienen ausschließlich der direkten Verbindung mit LibreLinkUp und werden nirgendwohin gesendet.',
+    disclaimerModalBody: 'LibreBar11 ist kein Medizinprodukt und die angezeigten Werte können verzögert oder nicht verfügbar sein. Dosieren Sie Insulin niemals auf Grundlage dieser Anzeige – überprüfen Sie den Wert vor jeder Therapieentscheidung immer mit einer offiziellen App, einem Lesegerät oder einem Blutzuckermessgerät. Ihre Zugangsdaten dienen ausschließlich der direkten Verbindung mit LibreLinkUp und Dexcom Share und werden nirgendwohin gesendet.',
     disclaimerModalButton: 'Verstanden und akzeptieren',
     disclaimerModalCountdownButton: (sec) => `Verstanden und akzeptieren (${sec} s)`,
     legalTitle: 'Rechtlicher Hinweis, Datenschutz und Haftungsausschluss',
@@ -3318,7 +3358,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpTrendNote: '',
     helpPollTitle: 'Abrufintervall (1–5 Min.)',
     helpPollRecLead: 'Empfohlenes Intervall: 1 Minute',
-    helpPollRecBody: 'FreeStyle Libre 2+ Sensoren aktualisieren den Messwert jede Minute. Ein 1-Minuten-Intervall stellt sicher, dass das Widget den aktuellsten Wert anzeigt und Alarme rechtzeitig auslöst.',
+    helpPollRecBody: 'FreeStyle Libre 2+ Sensoren aktualisieren den Messwert jede Minute (1-Minuten-Intervall für aktuellste Daten). Dexcom-Share-Konten werden adaptiv etwa alle 5 Minuten passend zum letzten Messwert abgerufen.',
     helpPollWhenLead: 'Wann 2–5 Minuten sinnvoll sind',
     helpPollWhenBody: 'Ein längeres Intervall spart Datenvolumen bei mobilem Hotspot, reduziert Netzwerkanfragen bei parallelen Tracking-Apps oder senkt die Netzwerkaktivität im Akkubetrieb.',
     helpPollMaxLead: 'Warum das Maximum bei 5 Minuten liegt',
@@ -3413,7 +3453,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     secConnectionTitle: 'Cuentas conectadas y personas',
     helpConnectionTitle: 'Cuentas conectadas y personas',
     helpConnectionLead: 'Varias cuentas, personas y seguridad',
-    helpConnectionBody: 'FreeStyle Libre (LibreLinkUp): Introduce los datos de una cuenta de seguidor (LibreLinkUp). Una sola cuenta puede mostrar varias personas a la vez.\n\nDexcom (próximamente): El soporte futuro usará la cuenta principal de Dexcom con Share activado y al menos un seguidor invitado en Follow.\n\nTodas las contraseñas se cifran localmente en Windows (DPAPI) y solo se envían directamente a los servidores oficiales de cada servicio.',
+    helpConnectionBody: 'FreeStyle Libre (LibreLinkUp): Introduce los datos de una cuenta de seguidor (LibreLinkUp). Una sola cuenta puede mostrar varias personas a la vez.\n\nDexcom (G6, G7, ONE+): Introduce los datos de tu cuenta principal de Dexcom (usuario, correo o teléfono) con Share activado y al menos un seguidor invitado en Follow.\n\nTodas las contraseñas se cifran localmente en Windows (DPAPI) y solo se envían directamente a los servidores oficiales de cada servicio.',
     dataFooterUpdatedWithAge: (t, a) => `Actualizado ${t}, antigüedad ${a}`,
     settingsAccountsTitle: 'Cuentas conectadas',
     settingsProfilesTitle: 'Personas monitorizadas',
@@ -3593,6 +3633,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.25',
+        bullets: [
+          'Soporte completo para Dexcom (G6, G7, ONE+): conecta tu cuenta Dexcom mediante Dexcom Share (Fuera de EE. UU. o EE. UU.) desde el asistente o al añadir cuenta en Ajustes, con nombre personalizado.',
+          'Adaptado a datos de 5 minutos de Dexcom: sondeo adaptativo alineado con cada lectura, flechas nativas de 7 niveles con ⇈ / ⇊, ocultación de la antigüedad del sensor y mínimo de 10 min para datos antiguos.',
+          'Ayuda si faltan datos de Share: cuando Dexcom Share no devuelve lecturas, el pie del gráfico muestra un aviso con un botón ? para solucionarlo.',
+        ],
+      },
       {
         version: '1.3.24',
         bullets: [
@@ -3832,7 +3880,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
       'Tras la configuración, LibreBar 11 funciona discretamente en la barra de tareas de Windows 11 y en el área de notificación junto al reloj.\n\n• Haz clic izquierdo en el widget o icono para abrir el resumen, la gráfica y los ajustes.\n• Haz clic derecho para abrir el menú rápido de actualización, ajustes o salida.\n• Al ver vídeos o jugar en pantalla completa, el widget se oculta automáticamente.',
     startupInfoContinueBtn: 'Continuar',
     disclaimerModalTitle: 'Aviso importante antes del primer uso',
-    disclaimerModalBody: 'LibreBar11 no es un producto sanitario y los valores mostrados pueden sufrir retrasos o no estar disponibles. Nunca administre insulina basándose en estos datos; verifique siempre la glucosa con una aplicación oficial, un lector o un glucómetro antes de tomar decisiones médicas. Sus credenciales se utilizan únicamente para conectarse directamente a LibreLinkUp y no se envían a ningún otro lugar.',
+    disclaimerModalBody: 'LibreBar11 no es un producto sanitario y los valores mostrados pueden sufrir retrasos o no estar disponibles. Nunca administre insulina basándose en estos datos; verifique siempre la glucosa con una aplicación oficial, un lector o un glucómetro antes de tomar decisiones médicas. Sus credenciales se utilizan únicamente para conectarse directamente a LibreLinkUp y Dexcom Share y no se envían a ningún otro lugar.',
     disclaimerModalButton: 'Entiendo y acepto',
     disclaimerModalCountdownButton: (sec) => `Entiendo y acepto (${sec} s)`,
     legalTitle: 'Aviso legal, privacidad y exención de responsabilidad',
@@ -3906,7 +3954,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     helpTrendNote: '',
     helpPollTitle: 'Intervalo de actualización (1–5 min)',
     helpPollRecLead: 'Intervalo recomendado: 1 minuto',
-    helpPollRecBody: 'Los sensores FreeStyle Libre 2+ actualizan la lectura cada minuto. Un intervalo de 1 min garantiza mostrar el dato más reciente en la barra y activar las alarmas a tiempo.',
+    helpPollRecBody: 'Los sensores FreeStyle Libre 2+ actualizan la lectura cada minuto (intervalo de 1 min para datos más recientes). Las cuentas Dexcom Share se consultan de forma adaptativa cada ~5 minutos según la hora de la última lectura.',
     helpPollWhenLead: 'Cuándo elegir 2–5 minutos',
     helpPollWhenBody: 'Un intervalo mayor ahorra datos en un punto de acceso móvil, reduce las peticiones de red si usas varias apps de seguimiento a la vez o disminuye la actividad de red con batería.',
     helpPollMaxLead: 'Por qué el máximo es de 5 minutos',
