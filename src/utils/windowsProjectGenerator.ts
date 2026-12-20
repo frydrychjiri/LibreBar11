@@ -7025,7 +7025,6 @@ namespace LibreBar11.Views
                                 <ComboBoxItem Content="Rozšířené"/>
                             </ComboBox>
                             <TextBlock x:Name="TrendArrowNoteText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
-                            <TextBlock x:Name="TrendArrowNoteText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
                         </StackPanel>
                     </Expander>
 
@@ -8165,10 +8164,6 @@ namespace LibreBar11.Views
         private UpdateCheckResult? _lastManualCheckResult;
         private int _activeTabIndex = 0; // 0=Data, 1=Settings, 2=About
         private int _wizardStep = 1;
-        private GlucoseProviderType _inlineSelectedProvider = GlucoseProviderType.LibreLinkUp;
-        private GlucoseProviderType _wizardSelectedProvider = GlucoseProviderType.LibreLinkUp;
-        private GlucoseProviderType _addAccountSelectedProvider = GlucoseProviderType.LibreLinkUp;
-        private bool _lastIsShareDataMissing;
         private GlucoseProviderType _inlineSelectedProvider = GlucoseProviderType.LibreLinkUp;
         private GlucoseProviderType _wizardSelectedProvider = GlucoseProviderType.LibreLinkUp;
         private GlucoseProviderType _addAccountSelectedProvider = GlucoseProviderType.LibreLinkUp;

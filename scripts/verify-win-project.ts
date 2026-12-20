@@ -1224,6 +1224,95 @@ export function validateXamlCodeBehindNames(
   return errors;
 }
 
+export function validateDuplicateDeclarations(
+  files: ReturnType<typeof generateWindowsProjectFiles>,
+): string[] {
+  const errors: string[] = [];
+
+  for (const f of files) {
+    if (f.binaryContent) continue;
+
+    if (f.path.endsWith('.xaml')) {
+      const seen = new Map<string, number>();
+      const lines = f.content.split('\n');
+      let templateDepth = 0;
+      for (let i = 0; i < lines.length; i++) {
+        const lineText = lines[i];
+        if (/<(?:ControlTemplate|DataTemplate)\b/.test(lineText) && !/\/>/.test(lineText)) {
+          templateDepth++;
+        }
+        if (templateDepth === 0) {
+          const nameRe = /x:Name="([A-Za-z_]\w*)"/g;
+          let m: RegExpExecArray | null;
+          while ((m = nameRe.exec(lineText)) !== null) {
+            const name = m[1];
+            const prev = seen.get(name);
+            if (prev !== undefined) {
+              errors.push(`${f.path}:${i + 1}: Duplicate x:Name '${name}' (already declared on line ${prev}, CS0102).`);
+            } else {
+              seen.set(name, i + 1);
+            }
+          }
+        }
+        if (/<\/(?:ControlTemplate|DataTemplate)>/.test(lineText) && templateDepth > 0) {
+          templateDepth--;
+        }
+      }
+    } else if (f.path.endsWith('.cs')) {
+      const masked = maskCSharpStringsAndComments(f.content);
+      const lines = masked.split('\n');
+      let depth = 0;
+      const classStack: { name: string; depth: number; fields: Map<string, number>; pendingBrace: boolean }[] = [];
+      for (let i = 0; i < lines.length; i++) {
+        const lineText = lines[i];
+        const openCount = (lineText.match(/\{/g) ?? []).length;
+        const closeCount = (lineText.match(/\}/g) ?? []).length;
+        const cm = lineText.match(
+          /^\s*(?:public|private|protected|internal)?\s*(?:static\s+|sealed\s+|abstract\s+|partial\s+)*(?:class|struct)\s+([A-Za-z_]\w*)/,
+        );
+        if (cm && !lineText.includes(';')) {
+          classStack.push({
+            name: cm[1],
+            depth: depth + 1,
+            fields: new Map(),
+            pendingBrace: openCount === 0,
+          });
+        } else if (classStack.length > 0) {
+          const cur = classStack[classStack.length - 1];
+          if (cur.pendingBrace && openCount > 0) cur.pendingBrace = false;
+          if (!cur.pendingBrace && depth === cur.depth) {
+            const fm = lineText.match(
+              /^\s*(?:public|private|protected|internal)\s+(?:static\s+|readonly\s+|const\s+|volatile\s+|override\s+|virtual\s+|new\s+)*([A-Za-z_][\w.<>,[\]?\s]*?)\s+([A-Za-z_]\w*)\s*(?:=|;|(?:\{))/,
+            );
+            if (fm && !lineText.includes('(') && !/\bevent\b/.test(fm[1])) {
+              const name = fm[2];
+              const prev = cur.fields.get(name);
+              if (prev !== undefined) {
+                errors.push(
+                  `${f.path}:${i + 1}: Duplicate member '${cur.name}.${name}' (already declared on line ${prev}, CS0102).`,
+                );
+              } else {
+                cur.fields.set(name, i + 1);
+              }
+            }
+          }
+        }
+        depth += openCount - closeCount;
+        while (classStack.length > 0) {
+          const top = classStack[classStack.length - 1];
+          if (!top.pendingBrace && depth < top.depth) {
+            classStack.pop();
+          } else {
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  return errors;
+}
+
 export function verifyGeneratedWindowsProject(
   files?: ReturnType<typeof generateWindowsProjectFiles>,
 ): { fileCount: number; errors: string[] } {
@@ -1252,6 +1341,7 @@ export function verifyGeneratedWindowsProject(
   errors.push(...validateFormatStringArguments(csFiles));
   errors.push(...validateXamlHandlers(targetFiles));
   errors.push(...validateXamlCodeBehindNames(targetFiles));
+  errors.push(...validateDuplicateDeclarations(targetFiles));
   errors.push(...validateCSharpRegexLiterals(csFiles));
   errors.push(...validateLocalVariableShadowing(csFiles));
   errors.push(...validateRestrictedPropertyWrites(csFiles));
