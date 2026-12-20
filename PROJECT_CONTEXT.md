@@ -258,6 +258,12 @@
 - **`.github/workflows/release.yml` & `scripts/export-win-project.ts` & `scripts/verify-win-project.ts`:** Cloudový CI build pro `frydrychjiri/LibreBar11` na `windows-latest` spouštěný pouze při tagu `v*` nebo ručně (`workflow_dispatch`); exportuje čistý .NET projekt z generátoru, publikuje `LibreBar11.exe`, u tagů `v0.*` / `-beta` automaticky nastavuje příznak `Pre-release` a z předchozího Git tagu + neodsazených hlavních odrážek příslušné sekce v `CHANGELOG.md` (bez tučného formátování a bez odsazených technických pododrážek) sestavuje `./release-notes.md` (`body_path`) pro popis GitHub Release. Pro ochranu 500MB kvóty má `actions/upload-artifact` nastaveno `retention-days: 1`, workflow disponuje `actions: write` a závěrečný krok (`if: always()`) přes `gh api` okamžitě maže dočasné artefakty aktuálního běhu i případné starší artefakty a promazává běhy se stavem `failure`/`cancelled` starší než posledních 5 běhů (beze změny *GitHub Releases*). `scripts/verify-win-project.ts` (součást `npm run lint`) lokálně bez .NET SDK ověřuje syntaxi C#, kolize lokálních proměnných (`CS0136`), zápisy do `private set`/`init`/read-only vlastností (`CS0272`), pojmenované argumenty a počty parametrů metod (`CS1501`/`CS1739`), argumenty `L.F(...)`, shodu `x:Name`/handlerů v XAML (`CS0103`), všechny 6jazyčné slovníky i bezpečnost proti antivirovým falešným poplachům.
 - **`src/App.tsx` & komponenty (`Win11TaskbarSimulator.tsx`, `ProjectExportView.tsx`, `GlucoseChart.tsx`, `FeasibilityView.tsx`, `ConnectModal.tsx`):** Webový přehled, simulátor a export `.zip`.
 
+### Závazný kontrakt pro nastavení (Settings Draft Pattern)
+- Všechny přepínače a checkboxy v kartě *Nastavení* zapisují pouze do dočasného stavu (`draftConfig`), **nikdy** nevolají okamžité uložení na disk (`Save`).
+- Změna hodnoty musí okamžitě aktualizovat živý náhled ve widgetu na liště.
+- Změna hodnoty musí vždy nastavit stav `isDirty = true` (aktivovat tlačítko *Uložit*).
+- K trvalému uložení do souboru dojde výhradně po kliknutí na tlačítko *Uložit* (nebo při explicitním potvrzení dialogu).
+
 ### Sdílený datový a alarmový model
 - **Oddělení Cílového rozmezí a Alarmů:**
   - `TargetLowMgDl` / `TargetHighMgDl`: určuje zelený pás v grafu, výpočet TIR (*Čas v rozmezí*) a barvu normální hodnoty.
