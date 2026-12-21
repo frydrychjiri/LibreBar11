@@ -1,8 +1,22 @@
-# CHANGELOG.md — Přehled změn LibreBar 11
+# CHANGELOG.md — Přehled změn LibreBar11
 
 > Vývoj probíhal ve zkušební řadě `v0.1.0–v0.18.0` a s verzí `v1.0.0` přechází aplikace do první veřejné produkční řady. Tento přehled popisuje změny samotné aplikace pro Windows 11 před vydáním první veřejné produkční řady i následující aktualizace a nové funkce..
 
 ---
+
+## [1.3.29] - 2026-12-20
+- **Přirozenější práce s textovými poli a přihlašovacími formuláři**
+  - `FlyoutWindow.UpdatePlaceholderVisibility` nyní skrývá zástupný text okamžitě po získání fokusu (`GotFocus`) a obnovuje jej pouze při opuštění prázdného pole (`LostFocus`); připojeny obsluhy pro `InlineCustomNameBox`, `WizCustomNameBox`, `AddAccountCustomNameBox` i dynamické `customBox` uvnitř `BuildProfileEditorCard`.
+  - Stisknutí klávesy `Enter` odesílá přihlášení výhradně uvnitř aktivního přihlašovacího formuláře (`OnInlineLoginKeyDown`, `OnWizLoginKeyDown`, `OnAddAccountLoginKeyDown`), nikoliv globálně po okně.
+  - Neúplné údaje nově zobrazují konkrétní chybovou hlášku podle vybrané služby (`ErrMissingCredsLlu` / `ErrMissingCredsDexcom`) a při přepnutí mezi LibreLinkUp a Dexcom Share se předchozí chyba ihned vymaže; patička bez přihlášeného účtu nově zobrazuje neutrální zprávu `DataFooterFillCreds` ve všech 6 jazycích.
+- **Okamžitá aktualizace účtů a přehlednější přidávání dalšího účtu v Průvodci**
+  - Nová metoda `FlyoutWindow.RefreshAfterAccountsChanged` volaná z `App.HandleRemoveAccountRequested` okamžitě aktualizuje `_draftProfiles`, přepínač osob i štítky pořadí `#2` bez nutnosti restartu aplikace.
+  - V Kroku 2 Průvodce je tlačítko `+ Přidat další účet` přesunuto pod celý rámeček připojených účtů; po jeho otevření zůstávají již připojené účty viditelné jen ke čtení (s možností doplnit vlastní název u Dexcom Share), nový formulář se otevře pod vodorovnou `1px` linkou a tlačítko `Připojit a zobrazit hodnotu` zůstává neaktivní, dokud uživatel nevyplní login i heslo.
+  - Při dodatečném doplnění vlastního jména účtu Dexcom Share v Průvodci se tlačítko přejmenuje na `Aktualizovat údaje` (`WizUpdateDetailsBtn`), po kliknutí se název ihned uloží a aktualizuje na liště bez ukládání nápovědného placeholderu; Krok 3 Průvodce (`PopulateWizardStep3Readings`) nově zobrazuje aktuální hodnoty pro všechny připojené účty.
+- **Výchozí čas zešednutí dat, rozložení přepínače osob a jemnější popisky grafu**
+  - Výchozí práh zešednutí starých hodnot je nastaven na `10 min` pro LibreLinkUp a `11 min` pro Dexcom Share (`GetMinStaleMinutes`, `HandleConnectOrAddAccountAsync` i uložení Nastavení).
+  - `ProfileSwitcherGrid` byl převeden z `UniformGrid` na `Grid`: 2 osoby jsou zobrazeny pod sebou na celou šířku, 3 osoby jako 2 vedle sebe a 3. pod nimi přes oba sloupce (`ColumnSpan="2"`), 4+ osob v mřížce 2×2.
+  - Popisek `Čas v rozmezí (12 h)` (`KpiTirTitleText`) je nastaven na jeden řádek (`TextWrapping="NoWrap"`) a budoucí popisky `+30 m` / `+1 h` na ose X grafu jsou opticky tlumené (`Opacity = 0.6`).
 
 ## [1.3.28-beta] - 2026-12-20
 - **Stabilní šířka všech dynamických tlačítek bez poskakování a ořezu textu**

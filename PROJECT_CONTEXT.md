@@ -1,12 +1,19 @@
-# PROJECT_CONTEXT.md — Technická a designová paměť projektu LibreBar 11
+# PROJECT_CONTEXT.md — Technická a designová paměť projektu LibreBar11
 
 > **Závazné pravidlo:** Tento soubor a `CHANGELOG.md` musí být přečteny před každou další úpravou kódu nebo vzhledu a aktualizovány ihned po dokončení sady požadavků.
 
 ## 1. Aktuální verze a pravidla verzování
 
-- **Aktuální verze aplikace:** `v1.3.28-beta` *(testovací beta verze navazující na `v1.3.27-beta`: sjednocuje a stabilizuje šířku všech dynamických CTA tlačítek přes DPI-aware `FormattedText` ve všech 6 jazycích bez poskakování či ořezu textu, rozšiřuje `AddAccountOverlay` na `472 px`, bezpečně ukládá obnovovací token i regionální host LibreLinkUP přes Windows DPAPI (`SaveOnlyAccountSession`) a přidává rychlý startup retry po `5 s` a `10 s` místo čekání na celý backoff interval)*
+- **Aktuální verze aplikace:** `v1.3.29` *(produkční vydání navazující na `v1.3.28-beta`: vylepšené chování placeholderů a odesílání přihlášení klávesou Enter, rozlišené validační hlášky podle služby, neutrální stavová hláška v patičce, okamžité skrytí štítku `#2` po odebrání účtů, přehlednější víceúčtový krok v Průvodci s odděleným novým formulářem a hodnotami všech připojených účtů, přímé uložení vlastního jména Dexcom účtu, výchozí práh zešednutí `10 min` pro LibreLinkUp / `11 min` pro Dexcom Share, přehlednější rozložení přepínače 2–4 osob na kartě Data, jednořádkový popisek `Čas v rozmezí (12 h)` a jemnější budoucí popisky `+30 m` / `+1 h` na ose X grafu)*
 - **Schéma verzování:** Vývojová řada `v0.1.0–v0.18.0` byla uzavřena vydáním veřejné produkční verze **`v1.0.0`** (kde GitHub Release workflow pro tag `v1.0.0` automaticky označuje vydání jako plné produkční `Pre-release = false`). Další testovací/beta vydání nově používají čistý formát **`vX.Y.Z-beta`** (bez koncového `.1`; automaticky označeno jako `Pre-release = true` v CI workflow přes `contains(version, '-')`, přičemž SemVer porovnání zpětně podporuje i starší `-beta.1`). Pro další verze používat sémantické verzování (1 ucelená sada požadavků = 1 povýšení verze).
-- **Pravidlo pro `CHANGELOG.md`:** `CHANGELOG.md` popisuje **výhradně změny samotné aplikace pro Windows 11** (`LibreBar 11`). Nikdy do něj neuvádět zmínky o webovém dashboardu, webovém simulátoru ani exportním rozhraní, protože changelog je určen koncovým uživatelům Windows aplikace. Každá verze musí začínat jednotným nadpisem druhé úrovně ve tvaru `## [X.Y.Z] - YYYY-MM-DD` (případně `## [X.Y.Z-beta] - YYYY-MM-DD`). Změny zapisovat ve dvouúrovňové struktuře: hlavní odrážka bez odsazení (`- ...`) srozumitelná pro běžné uživatele a pod ní odsazené technické pododrážky (`  - ...`). Automatický workflow krok `Prepare release notes` do GitHub Release extrahuje výhradně hlavní neodsazené odrážky bez tučného zvýraznění.
+- **Pravidlo pro `CHANGELOG.md`:** `CHANGELOG.md` popisuje **výhradně změny samotné aplikace pro Windows 11** (`LibreBar11`). Nikdy do něj neuvádět zmínky o webovém dashboardu, webovém simulátoru ani exportním rozhraní, protože changelog je určen koncovým uživatelům Windows aplikace. Každá verze musí začínat jednotným nadpisem druhé úrovně ve tvaru `## [X.Y.Z] - YYYY-MM-DD` (případně `## [X.Y.Z-beta] - YYYY-MM-DD`). Změny zapisovat ve dvouúrovňové struktuře: hlavní odrážka bez odsazení (`- **...**`) srozumitelná pro běžné uživatele a pod ní odsazené technické pododrážky (`  - ...`). Automatický workflow krok `Prepare release notes` do GitHub Release extrahuje výhradně hlavní neodsazené odrážky bez tučného zvýraznění.
+
+### Závazné technické kontrakty projektu (neměnné)
+- **Settings Draft Pattern:** Všechny přepínače a checkboxy v kartě *Nastavení* zapisují pouze do dočasného stavu (`draftConfig`), nikdy nevolají okamžité uložení na disk (`Save`). Každá změna okamžitě aktualizuje živý náhled ve widgetu a nastaví `isDirty = true` (aktivuje tlačítko *Uložit*).
+- **Ochrana před uložením placeholderu:** Placeholder text v libovolném inputu slouží pouze jako vizuální nápověda. Nikdy se nesmí uložit do konfigurace, předvyplnit do modelu ani propisovat jako reálná hodnota (např. při dodatečném vyplnění vlastního jména Dexcom účtu, prázdném poli nebo odeslání formuláře).
+- **Oficiální názvy:** Název aplikace je vždy **`LibreBar11`** (bez mezery) a název služby vždy **`LibreLinkUp`** (s malým `p`).
+- **Stabilní šířka CTA tlačítek:** Všechna tlačítka, která mění text během akce (i samostatně stojící), i dvojice tlačítek vedle sebe musí držet stabilní šířku napříč všemi 6 jazyky bez „poskakování“ layoutu.
+- **Polling limity podle zdroje:** LibreLinkUp posílá nová data přibližně každou **1 minutu**; Dexcom Share pouze každých **5 minut** (používat adaptivní polling `5 min + 15 s` + retry při zpoždění, nikdy se na Dexcom nedotazovat každou minutu).
 
 ### Závazný pracovní postup pro každý budoucí prompt
 1. Přečíst `PROJECT_CONTEXT.md` a zohlednit historii v `CHANGELOG.md`.
@@ -24,14 +31,14 @@
 - **Výběr jazyka v Průvodci prvním spuštěním:** V Kroku 1 průvodce jsou přímo viditelné jen hlavní volby v pořadí **`Automaticky`**, **`Čeština`**, **`Slovenčina`**, **`English`**; méně časté jazyky (`Deutsch`, `Español`, `Polski`) jsou v rozbalovací sekci **`Další jazyky`** (`WizMoreLanguages`, rozbalí se automaticky, pokud je některý z nich již aktivní). Pod výběrem jazyka je krátké upozornění na překlady vytvořené s pomocí AI (`WizAiLangDisclaimer`).
 - **Závazné pravidlo synchronizace překladů:** Při **každé budoucí úpravě funkcí, popisků, nabídek, tlačítek, tooltipů či chybových hlášek** musí být nové/změněné textové klíče doplněny do **všech 6 jazyků** zároveň v `src/utils/localizationGeneratorCs.ts` (`Services/LocalizationService.cs`) i `src/utils/appTranslations.ts`. Nikdy nenechávat text natvrdo v kódu XAML/C#/TSX bez klíče `L.T(...)`.
 - **Vlaječky zemí:** Místo barevně nespolehlivých Unicode emoji vlajek se vždy vykreslují ostré vektorové ikony (`Services/LocalizationService.CreateFlagIcon` ve WPF a `CountryFlagIcon.tsx` na webu).
-- Název aplikace a spustitelného procesu: **`LibreBar 11`** / **`LibreBar11.exe`** (nikdy `LibreTaskbar`); služba pro čtení hodnot se vždy píše **`LibreLinkUP`** (s velkými `UP` v uživatelských textech; názvy C# tříd/souborů a API hlavičky zůstávají interně `LibreLinkUpClient`).
+- Název aplikace a spustitelného procesu: **`LibreBar11`** / **`LibreBar11.exe`** (nikdy `LibreTaskbar` ani `LibreBar 11`); služba pro čtení hodnot se vždy píše **`LibreLinkUp`** (s malým `p`).
 - Jednotky glykémie vždy malým `l`: **`mmol/l`** a **`mg/dl`** (nikdy `mmol/L` ani `mg/dL`).
 - Označení sekundárního účtu: **`účet sledujícího`** (malé `s`, nikdy `účet Sledujícího`).
 - Názvy prahů alarmů: **`Alarm nízké glykémie (mmol/l)`** a **`Alarm vysoké glykémie (mmol/l)`**; samostatně vedle nich stojí **`Cílové rozmezí od / do`**.
 - Texty odložení alarmu:
   - **`Odložit`** *(do dalšího návratu mezi prahy alarmů a následného opětovného překročení)*
   - **`Odložit alarm na X min`** *(s nastavitelnou dobou odložení a automatickým znovu-rozblikáním)*
-  - **`Otevřít LibreBar 11`**
+  - **`Otevřít LibreBar11`**
 - Stav v normě na dashboardu se píše čistě jako **`V cílovém rozmezí`** (bez úvodní tečky `●`) a pod KPI kartou **Stáří hodnoty** se nezobrazuje sériové číslo senzoru.
 
 ### Barevná paleta a plný Světlý / Tmavý režim

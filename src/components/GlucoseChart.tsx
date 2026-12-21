@@ -394,7 +394,7 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
                 x={xForFutureMin(30) - 5}
                 y={height - 10}
                 textAnchor="middle"
-                className="fill-slate-400 text-[11px] font-mono tabular-nums"
+                className="fill-slate-400 text-[11px] font-mono tabular-nums opacity-60"
               >
                 +30 m
               </text>
@@ -412,7 +412,7 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
               x={width - padRight}
               y={height - 10}
               textAnchor="end"
-              className="fill-slate-400 text-[11px] font-mono tabular-nums"
+              className="fill-slate-400 text-[11px] font-mono tabular-nums opacity-60"
             >
               +1 h
             </text>

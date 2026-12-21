@@ -86,7 +86,7 @@ export default function App() {
     pollIntervalSec: 60,
     snoozeMinutes: 15,
     enableStaleGrayout: true,
-    staleMinutes: 15,
+    staleMinutes: 10,
     sensorDurationDays: 15,
     chartHours: 12,
     ageDisplayMode: 'minutes',
@@ -284,7 +284,7 @@ export default function App() {
       daysTotal: config.sensorDurationDays,
       activationTimeMs,
       lastUpdatedAt: currentTs,
-      sourceLabel: `LibreLinkUP · ${data.patientName}`,
+      sourceLabel: `LibreLinkUp · ${data.patientName}`,
     });
 
     const switchedPatient = Boolean(existingSession?.patientId && existingSession.patientId !== data.patientId);
@@ -322,7 +322,7 @@ export default function App() {
       });
       const data = (await response.json()) as LluApiPayload & { error?: string };
       if (!response.ok) {
-        throw new Error(data.error || 'Přihlášení do LibreLinkUP selhalo.');
+        throw new Error(data.error || 'Přihlášení do LibreLinkUp selhalo.');
       }
       updateConfig({ region });
       applyLluPayload(data);
@@ -623,10 +623,10 @@ export default function App() {
           >
             <img
               src="/assets/aistudio/LibreBar11_f499fedd.png"
-              alt="LibreBar 11"
+              alt="LibreBar11"
               className="w-7 h-7 rounded-md shrink-0"
             />
-            <span>LibreBar 11</span>
+            <span>LibreBar11</span>
           </button>
 
           <nav className="flex items-center gap-6 overflow-x-auto" aria-label="Hlavní navigace">
@@ -664,7 +664,7 @@ export default function App() {
                 onClick={() => setConnectModalOpen(true)}
                 className="px-4 py-2 text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Připojit LibreLinkUP
+                Připojit LibreLinkUp
               </button>
             )}
           </div>
@@ -1050,7 +1050,7 @@ export default function App() {
 
       <footer className="border-t border-slate-200 bg-white mt-auto">
         <div className="max-w-[1200px] mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-          <span>LibreBar 11 · Nástroj pro čtení dat ze senzoru FreeStyle Libre 2+ přes LibreLinkUP</span>
+          <span>LibreBar11 · Nástroj pro čtení dat ze senzoru FreeStyle Libre 2+ přes LibreLinkUp</span>
           <span>Informativní zobrazení — nenahrazuje oficiální medicínské měření a alarmy v telefonu</span>
         </div>
       </footer>

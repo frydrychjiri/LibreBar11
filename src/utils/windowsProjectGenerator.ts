@@ -72,8 +72,8 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Nullable>enable</Nullable>
     <AssemblyName>LibreBar11</AssemblyName>
     <RootNamespace>LibreBar11</RootNamespace>
-    <Product>LibreBar 11</Product>
-    <AssemblyTitle>LibreBar 11</AssemblyTitle>
+    <Product>LibreBar11</Product>
+    <AssemblyTitle>LibreBar11</AssemblyTitle>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <PublishSingleFile>true</PublishSingleFile>
@@ -83,10 +83,10 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
     <Authors>Jiří Frydrych</Authors>
-    <Company>LibreBar 11</Company>
-    <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre (LibreLinkUP) and Dexcom (Share)</Description>
+    <Company>LibreBar11</Company>
+    <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre (LibreLinkUp) and Dexcom (Share)</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.28-beta</Version>
+    <Version>1.3.29</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -98,7 +98,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.28.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.29.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -2218,7 +2218,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.28-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.29");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -2226,7 +2226,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateDownloadHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.28-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.29");
             return client;
         }
 
@@ -5030,7 +5030,7 @@ namespace LibreBar11.Services
         MouseLeftButtonUp="OnWidgetClick">
     <Window.ContextMenu>
         <ContextMenu>
-            <MenuItem x:Name="MenuOpenData" Header="Otevřít LibreBar 11" Click="OnMenuOpenData"/>
+            <MenuItem x:Name="MenuOpenData" Header="Otevřít LibreBar11" Click="OnMenuOpenData"/>
             <MenuItem x:Name="MenuAckAlarm" Header="Odložit alarm" Click="OnMenuAckAlarm"/>
             <MenuItem x:Name="MenuSettings" Header="Nastavení" Click="OnMenuOpenSettings"/>
             <Separator/>
@@ -5606,7 +5606,7 @@ namespace LibreBar11.Views
                 </Button>
 
                 <Button Click="OnOpenDashboardClick" Style="{StaticResource MenuBtn}">
-                    <TextBlock x:Name="OpenAppTitleText" Text="Otevřít LibreBar 11" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="OpenAppTitleText" Text="Otevřít LibreBar11" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
                 </Button>
             </StackPanel>
         </Border>
@@ -5724,7 +5724,7 @@ namespace LibreBar11.Views
   const disclaimerDialogXaml = `<Window x:Class="LibreBar11.Views.DisclaimerDialogWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="LibreBar 11"
+        Title="LibreBar11"
         Width="500"
         SizeToContent="Height"
         WindowStyle="None"
@@ -6011,7 +6011,7 @@ namespace LibreBar11.Views
   const startupSplashXaml = `<Window x:Class="LibreBar11.Views.StartupSplashWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="LibreBar 11"
+        Title="LibreBar11"
         SizeToContent="WidthAndHeight"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -6046,7 +6046,7 @@ namespace LibreBar11.Views
                        VerticalAlignment="Center"
                        Margin="0,0,10,0"/>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="LibreBar 11"
+                    <TextBlock Text="LibreBar11"
                                FontSize="12"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource SplashTextBrush}"/>
@@ -6113,7 +6113,7 @@ namespace LibreBar11.Views
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
-        Title="LibreBar 11"
+        Title="LibreBar11"
         Width="632" Height="648"
         WindowStartupLocation="Manual"
         Left="-10000"
@@ -6600,7 +6600,7 @@ namespace LibreBar11.Views
 
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Image Source="pack://application:,,,/app.ico" Width="20" Height="20" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                        <TextBlock Text="LibreBar 11" FontSize="{DynamicResource FsHeaderBrand}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <TextBlock Text="LibreBar11" FontSize="{DynamicResource FsHeaderBrand}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                         <TextBlock x:Name="HeaderSourceText" Text="" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="7,1,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
                     </StackPanel>
 
@@ -6681,7 +6681,7 @@ namespace LibreBar11.Views
 
                         <Border Grid.Column="2" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1,0,0,0" Padding="12,0,10,0">
                             <StackPanel>
-                                <TextBlock x:Name="KpiTirTitleText" Text="Čas v rozmezí (12 h)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="KpiTirTitleText" Text="Čas v rozmezí (12 h)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock x:Name="KpiTirText" Text="--" FontSize="{DynamicResource FsKpiTir}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0"/>
                                 <TextBlock x:Name="KpiTirSubText" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap"><Run Text="↓ " Foreground="#10B981" FontWeight="Bold"/><Run x:Name="KpiTirLowPctRun" Text="--"/><Run Text=" · "/><Run Text="↑ " Foreground="#F59E0B" FontWeight="Bold"/><Run x:Name="KpiTirHighPctRun" Text="--"/></TextBlock>
                             </StackPanel>
@@ -6696,7 +6696,7 @@ namespace LibreBar11.Views
                                 </StackPanel>
                                 <Grid x:Name="ProfileSwitcherPanel" Visibility="Collapsed" VerticalAlignment="Center">
                                     <Border Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="4">
-                                        <UniformGrid x:Name="ProfileSwitcherGrid" Rows="1"/>
+                                        <Grid x:Name="ProfileSwitcherGrid"/>
                                     </Border>
                                 </Grid>
                             </Grid>
@@ -6716,7 +6716,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.28-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.29" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -6848,18 +6848,18 @@ namespace LibreBar11.Views
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock x:Name="LblEmailText" Text="E-mail LibreLinkUP" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                                        <TextBox x:Name="EmailBox" Style="{StaticResource Win11TextBox}"/>
+                                        <TextBlock x:Name="LblEmailText" Text="E-mail LibreLinkUp" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                                        <TextBox x:Name="EmailBox" Style="{StaticResource Win11TextBox}" KeyDown="OnInlineLoginKeyDown"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
                                         <TextBlock x:Name="LblPasswordText" Text="Heslo" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                                        <PasswordBox x:Name="PasswordBox" Style="{StaticResource Win11PasswordBox}"/>
+                                        <PasswordBox x:Name="PasswordBox" Style="{StaticResource Win11PasswordBox}" KeyDown="OnInlineLoginKeyDown"/>
                                     </StackPanel>
                                 </Grid>
                                 <StackPanel x:Name="InlineCustomNamePanel" Visibility="Collapsed" Margin="0,0,0,8">
                                     <TextBlock x:Name="InlineLblCustomNameText" Text="Vlastní název osoby" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                                     <Grid>
-                                        <TextBox x:Name="InlineCustomNameBox" Style="{StaticResource Win11TextBox}" TextChanged="OnInlineCustomNameChanged"/>
+                                        <TextBox x:Name="InlineCustomNameBox" Style="{StaticResource Win11TextBox}" TextChanged="OnInlineCustomNameChanged" GotFocus="OnInlineCustomNameFocusChanged" LostFocus="OnInlineCustomNameFocusChanged" KeyDown="OnInlineLoginKeyDown"/>
                                         <TextBlock x:Name="InlineCustomNamePlaceholder" Text="" IsHitTestVisible="False" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.65" VerticalAlignment="Center" Margin="11,0,10,0"/>
                                     </Grid>
                                 </StackPanel>
@@ -7362,9 +7362,9 @@ namespace LibreBar11.Views
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar 11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.28-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.29" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -7389,7 +7389,7 @@ namespace LibreBar11.Views
                             <TextBlock x:Name="AboutHelpTitleText" Text="Nápověda a tipy" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                         </Expander.Header>
                         <StackPanel>
-                            <TextBlock x:Name="HelpFeaturesTitleText" Text="Chytré funkce LibreBar 11:" FontSize="{DynamicResource FsBody}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="HelpFeaturesTitleText" Text="Chytré funkce LibreBar11:" FontSize="{DynamicResource FsBody}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                             <ItemsControl x:Name="HelpFeaturesList" Margin="0,4,0,0">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -7512,7 +7512,7 @@ namespace LibreBar11.Views
                     <StackPanel x:Name="WizStep1Panel" Visibility="Visible">
                         <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="18,16" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock x:Name="WizStep1TitleText" Text="Vítejte v LibreBar 11" FontSize="{DynamicResource FsWizWelcomeTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="WizStep1TitleText" Text="Vítejte v LibreBar11" FontSize="{DynamicResource FsWizWelcomeTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
                                 <TextBlock x:Name="WizStep1SubText" Text="Nejprve vyberte jazyk, vzhled lišty, jednotky a zda se má aplikace spouštět s Windows." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,16" TextWrapping="Wrap"/>
 
                                 <TextBlock x:Name="WizLblLanguageText" Text="Jazyk aplikace" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
@@ -7566,61 +7566,65 @@ namespace LibreBar11.Views
                     <StackPanel x:Name="WizStep2Panel" Visibility="Collapsed">
                         <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="18,16" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock x:Name="WizStep2TitleText" Text="Připojení k LibreLinkUP" FontSize="{DynamicResource FsWizStepTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="WizStep2TitleText" Text="Připojení k LibreLinkUp" FontSize="{DynamicResource FsWizStepTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
 
-                                <TextBlock x:Name="WizLblProviderText" Text="Služba" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,4" TextWrapping="Wrap"/>
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="8"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Button x:Name="WizProviderLluBtn" Grid.Column="0" Content="FreeStyle Libre (LibreLinkUp)" Click="OnWizProviderLluClick" Style="{StaticResource Win11Button}" Padding="10,7" HorizontalContentAlignment="Center"/>
-                                    <Button x:Name="WizProviderDexcomBtn" Grid.Column="2" Content="Dexcom" Click="OnWizProviderDexcomClick" Style="{StaticResource Win11Button}" Padding="10,7" HorizontalContentAlignment="Center"/>
-                                </Grid>
-
-                                <TextBlock x:Name="WizStep2SubText" Text="Zadejte přihlašovací údaje účtu sledujícího (LibreLinkUp). Jeden účet sledujícího může zobrazovat i více sledovaných osob najednou." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
-
-                                <TextBlock x:Name="WizLblEmailText" Text="E-mail LibreLinkUP" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                <TextBox x:Name="WizEmailBox" Style="{StaticResource Win11TextBox}" Margin="0,0,0,10"/>
-
-                                <TextBlock x:Name="WizLblPasswordText" Text="Heslo" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                <PasswordBox x:Name="WizPasswordBox" Style="{StaticResource Win11PasswordBox}" Margin="0,0,0,10"/>
-
-                                <StackPanel x:Name="WizCustomNamePanel" Visibility="Collapsed" Margin="0,0,0,10">
-                                    <TextBlock x:Name="WizLblCustomNameText" Text="Vlastní název osoby" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                    <Grid>
-                                        <TextBox x:Name="WizCustomNameBox" Style="{StaticResource Win11TextBox}" TextChanged="OnWizCustomNameChanged"/>
-                                        <TextBlock x:Name="WizCustomNamePlaceholder" Text="" IsHitTestVisible="False" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.65" VerticalAlignment="Center" Margin="11,0,10,0"/>
-                                    </Grid>
-                                </StackPanel>
-
-                                <TextBlock x:Name="WizLblRegionText" Text="Region" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                <ComboBox x:Name="WizRegionCombo" Style="{StaticResource Win11ComboBox}">
-                                    <ComboBoxItem Tag="auto" Content="Automaticky (doporučeno)"/>
-                                    <ComboBoxItem Tag="eu" Content="eu"/>
-                                    <ComboBoxItem Tag="eu2" Content="eu2"/>
-                                    <ComboBoxItem Tag="de" Content="de"/>
-                                    <ComboBoxItem Tag="us" Content="us"/>
-                                </ComboBox>
-                                <TextBlock x:Name="WizRegionNoteText" Text="" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
-                                <Border x:Name="WizDexcomDisclaimersPanel" Visibility="Collapsed" Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,8,0,0">
-                                    <StackPanel>
-                                        <TextBlock x:Name="WizDexcomDisclaimerOneText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                                        <TextBlock x:Name="WizDexcomDisclaimerPredText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                </Border>
-
-                                <TextBlock x:Name="WizErrorText" Text="" FontSize="{DynamicResource FsBody}" Foreground="#F43F5E" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
-
-                                <StackPanel x:Name="WizDiscoveredHost" Visibility="Collapsed" Margin="0,12,0,0">
+                                <StackPanel x:Name="WizDiscoveredHost" Visibility="Collapsed" Margin="0,10,0,0">
                                     <Border Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8">
                                         <StackPanel>
                                             <TextBlock x:Name="WizDiscoveredTitleText" Text="" FontSize="{DynamicResource FsBody}" FontWeight="SemiBold" Foreground="#10B981" Margin="0,0,0,6"/>
                                             <StackPanel x:Name="WizDiscoveredProfilesPanel"/>
-                                            <Button x:Name="WizAddAnotherAccountBtn" Content="+ Přidat další účet" Click="OnWizAddAnotherAccountClick" Style="{StaticResource Win11Button}" Padding="10,6" HorizontalAlignment="Left" Margin="0,6,0,0"/>
                                         </StackPanel>
                                     </Border>
+                                    <Button x:Name="WizAddAnotherAccountBtn" Content="+ Přidat další účet" Click="OnWizAddAnotherAccountClick" Style="{StaticResource Win11Button}" Padding="10,6" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                                </StackPanel>
+
+                                <Border x:Name="WizNewAccountDivider" Height="1" Background="{DynamicResource BorderSubtleBrush}" Margin="0,12,0,12" Visibility="Collapsed"/>
+
+                                <StackPanel x:Name="WizNewAccountFormPanel">
+                                    <TextBlock x:Name="WizLblProviderText" Text="Služba" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,4" TextWrapping="Wrap"/>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="8"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="WizProviderLluBtn" Grid.Column="0" Content="FreeStyle Libre (LibreLinkUp)" Click="OnWizProviderLluClick" Style="{StaticResource Win11Button}" Padding="10,7" HorizontalContentAlignment="Center"/>
+                                        <Button x:Name="WizProviderDexcomBtn" Grid.Column="2" Content="Dexcom" Click="OnWizProviderDexcomClick" Style="{StaticResource Win11Button}" Padding="10,7" HorizontalContentAlignment="Center"/>
+                                    </Grid>
+
+                                    <TextBlock x:Name="WizStep2SubText" Text="Zadejte přihlašovací údaje účtu sledujícího (LibreLinkUp). Jeden účet sledujícího může zobrazovat i více sledovaných osob najednou." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,12" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
+
+                                    <TextBlock x:Name="WizLblEmailText" Text="E-mail LibreLinkUp" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                    <TextBox x:Name="WizEmailBox" Style="{StaticResource Win11TextBox}" Margin="0,0,0,10" TextChanged="OnWizCredsChanged" KeyDown="OnWizLoginKeyDown"/>
+
+                                    <TextBlock x:Name="WizLblPasswordText" Text="Heslo" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                    <PasswordBox x:Name="WizPasswordBox" Style="{StaticResource Win11PasswordBox}" Margin="0,0,0,10" PasswordChanged="OnWizCredsChanged" KeyDown="OnWizLoginKeyDown"/>
+
+                                    <StackPanel x:Name="WizCustomNamePanel" Visibility="Collapsed" Margin="0,0,0,10">
+                                        <TextBlock x:Name="WizLblCustomNameText" Text="Vlastní název osoby" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                        <Grid>
+                                            <TextBox x:Name="WizCustomNameBox" Style="{StaticResource Win11TextBox}" TextChanged="OnWizCustomNameChanged" GotFocus="OnWizCustomNameFocusChanged" LostFocus="OnWizCustomNameFocusChanged" KeyDown="OnWizLoginKeyDown"/>
+                                            <TextBlock x:Name="WizCustomNamePlaceholder" Text="" IsHitTestVisible="False" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.65" VerticalAlignment="Center" Margin="11,0,10,0"/>
+                                        </Grid>
+                                    </StackPanel>
+
+                                    <TextBlock x:Name="WizLblRegionText" Text="Region" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                    <ComboBox x:Name="WizRegionCombo" Style="{StaticResource Win11ComboBox}">
+                                        <ComboBoxItem Tag="auto" Content="Automaticky (doporučeno)"/>
+                                        <ComboBoxItem Tag="eu" Content="eu"/>
+                                        <ComboBoxItem Tag="eu2" Content="eu2"/>
+                                        <ComboBoxItem Tag="de" Content="de"/>
+                                        <ComboBoxItem Tag="us" Content="us"/>
+                                    </ComboBox>
+                                    <TextBlock x:Name="WizRegionNoteText" Text="" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
+                                    <Border x:Name="WizDexcomDisclaimersPanel" Visibility="Collapsed" Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,8,0,0">
+                                        <StackPanel>
+                                            <TextBlock x:Name="WizDexcomDisclaimerOneText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                            <TextBlock x:Name="WizDexcomDisclaimerPredText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <TextBlock x:Name="WizErrorText" Text="" FontSize="{DynamicResource FsBody}" Foreground="#F43F5E" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -7637,9 +7641,7 @@ namespace LibreBar11.Views
                     <StackPanel x:Name="WizStep3Panel" Visibility="Collapsed">
                         <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="20,18" Margin="0,0,0,14">
                             <StackPanel>
-                                <Border Background="#1A10B981" BorderBrush="#4D10B981" BorderThickness="1" CornerRadius="8" Padding="12,8" HorizontalAlignment="Left" Margin="0,0,0,12">
-                                    <TextBlock x:Name="WizStep3ReadingText" Text="✓ 6.4 mmol/l →" FontSize="{DynamicResource FsSection}" FontWeight="Bold" Foreground="#10B981"/>
-                                </Border>
+                                <WrapPanel x:Name="WizStep3ReadingsPanel" Margin="0,0,0,8"/>
                                 <TextBlock x:Name="WizStep3TitleText" Text="Skvělé! Glykémii už vidíte na liště" FontSize="{DynamicResource FsWizWelcomeTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
                                 <TextBlock x:Name="WizStep3SubText" Text="Aplikace již běží na hlavní liště Windows 11. Chcete si nyní ve 4 krátkých krocích projít vlastnosti widgetu, alarmy, prediktivní alarmy a graf, nebo ji začít rovnou používat?" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,4" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
                             </StackPanel>
@@ -7734,6 +7736,21 @@ namespace LibreBar11.Views
                                 <CheckBox x:Name="WizShowUnitCheck" Content="Zobrazovat jednotku (mmol/l)" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizLiveWidgetChanged" Unchecked="OnWizLiveWidgetChanged" Margin="0,2,0,5"/>
                                 <CheckBox x:Name="WizShowAgeCheck" Content="Zobrazovat stáří hodnoty" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizLiveWidgetChanged" Unchecked="OnWizLiveWidgetChanged" Margin="0,0,0,5"/>
                                 <CheckBox x:Name="WizEnableStaleGrayCheck" Content="Zešednout text při staré hodnotě" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizLiveWidgetChanged" Unchecked="OnWizLiveWidgetChanged"/>
+                                <StackPanel x:Name="WizStaleMinutesPanel" Margin="20,6,0,2">
+                                    <TextBlock x:Name="WizLblStaleMinText" Text="Zešednutí starých dat po (min)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                    <Grid Height="34" Width="168" HorizontalAlignment="Left">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="34"/>
+                                            <ColumnDefinition Width="6"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="6"/>
+                                            <ColumnDefinition Width="34"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="WizStaleDecBtn" Grid.Column="0" Content="−" Click="OnWizStaleMinDecClick" Style="{StaticResource Win11Button}" Padding="0" Height="34"/>
+                                        <TextBox x:Name="WizStaleMinutesBox" Grid.Column="2" Style="{StaticResource Win11TextBox}" TextAlignment="Center" Padding="4,0" TextChanged="OnWizLiveStaleMinutesChanged"/>
+                                        <Button x:Name="WizStaleIncBtn" Grid.Column="4" Content="+" Click="OnWizStaleMinIncClick" Style="{StaticResource Win11Button}" Padding="0" Height="34"/>
+                                    </Grid>
+                                </StackPanel>
                                 <TextBlock x:Name="WizStaleGrayNoteText" Text="" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="20,4,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
                                 <Border Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,10,0,0">
                                     <StackPanel>
@@ -7859,7 +7876,7 @@ namespace LibreBar11.Views
                                     <TextBlock x:Name="WizStep6TitleText" Text="Krok 3/4 · Prediktivní alarmy" FontSize="{DynamicResource FsWizStepTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                                     <Button x:Name="WizHelpPredictiveAlarmsBtn" Content="?" Click="OnWizHelpPredictiveAlarmsClick" Style="{StaticResource Win11HelpCircleButton}" Margin="8,0,0,0"/>
                                 </StackPanel>
-                                <TextBlock x:Name="WizStep6SubText" Text="LibreBar 11 dokáže z aktuálního trendu odhadnout blížící se překročení hranice ještě předtím, než k němu dojde. Zvolte, zda chcete predikci v grafu a předběžná upozornění používat, a nastavte jejich předstih." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,14" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
+                                <TextBlock x:Name="WizStep6SubText" Text="LibreBar11 dokáže z aktuálního trendu odhadnout blížící se překročení hranice ještě předtím, než k němu dojde. Zvolte, zda chcete predikci v grafu a předběžná upozornění používat, a nastavte jejich předstih." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,14" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
 
                                 <CheckBox x:Name="WizPredictiveAlarmsCheck" Content="Používat prediktivní alarmy" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,10" Checked="OnWizPredictiveChanged" Unchecked="OnWizPredictiveChanged"/>
 
@@ -8001,7 +8018,7 @@ namespace LibreBar11.Views
                         BorderThickness="1" CornerRadius="10" Padding="18,16"
                         MouseLeftButtonDown="OnExitOverlayCardClick">
                     <StackPanel>
-                        <TextBlock x:Name="ExitConfirmTitleText" Text="Ukončit LibreBar 11?" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="ExitConfirmTitleText" Text="Ukončit LibreBar11?" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
                         <TextBlock x:Name="ExitConfirmBodyText" Text="Aplikace přestane zobrazovat glykémii na hlavní liště i v oznamovací oblasti. Opravdu ji chcete ukončit?" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}" Margin="0,8,0,14"/>
                         <UniformGrid Columns="2">
                             <Button x:Name="ExitConfirmNoBtn" Content="Zůstat" Click="OnExitConfirmNoClick" Style="{StaticResource Win11Button}" Padding="12,8" Margin="0,0,5,0"/>
@@ -8019,7 +8036,7 @@ namespace LibreBar11.Views
                         MouseLeftButtonDown="OnExitOverlayCardClick">
                     <StackPanel>
                         <TextBlock x:Name="LogoutConfirmTitleText" Text="Odhlásit se z účtu" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="LogoutConfirmBody1Text" Text="Opravdu se chcete odhlásit ze svého účtu LibreLinkUP?" FontSize="{DynamicResource FsControl}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}" Margin="0,10,0,6"/>
+                        <TextBlock x:Name="LogoutConfirmBody1Text" Text="Opravdu se chcete odhlásit ze svého účtu LibreLinkUp?" FontSize="{DynamicResource FsControl}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}" Margin="0,10,0,6"/>
                         <TextBlock x:Name="LogoutConfirmBody2Text" Text="Uložené přihlašovací údaje budou odstraněny, ale vaše nastavení vzhledu a alarmů zůstane zachováno." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}" Margin="0,0,0,16"/>
                         <UniformGrid Columns="2">
                             <Button x:Name="LogoutConfirmCancelBtn" Content="Zrušit" Click="OnLogoutConfirmCancelClick" Style="{StaticResource Win11Button}" Padding="12,8" Margin="0,0,5,0"/>
@@ -8037,7 +8054,7 @@ namespace LibreBar11.Views
                         MouseLeftButtonDown="OnExitOverlayCardClick">
                     <StackPanel>
                         <TextBlock x:Name="ClearDataConfirmTitleText" Text="Vymazat data aplikace" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="ClearDataConfirmBody1Text" Text="Opravdu chcete vymazat všechna uložená data aplikace LibreBar 11?" FontSize="{DynamicResource FsControl}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}" Margin="0,10,0,6"/>
+                        <TextBlock x:Name="ClearDataConfirmBody1Text" Text="Opravdu chcete vymazat všechna uložená data aplikace LibreBar11?" FontSize="{DynamicResource FsControl}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}" Margin="0,10,0,6"/>
                         <TextBlock x:Name="ClearDataConfirmBody2Text" Text="" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}" Margin="0,0,0,16"/>
                         <Button x:Name="ClearDataConfirmYesBtn" Content="Vymazat data a ukončit" Click="OnClearDataConfirmYesClick" Style="{StaticResource Win11DangerButton}" Padding="14,9" Margin="0,0,0,8" HorizontalAlignment="Stretch"/>
                         <UniformGrid Columns="2">
@@ -8068,16 +8085,16 @@ namespace LibreBar11.Views
                         </Grid>
                         <TextBlock x:Name="AddAccountHintText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}" Margin="0,0,0,10"/>
 
-                        <TextBlock x:Name="AddAccountLblEmailText" Text="E-mail LibreLinkUP" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                        <TextBox x:Name="AddAccountEmailBox" Style="{StaticResource Win11TextBox}" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="AddAccountLblEmailText" Text="E-mail LibreLinkUp" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                        <TextBox x:Name="AddAccountEmailBox" Style="{StaticResource Win11TextBox}" Margin="0,0,0,8" KeyDown="OnAddAccountLoginKeyDown"/>
 
                         <TextBlock x:Name="AddAccountLblPasswordText" Text="Heslo" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
-                        <PasswordBox x:Name="AddAccountPasswordBox" Style="{StaticResource Win11PasswordBox}" Margin="0,0,0,8"/>
+                        <PasswordBox x:Name="AddAccountPasswordBox" Style="{StaticResource Win11PasswordBox}" Margin="0,0,0,8" KeyDown="OnAddAccountLoginKeyDown"/>
 
                         <StackPanel x:Name="AddAccountCustomNamePanel" Visibility="Collapsed" Margin="0,0,0,8">
                             <TextBlock x:Name="AddAccountLblCustomNameText" Text="Vlastní název osoby" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4"/>
                             <Grid>
-                                <TextBox x:Name="AddAccountCustomNameBox" Style="{StaticResource Win11TextBox}" TextChanged="OnAddAccountCustomNameChanged"/>
+                                <TextBox x:Name="AddAccountCustomNameBox" Style="{StaticResource Win11TextBox}" TextChanged="OnAddAccountCustomNameChanged" GotFocus="OnAddAccountCustomNameFocusChanged" LostFocus="OnAddAccountCustomNameFocusChanged" KeyDown="OnAddAccountLoginKeyDown"/>
                                 <TextBlock x:Name="AddAccountCustomNamePlaceholder" Text="" IsHitTestVisible="False" FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.65" VerticalAlignment="Center" Margin="11,0,10,0"/>
                             </Grid>
                         </StackPanel>
@@ -8180,7 +8197,7 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.28-beta";
+        public const string AppVersionLabel = "v1.3.29";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion)
@@ -8294,6 +8311,7 @@ namespace LibreBar11.Views
         private bool _lastRenderedStale;
         private bool _lastIsFetchError;
         private bool _wizardAddAccountMode;
+        private bool _wizardHasPendingNameEdit;
         private bool _isAddAccountSubmitting;
         private bool _isInlineLoginSubmitting;
         private string _pendingRemoveAccountId = string.Empty;
@@ -8701,7 +8719,7 @@ namespace LibreBar11.Views
             int pollMin = TryParseFlexibleInt(PollMinBox.Text, out int p) ? Math.Clamp(p, 1, 5) : fallback;
             int minVal = pollMin + 1;
             if (_config.HasDexcomAccounts())
-                minVal = Math.Max(minVal, 10);
+                minVal = Math.Max(minVal, 11);
             return minVal;
         }
 
@@ -8753,7 +8771,9 @@ namespace LibreBar11.Views
 
         private static void UpdatePlaceholderVisibility(TextBox box, TextBlock placeholder)
         {
-            placeholder.Visibility = string.IsNullOrEmpty(box.Text) ? Visibility.Visible : Visibility.Collapsed;
+            placeholder.Visibility = (string.IsNullOrEmpty(box.Text) && !box.IsKeyboardFocused)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         }
 
         private void ApplyProviderUi(string scope, bool resetRegion = false)
@@ -9658,11 +9678,12 @@ namespace LibreBar11.Views
                 WizLblRegionText.Text = L.T("LblRegion");
                 WizRegionNoteText.Text = L.T("WizRegionNote");
                 WizAddAnotherAccountBtn.Content = L.T("WizAddAnotherAccountBtn");
-                WizContinue2Btn.Content = L.T("WizContinueBtn");
+                WizContinue2Btn.Content = _wizardHasPendingNameEdit ? L.T("WizUpdateDetailsBtn") : L.T("WizContinueBtn");
                 WizBack2Btn.Content = L.T("WizBack");
                 WizConnectBtn.Content = _isWizardConnecting ? L.T("WizConnecting") : L.T("WizStep2Btn");
                 ApplyProviderUi("wizard");
                 RebuildWizardDiscoveredProfiles();
+                UpdateWizardStep2Buttons();
                 UpdateWizardDisclaimers();
 
                 WizStep3TitleText.Text = L.T("WizStep3Title");
@@ -9700,6 +9721,7 @@ namespace LibreBar11.Views
                 WizLblRightOffsetPxText.Text = L.T("LblRightOffsetPx");
                 WizShowAgeCheck.Content = L.T("ChkShowAge");
                 WizEnableStaleGrayCheck.Content = L.T("ChkEnableStaleGray");
+                WizLblStaleMinText.Text = L.T("LblStaleMin");
                 WizStaleGrayNoteText.Text = L.T("WizStaleGrayNote");
                 WizTaskbarAlignNoteText.Text = L.T("WizTaskbarAlignNote");
                 WizOpenTaskbarSettingsBtn.Content = L.T("WizOpenTaskbarSettingsBtn");
@@ -10111,6 +10133,8 @@ namespace LibreBar11.Views
                     L.F("BtnSnoozeMinutesShort", 120));
                 StabilizeButtonWidth(InlineLoginSubmitBtn, L.T("BtnSignIn"), L.T("WizConnecting"));
                 StabilizeButtonWidth(AddAccountSubmitBtn, L.T("AddAccountModalBtn"), L.T("WizConnecting"));
+                StabilizeButtonWidth(WizConnectBtn, L.T("WizStep2Btn"), L.T("WizConnecting"));
+                StabilizeButtonWidth(WizContinue2Btn, L.T("WizContinueBtn"), L.T("WizUpdateDetailsBtn"));
             }
             catch { }
         }
@@ -10296,6 +10320,8 @@ namespace LibreBar11.Views
             CloseWizHelp();
             SetWizardActive(true);
             _isWizardConnecting = false;
+            _wizardAddAccountMode = false;
+            _wizardHasPendingNameEdit = false;
             SetWhatsNewPending(false);
             HeaderTabsBorder.Visibility = Visibility.Collapsed;
             WizardHeaderBadge.Visibility = Visibility.Visible;
@@ -10350,7 +10376,24 @@ namespace LibreBar11.Views
             WizStep7Panel.Visibility = _wizardStep == 7 ? Visibility.Visible : Visibility.Collapsed;
             WizStep8Panel.Visibility = _wizardStep == 8 ? Visibility.Visible : Visibility.Collapsed;
             if (_wizardStep == 2)
+            {
                 RebuildWizardDiscoveredProfiles();
+                UpdateWizardStep2Buttons();
+            }
+            if (_wizardStep == 3)
+                PopulateWizardStep3Readings();
+            if (_wizardStep == 4)
+            {
+                int minStale = GetWizMinStaleMinutes();
+                if (TryParseFlexibleInt(WizStaleMinutesBox.Text, out int curWizStale) && curWizStale < minStale)
+                {
+                    bool prevInit = _isInitializing;
+                    _isInitializing = true;
+                    WizStaleMinutesBox.Text = minStale.ToString(CultureInfo.InvariantCulture);
+                    _isInitializing = prevInit;
+                }
+                SyncWizardStaleControls();
+            }
             if (_wizardStep == 5 || _wizardStep == 6)
                 UpdateWizardDisclaimers();
             WizardPanel.ScrollToTop();
@@ -10360,45 +10403,109 @@ namespace LibreBar11.Views
                 WizardAlarmDemoStopped?.Invoke();
         }
 
+        private void PopulateWizardStep3Readings()
+        {
+            WizStep3ReadingsPanel.Children.Clear();
+            var profiles = _config.Profiles ?? new List<GlucoseProfile>();
+            if (profiles.Count == 0)
+            {
+                string fallback = !string.IsNullOrEmpty(_lastWizardPreviewText) ? $"✓ {_lastWizardPreviewText}" : L.T("BadgeConnected");
+                WizStep3ReadingsPanel.Children.Add(BuildWizardReadingBadge(fallback));
+                return;
+            }
+
+            bool showNames = profiles.Count >= 2;
+            bool addedAny = false;
+            foreach (var prof in profiles)
+            {
+                var acc = _config.GetAccountForProfile(prof);
+                var sum = _profileSummaries.FirstOrDefault(s => string.Equals(s.ProfileId, prof.ProfileId, StringComparison.OrdinalIgnoreCase));
+                string valText = (sum != null && !string.IsNullOrWhiteSpace(sum.ValueText) && sum.ValueText != "--")
+                    ? sum.ValueText
+                    : (profiles.Count == 1 && !string.IsNullOrEmpty(_lastWizardPreviewText) ? _lastWizardPreviewText : L.T("BadgeConnected"));
+                string badgeText = showNames
+                    ? $"✓ {prof.GetDisplayName(acc?.Username)}: {valText}"
+                    : $"✓ {valText}";
+                WizStep3ReadingsPanel.Children.Add(BuildWizardReadingBadge(badgeText));
+                addedAny = true;
+            }
+            if (!addedAny)
+                WizStep3ReadingsPanel.Children.Add(BuildWizardReadingBadge(L.T("BadgeConnected")));
+        }
+
+        private static Border BuildWizardReadingBadge(string text)
+        {
+            var tb = new TextBlock
+            {
+                Text = text,
+                FontWeight = FontWeights.Bold,
+                Foreground = Freeze(Color.FromRgb(0x10, 0xB9, 0x81)),
+                TextWrapping = TextWrapping.Wrap
+            };
+            tb.SetResourceReference(TextBlock.FontSizeProperty, "FsSection");
+            return new Border
+            {
+                Background = Freeze(Color.FromArgb(0x1A, 0x10, 0xB9, 0x81)),
+                BorderBrush = Freeze(Color.FromArgb(0x4D, 0x10, 0xB9, 0x81)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 8, 12, 8),
+                Margin = new Thickness(0, 0, 8, 6),
+                Child = tb
+            };
+        }
+
+        private void UpdateWizardStep2Buttons()
+        {
+            bool hasProfiles = _config.Profiles != null && _config.Profiles.Count > 0;
+            bool showForm = !hasProfiles || _wizardAddAccountMode;
+            WizNewAccountDivider.Visibility = (hasProfiles && _wizardAddAccountMode) ? Visibility.Visible : Visibility.Collapsed;
+            WizNewAccountFormPanel.Visibility = showForm ? Visibility.Visible : Visibility.Collapsed;
+            WizAddAnotherAccountBtn.Visibility = (hasProfiles && !_wizardAddAccountMode) ? Visibility.Visible : Visibility.Collapsed;
+            WizConnectBtn.Visibility = showForm ? Visibility.Visible : Visibility.Collapsed;
+            WizContinue2Btn.Visibility = hasProfiles ? Visibility.Visible : Visibility.Collapsed;
+            WizContinue2Btn.Content = _wizardHasPendingNameEdit ? L.T("WizUpdateDetailsBtn") : L.T("WizContinueBtn");
+
+            if (_isWizardConnecting)
+            {
+                WizConnectBtn.IsEnabled = false;
+                WizConnectBtn.Content = L.T("WizConnecting");
+            }
+            else if (_wizardAddAccountMode)
+            {
+                bool ready = !string.IsNullOrWhiteSpace(WizEmailBox.Text) && !string.IsNullOrEmpty(WizPasswordBox.Password);
+                WizConnectBtn.IsEnabled = ready;
+                WizConnectBtn.Content = L.T("WizStep2Btn");
+            }
+            else
+            {
+                WizConnectBtn.IsEnabled = true;
+                WizConnectBtn.Content = L.T("WizStep2Btn");
+            }
+        }
+
         public void NotifyWizardConnectResult(bool success, string? errorMessage, string? previewReadingText)
         {
             _isWizardConnecting = false;
-            WizConnectBtn.IsEnabled = true;
-            WizConnectBtn.Content = L.T("WizStep2Btn");
 
             if (success)
             {
                 _wizardAddAccountMode = false;
                 WizErrorText.Visibility = Visibility.Collapsed;
                 if (!string.IsNullOrEmpty(previewReadingText))
-                {
                     _lastWizardPreviewText = previewReadingText;
-                    WizStep3ReadingText.Text = $"✓ {previewReadingText}";
-                }
-                else
-                {
-                    WizStep3ReadingText.Text = L.T("BadgeConnected");
-                }
                 _savedSnapshot.CopyFrom(_config);
                 LoadFromConfig();
                 RebuildWizardDiscoveredProfiles();
+                PopulateWizardStep3Readings();
+                UpdateWizardStep2Buttons();
                 UpdateWizardDisclaimers();
-                if (_config.Profiles.Count <= 1 && _config.Accounts.Count <= 1)
-                {
-                    // Still allow user to inspect/rename discovered person or add another account right inside Step 2
-                    WizContinue2Btn.Visibility = Visibility.Visible;
-                    WizDiscoveredHost.Visibility = Visibility.Visible;
-                }
-                else
-                {
-                    WizContinue2Btn.Visibility = Visibility.Visible;
-                    WizDiscoveredHost.Visibility = Visibility.Visible;
-                }
             }
             else
             {
                 WizErrorText.Text = string.IsNullOrWhiteSpace(errorMessage) ? L.T("ConnErrShort") : errorMessage;
                 WizErrorText.Visibility = Visibility.Visible;
+                UpdateWizardStep2Buttons();
             }
         }
 
@@ -10470,6 +10577,24 @@ namespace LibreBar11.Views
             ShowSettingsTab();
         }
 
+        public void RefreshAfterAccountsChanged()
+        {
+            _savedSnapshot.CopyFrom(_config);
+            LoadFromConfig();
+            UpdateTrendArrowModeControls();
+            RebuildSettingsAccountsAndProfiles();
+            RebuildProfileSwitcher();
+            UpdateSharedThresholdsNotes();
+            UpdateWizardDisclaimers();
+            if (_isWizardActive)
+            {
+                RebuildWizardDiscoveredProfiles();
+                UpdateWizardStep2Buttons();
+                if (_wizardStep == 3)
+                    PopulateWizardStep3Readings();
+            }
+        }
+
         public void UpdateProfilesUi(IReadOnlyList<ProfileUiSummary> summaries)
         {
             _profileSummaries.Clear();
@@ -10478,6 +10603,8 @@ namespace LibreBar11.Views
             RebuildProfileSwitcher();
             UpdateSharedThresholdsNotes();
             UpdateWizardDisclaimers();
+            if (_isWizardActive && _wizardStep == 3)
+                PopulateWizardStep3Readings();
             if (!_suppressProfileUiRebuild)
                 RebuildSettingsAccountsAndProfiles();
         }
@@ -10524,13 +10651,28 @@ namespace LibreBar11.Views
             if (!showMulti) return;
 
             ProfileSwitcherGrid.Children.Clear();
+            ProfileSwitcherGrid.RowDefinitions.Clear();
+            ProfileSwitcherGrid.ColumnDefinitions.Clear();
             int count = _config.Profiles!.Count;
-            ProfileSwitcherGrid.Rows = count <= 2 ? 1 : 0;
-            ProfileSwitcherGrid.Columns = count <= 2 ? count : 2;
+            if (count == 2)
+            {
+                ProfileSwitcherGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                ProfileSwitcherGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                ProfileSwitcherGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            }
+            else
+            {
+                ProfileSwitcherGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                ProfileSwitcherGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                int rows = (int)Math.Ceiling(count / 2.0);
+                for (int r = 0; r < rows; r++)
+                    ProfileSwitcherGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            }
             string activeId = _config.ActiveProfileId;
 
-            foreach (var profile in _config.Profiles)
+            for (int idx = 0; idx < count; idx++)
             {
+                var profile = _config.Profiles[idx];
                 var acc = _config.GetAccountForProfile(profile);
                 var sum = _profileSummaries.FirstOrDefault(s => string.Equals(s.ProfileId, profile.ProfileId, StringComparison.OrdinalIgnoreCase));
                 string label = profile.GetDisplayName(acc?.Username);
@@ -10541,8 +10683,9 @@ namespace LibreBar11.Views
                 {
                     Cursor = Cursors.Hand,
                     Margin = new Thickness(2),
-                    Padding = count <= 2 ? new Thickness(8, 7, 8, 7) : new Thickness(6, 5, 6, 5),
+                    Padding = count <= 2 ? new Thickness(8, 6, 8, 6) : new Thickness(6, 5, 6, 5),
                     BorderThickness = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Left,
                     ToolTip = sum != null && !string.IsNullOrEmpty(sum.ValueText) ? $"{label} · {sum.ValueText}" : label
                 };
@@ -10588,6 +10731,23 @@ namespace LibreBar11.Views
                         return;
                     ActiveProfileSelected?.Invoke(capturedId);
                 };
+
+                if (count == 2)
+                {
+                    Grid.SetRow(btn, idx);
+                    Grid.SetColumn(btn, 0);
+                }
+                else if (count == 3 && idx == 2)
+                {
+                    Grid.SetRow(btn, 1);
+                    Grid.SetColumn(btn, 0);
+                    Grid.SetColumnSpan(btn, 2);
+                }
+                else
+                {
+                    Grid.SetRow(btn, idx / 2);
+                    Grid.SetColumn(btn, idx % 2);
+                }
                 ProfileSwitcherGrid.Children.Add(btn);
             }
         }
@@ -10723,23 +10883,40 @@ namespace LibreBar11.Views
             if (_config.Profiles == null || _config.Profiles.Count == 0)
             {
                 WizDiscoveredHost.Visibility = Visibility.Collapsed;
-                WizContinue2Btn.Visibility = Visibility.Collapsed;
+                UpdateWizardStep2Buttons();
                 return;
             }
 
             WizDiscoveredHost.Visibility = Visibility.Visible;
-            WizContinue2Btn.Visibility = Visibility.Visible;
             WizDiscoveredTitleText.Text = L.F("WizDiscoveredProfilesFmt", _config.Profiles.Count);
             WizDiscoveredProfilesPanel.Children.Clear();
 
+            var accounts = _config.Accounts ?? new List<GlucoseAccount>();
             int totalCount = _config.Profiles.Count;
-            for (int i = 0; i < totalCount; i++)
+            foreach (var acc in accounts)
             {
-                var prof = _config.Profiles[i];
-                var ownerAcc = _config.GetAccountForProfile(prof);
-                bool isDexcom = ownerAcc?.ProviderType == GlucoseProviderType.DexcomShare;
-                WizDiscoveredProfilesPanel.Children.Add(BuildProfileEditorCard(prof, ownerAcc, isDexcom, isWizard: true, globalIndex: i, totalCount: totalCount));
+                string providerLabel = acc.ProviderType == GlucoseProviderType.DexcomShare
+                    ? L.T("ProviderDexcom")
+                    : L.T("ProviderLibreLinkUp");
+                var accInfo = new TextBlock
+                {
+                    Text = $"{(string.IsNullOrWhiteSpace(acc.Username) ? providerLabel : acc.Username)} · {L.F("AccountConnectedSummaryFmt", providerLabel, string.IsNullOrWhiteSpace(acc.Region) ? "auto" : acc.Region)}",
+                    FontWeight = FontWeights.SemiBold,
+                    Margin = new Thickness(0, 2, 0, 4),
+                    TextWrapping = TextWrapping.Wrap
+                };
+                accInfo.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+                accInfo.SetResourceReference(TextBlock.FontSizeProperty, "FsCaption");
+                WizDiscoveredProfilesPanel.Children.Add(accInfo);
+
+                bool isDexcom = acc.ProviderType == GlucoseProviderType.DexcomShare;
+                foreach (var prof in _config.Profiles.Where(p => string.Equals(p.AccountId, acc.AccountId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    int globalIdx = _config.Profiles.IndexOf(prof);
+                    WizDiscoveredProfilesPanel.Children.Add(BuildProfileEditorCard(prof, acc, isDexcom, isWizard: true, globalIndex: globalIdx, totalCount: totalCount));
+                }
             }
+            UpdateWizardStep2Buttons();
         }
 
         private void MoveDraftProfile(int fromIndex, int delta)
@@ -10924,7 +11101,12 @@ namespace LibreBar11.Views
                 UpdatePlaceholderVisibility(customBox, customPlaceholder);
                 prof.CustomName = customBox.Text.Trim();
                 nameHeader.Text = prof.GetDisplayName(ownerAcc?.Username);
-                if (!isWizard)
+                if (isWizard)
+                {
+                    _wizardHasPendingNameEdit = true;
+                    UpdateWizardStep2Buttons();
+                }
+                else
                 {
                     ApplySettingsPreviewToConfig();
                     RebuildProfileSwitcher();
@@ -10932,6 +11114,7 @@ namespace LibreBar11.Views
                     SettingsLivePreviewRequested?.Invoke();
                 }
             };
+            customBox.GotFocus += (_, _) => UpdatePlaceholderVisibility(customBox, customPlaceholder);
 
             if (!isDexcom)
             {
@@ -10956,8 +11139,14 @@ namespace LibreBar11.Views
 
             customBox.LostFocus += (_, _) =>
             {
+                UpdatePlaceholderVisibility(customBox, customPlaceholder);
                 prof.CustomName = customBox.Text.Trim();
                 applyProfilePreview();
+                if (isWizard)
+                {
+                    _wizardHasPendingNameEdit = false;
+                    UpdateWizardStep2Buttons();
+                }
             };
             stack.Children.Add(customHost);
 
@@ -11156,6 +11345,9 @@ namespace LibreBar11.Views
                 WizShowUnitCheck.IsChecked = _config.ShowUnitInTaskbar;
                 WizShowAgeCheck.IsChecked = _config.ShowAgeInTaskbar;
                 WizEnableStaleGrayCheck.IsChecked = _config.EnableStaleGrayout;
+                int wizMinStale = GetWizMinStaleMinutes();
+                WizStaleMinutesBox.Text = Math.Clamp(_config.StaleMinutes, wizMinStale, 180).ToString(CultureInfo.InvariantCulture);
+                SyncWizardStaleControls();
 
                 bool useMmol = _config.Unit == GlucoseUnit.MmolL;
                 RefreshWizardThresholdInputs(useMmol);
@@ -11577,7 +11769,8 @@ namespace LibreBar11.Views
 
             if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
             {
-                WizErrorText.Text = L.T("ErrMissingCreds");
+                bool isDex = _wizardSelectedProvider == GlucoseProviderType.DexcomShare;
+                WizErrorText.Text = isDex ? L.T("ErrMissingCredsDexcom") : L.T("ErrMissingCredsLlu");
                 WizErrorText.Visibility = Visibility.Visible;
                 return;
             }
@@ -11597,6 +11790,12 @@ namespace LibreBar11.Views
             WizardConnectRequested?.Invoke(_wizardSelectedProvider, email, password, region, customName);
         }
 
+        private void OnWizCredsChanged(object sender, RoutedEventArgs e)
+        {
+            if (_wizardAddAccountMode)
+                UpdateWizardStep2Buttons();
+        }
+
         private void OnWizAddAnotherAccountClick(object sender, RoutedEventArgs e)
         {
             _wizardAddAccountMode = true;
@@ -11605,6 +11804,7 @@ namespace LibreBar11.Views
             WizCustomNameBox.Text = string.Empty;
             ApplyProviderUi("wizard", resetRegion: true);
             WizErrorText.Visibility = Visibility.Collapsed;
+            UpdateWizardStep2Buttons();
             WizEmailBox.Focus();
         }
 
@@ -11612,9 +11812,18 @@ namespace LibreBar11.Views
         {
             if (_config.Profiles == null || _config.Profiles.Count == 0)
                 return;
+            if (_wizardHasPendingNameEdit)
+            {
+                _config.Save();
+                _savedSnapshot.CopyFrom(_config);
+                _wizardHasPendingNameEdit = false;
+                UpdateHeaderPatientVisibility();
+                RebuildProfileSwitcher();
+                ProfileSettingsChanged?.Invoke();
+                UpdateWizardStep2Buttons();
+            }
             SyncWizardInputsFromConfig();
-            if (!string.IsNullOrEmpty(_lastWizardPreviewText))
-                WizStep3ReadingText.Text = $"✓ {_lastWizardPreviewText}";
+            PopulateWizardStep3Readings();
             SetWizardStep(3);
         }
 
@@ -11672,6 +11881,49 @@ namespace LibreBar11.Views
             _config.ShowUnitInTaskbar = WizShowUnitCheck.IsChecked == true;
             _config.ShowAgeInTaskbar = WizShowAgeCheck.IsChecked == true;
             _config.EnableStaleGrayout = WizEnableStaleGrayCheck.IsChecked == true;
+            int wizMinStale = GetWizMinStaleMinutes();
+            if (TryParseFlexibleInt(WizStaleMinutesBox.Text, out int wizStaleMin))
+                _config.StaleMinutes = Math.Clamp(wizStaleMin, wizMinStale, 180);
+            SyncWizardStaleControls();
+        }
+
+        private int GetWizMinStaleMinutes()
+        {
+            int fallback = Math.Clamp((int)Math.Round(_config.PollIntervalSeconds / 60.0), 1, 5);
+            int pollMin = TryParseFlexibleInt(WizPollMinBox.Text, out int p) ? Math.Clamp(p, 1, 5) : fallback;
+            int minVal = pollMin + 1;
+            if (_config.HasDexcomAccounts())
+                minVal = Math.Max(minVal, 11);
+            return minVal;
+        }
+
+        private void SyncWizardStaleControls()
+        {
+            bool enabled = WizEnableStaleGrayCheck.IsChecked == true;
+            WizStaleMinutesPanel.IsEnabled = enabled;
+            WizStaleMinutesPanel.Opacity = enabled ? 1.0 : 0.55;
+            WizStaleDecBtn.IsEnabled = enabled;
+            WizStaleMinutesBox.IsEnabled = enabled;
+            WizStaleIncBtn.IsEnabled = enabled;
+        }
+
+        private void OnWizStaleMinDecClick(object sender, RoutedEventArgs e)
+        {
+            int minStale = GetWizMinStaleMinutes();
+            StepIntTextBox(WizStaleMinutesBox, -1, minStale, 180, Math.Max(minStale, _config.StaleMinutes));
+        }
+
+        private void OnWizStaleMinIncClick(object sender, RoutedEventArgs e)
+        {
+            int minStale = GetWizMinStaleMinutes();
+            StepIntTextBox(WizStaleMinutesBox, 1, minStale, 180, Math.Max(minStale, _config.StaleMinutes));
+        }
+
+        private void OnWizLiveStaleMinutesChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_isInitializing || _wizardStep != 4) return;
+            ApplyWizStep4ToConfig();
+            WizardLivePreviewRequested?.Invoke();
         }
 
         private void OnWizLiveWidgetChanged(object sender, RoutedEventArgs e)
@@ -11828,6 +12080,8 @@ namespace LibreBar11.Views
                 _config.ChartHours = Math.Clamp(chartHrs, 1, 24);
             if (TryParseFlexibleInt(WizPollMinBox.Text, out int pollMin))
                 _config.PollIntervalSeconds = Math.Clamp(pollMin, 1, 5) * 60;
+            int finishMinStale = GetWizMinStaleMinutes();
+            _config.StaleMinutes = Math.Clamp(_config.StaleMinutes, finishMinStale, 180);
             _config.SensorDurationDays = WizSensorDurationCombo.SelectedIndex == 1 ? 14 : 15;
             _config.ShowPatientNameInHeader = WizShowNameHeaderCheck.IsChecked == true;
             _config.ShowWhatsNewAfterUpdate = WizShowWhatsNewCheck.IsChecked == true;
@@ -12633,6 +12887,7 @@ namespace LibreBar11.Views
                     Text = "+1 h",
                     FontSize = axisFs,
                     Foreground = axisTextBrush,
+                    Opacity = 0.6,
                     HorizontalAlignment = HorizontalAlignment.Right
                 };
                 lbl60.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -12642,7 +12897,8 @@ namespace LibreBar11.Views
                 {
                     Text = "+30 m",
                     FontSize = axisFs,
-                    Foreground = axisTextBrush
+                    Foreground = axisTextBrush,
+                    Opacity = 0.6
                 };
                 lbl30.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
 
@@ -13537,10 +13793,11 @@ namespace LibreBar11.Views
                 ? PredictiveThresholdSource.TargetRange
                 : PredictiveThresholdSource.AlarmThresholds;
             _config.PredictiveLeadMinutes = LeadIndexToMinutes(PredictiveLeadCombo.SelectedIndex);
+            int minStaleForSave = _config.HasDexcomAccounts() ? Math.Max(clampedPollMin + 1, 11) : clampedPollMin + 1;
             if (TryParseFlexibleInt(StaleMinutesBox.Text, out int staleMin))
-                _config.StaleMinutes = Math.Clamp(staleMin, clampedPollMin + 1, 180);
+                _config.StaleMinutes = Math.Clamp(staleMin, minStaleForSave, 180);
             else
-                _config.StaleMinutes = Math.Clamp(_config.StaleMinutes, clampedPollMin + 1, 180);
+                _config.StaleMinutes = Math.Clamp(_config.StaleMinutes, minStaleForSave, 180);
             if (TryParseFlexibleInt(ChartHoursBox.Text, out int chartHrs))
                 _config.ChartHours = Math.Clamp(chartHrs, 1, 24);
             if (TryParseFlexibleInt(OffsetBox.Text, out int offset))
@@ -14268,47 +14525,89 @@ namespace LibreBar11.Views
         private void OnInlineProviderLluClick(object sender, RoutedEventArgs e)
         {
             _inlineSelectedProvider = GlucoseProviderType.LibreLinkUp;
+            InlineLoginErrorText.Visibility = Visibility.Collapsed;
             ApplyProviderUi("inline", resetRegion: true);
         }
 
         private void OnInlineProviderDexcomClick(object sender, RoutedEventArgs e)
         {
             _inlineSelectedProvider = GlucoseProviderType.DexcomShare;
+            InlineLoginErrorText.Visibility = Visibility.Collapsed;
             ApplyProviderUi("inline", resetRegion: true);
         }
 
         private void OnInlineCustomNameChanged(object sender, TextChangedEventArgs e) =>
             UpdatePlaceholderVisibility(InlineCustomNameBox, InlineCustomNamePlaceholder);
 
+        private void OnInlineCustomNameFocusChanged(object sender, RoutedEventArgs e) =>
+            UpdatePlaceholderVisibility(InlineCustomNameBox, InlineCustomNamePlaceholder);
+
         private void OnWizProviderLluClick(object sender, RoutedEventArgs e)
         {
             _wizardSelectedProvider = GlucoseProviderType.LibreLinkUp;
+            WizErrorText.Visibility = Visibility.Collapsed;
             ApplyProviderUi("wizard", resetRegion: true);
         }
 
         private void OnWizProviderDexcomClick(object sender, RoutedEventArgs e)
         {
             _wizardSelectedProvider = GlucoseProviderType.DexcomShare;
+            WizErrorText.Visibility = Visibility.Collapsed;
             ApplyProviderUi("wizard", resetRegion: true);
         }
 
         private void OnWizCustomNameChanged(object sender, TextChangedEventArgs e) =>
             UpdatePlaceholderVisibility(WizCustomNameBox, WizCustomNamePlaceholder);
 
+        private void OnWizCustomNameFocusChanged(object sender, RoutedEventArgs e) =>
+            UpdatePlaceholderVisibility(WizCustomNameBox, WizCustomNamePlaceholder);
+
         private void OnAddAccountProviderLluClick(object sender, RoutedEventArgs e)
         {
             _addAccountSelectedProvider = GlucoseProviderType.LibreLinkUp;
+            AddAccountErrorText.Visibility = Visibility.Collapsed;
             ApplyProviderUi("add", resetRegion: true);
         }
 
         private void OnAddAccountProviderDexcomClick(object sender, RoutedEventArgs e)
         {
             _addAccountSelectedProvider = GlucoseProviderType.DexcomShare;
+            AddAccountErrorText.Visibility = Visibility.Collapsed;
             ApplyProviderUi("add", resetRegion: true);
         }
 
         private void OnAddAccountCustomNameChanged(object sender, TextChangedEventArgs e) =>
             UpdatePlaceholderVisibility(AddAccountCustomNameBox, AddAccountCustomNamePlaceholder);
+
+        private void OnAddAccountCustomNameFocusChanged(object sender, RoutedEventArgs e) =>
+            UpdatePlaceholderVisibility(AddAccountCustomNameBox, AddAccountCustomNamePlaceholder);
+
+        private void OnInlineLoginKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter && InlineLoginPanel.IsVisible && InlineLoginSubmitBtn.IsEnabled && !_isInlineLoginSubmitting)
+            {
+                e.Handled = true;
+                OnInlineLoginSubmitClick(sender, e);
+            }
+        }
+
+        private void OnWizLoginKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter && WizStep2Panel.IsVisible && WizNewAccountFormPanel.IsVisible && WizConnectBtn.IsEnabled && !_isWizardConnecting)
+            {
+                e.Handled = true;
+                OnWizConnectClick(sender, e);
+            }
+        }
+
+        private void OnAddAccountLoginKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter && AddAccountOverlay.IsVisible && AddAccountSubmitBtn.IsEnabled && !_isAddAccountSubmitting)
+            {
+                e.Handled = true;
+                OnAddAccountSubmitClick(sender, e);
+            }
+        }
 
         private void OnFooterShareHelpClick(object sender, RoutedEventArgs e)
         {
@@ -14336,7 +14635,8 @@ namespace LibreBar11.Views
             string customName = _inlineSelectedProvider == GlucoseProviderType.DexcomShare ? InlineCustomNameBox.Text.Trim() : string.Empty;
             if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
             {
-                InlineLoginErrorText.Text = L.T("ErrMissingCreds");
+                bool isDex = _inlineSelectedProvider == GlucoseProviderType.DexcomShare;
+                InlineLoginErrorText.Text = isDex ? L.T("ErrMissingCredsDexcom") : L.T("ErrMissingCredsLlu");
                 InlineLoginErrorText.Visibility = Visibility.Visible;
                 return;
             }
@@ -14407,7 +14707,8 @@ namespace LibreBar11.Views
             string customName = _addAccountSelectedProvider == GlucoseProviderType.DexcomShare ? AddAccountCustomNameBox.Text.Trim() : string.Empty;
             if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
             {
-                AddAccountErrorText.Text = L.T("ErrMissingCreds");
+                bool isDex = _addAccountSelectedProvider == GlucoseProviderType.DexcomShare;
+                AddAccountErrorText.Text = isDex ? L.T("ErrMissingCredsDexcom") : L.T("ErrMissingCredsLlu");
                 AddAccountErrorText.Visibility = Visibility.Visible;
                 return;
             }
@@ -16313,8 +16614,8 @@ namespace LibreBar11
                             p.ShowNameInWidget = true;
                         _config.ShowProfileNameInWidget = true;
                     }
-                    if (_config.StaleMinutes < 10)
-                        _config.StaleMinutes = 10;
+                    if (_config.StaleMinutes < 11)
+                        _config.StaleMinutes = 11;
 
                     if (string.IsNullOrWhiteSpace(_config.ActiveProfileId) ||
                         !_config.Profiles.Any(p => string.Equals(p.ProfileId, _config.ActiveProfileId, StringComparison.OrdinalIgnoreCase)))
@@ -16557,7 +16858,7 @@ namespace LibreBar11
             _config.Save();
             SyncProfileStatesAndClients();
             SyncActiveStateToLegacyFields();
-            _flyout.SyncSavedSnapshotFromConfig();
+            _flyout.RefreshAfterAccountsChanged();
             RearmDexcomPollTimer();
             _lastWidgetSignature = string.Empty;
             _lastTraySignature = string.Empty;
@@ -18333,7 +18634,7 @@ namespace LibreBar11
   const buildBat = `@echo off
 chcp 65001 >nul
 echo ====================================================
-echo   LibreBar 11 - Kompilace samostatneho .EXE souboru
+echo   LibreBar11 - Kompilace samostatneho .EXE souboru
 echo ====================================================
 where dotnet >nul 2>nul
 if %errorlevel% neq 0 (
@@ -18361,14 +18662,14 @@ echo.
 pause
 `;
 
-  const readmeTxt = `LibreBar 11 — Návod k vytvoření funkčního .EXE na Windows 11
+  const readmeTxt = `LibreBar11 — Návod k vytvoření funkčního .EXE na Windows 11
 ============================================================
 
 1. PŘÍPRAVA ÚČTU LIBRELINKUP (POVINNÉ)
-   - LibreLinkUP API používá účet sledujícího (Follower), ne přímý upload z LibreView.
-   - V mobilní aplikaci FreeStyle LibreLink otevřete Menu -> Sdílení / Propojené aplikace -> LibreLinkUP.
-   - Pozvěte svůj sekundární e-mail (nebo účet vytvořený v mobilní aplikaci LibreLinkUP).
-   - Otevřete mobilní aplikaci LibreLinkUP, potvrďte pozvánku a přijměte podmínky použití.
+   - LibreLinkUp API používá účet sledujícího (Follower), ne přímý upload z LibreView.
+   - V mobilní aplikaci FreeStyle LibreLink otevřete Menu -> Sdílení / Propojené aplikace -> LibreLinkUp.
+   - Pozvěte svůj sekundární e-mail (nebo účet vytvořený v mobilní aplikaci LibreLinkUp).
+   - Otevřete mobilní aplikaci LibreLinkUp, potvrďte pozvánku a přijměte podmínky použití.
 
 2. IKONA APLIKACE (.ICO)
    - Projekt již obsahuje převedenou vícerozlišenou ikonu "app.ico" (16×16 až 256×256 px),
@@ -18383,13 +18684,14 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.28-beta)
-   - Stabilizovaná šířka všech dynamických CTA tlačítek napříč 6 jazyky (tlačítka při změně textu, např. „Zkontrolovat aktualizace“ → „Kontroluji“, „Kopírovat“ → „✓ Zkopírováno“, „Uložit“ → „✓ Uloženo“, „Přihlásit se“ → „Připojuji se…“ či odložení alarmu, již neposkakují a neřezají text), bezpečné uložení obnovovacího tokenu a regionálního serveru LibreLinkUP přes Windows DPAPI (rychlý start a přechod po aktualizaci bez zbytečného opakovaného přihlašování) a automatické rychlé opakování úvodního dotazu po startu (5 s / 10 s) místo dlouhého čekání na plný interval.
+4. FUNKCE APLIKACE (v1.3.29)
+   - Přehlednější vstupní formuláře a přidávání dalších účtů v Průvodci (nápovědný text zmizí ihned po kliknutí do pole, klávesa Enter potvrzuje pouze přihlášení uvnitř formuláře, konkrétní chybová hláška podle vybrané služby a automatické smazání při přepnutí, sjednocené odpojené upozornění v patičce, okamžité skrytí štítku #2 po odebrání druhého účtu, oddělený formulář pro další účet pod seznamem připojených účtů, uložení dodatečného vlastního názvu Dexcom bez ukládání nápovědného textu, zobrazení všech připojených profilů v kroku 3 Průvodce, výchozí čas zešednutí 10 min pro LibreLinkUp a 11 min pro Dexcom Share, přepracované rozložení přepínače 2/3/4 osob na kartě Data, jednořádkový popisek „Čas v rozmezí (12 h)“ a tlumené popisky „+30 m“ a „+1 h“ v grafu).
+   - Stabilizovaná šířka všech dynamických CTA tlačítek napříč 6 jazyky (tlačítka při změně textu, např. „Zkontrolovat aktualizace“ → „Kontroluji“, „Kopírovat“ → „✓ Zkopírováno“, „Uložit“ → „✓ Uloženo“, „Přihlásit se“ → „Připojuji se…“ či odložení alarmu, již neposkakují a neřezají text), bezpečné uložení obnovovacího tokenu a regionálního serveru LibreLinkUp přes Windows DPAPI (rychlý start a přechod po aktualizaci bez zbytečného opakovaného přihlašování) a automatické rychlé opakování úvodního dotazu po startu (5 s / 10 s) místo dlouhého čekání na plný interval.
    - Opravy a vylepšení chování oken, widgetů a oznamovací oblasti (okno se na hlavním panelu vlevo otevírá vždy zcela vlevo na monitoru, přepínání mezi widgety jediným kliknutím bez zavření, opravené chování volby „Zavírat okno pouze křížkem“, atomické udržování všech widgetů nad lištou po otevření Startu/tray/šipky skrytých ikon, zobrazení jen zasaženého widgetu nad fullscreen aplikací při alarmu, minimální doba zobrazení úvodní obrazovky ~1,35 s, barevný kruh v tray bez čísla při 2+ účtech s víceřádkovým tooltipem, nabídkou osob v kontextovém menu a prioritním řazením červená → modrá → oranžová → zelená), přepracovaná správa účtů a sledovaných osob v Nastavení i Průvodci (seskupení pod účtem, podmíněné tlačítko „Odebrat účet“ vs „Odhlásit se“, volba zobrazení jména ve widgetu samostatně u každé osoby, změna pořadí osob tlačítky ▲/▼, přísný Settings Draft Pattern bez okamžitého zápisu na disk a přenos rozpracovaných údajů do Průvodce), zvětšený přepínač osob na kartě Data, jednotný formát patičky „Aktualizováno HH:mm | Stáří hodnoty: před X min“, sjednocená šířka párových tlačítek v dialozích, přerušení čáry grafu při výpadku senzoru delším než 20 minut a konzervativnější tlumená predikce glykémie.
    - Plná podpora účtů Dexcom (G6, G7, ONE+) přes Dexcom Share (dvoukrokové přihlášení, servery Mimo USA / USA, adaptivní 5minutové dotazování, nativní 7stupňové šipky včetně ⇈ / ⇊, automatické skrytí řádku stáří senzoru, minimum zešednutí 10 min a upozornění při chybějících datech ze Share).
-   - Plná podpora více sledovaných osob a více přihlašovacích účtů (jeden účet LibreLinkUP s více navázanými pacienty i kombinace samostatných účtů) s architektonickým základem pro budoucí přidání Dexcomu („V přípravě“): samostatné widgety na hlavním panelu s přesnou 2px mezerou, přepínač osob na kartě Data se stavovými tečkami a přesunem stáří hodnoty do patičky, izolované alarmy i potvrzení na úrovni každé osoby, paralelní dotazování účtů na pozadí (1 volání /llu/connections na účet) a přepracovaná sekce „Připojené účty a sledované osoby“ v Nastavení i Průvodci včetně úpravy zobrazovaných jmen a upozornění na sdílené prahy.
+   - Plná podpora více sledovaných osob a více přihlašovacích účtů (jeden účet LibreLinkUp s více navázanými pacienty i kombinace samostatných účtů) s architektonickým základem pro budoucí přidání Dexcomu („V přípravě“): samostatné widgety na hlavním panelu s přesnou 2px mezerou, přepínač osob na kartě Data se stavovými tečkami a přesunem stáří hodnoty do patičky, izolované alarmy i potvrzení na úrovni každé osoby, paralelní dotazování účtů na pozadí (1 volání /llu/connections na účet) a přepracovaná sekce „Připojené účty a sledované osoby“ v Nastavení i Průvodci včetně úpravy zobrazovaných jmen a upozornění na sdílené prahy.
    - Přirozenější 60minutová predikce glykémie pomocí váženého trendu z posledních 12–15 minut s plynulým exponenciálním útlumem rychlosti v čase (včasná reakce v prvních 15–20 minutách bez přehnaného úletu na konci 1hodinové zóny), jednotné vyhodnocení času překročení prahu pro horní banner přesně podle vykreslené křivky a opravený výpočet času v rozmezí (TIR) vážený skutečným časem s lineární interpolací přechodů, vyloučením výpadků senzoru nad 20 minut a zobrazením „--“ při nedostatku dat.
-   - Zpřehledněné Nastavení (rozdělení sekcí „Alarmy“ a „Prediktivní alarmy“ s vlastními nápovědami ?, sloučení volby trendových šipek do sekce „Cílové rozmezí, graf a průběh glykémie“, úprava záhlaví „Připojení LibreLinkUP“ s kontextovou nápovědou ? vlevo a stavovým štítkem vpravo bez tečky, přesun výběru obrazovky přes celou šířku a automatické zašednutí formátu stáří při jeho skrytí), nový režim „Rozsvítit widget při překročení prahu alarmu“ (trvalé podbarvení widgetu bez blikání) včetně živé 2,5s ukázky v Průvodci prvním spuštěním, jednotné barevné zvýraznění hodnoty, šipky i stavu při překročení prahu alarmu na kartě Data i ve widgetu po celou dobu překročení a kompaktní horní banner alarmu.
+   - Zpřehledněné Nastavení (rozdělení sekcí „Alarmy“ a „Prediktivní alarmy“ s vlastními nápovědami ?, sloučení volby trendových šipek do sekce „Cílové rozmezí, graf a průběh glykémie“, úprava záhlaví „Připojení LibreLinkUp“ s kontextovou nápovědou ? vlevo a stavovým štítkem vpravo bez tečky, přesun výběru obrazovky přes celou šířku a automatické zašednutí formátu stáří při jeho skrytí), nový režim „Rozsvítit widget při překročení prahu alarmu“ (trvalé podbarvení widgetu bez blikání) včetně živé 2,5s ukázky v Průvodci prvním spuštěním, jednotné barevné zvýraznění hodnoty, šipky i stavu při překročení prahu alarmu na kartě Data i ve widgetu po celou dobu překročení a kompaktní horní banner alarmu.
    - Čitelnější časové popisky predikce v grafu („+30 m“ a „+1 h“ bez vzájemného překrývání či kolize s dělicí čárou aktuálního času), okamžité přepnutí stavu aktualizace po stažení na „Připravuji spuštění nové verze“ bez zastavení na 100 %, zjednodušený popisek předstihu predikce („Upozornit s předstihem“) a přepracovaná sekce účtu v Nastavení s oddělenými tlačítky „Odhlásit se“ a „Vymazat data aplikace“ včetně vlastních potvrzovacích dialogů a rychlého otevření složky s LibreBar11.exe.
    - Přehlednější banner aktualizace nad grafem s tlačítky „Nainstalovat“, „Později“ (skrytí do dalšího otevření okna) a „Přeskočit tuto verzi“ (trvalé přeskočení konkrétní verze s připomenutím možnosti pozdější instalace na kartě O aplikaci), klidnější stavová hláška při navazování spojení bez trojteček v průběhových textech, zvednuté výchozí dno osy Y grafu na 3,0 mmol/l (54 mg/dl) s kompaktním horním okrajem, lokalizovaná volba regionu „Automaticky (doporučeno)“, přirozený název displeje notebooku a zkrácené popisky obrazovek, přesun vysvětlivek beta aktualizací do nápovědy (?) v sekci Obecné, vyčištění nápovědy na kartě O aplikaci a nový závěrečný krok 8 v Průvodci prvním spuštěním.
    - Vyhlazená predikce glykémie z posledních 15–20 minut (po vzoru xDripu), rozdělená osa X grafu (85 % historie / 15 % budoucnost za čarou „Teď“) s 60minutovou křivkou predikce a jejím kompletním skrytím při vypnutí prediktivních alarmů, výběr spouštění predikce podle prahů alarmů nebo cílového rozmezí s předstihem 10–30 min, 30minutové odložení prediktivního alarmu tlačítkem „Odložit“, přímé otevření grafu po kliknutí na modrý prediktivní widget a nový krok Průvodce prvním spuštěním věnovaný prediktivním alarmům.
@@ -18402,7 +18704,7 @@ pause
    - Volitelné zobrazení delty (změny glykémie) přímo ve widgetu na hlavním panelu bez navýšení výšky pilulky a nová kontextová nápověda (?) v záhlaví sekce Vlastnosti widgetu.
    - Prediktivní alarmy v předstihu před překročením prahu alarmu (výchozí horizont 20 min, rozsah 5–30 min po 5 min): akcentní modré podbarvení widgetu na liště a modrý banner v okně Data s tlačítkem Potvrdit, které upozornění utlumí do pominutí predikce, plus přerušovaná predikční křivka v grafu s dutým kroužkem.
    - Sjednocené barvy alarmů u widgetu i ikony u hodin, skrytí alarmového banneru v hlavním okně i zneaktivnění všech souvisejících voleb v sekci Alarmy při vypnutí blikání, okamžité přepočítání viditelnosti widgetu nad celoobrazovkovými aplikacemi při odložení/vypršení alarmu a ochrana aktivního odložení před neuloženými úpravami v Nastavení.
-   - Automatické stažení aktuální hodnoty a přepočet pozice po probuzení počítače ze spánku, zachování stavu Průvodce prvním spuštěním při změně monitoru, tiché obnovení vypršené relace LibreLinkUP bez výmazů uložených přihlašovacích údajů, uchování chybové hlášky tray ikony při výpadku sítě, respektování 14/15denního senzoru od začátku jeho aktivace a konzistentní dvojité šipky (↑↑ / ↓↓).
+   - Automatické stažení aktuální hodnoty a přepočet pozice po probuzení počítače ze spánku, zachování stavu Průvodce prvním spuštěním při změně monitoru, tiché obnovení vypršené relace LibreLinkUp bez výmazů uložených přihlašovacích údajů, uchování chybové hlášky tray ikony při výpadku sítě, respektování 14/15denního senzoru od začátku jeho aktivace a konzistentní dvojité šipky (↑↑ / ↓↓).
    - Sjednocená velikost písma vysvětlivek napříč celým Průvodcem prvním spuštěním a nový závěrečný informační tip na posledním kroku Průvodce s doporučením projít později podrobné volby a vysvětlivky v Nastavení.
    - Opravené odložení alarmů „Odložit do dalšího překročení prahu alarmu“: po odložení zůstává alarm ztišený i při kolísání hodnot nebo při stejné hodnotě za prahem a znovu upozorní až po návratu do bezpečné oblasti a následném novém překročení prahu; při výpadku dat či zešednutí widgetu se odložení z bezpečnostních důvodů automaticky zruší.
    - Zpřehledněná sekce Nastavení „Alarmy“: volba blikání je nahoře a při jejím vypnutí se prahy alarmů automaticky zašedí, zatímco časové odložení zůstává aktivní; k nadpisu sekce přibyla kontextová nápověda (?) s vysvětlením rozdílu mezi Cílovým rozmezím, Prahy alarmů a logikou odložení.
@@ -18410,7 +18712,7 @@ pause
    - Volba „Zavírat hlavní okno aplikace pouze křížkem“ v sekci Obecné v Nastavení: při zapnutí se hlavní okno při kliknutí mimo něj nezavře, přirozeně klesne do běžné vrstvy oken pod aktivní aplikaci, opětovným kliknutím na widget nebo ikonu u hodin se přenese do popředí a při změně monitorů či rozlišení se bezpečně zavře.
    - Čisté otevírání hlavního okna i nabídky alarmu přímo nad hlavním panelem bez krátkého probliknutí v levém horním rohu obrazovky při kliknutí na widget, během aktivního alarmu nebo při přepínání z kontextové nabídky ikony u hodin.
    - Přesnější výpočet rozšířených trendových šipek (↑↑ / ↓↓) podle metodiky xDrip+ sjednocený mezi grafem, widgetem na liště a tooltipem ikony u hodin, modré zvýraznění řádků ↑↑ / ↓↓ v tabulce nápovědy trendových šipek, přísné porovnávání verzí při kontrole aktualizací a samostatné tlačítko „Stáhnout novou verzi“ vedle výsledku kontroly v záložce O aplikaci s kompletním vymazáním stavu po zavření okna.
-   - Volba životnosti senzoru (15 dní pro Libre 2+/3+ nebo 14 dní pro Libre 2/3) v Nastavení i Průvodci, přesný odpočet posledního dne v hodinách a minutách, stav „Senzor: skončil“ se zešednutím a potlačením alarmů, potlačení alarmů u zastaralých dat (např. po probuzení PC), zobrazení data u starší aktualizace, provázání minima zešednutí s intervalem obnovy (Interval obnovy + 1 min), ochrana Průvodce před nechtěným zavřením, lokalizované síťové chyby LibreLinkUP a vylepšení tlačítka Uložit i tooltipu ikony u hodin (včetně ↑↑ / ↓↓).
+   - Volba životnosti senzoru (15 dní pro Libre 2+/3+ nebo 14 dní pro Libre 2/3) v Nastavení i Průvodci, přesný odpočet posledního dne v hodinách a minutách, stav „Senzor: skončil“ se zešednutím a potlačením alarmů, potlačení alarmů u zastaralých dat (např. po probuzení PC), zobrazení data u starší aktualizace, provázání minima zešednutí s intervalem obnovy (Interval obnovy + 1 min), ochrana Průvodce před nechtěným zavřením, lokalizované síťové chyby LibreLinkUp a vylepšení tlačítka Uložit i tooltipu ikony u hodin (včetně ↑↑ / ↓↓).
    - Sbalovací sekce Nastavení „Průběh glykémie“ s volbou zobrazování trendových šipek (Standardní 5stupňové vs. Rozšířené 7stupňové se šipkami ↑↑ / ↓↓), integrovanou kontextovou nápovědou (?) přímo v Nastavení a zpřehledněným výsledkem ruční kontroly aktualizací v záložce O aplikaci.
    - Zúžený interval obnovy dat na 1–5 minut pro spolehlivější reakci na rychlé výkyvy glykémie a včasné alarmy.
    - Výběr konkrétní obrazovky ve Windows 11 (Obrazovka 1, Obrazovka 2… přesně podle číslování v Nastavení Windows), se zachováním uložené volby odpojeného monitoru (s dočasným vykreslením na hlavní obrazovce a automatickým návratem po znovupřipojení) a přesným vertikálním vystředěním i na monitorech s různým měřítkem (DPI).
@@ -18439,7 +18741,7 @@ pause
     {
       path: 'app.manifest',
       language: 'xml',
-      description: 'Manifest aplikace LibreBar 11 (DPI se řídí přes ApplicationHighDpiMode bez varování WFAC010)',
+      description: 'Manifest aplikace LibreBar11 (DPI se řídí přes ApplicationHighDpiMode bez varování WFAC010)',
       content: manifest,
     },
     {
@@ -18490,7 +18792,7 @@ pause
     {
       path: 'Services/LibreLinkUpClient.cs',
       language: 'csharp',
-      description: 'Klient LibreLinkUP API v5.2.0 s UTC časem FactoryTimestamp a lokalizovaným hlášením chyb',
+      description: 'Klient LibreLinkUp API v5.2.0 s UTC časem FactoryTimestamp a lokalizovaným hlášením chyb',
       content: lluClientCs,
     },
     {
@@ -18586,7 +18888,7 @@ pause
     {
       path: 'NASTAVENI_A_BUILD.txt',
       language: 'text',
-      description: 'Kompletní postup nastavení LibreLinkUP, vlastní ikony app.ico a kompilace na Windows 11',
+      description: 'Kompletní postup nastavení LibreLinkUp, vlastní ikony app.ico a kompilace na Windows 11',
       content: readmeTxt,
     },
   ];

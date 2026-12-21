@@ -116,7 +116,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
             <div className="text-sm font-medium text-slate-900 mt-1">Připojte sledování</div>
             <p className="text-xs text-slate-600 mt-2 leading-relaxed">
               Po spuštění <span className="font-mono">.exe</span> zadejte přihlašovací údaje účtu{' '}
-              <em>LibreLinkUP (účet sledujícího)</em>. Lze připojit více sledovaných osob i více účtů současně (hesla se ukládají šifrovaně přes Windows DPAPI).
+              <em>LibreLinkUp (účet sledujícího)</em>. Lze připojit více sledovaných osob i více účtů současně (hesla se ukládají šifrovaně přes Windows DPAPI).
             </p>
           </div>
         </div>
@@ -678,17 +678,17 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
               <div className="flex flex-wrap items-center gap-6 bg-white border border-slate-200 rounded-xl p-5">
                 <img
                   src="/assets/aistudio/LibreBar11_f499fedd.png"
-                  alt="LibreBar 11 app.ico"
+                  alt="LibreBar11 app.ico"
                   className="w-16 h-16 rounded-xl shadow-xs shrink-0"
                 />
                 <img
                   src="/assets/aistudio/LibreBar11_f499fedd.png"
-                  alt="LibreBar 11 32px"
+                  alt="LibreBar11 32px"
                   className="w-8 h-8 rounded-md shrink-0"
                 />
                 <img
                   src="/assets/aistudio/LibreBar11_f499fedd.png"
-                  alt="LibreBar 11 16px"
+                  alt="LibreBar11 16px"
                   className="w-4 h-4 rounded-[3px] shrink-0"
                 />
                 <div className="text-xs text-slate-600 space-y-1">
