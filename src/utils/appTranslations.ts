@@ -83,6 +83,7 @@ export interface AppStrings {
   snoozeForMinSub: string;
   openApp: string;
   alarmSnoozedUntilNormalBanner: string;
+  alarmPersonLabel: (name: string) => string;
   alarmSnoozedTimedBanner: (until: string, rem: number) => string;
   alarmBlinkingBanner: string;
   alarmBannerSolidSub: string;
@@ -473,6 +474,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     snoozeForMinSub: 'Znovu upozorní, pokud hodnota zůstane za prahem alarmu',
     openApp: 'Otevřít LibreBar 11',
     alarmSnoozedUntilNormalBanner: 'Alarm je odložený do dalšího překročení prahu alarmu.',
+    alarmPersonLabel: (name) => `Osoba: ${name}`,
     alarmSnoozedTimedBanner: (u, r) => `Alarm je aktuálně odložen do ${u} (znovu upozorní za cca ${r} min).`,
     alarmBlinkingBanner: 'Alarm je aktivní. Odložte jej na nastavenou dobu nebo do opětovného překročení prahu alarmu.',
     alarmBannerSolidSub: 'Alarm je aktivní (widget svítí). Odložte jej na nastavenou dobu nebo do opětovného překročení prahu alarmu.',
@@ -682,6 +684,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Přehled změn po aktualizaci',
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.28',
+        bullets: [
+          'Stabilní šířka všech tlačítek při změně textu: tlačítka jako Zkontrolovat aktualizace, Kopírovat, Uložit, Přihlásit se nebo odložení alarmu si nyní drží pevnou šířku podle nejdelšího stavu v aktuálním jazyce, takže při kliknutí neposkakují ani se neořezávají.',
+          'Rychlejší obnovení dat po startu a aktualizaci: aplikace bezpečně ukládá platnou relaci LibreLinkUP přes Windows DPAPI a při přechodném výpadku hned po spuštění provede rychlé opakování (po 5 a 10 s), místo aby čekala celý interval aktualizace.',
+        ],
+      },
       {
         version: '1.3.27',
         bullets: [
@@ -1101,6 +1110,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     snoozeForMinSub: 'Znova upozorní, ak hodnota zostane za prahom alarmu',
     openApp: 'Otvoriť LibreBar 11',
     alarmSnoozedUntilNormalBanner: 'Alarm je odložený do ďalšieho prekročenia prahu alarmu.',
+    alarmPersonLabel: (name) => `Osoba: ${name}`,
     alarmSnoozedTimedBanner: (u, r) => `Alarm je odložený do ${u} (znova upozorní o cca ${r} min).`,
     alarmBlinkingBanner: 'Alarm je aktívny. Odložte ho na nastavený čas alebo do opätovného prekročenia prahu alarmu.',
     alarmBannerSolidSub: 'Alarm je aktívny (widget svieti). Odložte ho na nastavený čas alebo do opätovného prekročenia prahu alarmu.',
@@ -1311,6 +1321,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.28',
+        bullets: [
+          'Stabilná šírka všetkých tlačidiel pri zmene textu: tlačidlá ako Skontrolovať aktualizácie, Kopírovať, Uložiť, Prihlásiť sa alebo odloženie alarmu si teraz držia pevnú šírku podľa najdlhšieho stavu v aktuálnom jazyku, takže pri kliknutí neposkakujú ani sa neorezávajú.',
+          'Rýchlejšie obnovenie dát po štarte a aktualizácii: aplikácia bezpečne ukladá platnú reláciu LibreLinkUP cez Windows DPAPI a pri prechodnom výpadku hneď po spustení vykoná rýchle opakovanie (po 5 a 10 s), namiesto čakania na celý interval aktualizácie.',
+        ],
+      },
       {
         version: '1.3.27',
         bullets: [
@@ -1730,6 +1747,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     snoozeForMinSub: 'Ponowi alert, jeśli wartość pozostanie poza progiem alarmu',
     openApp: 'Otwórz LibreBar 11',
     alarmSnoozedUntilNormalBanner: 'Alarm jest odłożony do kolejnego przekroczenia progu alarmu.',
+    alarmPersonLabel: (name) => `Osoba: ${name}`,
     alarmSnoozedTimedBanner: (u, r) => `Alarm wyciszony do ${u} (przypomnienie za ok. ${r} min).`,
     alarmBlinkingBanner: 'Alarm jest aktywny. Wycisz go na ustawiony czas lub do ponownego przekroczenia progu alarmu.',
     alarmBannerSolidSub: 'Alarm jest aktywny (widżet świeci). Wycisz go na ustawiony czas lub do ponownego przekroczenia progu alarmu.',
@@ -1940,6 +1958,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.28',
+        bullets: [
+          'Stała szerokość wszystkich przycisków przy zmianie tekstu: przyciski takie jak Sprawdź aktualizacje, Kopiuj, Zapisz, Zaloguj się czy wyciszenie alarmu utrzymują teraz szerokość dopasowaną do najdłuższego stanu w bieżącym języku, dzięki czemu nie przeskakują i nie przycinają tekstu.',
+          'Szybsze odświeżanie danych po starcie i aktualizacji: aplikacja bezpiecznie zapisuje ważną sesję LibreLinkUP przez Windows DPAPI i przy chwilowym błędzie zaraz po uruchomieniu szybko ponawia próbę (po 5 i 10 s), zamiast czekać cały interwał.',
+        ],
+      },
       {
         version: '1.3.27',
         bullets: [
@@ -2359,6 +2384,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     snoozeForMinSub: 'Alerts again if reading remains past the alarm threshold',
     openApp: 'Open LibreBar 11',
     alarmSnoozedUntilNormalBanner: 'Alarm is snoozed until the next alarm threshold crossing.',
+    alarmPersonLabel: (name) => `Person: ${name}`,
     alarmSnoozedTimedBanner: (u, r) => `Alarm snoozed until ${u} (alerts again in ~${r} min).`,
     alarmBlinkingBanner: 'Alarm is active. Snooze it for the configured duration or until an alarm threshold is crossed again.',
     alarmBannerSolidSub: 'Alarm is active (widget is lit). Snooze it for the configured duration or until an alarm threshold is crossed again.',
@@ -2569,6 +2595,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Update highlights',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.28',
+        bullets: [
+          'Stable width for all dynamic buttons: buttons such as Check for updates, Copy, Save, Sign in, and alarm snooze now keep a fixed width based on their longest state in the active language so they never jump or clip text.',
+          'Faster data recovery on startup and after updates: LibreLinkUP sessions are now safely cached via Windows DPAPI, and transient startup errors trigger quick retries (5 s and 10 s) instead of waiting a full polling interval.',
+        ],
+      },
       {
         version: '1.3.27',
         bullets: [
@@ -2988,6 +3021,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     snoozeForMinSub: 'Erinnert erneut, falls der Wert jenseits der Alarmschwelle bleibt',
     openApp: 'LibreBar 11 öffnen',
     alarmSnoozedUntilNormalBanner: 'Alarm ist bis zum nächsten Überschreiten der Alarmschwelle pausiert.',
+    alarmPersonLabel: (name) => `Person: ${name}`,
     alarmSnoozedTimedBanner: (u, r) => `Alarm pausiert bis ${u} (erneut in ca. ${r} Min.).`,
     alarmBlinkingBanner: 'Alarm ist aktiv. Stellen Sie ihn für die eingestellte Dauer oder bis zum erneuten Überschreiten der Alarmschwelle stumm.',
     alarmBannerSolidSub: 'Alarm ist aktiv (Widget leuchtet). Stellen Sie ihn für die eingestellte Dauer oder bis zum erneuten Überschreiten der Alarmschwelle stumm.',
@@ -3197,6 +3231,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Übersicht der Neuerungen',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.28',
+        bullets: [
+          'Stabile Breite für alle dynamischen Schaltflächen: Schaltflächen wie Nach Updates suchen, Kopieren, Speichern, Anmelden oder Schlummern behalten nun die Breite ihres längsten Zustands in der aktuellen Sprache und springen oder schneiden keinen Text mehr ab.',
+          'Schnellere Datenwiederherstellung nach Start und Update: Gültige LibreLinkUP-Sitzungen werden sicher per Windows DPAPI zwischengespeichert, und vorübergehende Startfehler lösen schnelle Neuversuche (nach 5 und 10 s) statt einer vollen Abfragepause aus.',
+        ],
+      },
       {
         version: '1.3.27',
         bullets: [
@@ -3616,6 +3657,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     snoozeForMinSub: 'Volverá a avisar si la lectura sigue superando el umbral de alarma',
     openApp: 'Abrir LibreBar 11',
     alarmSnoozedUntilNormalBanner: 'Alarma pospuesta hasta la próxima superación del umbral de alarma.',
+    alarmPersonLabel: (name) => `Persona: ${name}`,
     alarmSnoozedTimedBanner: (u, r) => `Alarma pospuesta hasta las ${u} (aviso en ~${r} min).`,
     alarmBlinkingBanner: 'La alarma está activa. Pospóngala durante el tiempo configurado o hasta que se vuelva a superar un umbral.',
     alarmBannerSolidSub: 'La alarma está activa (widget iluminado). Pospóngala durante el tiempo configurado o hasta que se vuelva a superar un umbral.',
@@ -3825,6 +3867,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.28',
+        bullets: [
+          'Ancho estable en todos los botones dinámicos: botones como Buscar actualizaciones, Copiar, Guardar, Iniciar sesión o posponer alarma mantienen ahora el ancho del estado más largo en el idioma activo para evitar saltos o recortes.',
+          'Recuperación más rápida al iniciar y tras actualizar: la sesión válida de LibreLinkUP se guarda de forma segura mediante Windows DPAPI y los fallos transitorios al arrancar reintentan rápido (a los 5 y 10 s) en lugar de esperar todo el intervalo.',
+        ],
+      },
       {
         version: '1.3.27',
         bullets: [

@@ -4,6 +4,15 @@
 
 ---
 
+## [1.3.28-beta] - 2026-12-20
+- **Stabilní šířka všech dynamických tlačítek bez poskakování a ořezu textu**
+  - Nová metoda `FlyoutWindow.StabilizeButtonWidth` / `RefreshDynamicButtonWidths` měří přes DPI-aware `FormattedText` všechny možné stavové texty tlačítek v aktuálním jazyce a měřítku písma (`RefreshTranslations` i `ApplyFontScale`) a nastavuje jim stabilní `MinWidth` (`CheckUpdatesBtn`, `SaveButton`, `AddAccountBtn`, `AboutContactCopyBtn`, `SupportCopyRow1Btn`, `SupportCopyRow2Btn`, `SnoozeMinBtn`, `InlineLoginSubmitBtn`, `AddAccountSubmitBtn`).
+  - Šířka modálního okna `AddAccountOverlay` byla zvýšena z `430 px` na `472 px`, aby se ani delší stav `WizConnecting` ve všech 6 jazycích (`cs`, `sk`, `pl`, `en`, `de`, `es`) neořezával uvnitř párového `UniformGrid`.
+- **Rychlejší obnovení spojení se serverem LibreLinkUP po startu a aktualizaci**
+  - `GlucoseAccount` nově ukládá šifrovaný obnovovací token (`EncryptedAuthTokenBase64` přes Windows DPAPI), datum expirace (`AuthTokenExpiresEpoch`), `CachedAccountIdHash` a ověřený regionální server (`CachedBaseUrl`) přes `SaveOnlyAccountSession` (v přísném režimu Settings Draft Pattern bez uložení rozpracovaných voleb); `LibreLinkUpClient.RestoreSession` / `ExportSession` relaci obnoví bez zbytečného `POST /llu/auth/login` a přesměrování při každém restartu či po aktualizaci i při prvním přidání účtu (`HandleConnectOrAddAccountAsync`).
+  - `App.OnStartup` spouští novou smyčku `RunStartupRefreshRetriesAsync`, která při přechodné chybě nebo timeoutu úvodního dotazu provede rychlé opakování po `5 s` a `10 s` místo čekání na celý exponenciální interval (`120–600 s`).
+  - Do přehledu novinek (`WhatsNewVersionIndex` / `whatsNewEntries`) byl doplněn záznam `1.3.28` ve všech 6 jazycích a opraveny duplicitní deklarace `CS0102` i reference `OfficialTrendCode` (`CS0103`).
+
 ## [1.3.27-beta] - 2026-12-20
 - **Přesnější chování oken, widgetů a ikony v oznamovací oblasti**
   - `Win32TaskbarHelper.ApplyPopupPositionAboveSource` ukotvuje okno aplikace při zarovnání hlavního panelu vlevo vždy k levému okraji monitoru (`mi.rcWork.Left + 4 px`) bez ohledu na to, na který widget uživatel klikl.
