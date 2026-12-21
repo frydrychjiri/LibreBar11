@@ -689,6 +689,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.30',
+        bullets: [
+          'Přesnější graf a predikce po aktualizaci: předpovědní čára nyní vždy plynule navazuje přímo na poslední skutečný bod grafu a pokud chybí dostatek čerstvých dat, raději se vůbec nezobrazuje.',
+          'Spolehlivé zobrazení jména ze serveru LibreLinkUp: jméno sledované osoby se nyní správně načte ze serveru a ihned promítne do karty osoby, výběru jména, widgetu i záhlaví okna místo e-mailu nebo obecného popisku.',
+          'Čistší průběh aktualizace: během stahování a instalace nové verze se skryje nápověda o pozdější aktualizaci a nahradí ji ukazatel průběhu.',
+        ],
+      },
+      {
         version: '1.3.29',
         bullets: [
           'Přesnější chování formulářů a přihlášení: zástupný text v polích ihned mizí po kliknutí a v přihlašovacích formulářích lze potvrzovat klávesou Enter. Chybové hlášky při prázdném formuláři nově rozlišují LibreLinkUp a Dexcom Share a okamžitě zmizí po přepnutí služby.',
@@ -947,7 +955,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateBtnInstall: 'Nainstalovat',
     updateBtnLater: 'Později',
     updateBtnSkipVersion: 'Přeskočit tuto verzi',
-    updateSkippedLaterHint: 'Aktualizaci můžete kdykoli spustit později na kartě O aplikaci.',
+    updateSkippedLaterHint: 'Aktualizaci můžete spustit kdykoliv později na kartě O aplikaci.',
     updateStatusDownloading: (pct) => `Stahuji aktualizaci (${pct} %)`,
     updateStatusVerifying: 'Připravuji spuštění nové verze',
     updateStatusRestarting: 'Restartuji aplikaci',
@@ -1337,6 +1345,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.30',
+        bullets: [
+          'Presnejší graf a predikcia po aktualizácii: krivka predpovede teraz vždy plynule nadväzuje priamo na posledný skutočný bod grafu a ak chýba dostatok čerstvých dát, vôbec sa nezobrazuje.',
+          'Spoľahlivé zobrazenie mena zo servera LibreLinkUp: meno sledovanej osoby sa teraz správne načíta zo servera a ihneď premietne do karty osoby, výberu mena, widgetu aj záhlavia okna namiesto e-mailu alebo všeobecného popisu.',
+          'Čistejší priebeh aktualizácie: počas sťahovania a inštalácie novej verzie sa skryje tip o neskoršej aktualizácii a nahradí ho ukazovateľ priebehu.',
+        ],
+      },
       {
         version: '1.3.29',
         bullets: [
@@ -1987,6 +2003,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.30',
+        bullets: [
+          'Dokładniejszy wykres i prognoza po aktualizacji: linia prognozy zawsze płynnie łączy się z ostatnim rzeczywistym punktem wykresu, a przy braku wystarczającej ilości świeżych danych nie jest wyświetlana.',
+          'Poprawne wyświetlanie imienia z serwera LibreLinkUp: imię obserwowanej osoby jest teraz prawidłowo pobierane z serwera i natychmiast widoczne na karcie osoby, na liście wyboru, w widgecie oraz w nagłówku okna zamiast adresu e-mail.',
+          'Czytelniejszy postęp aktualizacji: podczas pobierania i instalacji nowej wersji wskazówka o późniejszej aktualizacji jest ukrywana i zastępowana paskiem postępu.',
+        ],
+      },
+      {
         version: '1.3.29',
         bullets: [
           'Wygodniejsze formularze i logowanie: tekst zastępczy w polach znika natychmiast po kliknięciu, a w formularzach logowania można zatwierdzać klawiszem Enter. Komunikaty błędu przy pustym formularzu rozróżniają teraz LibreLinkUp i Dexcom Share oraz znikają od razu po przełączeniu usługi.',
@@ -2636,6 +2660,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.30',
+        bullets: [
+          'More accurate chart and prediction after refresh: the dashed prediction curve now always connects smoothly from the last real chart point and stays hidden whenever fresh contiguous data is insufficient.',
+          'Reliable LibreLinkUp server name display: the monitored person\'s name is now properly loaded from the server and immediately reflected in the person card, selector, widget, and window header instead of an email address or generic label.',
+          'Cleaner update progress view: the hint about updating later is now hidden while downloading and installing a new version so the progress bar and status message appear cleanly in its place.',
+        ],
+      },
+      {
         version: '1.3.29',
         bullets: [
           'Smoother forms and sign-in: placeholder text now clears immediately on focus and pressing Enter submits login forms. Empty-form validation distinguishes between LibreLinkUp and Dexcom Share and clears as soon as you switch provider.',
@@ -3284,6 +3316,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.30',
+        bullets: [
+          'Genaueres Diagramm und Prognose nach Aktualisierung: Die gestrichelte Prognoselinie schließt nun immer nahtlos am letzten echten Diagrammpunkt an und bleibt ausgeblendet, wenn zu wenige aktuelle Daten vorliegen.',
+          'Zuverlässiger LibreLinkUp-Servername: Der Name der überwachten Person wird nun korrekt vom Server geladen und sofort in der Personenkarte, Auswahl, im Widget und in der Kopfzeile statt der E-Mail-Adresse angezeigt.',
+          'Aufgeräumtere Update-Fortschrittsanzeige: Während des Herunterladens und Installierens einer neuen Version wird der Hinweis auf ein späteres Update ausgeblendet und durch Statusmeldung und Fortschrittsbalken ersetzt.',
+        ],
+      },
+      {
         version: '1.3.29',
         bullets: [
           'Angenehmere Formulare und Anmeldung: Platzhaltertext verschwindet sofort beim Klicken und Anmeldeformulare lassen sich mit Enter absenden. Die Prüfung leerer Felder unterscheidet zwischen LibreLinkUp und Dexcom Share und blendet Fehler beim Dienstwechsel sofort aus.',
@@ -3931,6 +3971,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.30',
+        bullets: [
+          'Gráfica y predicción más precisas tras actualizar: la línea discontinua de predicción ahora siempre parte de forma continua desde el último punto real y se oculta si faltan suficientes datos recientes.',
+          'Nombre del servidor LibreLinkUp fiable: el nombre de la persona seguida se carga correctamente desde el servidor y se muestra al instante en la ficha, selector, widget y encabezado en lugar del correo electrónico.',
+          'Progreso de actualización más limpio: durante la descarga e instalación se oculta el aviso para actualizar más tarde y en su lugar aparecen el estado y la barra de progreso.',
+        ],
+      },
       {
         version: '1.3.29',
         bullets: [

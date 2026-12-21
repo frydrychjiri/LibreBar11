@@ -86,7 +86,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre (LibreLinkUp) and Dexcom (Share)</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.29</Version>
+    <Version>1.3.30</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -98,7 +98,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.29.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.30.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -1082,7 +1082,9 @@ namespace LibreBar11.Services
         public bool TryComputeWeightedSlopeMgDlPerMin(out double slopeMgPerMin)
         {
             slopeMgPerMin = 0;
-            if (ValueMgDl <= 0 || History.Count < 2)
+            if (ValueMgDl <= 0 || History == null || History.Count < 3)
+                return false;
+            if (AgeMinutes > 20.0)
                 return false;
 
             List<(double ElapsedMin, double MgDl)> CollectSamples(double maxElapsedMin)
@@ -1109,10 +1111,15 @@ namespace LibreBar11.Services
                 return deduped;
             }
 
-            bool TryComputeFromSamples(List<(double ElapsedMin, double MgDl)> samplesNewestFirst, double minSpanMin, out double rateOut)
+            bool TryComputeFromSamples(List<(double ElapsedMin, double MgDl)> samplesNewestFirst, double minSpanMin, double maxLatestGapMin, out double rateOut)
             {
                 rateOut = 0;
-                if (samplesNewestFirst.Count < 2) return false;
+                // Require current reading + at least 2 distinct earlier history points
+                if (samplesNewestFirst.Count < 3) return false;
+                double latestGap = samplesNewestFirst[1].ElapsedMin - samplesNewestFirst[0].ElapsedMin;
+                if (latestGap <= 0.0 || latestGap > maxLatestGapMin) return false;
+                double latestJumpMg = Math.Abs(samplesNewestFirst[0].MgDl - samplesNewestFirst[1].MgDl);
+                if (latestJumpMg > 72.0 || (latestGap <= 5.0 && latestJumpMg > 54.0)) return false;
                 double span = samplesNewestFirst[samplesNewestFirst.Count - 1].ElapsedMin - samplesNewestFirst[0].ElapsedMin;
                 if (span < minSpanMin) return false;
 
@@ -1168,11 +1175,11 @@ namespace LibreBar11.Services
             }
 
             var samples22 = CollectSamples(22.0);
-            if (samples22.Count >= 3 && TryComputeFromSamples(samples22, 8.0, out slopeMgPerMin))
+            if (samples22.Count >= 3 && TryComputeFromSamples(samples22, 8.0, 15.0, out slopeMgPerMin))
                 return true;
 
             var samples35 = CollectSamples(35.0);
-            if (samples35.Count >= 2 && TryComputeFromSamples(samples35, 5.0, out slopeMgPerMin))
+            if (samples35.Count >= 3 && TryComputeFromSamples(samples35, 10.0, 18.0, out slopeMgPerMin))
                 return true;
 
             return false;
@@ -1198,6 +1205,9 @@ namespace LibreBar11.Services
             out List<(double Minutes, double MgDl)> curvePoints)
         {
             curvePoints = new List<(double Minutes, double MgDl)>();
+            initialRateMgPerMin = 0;
+            if (ValueMgDl <= 0 || History == null || History.Count < 3 || AgeMinutes > 20.0)
+                return false;
             if (!TryComputeWeightedSlopeMgDlPerMin(out initialRateMgPerMin))
                 return false;
 
@@ -1331,7 +1341,7 @@ namespace LibreBar11.Services
         public sealed class LluConnectionInfo
         {
             public string PatientId { get; init; } = string.Empty;
-            public string FirstName { get; init; } = string.Empty;
+            public string FirstName { get; set; } = string.Empty;
         }
 
         public sealed class LluBatchFetchResult
@@ -1574,9 +1584,11 @@ namespace LibreBar11.Services
                     var rawList = new List<(string PatientId, string FirstName, JsonElement ConnEl)>();
                     foreach (var el in connArray.EnumerateArray())
                     {
-                        string pid = el.TryGetProperty("patientId", out var pidEl) ? (pidEl.GetString() ?? string.Empty) : string.Empty;
+                        string pid = el.TryGetProperty("patientId", out var pidEl) && pidEl.ValueKind == JsonValueKind.String
+                            ? (pidEl.GetString() ?? string.Empty).Trim()
+                            : string.Empty;
                         if (string.IsNullOrWhiteSpace(pid)) continue;
-                        string fn = el.TryGetProperty("firstName", out var fnEl) ? (fnEl.GetString() ?? string.Empty) : string.Empty;
+                        string fn = TryReadFirstName(el);
                         rawList.Add((pid, fn, el));
                     }
 
@@ -1614,8 +1626,7 @@ namespace LibreBar11.Services
                                 }, throwOnUnauthorized: true, ct: ct);
                                 ValidateApiStatus(graphDoc.RootElement, requireStatusProperty: false);
 
-                                string displayFallback = string.IsNullOrWhiteSpace(currentItem.FirstName) ? "Libre 2+" : currentItem.FirstName;
-                                var reading = ParseGraphReading(graphDoc.RootElement, currentItem.ConnEl, displayFallback, validDurationDays);
+                                var reading = ParseGraphReading(graphDoc.RootElement, currentItem.ConnEl, currentItem.FirstName, validDurationDays);
                                 return (currentItem.PatientId, (GlucoseReading?)reading, (Exception?)null, false);
                             }
                             catch (UnauthorizedSessionException)
@@ -1649,9 +1660,19 @@ namespace LibreBar11.Services
                     foreach (var gr in graphResults)
                     {
                         if (gr.Reading != null)
+                        {
                             batch.ReadingsByPatientId[gr.PatientId] = gr.Reading;
+                            if (!string.IsNullOrWhiteSpace(gr.Reading.PatientName))
+                            {
+                                var connInfo = batch.Connections.FirstOrDefault(c => string.Equals(c.PatientId, gr.PatientId, StringComparison.OrdinalIgnoreCase));
+                                if (connInfo != null && string.IsNullOrWhiteSpace(connInfo.FirstName))
+                                    connInfo.FirstName = gr.Reading.PatientName.Trim();
+                            }
+                        }
                         else if (gr.Error != null)
+                        {
                             batch.ErrorsByPatientId[gr.PatientId] = gr.Error;
+                        }
                     }
 
                     break;
@@ -1676,10 +1697,35 @@ namespace LibreBar11.Services
             return batch;
         }
 
+        private static string TryReadFirstName(JsonElement el)
+        {
+            if (el.ValueKind != JsonValueKind.Object)
+                return string.Empty;
+            if (el.TryGetProperty("firstName", out var fnLower) && fnLower.ValueKind == JsonValueKind.String)
+            {
+                string val = (fnLower.GetString() ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(val)) return val;
+            }
+            if (el.TryGetProperty("FirstName", out var fnUpper) && fnUpper.ValueKind == JsonValueKind.String)
+            {
+                string val = (fnUpper.GetString() ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(val)) return val;
+            }
+            return string.Empty;
+        }
+
         private static GlucoseReading ParseGraphReading(JsonElement graphRoot, JsonElement fallbackConnEl, string patientName, int validDurationDays)
         {
             var dataEl = graphRoot.GetProperty("data");
             var connectionEl = dataEl.GetProperty("connection");
+
+            string resolvedPatientName = (patientName ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(resolvedPatientName))
+                resolvedPatientName = TryReadFirstName(connectionEl);
+            if (string.IsNullOrEmpty(resolvedPatientName))
+                resolvedPatientName = TryReadFirstName(fallbackConnEl);
+            if (string.Equals(resolvedPatientName, "Libre 2+", StringComparison.OrdinalIgnoreCase))
+                resolvedPatientName = string.Empty;
 
             JsonElement currentEl;
             if (!connectionEl.TryGetProperty("glucoseMeasurement", out currentEl) &&
@@ -1782,19 +1828,49 @@ namespace LibreBar11.Services
             }
 
             history.Sort((a, b) => a.Item1.CompareTo(b.Item1));
-
-            if (history.Count == 0 || Math.Abs((tsUtc - history[^1].Item1).TotalSeconds) > 60)
+            var dedupHist = new List<(DateTimeOffset, int)>(history.Count + 1);
+            for (int i = 0; i < history.Count; i++)
             {
-                history.Add((tsUtc, valueMgDl));
-                history.Sort((a, b) => a.Item1.CompareTo(b.Item1));
+                var pt = history[i];
+                if (pt.Item2 <= 0) continue;
+                if (dedupHist.Count > 0 && pt.Item1.ToUnixTimeSeconds() == dedupHist[^1].Item1.ToUnixTimeSeconds())
+                    dedupHist[^1] = pt;
+                else
+                    dedupHist.Add(pt);
             }
+            if (valueMgDl > 0)
+            {
+                if (dedupHist.Count == 0)
+                {
+                    dedupHist.Add((tsUtc, valueMgDl));
+                }
+                else
+                {
+                    double diffSec = (tsUtc - dedupHist[^1].Item1).TotalSeconds;
+                    if (diffSec > 60.0)
+                    {
+                        dedupHist.Add((tsUtc, valueMgDl));
+                    }
+                    else if (diffSec >= -60.0)
+                    {
+                        if (tsUtc >= dedupHist[^1].Item1)
+                            dedupHist[^1] = (tsUtc, valueMgDl);
+                    }
+                    else
+                    {
+                        dedupHist.Add((tsUtc, valueMgDl));
+                        dedupHist.Sort((a, b) => a.Item1.CompareTo(b.Item1));
+                    }
+                }
+            }
+            history = dedupHist;
 
             var reading = new GlucoseReading
             {
                 ValueMgDl = valueMgDl,
                 TrendArrow = trendArrow,
                 TimestampUtc = tsUtc,
-                PatientName = patientName,
+                PatientName = resolvedPatientName,
                 SensorSerial = serial,
                 SensorDay = sensorDay,
                 ActivationTimeUtc = actEpoch.HasValue ? DateTimeOffset.FromUnixTimeSeconds(actEpoch.Value) : (DateTimeOffset?)null,
@@ -2218,7 +2294,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.29");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.30");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -2226,7 +2302,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateDownloadHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.29");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.30");
             return client;
         }
 
@@ -6716,7 +6792,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.29" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.30" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -7364,7 +7440,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.29" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.30" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -8197,7 +8273,7 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.29";
+        public const string AppVersionLabel = "v1.3.30";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion)
@@ -10595,6 +10671,53 @@ namespace LibreBar11.Views
             }
         }
 
+        public void SyncProfileServerMetadata(IReadOnlyList<GlucoseProfile> profiles, bool forceFullRefresh = false)
+        {
+            if (profiles == null) return;
+            if ((forceFullRefresh || _draftProfiles.Count != profiles.Count) && !ComputeSettingsDirty())
+            {
+                RefreshAfterAccountsChanged();
+                return;
+            }
+
+            if (_savedSnapshot.Profiles != null)
+            {
+                foreach (var src in profiles)
+                {
+                    var snap = _savedSnapshot.Profiles.FirstOrDefault(p =>
+                        string.Equals(p.ProfileId, src.ProfileId, StringComparison.OrdinalIgnoreCase));
+                    if (snap != null)
+                    {
+                        snap.ExternalPatientId = src.ExternalPatientId;
+                        snap.RemoteName = src.RemoteName;
+                    }
+                }
+            }
+
+            foreach (var src in profiles)
+            {
+                var draft = _draftProfiles.FirstOrDefault(p =>
+                    string.Equals(p.ProfileId, src.ProfileId, StringComparison.OrdinalIgnoreCase));
+                if (draft != null)
+                {
+                    draft.ExternalPatientId = src.ExternalPatientId;
+                    draft.RemoteName = src.RemoteName;
+                }
+            }
+
+            UpdateHeaderPatientVisibility();
+            RebuildProfileSwitcher();
+            if (!_suppressProfileUiRebuild)
+                RebuildSettingsAccountsAndProfiles();
+            if (_isWizardActive)
+            {
+                RebuildWizardDiscoveredProfiles();
+                UpdateWizardStep2Buttons();
+                if (_wizardStep == 3)
+                    PopulateWizardStep3Readings();
+            }
+        }
+
         public void UpdateProfilesUi(IReadOnlyList<ProfileUiSummary> summaries)
         {
             _profileSummaries.Clear();
@@ -12234,16 +12357,35 @@ namespace LibreBar11.Views
             KpiDeltaText.Text = L.F("KpiDeltaPrefix", reading.FormatDelta(useMmol));
 
             int chartHours = Math.Clamp(_config.ChartHours, 1, 24);
-            DateTimeOffset windowEnd = reading.TimestampUtc > DateTimeOffset.UtcNow ? reading.TimestampUtc : DateTimeOffset.UtcNow;
+            DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
+            DateTimeOffset windowEnd = reading.TimestampUtc > nowUtc ? reading.TimestampUtc : nowUtc;
             DateTimeOffset windowStart = windowEnd.AddHours(-chartHours);
-            var filtered = new List<(DateTimeOffset TimeUtc, int MgDl)>();
+            var filteredRaw = new List<(DateTimeOffset TimeUtc, int MgDl)>();
             foreach (var pt in reading.History)
             {
-                if (pt.TimeUtc >= windowStart)
+                if (pt.MgDl > 0 && pt.TimeUtc >= windowStart && pt.TimeUtc <= windowEnd)
+                    filteredRaw.Add(pt);
+            }
+            if (reading.ValueMgDl > 0 && reading.TimestampUtc >= windowStart && reading.TimestampUtc <= windowEnd)
+            {
+                filteredRaw.Add((reading.TimestampUtc, reading.ValueMgDl));
+            }
+            filteredRaw.Sort((a, b) => a.TimeUtc.CompareTo(b.TimeUtc));
+            var filtered = new List<(DateTimeOffset TimeUtc, int MgDl)>(filteredRaw.Count);
+            for (int i = 0; i < filteredRaw.Count; i++)
+            {
+                var pt = filteredRaw[i];
+                if (filtered.Count > 0 && pt.TimeUtc.ToUnixTimeSeconds() == filtered[^1].TimeUtc.ToUnixTimeSeconds())
+                    filtered[^1] = pt;
+                else
                     filtered.Add(pt);
             }
             if (filtered.Count == 0 && reading.History.Count > 0)
-                filtered.Add(reading.History[^1]);
+            {
+                var fallbackLast = reading.History[^1];
+                if (fallbackLast.MgDl > 0 && fallbackLast.TimeUtc <= windowEnd)
+                    filtered.Add(fallbackLast);
+            }
 
             KpiTirTitleText.Text = L.F("KpiTirTitle", chartHours);
             var tir = ComputeTimeWeightedTir(reading.History, windowStart, reading.TimestampUtc, _config.TargetLowMgDl, _config.TargetHighMgDl);
@@ -12342,9 +12484,13 @@ namespace LibreBar11.Views
             }
 
             List<(double Minutes, double MgDl)>? predCurve = null;
+            bool hasFreshContiguousLast = filtered.Count >= 3 &&
+                (windowEnd - filtered[^1].TimeUtc).TotalMinutes <= 20.0 &&
+                Math.Abs((reading.TimestampUtc - filtered[^1].TimeUtc).TotalMinutes) <= 5.0 &&
+                Math.Abs(filtered[^1].MgDl - reading.ValueMgDl) <= 36;
             bool predAvailable = _config.EnablePredictiveAlarms &&
                                  !suppressVisual &&
-                                 filtered.Count >= 2 &&
+                                 hasFreshContiguousLast &&
                                  reading.TryComputePredictiveCurve(PredictiveChartProjectionMinutes, out _, out predCurve);
             if (!predAvailable)
                 predCurve = null;
@@ -12809,6 +12955,23 @@ namespace LibreBar11.Views
             int hourIdx = 0;
             double nowGuardPx = Math.Max(28.0, axisFs * 2.8);
 
+            double nowLeft = dividerX;
+            double nowRight = dividerX;
+            TextBlock? nowText = null;
+            if (showFutureZone && futurePlotW > 4.0)
+            {
+                nowText = new TextBlock
+                {
+                    Text = nowLbl,
+                    FontSize = axisFs,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = axisTextBrush
+                };
+                nowText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                nowLeft = Math.Max(padLeft, Math.Min(w - padRight - nowText.DesiredSize.Width, dividerX - nowText.DesiredSize.Width * 0.5));
+                nowRight = nowLeft + nowText.DesiredSize.Width;
+            }
+
             while (hourCursor <= windowEnd.ToLocalTime())
             {
                 double hx = XForTime(hourCursor.ToUniversalTime());
@@ -12829,16 +12992,23 @@ namespace LibreBar11.Views
                         FontSize = axisFs,
                         Foreground = axisTextBrush
                     };
-                    Canvas.SetLeft(timeLbl, Math.Max(padLeft, Math.Min(w - Math.Ceiling(axisFs * 3.5), hx - axisFs * 1.4)));
-                    Canvas.SetTop(timeLbl, h - padBottom + 4);
-                    TrendCanvas.Children.Add(timeLbl);
+                    timeLbl.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    double maxRight = showFutureZone ? (nowLeft - 4.0) : (w - padRight);
+                    double lblWidth = timeLbl.DesiredSize.Width;
+                    double lblLeft = Math.Max(padLeft, Math.Min(Math.Max(padLeft, maxRight - lblWidth), hx - lblWidth * 0.5));
+                    if (lblLeft + lblWidth <= maxRight + 0.5)
+                    {
+                        Canvas.SetLeft(timeLbl, lblLeft);
+                        Canvas.SetTop(timeLbl, h - padBottom + 4);
+                        TrendCanvas.Children.Add(timeLbl);
+                    }
                 }
 
                 hourCursor = hourCursor.AddHours(1);
                 hourIdx++;
             }
 
-            if (showFutureZone && futurePlotW > 4.0)
+            if (showFutureZone && futurePlotW > 4.0 && nowText != null)
             {
                 TrendCanvas.Children.Add(new Line
                 {
@@ -12849,16 +13019,6 @@ namespace LibreBar11.Views
                     Opacity = 0.65
                 });
 
-                var nowText = new TextBlock
-                {
-                    Text = nowLbl,
-                    FontSize = axisFs,
-                    FontWeight = FontWeights.SemiBold,
-                    Foreground = axisTextBrush
-                };
-                nowText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                double nowLeft = Math.Max(padLeft, dividerX - nowText.DesiredSize.Width * 0.5);
-                double nowRight = nowLeft + nowText.DesiredSize.Width;
                 Canvas.SetLeft(nowText, nowLeft);
                 Canvas.SetTop(nowText, h - padBottom + 4);
                 TrendCanvas.Children.Add(nowText);
@@ -12957,8 +13117,27 @@ namespace LibreBar11.Views
 
             if (history.Count >= 2)
             {
-                var sortedHist = new List<(DateTimeOffset TimeUtc, int MgDl)>(history);
-                sortedHist.Sort((a, b) => a.TimeUtc.CompareTo(b.TimeUtc));
+                var sortedHistRaw = new List<(DateTimeOffset TimeUtc, int MgDl)>(history.Count);
+                for (int i = 0; i < history.Count; i++)
+                {
+                    var pt = history[i];
+                    if (pt.MgDl > 0 && pt.TimeUtc <= windowEnd)
+                        sortedHistRaw.Add(pt);
+                }
+                sortedHistRaw.Sort((a, b) => a.TimeUtc.CompareTo(b.TimeUtc));
+
+                var sortedHist = new List<(DateTimeOffset TimeUtc, int MgDl)>(sortedHistRaw.Count);
+                for (int i = 0; i < sortedHistRaw.Count; i++)
+                {
+                    var pt = sortedHistRaw[i];
+                    if (sortedHist.Count > 0 && pt.TimeUtc.ToUnixTimeSeconds() == sortedHist[^1].TimeUtc.ToUnixTimeSeconds())
+                        sortedHist[^1] = pt;
+                    else
+                        sortedHist.Add(pt);
+                }
+
+                if (sortedHist.Count < 2)
+                    return;
 
                 var rawPts = new List<(double X, double Y, double UnixSec)>(sortedHist.Count);
                 for (int i = 0; i < sortedHist.Count; i++)
@@ -12986,6 +13165,9 @@ namespace LibreBar11.Views
                 var geom = new PathGeometry();
                 bool hasAnySegment = false;
                 double minStepPx = Math.Max(6.0, plotW / 90.0);
+                double lastRenderedX = double.NaN;
+                double lastRenderedY = double.NaN;
+                bool hasLastRenderedLinePoint = false;
 
                 foreach (var segPts in segments)
                 {
@@ -13071,9 +13253,12 @@ namespace LibreBar11.Views
                         {
                             clean.Add((pt.X, pt.Y));
                         }
-                        else if (i == softened.Count - 1 && clean.Count >= 2 && pt.X - clean[clean.Count - 2].X >= 0.5)
+                        else if (i == softened.Count - 1)
                         {
-                            clean[clean.Count - 1] = (pt.X, pt.Y);
+                            if (clean.Count >= 2 && pt.X - clean[clean.Count - 2].X >= 0.5)
+                                clean[clean.Count - 1] = (pt.X, pt.Y);
+                            else if (pt.X > clean[0].X + 1e-4)
+                                clean.Add((pt.X, pt.Y));
                         }
                     }
 
@@ -13099,7 +13284,7 @@ namespace LibreBar11.Views
                             var secantSlopes = new double[segPtCount - 1];
                             for (int k = 0; k < segPtCount - 1; k++)
                             {
-                                dxSteps[k] = clean[k + 1].X - clean[k].X;
+                                dxSteps[k] = Math.Max(1e-4, clean[k + 1].X - clean[k].X);
                                 secantSlopes[k] = (clean[k + 1].Y - clean[k].Y) / dxSteps[k];
                             }
 
@@ -13136,6 +13321,9 @@ namespace LibreBar11.Views
                         }
 
                         geom.Figures.Add(figure);
+                        lastRenderedX = clean[clean.Count - 1].X;
+                        lastRenderedY = clean[clean.Count - 1].Y;
+                        hasLastRenderedLinePoint = true;
                     }
                 }
 
@@ -13158,9 +13346,17 @@ namespace LibreBar11.Views
                     TrendCanvas.Children.Add(curvePath);
                 }
 
-                if (predAvailable && showFutureZone && predCurve != null && predCurve.Count >= 2)
+                var lastHistPt = sortedHist[sortedHist.Count - 1];
+                bool predAnchorValid = hasLastRenderedLinePoint &&
+                                       predAvailable &&
+                                       showFutureZone &&
+                                       predCurve != null &&
+                                       predCurve.Count >= 2 &&
+                                       (windowEnd - lastHistPt.TimeUtc).TotalMinutes <= 20.0 &&
+                                       Math.Abs(predCurve[0].MgDl - lastHistPt.MgDl) <= 36.0;
+
+                if (predAnchorValid && predCurve != null)
                 {
-                    var lastHistPt = sortedHist[sortedHist.Count - 1];
                     double yMinPlot = padTop;
                     double yMaxPlot = padTop + plotH;
                     Brush predStrokeBrush = _isDarkTheme ? ChartPredDarkBrush : ChartPredLightBrush;
@@ -13172,14 +13368,17 @@ namespace LibreBar11.Views
                     {
                         var pt0 = predCurve[idx];
                         var pt1 = predCurve[idx + 1];
-                        double predX1 = idx == 0 ? XForTime(lastHistPt.TimeUtc) : XForFutureMinutes(pt0.Minutes);
-                        double predY1 = idx == 0 ? UnclampedYForMg(lastHistPt.MgDl) : UnclampedYForMg(pt0.MgDl);
+                        double predX1 = idx == 0 ? lastRenderedX : XForFutureMinutes(pt0.Minutes);
+                        double predY1 = idx == 0 ? lastRenderedY : UnclampedYForMg(pt0.MgDl);
                         double predX2 = XForFutureMinutes(pt1.Minutes);
                         double predY2 = UnclampedYForMg(pt1.MgDl);
 
+                        double dx = predX2 - predX1;
+                        if (dx <= 0.1)
+                            continue;
+
                         double t0 = 0.0;
                         double t1 = 1.0;
-                        double dx = predX2 - predX1;
                         double dy = predY2 - predY1;
 
                         if (Math.Abs(dy) < 1e-6)
@@ -14051,6 +14250,14 @@ namespace LibreBar11.Views
             UpdatePanelProgressBar.IsIndeterminate = _updateProgressIndeterminate;
             if (!_updateProgressIndeterminate)
                 UpdatePanelProgressBar.Value = _updateProgressPercent;
+
+            bool hideSkippedHint = _isDownloadingUpdate ||
+                                   _updateProgressVisible ||
+                                   UpdatePanelProgressBar.Visibility == Visibility.Visible ||
+                                   UpdatePanelInstallStatusText.Visibility == Visibility.Visible;
+            UpdatePanelSkippedHintText.Visibility = hideSkippedHint
+                ? Visibility.Collapsed
+                : Visibility.Visible;
 
             if (_pendingUpdateDownload == null)
             {
@@ -16740,6 +16947,13 @@ namespace LibreBar11
                     var st = GetOrCreateProfileState(prof.ProfileId);
                     if (batch.ReadingsByPatientId.TryGetValue(conn.PatientId, out var reading))
                     {
+                        string serverName = !string.IsNullOrWhiteSpace(conn.FirstName)
+                            ? conn.FirstName.Trim()
+                            : (!string.IsNullOrWhiteSpace(reading.PatientName) && !string.Equals(reading.PatientName.Trim(), "Libre 2+", StringComparison.OrdinalIgnoreCase)
+                                ? reading.PatientName.Trim()
+                                : string.Empty);
+                        if (!string.IsNullOrWhiteSpace(serverName) && !string.Equals(prof.RemoteName, serverName, StringComparison.Ordinal))
+                            prof.RemoteName = serverName;
                         MergeHistory24hForProfile(st, reading);
                         st.LatestReading = reading;
                         st.LastFetchFailed = false;
@@ -17356,6 +17570,8 @@ namespace LibreBar11
             bool anyAuthError = false;
             bool anyRateLimited = false;
             bool configChanged = false;
+            bool remoteMetadataChanged = false;
+            var updatedMetadataProfiles = new List<GlucoseProfile>();
             string? firstErrorMsg = null;
 
             var dueLluAccounts = !onlyDueDexcom
@@ -17445,21 +17661,41 @@ namespace LibreBar11
                         }
                         else
                         {
+                            bool thisProfMetaChanged = false;
                             if (string.IsNullOrWhiteSpace(prof.ExternalPatientId))
                             {
                                 prof.ExternalPatientId = conn.PatientId;
-                                configChanged = true;
+                                thisProfMetaChanged = true;
                             }
-                            if (!string.IsNullOrWhiteSpace(conn.FirstName) && !string.Equals(prof.RemoteName, conn.FirstName, StringComparison.Ordinal))
+                            string connFirstName = !string.IsNullOrWhiteSpace(conn.FirstName) ? conn.FirstName.Trim() : string.Empty;
+                            if (!string.IsNullOrWhiteSpace(connFirstName) && !string.Equals(prof.RemoteName, connFirstName, StringComparison.Ordinal))
                             {
-                                prof.RemoteName = conn.FirstName;
-                                configChanged = true;
+                                prof.RemoteName = connFirstName;
+                                thisProfMetaChanged = true;
+                            }
+                            if (thisProfMetaChanged)
+                            {
+                                remoteMetadataChanged = true;
+                                updatedMetadataProfiles.Add(prof);
                             }
                         }
 
                         var st = GetOrCreateProfileState(prof.ProfileId);
                         if (res.Batch.ReadingsByPatientId.TryGetValue(conn.PatientId, out var reading))
                         {
+                            string readingName = !string.IsNullOrWhiteSpace(reading.PatientName) &&
+                                                 !string.Equals(reading.PatientName.Trim(), "Libre 2+", StringComparison.OrdinalIgnoreCase)
+                                ? reading.PatientName.Trim()
+                                : string.Empty;
+                            if (!string.IsNullOrWhiteSpace(readingName) &&
+                                !string.Equals(prof.RemoteName, readingName, StringComparison.Ordinal))
+                            {
+                                prof.RemoteName = readingName;
+                                remoteMetadataChanged = true;
+                                if (!updatedMetadataProfiles.Contains(prof))
+                                    updatedMetadataProfiles.Add(prof);
+                            }
+
                             MergeHistory24hForProfile(st, reading);
                             st.LatestReading = reading;
                             st.LastFetchFailed = false;
@@ -17613,6 +17849,14 @@ namespace LibreBar11
                 }
                 try { _config.Save(); } catch { }
                 SyncWidgetInstances();
+                _flyout.SyncProfileServerMetadata(_config.Profiles, forceFullRefresh: true);
+            }
+            else if (remoteMetadataChanged)
+            {
+                foreach (var mp in updatedMetadataProfiles)
+                    SaveOnlyProfileServerMetadata(mp);
+                SyncWidgetInstances();
+                _flyout.SyncProfileServerMetadata(_config.Profiles, forceFullRefresh: false);
             }
 
             SyncActiveStateToLegacyFields();
@@ -17670,6 +17914,26 @@ namespace LibreBar11
                 target.AuthTokenExpiresEpoch = updatedAcc.AuthTokenExpiresEpoch;
                 target.CachedAccountIdHash = updatedAcc.CachedAccountIdHash;
                 target.CachedBaseUrl = updatedAcc.CachedBaseUrl;
+                disk.Save();
+            }
+            catch { }
+        }
+
+        private void SaveOnlyProfileServerMetadata(GlucoseProfile updatedProf)
+        {
+            if (updatedProf == null || string.IsNullOrWhiteSpace(updatedProf.ProfileId)) return;
+            try
+            {
+                var disk = AppConfig.Load();
+                var target = disk.Profiles.FirstOrDefault(p =>
+                    string.Equals(p.ProfileId, updatedProf.ProfileId, StringComparison.OrdinalIgnoreCase));
+                if (target == null) return;
+                var ownerAcc = disk.Accounts.FirstOrDefault(a =>
+                    string.Equals(a.AccountId, target.AccountId, StringComparison.OrdinalIgnoreCase));
+                if (ownerAcc != null && ownerAcc.ProviderType == GlucoseProviderType.DexcomShare)
+                    return;
+                target.ExternalPatientId = updatedProf.ExternalPatientId;
+                target.RemoteName = updatedProf.RemoteName;
                 disk.Save();
             }
             catch { }
@@ -18684,7 +18948,8 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.29)
+4. FUNKCE APLIKACE (v1.3.30)
+   - Rychlá oprava vykreslení grafu a predikce po startu/aktualizaci (plynulé napojení predikční čáry přímo na poslední skutečný bod bez odtržené vodorovné čárky, bezpečné skrytí predikce při nedostatku souvislých dat a přesnější umístění hodinových popisků osy X), spolehlivé načítání a okamžitá synchronizace jména osoby ze serveru LibreLinkUp (místo e-mailu nebo „Ze serveru (Osoba)“) a skrytí nápovědy o pozdější aktualizaci během probíhajícího stahování a instalace nové verze.
    - Přehlednější vstupní formuláře a přidávání dalších účtů v Průvodci (nápovědný text zmizí ihned po kliknutí do pole, klávesa Enter potvrzuje pouze přihlášení uvnitř formuláře, konkrétní chybová hláška podle vybrané služby a automatické smazání při přepnutí, sjednocené odpojené upozornění v patičce, okamžité skrytí štítku #2 po odebrání druhého účtu, oddělený formulář pro další účet pod seznamem připojených účtů, uložení dodatečného vlastního názvu Dexcom bez ukládání nápovědného textu, zobrazení všech připojených profilů v kroku 3 Průvodce, výchozí čas zešednutí 10 min pro LibreLinkUp a 11 min pro Dexcom Share, přepracované rozložení přepínače 2/3/4 osob na kartě Data, jednořádkový popisek „Čas v rozmezí (12 h)“ a tlumené popisky „+30 m“ a „+1 h“ v grafu).
    - Stabilizovaná šířka všech dynamických CTA tlačítek napříč 6 jazyky (tlačítka při změně textu, např. „Zkontrolovat aktualizace“ → „Kontroluji“, „Kopírovat“ → „✓ Zkopírováno“, „Uložit“ → „✓ Uloženo“, „Přihlásit se“ → „Připojuji se…“ či odložení alarmu, již neposkakují a neřezají text), bezpečné uložení obnovovacího tokenu a regionálního serveru LibreLinkUp přes Windows DPAPI (rychlý start a přechod po aktualizaci bez zbytečného opakovaného přihlašování) a automatické rychlé opakování úvodního dotazu po startu (5 s / 10 s) místo dlouhého čekání na plný interval.
    - Opravy a vylepšení chování oken, widgetů a oznamovací oblasti (okno se na hlavním panelu vlevo otevírá vždy zcela vlevo na monitoru, přepínání mezi widgety jediným kliknutím bez zavření, opravené chování volby „Zavírat okno pouze křížkem“, atomické udržování všech widgetů nad lištou po otevření Startu/tray/šipky skrytých ikon, zobrazení jen zasaženého widgetu nad fullscreen aplikací při alarmu, minimální doba zobrazení úvodní obrazovky ~1,35 s, barevný kruh v tray bez čísla při 2+ účtech s víceřádkovým tooltipem, nabídkou osob v kontextovém menu a prioritním řazením červená → modrá → oranžová → zelená), přepracovaná správa účtů a sledovaných osob v Nastavení i Průvodci (seskupení pod účtem, podmíněné tlačítko „Odebrat účet“ vs „Odhlásit se“, volba zobrazení jména ve widgetu samostatně u každé osoby, změna pořadí osob tlačítky ▲/▼, přísný Settings Draft Pattern bez okamžitého zápisu na disk a přenos rozpracovaných údajů do Průvodce), zvětšený přepínač osob na kartě Data, jednotný formát patičky „Aktualizováno HH:mm | Stáří hodnoty: před X min“, sjednocená šířka párových tlačítek v dialozích, přerušení čáry grafu při výpadku senzoru delším než 20 minut a konzervativnější tlumená predikce glykémie.

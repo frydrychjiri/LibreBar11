@@ -4,6 +4,17 @@
 
 ---
 
+## [1.3.30] - 2026-12-21
+- **Přesnější vykreslení grafu a plynulé napojení predikce po aktualizaci**
+  - `GlucoseReading.TryComputeWeightedSlopeMgDlPerMin` a `TryComputePredictiveCurve` nově vyžadují čerstvá a souvislá data (`AgeMinutes <= 20`, minimálně 3 různé body včetně aktuálního měření, rozestup od posledního bodu historie `<= 15 min` v hlavním okně / `<= 18 min` v záložním okně a bez skokové nekonzistence mezi historií a `ValueMgDl`); při nedostatku dat se predikční křivka vůbec nevykreslí.
+  - `LibreLinkUpClient.ParseGraphReading`, `FlyoutWindow.RenderReading` a `FlyoutWindow.DrawChart` deduplikují časová razítka historie, zamezují přeskočení nejnovějšího měření v intervalu do 60 s, chrání hodinové popisky osy X změřením skutečné šířky proti kolizi s `Teď` i okrajem plátna a napojují počátek predikční čáry přímo na skutečný koncový bod vykreslené křivky (`lastRenderedX`, `lastRenderedY`).
+- **Spolehlivé zobrazení jména osoby ze serveru LibreLinkUp místo e-mailu**
+  - `LibreLinkUpClient` přidává pomocnou metodu `TryReadFirstName` se záložním čtením `firstName` / `FirstName` z objektu `connection` v odpovědi `/graph`, neukládá zástupný text `"Libre 2+"` do `PatientName` a doplňuje `LluConnectionInfo.FirstName` i při chybějícím jméně v `/connections`.
+  - `App.RefreshDataCoreAsync` a `HandleConnectOrAddAccountAsync` přebírají `conn.FirstName` i `reading.PatientName` (pouze pro `LibreLinkUp`, `DexcomShare` beze změny), ukládají je izolovaně přes `SaveOnlyProfileServerMetadata` v souladu se Settings Draft Pattern a okamžitě je synchronizují do `_draftProfiles` i `_savedSnapshot` přes `FlyoutWindow.SyncProfileServerMetadata` — výběr jména tak ukazuje přesné jméno (např. *„Ze serveru (Jiří)“*), stejně tak karta osoby, widget i záhlaví okna.
+- **Čistší zobrazení průběhu aktualizace v panelu nové verze**
+  - V českém překladu klíče `UpdateSkippedLaterHint` upravena formulace na *„Aktualizaci můžete spustit kdykoliv později na kartě O aplikaci.“*.
+  - `FlyoutWindow.RenderUpdatePanelTexts` při zahájeném stahování, ověřování, restartu nebo chybě aktualizace skryje `UpdatePanelSkippedHintText` (`Visibility.Collapsed`), aby se text nepřekrýval se stavovou zprávou a indikátorem průběhu.
+
 ## [1.3.29] - 2026-12-20
 - **Přirozenější práce s textovými poli a přihlašovacími formuláři**
   - `FlyoutWindow.UpdatePlaceholderVisibility` nyní skrývá zástupný text okamžitě po získání fokusu (`GotFocus`) a obnovuje jej pouze při opuštění prázdného pole (`LostFocus`); připojeny obsluhy pro `InlineCustomNameBox`, `WizCustomNameBox`, `AddAccountCustomNameBox` i dynamické `customBox` uvnitř `BuildProfileEditorCard`.
