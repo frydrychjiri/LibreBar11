@@ -1664,9 +1664,16 @@ namespace LibreBar11.Services
                             batch.ReadingsByPatientId[gr.PatientId] = gr.Reading;
                             if (!string.IsNullOrWhiteSpace(gr.Reading.PatientName))
                             {
-                                var connInfo = batch.Connections.FirstOrDefault(c => string.Equals(c.PatientId, gr.PatientId, StringComparison.OrdinalIgnoreCase));
-                                if (connInfo != null && string.IsNullOrWhiteSpace(connInfo.FirstName))
-                                    connInfo.FirstName = gr.Reading.PatientName.Trim();
+                                for (int ci = 0; ci < batch.Connections.Count; ci++)
+                                {
+                                    var connInfo = batch.Connections[ci];
+                                    if (string.Equals(connInfo.PatientId, gr.PatientId, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        if (string.IsNullOrWhiteSpace(connInfo.FirstName))
+                                            connInfo.FirstName = gr.Reading.PatientName.Trim();
+                                        break;
+                                    }
+                                }
                             }
                         }
                         else if (gr.Error != null)

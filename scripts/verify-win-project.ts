@@ -1328,6 +1328,39 @@ export function validateDuplicateDeclarations(
   return errors;
 }
 
+function validateMissingLinqUsing(
+  csFiles: ReturnType<typeof generateWindowsProjectFiles>,
+): string[] {
+  const errors: string[] = [];
+  const linqMethodRegex =
+    /\.\s*(FirstOrDefault|LastOrDefault|SingleOrDefault|SelectMany|OrderByDescending|ThenByDescending|OrderBy|ThenBy|GroupBy|ToDictionary|ToHashSet|ToList|Where|Select|Distinct|Aggregate|Skip|Take|Concat|Zip)\s*(?:<[^>()]+>)?\s*\(/g;
+  const linqLambdaRegex = /\.\s*(First|Last|Single|Any|All|Count|Sum|Min|Max|Average)\s*\([^)]*=>/g;
+
+  for (const f of csFiles) {
+    if (/^\s*(?:global\s+)?using\s+System\.Linq\s*;/m.test(f.content)) continue;
+    const stripped = maskCSharpStringsAndComments(f.content);
+    const lines = stripped.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const lineText = lines[i];
+      linqMethodRegex.lastIndex = 0;
+      let m: RegExpExecArray | null;
+      while ((m = linqMethodRegex.exec(lineText)) !== null) {
+        errors.push(
+          `${f.path}:${i + 1}: LINQ method '.${m[1]}(...)' used without 'using System.Linq;' (CS1061).`,
+        );
+      }
+      linqLambdaRegex.lastIndex = 0;
+      while ((m = linqLambdaRegex.exec(lineText)) !== null) {
+        errors.push(
+          `${f.path}:${i + 1}: LINQ method '.${m[1]}(... => ...)' used without 'using System.Linq;' (CS1061).`,
+        );
+      }
+    }
+  }
+
+  return errors;
+}
+
 export function verifyGeneratedWindowsProject(
   files?: ReturnType<typeof generateWindowsProjectFiles>,
 ): { fileCount: number; errors: string[] } {
@@ -1357,6 +1390,7 @@ export function verifyGeneratedWindowsProject(
   errors.push(...validateXamlHandlers(targetFiles));
   errors.push(...validateXamlCodeBehindNames(targetFiles));
   errors.push(...validateDuplicateDeclarations(targetFiles));
+  errors.push(...validateMissingLinqUsing(csFiles));
   errors.push(...validateCSharpRegexLiterals(csFiles));
   errors.push(...validateLocalVariableShadowing(csFiles));
   errors.push(...validateRestrictedPropertyWrites(csFiles));
@@ -1379,6 +1413,6 @@ if (isDirectRun) {
     process.exit(1);
   }
   console.log(
-    `Verified ${fileCount} generated Windows project files (C# syntax, CS1009 escapes, scope shadowing, setters, calls, localization, XML, AV safety): OK`,
+    `Verified ${fileCount} generated Windows project files (C# syntax, CS1009 escapes, CS1061 LINQ usings, scope shadowing, setters, calls, localization, XML, AV safety): OK`,
   );
 }
