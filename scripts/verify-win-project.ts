@@ -18,7 +18,7 @@ export const DEFAULT_VERIFICATION_CONFIG: WindowsAppConfig = {
   pollIntervalSec: 60,
   snoozeMinutes: 15,
   enableStaleGrayout: true,
-  staleMinutes: 15,
+  staleMinutes: 10,
   chartHours: 12,
   ageDisplayMode: 'minutes',
   sensorDurationDays: 15,
@@ -93,6 +93,16 @@ export function validateCSharpFile(filePath: string, src: string): string[] {
           errors.push(`${filePath}:${line}: Incomplete escape sequence at end of line in C# string constant.`);
           stack.pop();
         } else {
+          const validEsc = new Set(['\\', '"', "'", '0', 'a', 'b', 'f', 'n', 'r', 't', 'v', 'x', 'u', 'U']);
+          if (!validEsc.has(n)) {
+            errors.push(`${filePath}:${line}: Unrecognized escape sequence '\\${n}' in C# string constant (CS1009 — use @"..." or \\\\\\${n} in TS template literal).`);
+          } else if (n === 'u' && !/^[0-9a-fA-F]{4}/.test(src.slice(i + 2, i + 6))) {
+            errors.push(`${filePath}:${line}: Invalid \\uXXXX escape sequence in C# string constant (CS1009).`);
+          } else if (n === 'U' && !/^[0-9a-fA-F]{8}/.test(src.slice(i + 2, i + 10))) {
+            errors.push(`${filePath}:${line}: Invalid \\UXXXXXXXX escape sequence in C# string constant (CS1009).`);
+          } else if (n === 'x' && !/^[0-9a-fA-F]/.test(src.slice(i + 2, i + 3))) {
+            errors.push(`${filePath}:${line}: Invalid \\x escape sequence in C# string constant (CS1009).`);
+          }
           i += 2;
           continue;
         }
@@ -219,6 +229,11 @@ export function validateCSharpFile(filePath: string, src: string): string[] {
           break;
         }
         if (src[i] === '\\') {
+          const cn = src[i + 1] ?? '';
+          const validCharEsc = new Set(['\\', '"', "'", '0', 'a', 'b', 'f', 'n', 'r', 't', 'v', 'x', 'u', 'U']);
+          if (cn && !validCharEsc.has(cn)) {
+            errors.push(`${filePath}:${line}: Unrecognized escape sequence '\\${cn}' in C# char literal (CS1009).`);
+          }
           i += 2;
           continue;
         }
@@ -616,7 +631,7 @@ export function validateXamlHandlers(
     const cs = csByPath.get(`${xf.path}.cs`);
     if (!cs) continue;
 
-    const handlerRe = /\b(?:Click|Checked|Unchecked|SelectionChanged|TextChanged|PreviewTextInput|MouseLeftButtonDown|Closed|Closing|Loaded|Activated|Deactivated|StateChanged)="([A-Za-z_]\w*)"/g;
+    const handlerRe = /\b(?:Click|Checked|Unchecked|SelectionChanged|TextChanged|PasswordChanged|PreviewTextInput|KeyDown|PreviewKeyDown|GotFocus|LostFocus|Expanded|Collapsed|SizeChanged|PreviewMouseWheel|MouseLeftButtonDown|Closed|Closing|Loaded|Activated|Deactivated|StateChanged)="([A-Za-z_]\w*)"/g;
     let m: RegExpExecArray | null;
     while ((m = handlerRe.exec(xf.content)) !== null) {
       const fn = m[1];
@@ -1212,7 +1227,7 @@ export function validateXamlCodeBehindNames(
 
     const msrc = maskCSharpStringsAndComments(cs.content);
     const ctrlRe =
-      /\b([A-Z][A-Za-z0-9_]*(?:Btn|Combo|Check|Radio|Overlay|Expander|Canvas))\.(?:Visibility|IsEnabled|IsChecked|IsExpanded|Content|Text|Items|Children|SelectedIndex|SelectedItem|SelectedValue|Foreground|Background|BorderBrush|Opacity|Tag|ToolTip|Click|Checked|SelectionChanged)\b/g;
+      /\b([A-Z][A-Za-z0-9_]*(?:Btn|Combo|Check|Radio|Overlay|Expander|Canvas|Box|Text|Panel|Grid|Border|Host|ScrollViewer|List|Badge|Run))\.(?:Visibility|IsEnabled|IsChecked|IsExpanded|Content|Text|Items|Children|SelectedIndex|SelectedItem|SelectedValue|Foreground|Background|BorderBrush|Opacity|Tag|ToolTip|Click|Checked|SelectionChanged)\b/g;
     while ((m = ctrlRe.exec(msrc)) !== null) {
       if (!xNames.has(m[1])) {
         const line = msrc.slice(0, m.index).split('\n').length;
@@ -1364,6 +1379,6 @@ if (isDirectRun) {
     process.exit(1);
   }
   console.log(
-    `Verified ${fileCount} generated Windows project files (C# syntax, scope shadowing, setters, calls, localization, XML, AV safety): OK`,
+    `Verified ${fileCount} generated Windows project files (C# syntax, CS1009 escapes, scope shadowing, setters, calls, localization, XML, AV safety): OK`,
   );
 }

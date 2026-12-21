@@ -1350,7 +1350,7 @@ namespace LibreBar11.Services
         }
 
         private static readonly Regex SafeRegionRegex = new("^[a-z0-9]{2,4}$", RegexOptions.Compiled);
-        private static readonly Regex SafeBaseUrlRegex = new("^https://api(-[a-z0-9]{2,4})?\\.libreview\\.io$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex SafeBaseUrlRegex = new(@"^https://api(-[a-z0-9]{2,4})?\\.libreview\\.io$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         public void RestoreSession(string? token, long expiresEpoch, string? accountIdHash, string? baseUrl)
         {
