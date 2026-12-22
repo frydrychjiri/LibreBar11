@@ -86,7 +86,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre (LibreLinkUp) and Dexcom (Share)</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.33</Version>
+    <Version>1.3.34-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -98,7 +98,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.33.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.34.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -2343,7 +2343,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.33");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.34-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -2351,7 +2351,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateDownloadHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.33");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.34-beta");
             return client;
         }
 
@@ -6951,7 +6951,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.33" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.34-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -7602,7 +7602,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.33" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.34-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -8446,7 +8446,7 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.33";
+        public const string AppVersionLabel = "v1.3.34-beta";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion)
@@ -16158,8 +16158,6 @@ namespace LibreBar11
         private GlucoseReading? _latestReading;
         private string _lastStatusNote = string.Empty;
         private AlarmKind _activeAlarmKind = AlarmKind.None;
-        private int _lastEvaluatedLowThresholdMgDl;
-        private int _lastEvaluatedHighThresholdMgDl;
         private bool _isLowAlarmSnoozedUntilNextCross;
         private bool _isHighAlarmSnoozedUntilNextCross;
         private DateTimeOffset? _snoozeUntilUtc;
@@ -16413,8 +16411,6 @@ namespace LibreBar11
             _latestReading = st.LatestReading;
             _lastStatusNote = st.LastStatusNote;
             _activeAlarmKind = st.ActiveAlarmKind;
-            _lastEvaluatedLowThresholdMgDl = st.LastEvaluatedLowThresholdMgDl;
-            _lastEvaluatedHighThresholdMgDl = st.LastEvaluatedHighThresholdMgDl;
             _isLowAlarmSnoozedUntilNextCross = st.IsLowAlarmSnoozedUntilNextCross;
             _isHighAlarmSnoozedUntilNextCross = st.IsHighAlarmSnoozedUntilNextCross;
             _snoozeUntilUtc = st.SnoozeUntilUtc;
@@ -17280,8 +17276,6 @@ namespace LibreBar11
             _flyout = new FlyoutWindow(_config);
             new System.Windows.Interop.WindowInteropHelper(_flyout).EnsureHandle();
             Win32TaskbarHelper.EnsureTaskbarCreatedHook(_flyout);
-            _lastEvaluatedLowThresholdMgDl = _config.LowThresholdMgDl;
-            _lastEvaluatedHighThresholdMgDl = _config.HighThresholdMgDl;
             _alarmMenu = new AlarmMenuWindow();
 
             _flyout.ConfigSaved += async (shouldReconnect) =>
@@ -17439,7 +17433,7 @@ namespace LibreBar11
                 }
                 ShowFlyout(sourceWidget: null, preferTrayIfNull: true, targetTab: "default");
             }));
-            _menuAckItem = new Forms.ToolStripMenuItem(L.T("MenuSnoozeAlarm"), null, (_, _) => Dispatcher.Invoke(AcknowledgeUntilNormal))
+            _menuAckItem = new Forms.ToolStripMenuItem(L.T("MenuSnoozeAlarm"), null, (_, _) => Dispatcher.Invoke(AcknowledgeHighestPriorityAlarm))
             {
                 Enabled = false
             };
@@ -18322,11 +18316,8 @@ namespace LibreBar11
             return AlarmKind.None;
         }
 
-        private void AcknowledgeUntilNormalForWidget(TaskbarWidgetWindow? sourceWidget)
+        private void AcknowledgeProfileAlarm(ProfileRuntimeState? st)
         {
-            ProfileRuntimeState? st = (sourceWidget != null && !string.IsNullOrWhiteSpace(sourceWidget.ProfileId) && _profileStates.TryGetValue(sourceWidget.ProfileId, out var found))
-                ? found
-                : GetActiveProfileState();
             if (st == null || st.ActiveAlarmKind == AlarmKind.None || IsAlarmSuppressed(st.LatestReading)) return;
             if (IsLowAlarmKind(st.ActiveAlarmKind))
                 st.IsLowAlarmSnoozedUntilNextCross = true;
@@ -18341,6 +18332,20 @@ namespace LibreBar11
             UpdateAgeTimerInterval();
             RenderVisualState();
             UpdateTaskbarPosition();
+        }
+
+        private void AcknowledgeUntilNormalForWidget(TaskbarWidgetWindow? sourceWidget)
+        {
+            ProfileRuntimeState? st = (sourceWidget != null && !string.IsNullOrWhiteSpace(sourceWidget.ProfileId) && _profileStates.TryGetValue(sourceWidget.ProfileId, out var found))
+                ? found
+                : GetActiveProfileState();
+            AcknowledgeProfileAlarm(st);
+        }
+
+        private void AcknowledgeHighestPriorityAlarm()
+        {
+            var (_, prioState, _) = ResolveHighestPriorityProfile();
+            AcknowledgeProfileAlarm(prioState ?? GetActiveProfileState());
         }
 
         private void AcknowledgeUntilNormal() => AcknowledgeUntilNormalForWidget(null);
@@ -18438,9 +18443,13 @@ namespace LibreBar11
             if (lluAccounts.Count == 0 && _config.Accounts.All(a => a.ProviderType != GlucoseProviderType.DexcomShare || string.IsNullOrWhiteSpace(a.Username) || string.IsNullOrWhiteSpace(a.EncryptedPasswordBase64)))
             {
                 _consecutiveFetchFailures = 0;
-                _lastFetchFailed = false;
-                _lastFetchAuthError = false;
-                _lastShareDataMissing = false;
+                foreach (var st in _profileStates.Values)
+                {
+                    st.LastFetchFailed = false;
+                    st.LastFetchAuthError = false;
+                    st.ShareDataMissing = false;
+                }
+                SyncActiveStateToLegacyFields();
                 _pollTimer.Interval = TimeSpan.FromSeconds(baseSeconds);
                 _dexcomPollTimer?.Stop();
                 _flyout.SetConnectionState(false);
@@ -18771,8 +18780,24 @@ namespace LibreBar11
             }
             else
             {
-                _lastFetchFailed = true;
-                _lastFetchAuthError = anyAuthError;
+                var polledAccountIds = new HashSet<string>(
+                    dueLluAccounts.Select(a => a.AccountId).Concat(dexAccounts.Select(a => a.AccountId)),
+                    StringComparer.OrdinalIgnoreCase);
+                foreach (var prof in _config.Profiles)
+                {
+                    if (_authBlockedAccountIds.Contains(prof.AccountId))
+                    {
+                        var blockedState = GetOrCreateProfileState(prof.ProfileId);
+                        blockedState.LastFetchFailed = true;
+                        blockedState.LastFetchAuthError = true;
+                    }
+                    else if (!onlyDueDexcom && polledAccountIds.Contains(prof.AccountId))
+                    {
+                        var failedState = GetOrCreateProfileState(prof.ProfileId);
+                        failedState.LastFetchFailed = true;
+                    }
+                }
+                SyncActiveStateToLegacyFields();
                 _consecutiveFetchFailures = Math.Min(_consecutiveFetchFailures + 1, 10);
                 if (!onlyDueDexcom)
                     _pollTimer.Interval = ComputePollInterval(baseSeconds, anyRateLimited);
@@ -18786,7 +18811,7 @@ namespace LibreBar11
                 bool isAck = hasAlarm && IsCurrentAlarmSnoozedUntilNextCross();
                 int predDir = IsPredictiveAlarmActive ? (int)_activePredictiveDirection : 0;
                 int predEta = IsPredictiveAlarmActive ? _activePredictiveMinutesToCross : 0;
-                _flyout.RenderReading(_latestReading, _lastStatusNote, hasAlarm, isAck, _snoozeUntilUtc, predDir, _activePredictiveMgDl, predEta, isFetchError: true, isAuthError: anyAuthError, isShareDataMissing: _lastShareDataMissing);
+                _flyout.RenderReading(_latestReading, _lastStatusNote, hasAlarm, isAck, _snoozeUntilUtc, predDir, _activePredictiveMgDl, predEta, isFetchError: _lastFetchFailed, isAuthError: _lastFetchAuthError, isShareDataMissing: _lastShareDataMissing);
                 if (!_flyout.IsWizardActive)
                 {
                     _lastTooltip = Truncate63(L.T("TrayError"));
@@ -19418,6 +19443,7 @@ namespace LibreBar11
                     st.ActivePredictiveDirection = PredictiveDirection.None;
                     st.ActivePredictiveMgDl = 0;
                     st.ActivePredictiveMinutesToCross = 0;
+                    st.PredictiveCooldownUntilUtc = null;
                 }
                 UpdateAlarmStateForProfile(st);
                 UpdatePredictiveStateForProfile(st);

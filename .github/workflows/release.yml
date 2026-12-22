@@ -139,22 +139,35 @@ jobs:
 
           if (Test-Path -LiteralPath $changelogPath) {
             $allLines = [System.IO.File]::ReadAllLines($changelogPath, $utf8NoBom)
-            $escapedVer = [regex]::Escape($ver)
-            $headingPattern = "^##\s+(?:\[v?$escapedVer\]|v?$escapedVer(?:\s+|$|$([char]0x2014)))"
+            $baseVer = $ver -replace '-.*$', ''
+            $candidateVersions = [System.Collections.Generic.List[string]]::new()
+            $candidateVersions.Add($ver)
+            if (-not [string]::IsNullOrWhiteSpace($baseVer) -and $baseVer -ne $ver) {
+              $candidateVersions.Add($baseVer)
+            }
 
-            $inSection = $false
             $rawSection = [System.Collections.Generic.List[string]]::new()
-            foreach ($line in $allLines) {
-              if (-not $inSection) {
-                if ($line -match $headingPattern) {
-                  $inSection = $true
+            foreach ($candidate in $candidateVersions) {
+              $escapedVer = [regex]::Escape($candidate)
+              $headingPattern = "^##\s+(?:\[v?$escapedVer\]|v?$escapedVer(?:\s+|$|$([char]0x2014)))"
+
+              $inSection = $false
+              $rawSection.Clear()
+              foreach ($line in $allLines) {
+                if (-not $inSection) {
+                  if ($line -match $headingPattern) {
+                    $inSection = $true
+                  }
+                  continue
                 }
-                continue
+                if ($line -match '^##\s+') {
+                  break
+                }
+                $rawSection.Add($line)
               }
-              if ($line -match '^##\s+') {
+              if ($inSection) {
                 break
               }
-              $rawSection.Add($line)
             }
 
             while ($rawSection.Count -gt 0 -and [string]::IsNullOrWhiteSpace($rawSection[0])) {

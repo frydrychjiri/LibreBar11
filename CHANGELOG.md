@@ -4,6 +4,15 @@
 
 ---
 
+## [1.3.34-beta] - 2026-12-22
+- **Spolehlivější odložení alarmu z kontextového menu ikony u hodin při více účtech**
+  - Kliknutí na položku „Odložit alarm“ (`_menuAckItem`) v `App.xaml.cs` nově volá `AcknowledgeHighestPriorityAlarm()` přes společný helper `AcknowledgeProfileAlarm(ProfileRuntimeState? st)` místo aktivního profilu (`AcknowledgeUntilNormal()`), takže akce odpovídá stavu `Enabled` počítanému z `ResolveHighestPriorityProfile()`. U jednoho účtu zůstává chování beze změny.
+- **Přesnější zobrazování chyb připojení a přihlášení mezi více účty i po odpojení**
+  - V `App.RefreshDataCoreAsync` větev bez přihlašovacích údajů nově čistí `LastFetchFailed`, `LastFetchAuthError` a `ShareDataMissing` na všech existujících `ProfileRuntimeState` a následně volá `SyncActiveStateToLegacyFields()`, aby se při dalším překreslení nevracely zastaralé příznaky.
+  - Větev `!anySuccess` již nepřepisuje legacy pole přímo, ale zapisuje chyby na příslušné `ProfileRuntimeState` (včetně profilů v `_authBlockedAccountIds` a při `!onlyDueDexcom` dotazovaných účtů v `polledAccountIds`), provede `SyncActiveStateToLegacyFields()` a do `_flyout.RenderReading(...)` předává synchronizované `_lastFetchFailed` a `_lastFetchAuthError`.
+- **Jednotný reset odložení prediktivního alarmu při zastaralých datech nebo vypršení senzoru**
+  - V `App.RenderVisualState()` při `st.LastVisualSuppressed == true` sjednoceno nulování `st.PredictiveCooldownUntilUtc = null` shodně s `App.OnOneSecondTick()`.
+
 ## [1.3.33] - 2026-12-21
 - **Jemné sezónní motivy a sváteční dekorace v hlavním okně aplikace (ve výchozím nastavení zapnuto, lze kdykoliv vypnout v Nastavení)**
   - Přidán univerzální plánovač `Services/SeasonalThemeService.cs` s podporou každoročních i jednorázových pravidel (`SeasonalThemeRule` s volitelným `SpecificYear`, přičemž jednorázová pravidla mají vyšší prioritu a přechod přes Nový rok je korektně ošetřen). Výchozí roční okna: `21. 12. – 30. 12.` (`Christmas`) a `31. 12. – 1. 1.` (`NewYear`); mimo tato data je aktivní `SeasonalThemeId.None`.
