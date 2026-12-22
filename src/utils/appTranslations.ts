@@ -689,6 +689,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.32',
+        bullets: [
+          'Stabilnější widget na hlavním panelu bez problikávání: běžné přepínání mezi okny a aplikacemi již nevyvolává zbytečné přeskládávání widgetu, který zůstává spolehlivě viditelný nad panelem.',
+          'Spolehlivější alarmy a jména při více účtech: odložení alarmu i předpovědi, zešednutí starých dat a výchozí zobrazení jména ve widgetu nyní správně fungují pro všechny připojené osoby současně.',
+          'Srozumitelnější chyby, bezpečnější přihlašování a jednotná desetinná tečka: při nedostupnosti serveru se zobrazí čitelný kód chyby, během přihlašování nelze omylem přepnout službu ani spustit krok zpět, sjednoceno je minimum zešednutí pro Dexcom (11 min) a desetinná tečka se používá i v nápovědě k trendovým šipkám.',
+        ],
+      },
+      {
         version: '1.3.31',
         bullets: [
           'Ochrana účtu proti zablokování a překrývání dotazů: přihlašovací, ověřovací a obnovovací akce brání nechtěnému dvojkliku a opakovaným dotazům na pozadí; při chybě přihlášení, vyžadovaném ověření nebo dočasném uzamčení účtu aplikace počká na zásah uživatele a respektuje limity služeb LibreLinkUp (min. 1 min) a Dexcom Share (5 min + 15 s).',
@@ -1354,6 +1362,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.32',
+        bullets: [
+          'Stabilnejší widget na paneli úloh bez preblikávania: bežné prepínanie medzi oknami a aplikáciami už nevyvoláva zbytočné preskupovanie widgetu, ktorý zostáva spoľahlivo viditeľný nad panelom.',
+          'Spoľahlivejšie alarmy a mená pri viacerých účtoch: odloženie alarmu aj predpovede, zošednutie starých dát a predvolené zobrazenie mena vo widgete teraz správne fungujú pre všetky pripojené osoby súčasne.',
+          'Zrozumiteľnejšie chyby, bezpečnejšie prihlasovanie a jednotná desatinná bodka: pri nedostupnosti servera sa zobrazí čitateľný kód chyby, počas prihlasovania nemožno omylom prepnúť službu ani sa vrátiť späť, zjednotené je minimum zošednutia pre Dexcom (11 min) a desatinná bodka sa používa aj v pomocníkovi trendových šípok.',
+        ],
+      },
       {
         version: '1.3.31',
         bullets: [
@@ -2021,6 +2037,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.32',
+        bullets: [
+          'Stabilniejszy widżet na pasku zadań bez migotania: zwykłe przełączanie między oknami i aplikacjami nie wywołuje już zbędnego przestawiania widżetu, który pozostaje pewnie widoczny nad paskiem.',
+          'Niezawodne alarmy i nazwy przy wielu kontach: odkładanie alarmów i predykcji, wyszarzanie starych danych oraz domyślne wyświetlanie nazwy na widżecie działają teraz prawidłowo dla wszystkich podłączonych osób naraz.',
+          'Czytelniejsze błędy, bezpieczniejsze logowanie i jednolita kropka dziesiętna: przy niedostępności serwera wyświetlany jest czytelny kod błędu, podczas logowania nie można przypadkowo przełączyć usługi ani cofnąć kroku, ujednolicono minimum wyszarzenia dla Dexcom (11 min) oraz kropkę dziesiętną w opisie strzałek trendu.',
+        ],
+      },
+      {
         version: '1.3.31',
         bullets: [
           'Ochrona konta przed blokadą i nakładaniem się zapytań: przyciski logowania, weryfikacji i ręcznego odświeżania chronią przed przypadkowym podwójnym kliknięciem i równoległymi zapytaniami w tle; przy błędzie logowania, wymaganym potwierdzeniu lub tymczasowej blokadzie konta aplikacja czeka na działanie użytkownika i przestrzega limitów LibreLinkUp (min. 1 min) oraz Dexcom Share (5 min + 15 s).',
@@ -2687,6 +2711,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.32',
+        bullets: [
+          'Steadier taskbar widget with less flicker: switching between normal windows and apps no longer triggers unnecessary repositioning, keeping the widget reliably visible above the taskbar.',
+          'More reliable alarms and names across multiple accounts: timed snoozes, predictive cooldowns, stale grayout transitions, and default widget names now work properly for every connected person simultaneously.',
+          'Clearer errors, safer sign-in, and consistent decimal dot: server errors now display a readable HTTP code, switching providers or going back is disabled while signing in, the minimum Dexcom stale time is unified at 11 minutes, and the trend arrow help table uses a decimal dot across all languages.',
+        ],
+      },
+      {
         version: '1.3.31',
         bullets: [
           'Account lockout and overlap protection: sign-in, verification, and manual refresh actions guard against double-clicks and overlapping background polls; on login errors, required verification, or temporary lockouts the app pauses automatic retries and respects LibreLinkUp (min 1 min) and Dexcom Share (5 min + 15 s) intervals.',
@@ -3352,6 +3384,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.32',
+        bullets: [
+          'Stabileres Taskleisten-Widget ohne Flackern: Normales Wechseln zwischen Fenstern und Apps löst kein unnötiges Neuausrichten mehr aus, sodass das Widget zuverlässig über der Taskleiste sichtbar bleibt.',
+          'Zuverlässigere Alarme und Namen bei mehreren Konten: Schlummerfristen, Vorhersagepausen, das Ausgrauen veralteter Daten und die standardmäßige Namensanzeige im Widget funktionieren nun für alle verbundenen Personen gleichzeitig korrekt.',
+          'Klarere Fehler, sicherere Anmeldung und einheitlicher Dezimalpunkt: Serverfehler zeigen nun einen lesbaren HTTP-Code, während der Anmeldung sind Anbieterwechsel und Zurück-Taste gesperrt, die Mindestzeit zum Ausgrauen für Dexcom ist auf 11 Minuten vereinheitlicht und die Trendpfeil-Hilfe nutzt in allen Sprachen einen Dezimalpunkt.',
+        ],
+      },
+      {
         version: '1.3.31',
         bullets: [
           'Schutz vor Kontosperrung und überlappenden Abrufen: Anmelde-, Prüf- und Aktualisierungsaktionen verhindern Doppelklicks und überlappende Hintergrundabfragen; bei Anmeldefehlern, erforderlicher Bestätigung oder vorübergehender Sperre wartet die App auf eine Benutzeraktion und hält die Intervalle für LibreLinkUp (mind. 1 Min.) und Dexcom Share (5 Min. + 15 s) strikt ein.',
@@ -4016,6 +4056,14 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.32',
+        bullets: [
+          'Widget en la barra de tareas más estable y sin parpadeos: cambiar entre ventanas y aplicaciones normales ya no provoca reposicionamientos innecesarios y el widget permanece visible sobre la barra.',
+          'Alarmas y nombres más fiables con varias cuentas: la posposición de alarmas y predicciones, la atenuación de datos antiguos y el nombre predeterminado en el widget ahora funcionan correctamente para todas las personas conectadas a la vez.',
+          'Errores más claros, inicio de sesión más seguro y punto decimal unificado: los errores del servidor muestran un código HTTP legible, no se puede cambiar de servicio ni volver atrás durante el acceso, el mínimo de atenuación para Dexcom se unifica en 11 minutos y la ayuda de flechas de tendencia usa punto decimal en todos los idiomas.',
+        ],
+      },
       {
         version: '1.3.31',
         bullets: [

@@ -4,6 +4,23 @@
 
 ---
 
+## [1.3.32] - 2026-12-21
+- **Stabilnější widget na hlavním panelu bez problikávání při přepínání oken**
+  - `Win32TaskbarHelper.InstallForegroundZOrderHooks` při běžných událostech `EVENT_SYSTEM_FOREGROUND`, `EVENT_SYSTEM_CAPTURESTART` a `EVENT_SYSTEM_CAPTUREEND` mezi standardními okny již nespouští 4krokový `_reanchorTimer`, ale přes `NeedsZOrderCorrection` ověřuje, zda některý widget skutečně ztratil `WS_EX_TOPMOST` nebo spadl pod hlavní panel, a zasahuje jen v takovém případě.
+  - `Win32TaskbarHelper.EnsureWidgetsAboveTaskbar` odstraňuje bezpodmínečné `tbHwnd == IntPtr.Zero` vynucení zdvihu, takže nevyvolává zbytečné `SetWindowPos` operace nad panelem úloh.
+- **Spolehlivější alarmy, zešednutí dat a výchozí jména při více připojených účtech**
+  - `AppConfig.EnsureMigrated()` pro profily s nenastaveným `ShowNameInWidget` při `Profiles.Count >= 2` vždy nastaví výchozí `true`, takže nově přidaný profil již nedědí případné ruční `false` jiného profilu ani starší globální `ShowProfileNameInWidget`.
+  - `App.OnOneSecondTick()` prochází všechny profily v `_profileStates` (nikoli jen aktivní `_latestReading`), takže expirace časového odložení (`SnoozeUntilUtc`), 30minutového cooldownu predikce (`PredictiveCooldownUntilUtc`), přechod do zastaralých/vypršelých dat (`IsAlarmSuppressed`) i změna trendové šipky se okamžitě promítnou do všech widgetů i tray ikony.
+  - `App.HandleDownloadUpdateAsync` před restartem po aktualizaci zastavuje i `_dexcomPollTimer?.Stop();`.
+- **Srozumitelnější chyby serveru, bezpečnější přihlašování a ochrana proti souběžnému přihlášení**
+  - `LibreLinkUpClient.SendForJsonAsync` vyhodnocuje `!res.IsSuccessStatusCode` před `JsonDocument.Parse(json)` (při zachování obsluhy `401` a `429`), takže HTML chybové stránky (např. HTTP `403`/`5xx`) vrací čitelnou zprávu s HTTP kódem místo obecného `ErrNetworkConnection` z `JsonException`.
+  - `LibreLinkUpClient` a `DexcomShareService` chrání obnovu relace/přihlášení lehkým zámkem `SemaphoreSlim(1, 1)` (`_sessionLock`) s dvojitou kontrolou platnosti relace i uvolněním v `Dispose()`, čímž zabraňují paralelnímu dvojitému přihlášení při souběhu ručního obnovení a časovače.
+  - Ve `FlyoutWindow` jsou během probíhajícího přihlášení nebo přidání účtu deaktivovány také přepínače poskytovatele (`LibreLinkUp` / `Dexcom`) a tlačítko *Zpět* v Průvodci ve všech třech formulářích (včetně pojistek v click handlerech).
+- **Sjednocené minimum zešednutí pro Dexcom a jednotná desetinná tečka**
+  - `FlyoutWindow.LoadFromConfig()` sjednocuje minimální dobu zešednutí pro Dexcom účty z `10` na `11` minut v souladu s `GetMinStaleMinutes()`, `GetWizMinStaleMinutes()` a `OnSaveClick()`.
+  - `FlyoutWindow.RenderHelpTopic` pro `SettingsHelpTopic.TrendArrowMode` nahrazuje všechny pevně zapsané desetinné čárky desetinnou tečkou (`.`) napříč všemi 6 jazyky.
+  - Odstraněny nepoužívané pozůstatky po jednoúčtové verzi v `App.xaml.cs` (`_historyCache24h`, `MergeHistory24h`, `UpdatePredictiveAlarmState`, `UpdateAlarmStateForLatestReading`, `ReevaluateAlarmAfterThresholdChange`) a nevyužitá proměnná `credentialsChanged` ve `FlyoutWindow.OnSaveClick`; argument `staleMinutes` v `UpdateEffectiveTrend` (`LibreLinkUpClient` a `DexcomShareService`) sjednocen z `15` na `10`.
+
 ## [1.3.31] - 2026-12-21
 - **Ochrana účtu proti dočasnému uzamčení a překrývání síťových dotazů**
   - Přihlašovací, ověřovací a obnovovací akce (`_isWizardConnecting`, `_isInlineLoginSubmitting`, `_isAddAccountSubmitting`, `_menuRefreshItem.IsEnabled = false`) brání vícenásobnému kliknutí během probíhajícího požadavku, aby nedošlo k vyvolání zámku účtu (`status 429`).
