@@ -16874,6 +16874,7 @@ namespace LibreBar11
                     SyncActiveStateToLegacyFields();
                     _flyout.SyncSavedSnapshotFromConfig();
                     _flyout.SetConnectionState(true);
+                    _authBlockedAccountIds.Remove(existingAcc.AccountId);
 
                     RearmDexcomPollTimer();
                     _lastWidgetSignature = string.Empty;
@@ -17024,9 +17025,9 @@ namespace LibreBar11
                 SyncActiveStateToLegacyFields();
                 _flyout.SyncSavedSnapshotFromConfig();
                 _flyout.SetConnectionState(true);
-                _authBlockedAccountIds.Remove(account.AccountId);
-                _lluNextPollUtcByAccount.Remove(account.AccountId);
-                _lluRateLimitFailuresByAccount.Remove(account.AccountId);
+                _authBlockedAccountIds.Remove(existingAcc.AccountId);
+                _lluNextPollUtcByAccount.Remove(existingAcc.AccountId);
+                _lluRateLimitFailuresByAccount.Remove(existingAcc.AccountId);
 
                 _pollTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(_config.PollIntervalSeconds, 60, 300));
                 _pollTimer.Start();

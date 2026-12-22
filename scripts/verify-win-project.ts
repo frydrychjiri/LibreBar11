@@ -1361,6 +1361,162 @@ function validateMissingLinqUsing(
   return errors;
 }
 
+function validateUndeclaredCollectionKeyVars(
+  csFiles: ReturnType<typeof generateWindowsProjectFiles>,
+): string[] {
+  const errors: string[] = [];
+  const skipIdents = new Set([
+    ...CS_KEYWORDS,
+    'this', 'base', 'value', 'null', 'true', 'false', 'string', 'int', 'long', 'double',
+    'bool', 'object', 'var', 'Math', 'DateTime', 'DateTimeOffset', 'TimeSpan', 'Guid',
+    'StringComparer', 'StringComparison', 'Path', 'Environment', 'App', 'L',
+  ]);
+
+  for (const f of csFiles) {
+    const msrc = maskCSharpStringsAndComments(f.content);
+    const lines = msrc.split('\n');
+    const classFields = new Set<string>();
+    for (const fm of msrc.matchAll(/\b(?:private|protected|public|internal)\s+(?:static\s+|readonly\s+|const\s+|volatile\s+)*[A-Za-z_][\w.<>,[\]?\s]*?\s+([A-Za-z_]\w*)\s*(?:=|;|\{)/g)) {
+      classFields.add(fm[1]);
+    }
+
+    let depth = 0;
+    let methodDepth = -1;
+    let scopeStack: Set<string>[] = [];
+    let pendingParams: string[] = [];
+    let pendingLoopVars: string[] = [];
+
+    for (let ln = 0; ln < lines.length; ln++) {
+      const line = lines[ln];
+
+      if (methodDepth === -1) {
+        const m = line.match(
+          /^\s+(?:public|private|protected|internal)\s+(?:static\s+|async\s+|virtual\s+|override\s+|new\s+)*[A-Za-z_][\w<>,.\[\]\?\s]*?\s+[A-Za-z_]\w*\s*\(([^)]*)\)\s*(?:\{|$)/,
+        );
+        if (m && !line.includes('=>')) {
+          pendingParams = [];
+          if (m[1].trim()) {
+            for (const part of m[1].split(',')) {
+              const pm = part.replace(/=[\s\S]*$/, '').trim().match(/([A-Za-z_]\w*)\s*$/);
+              if (pm && !CS_KEYWORDS.has(pm[1])) pendingParams.push(pm[1]);
+            }
+          }
+        }
+      }
+
+      const trimmed = line.trim();
+      if (methodDepth !== -1 && depth > methodDepth) {
+        // Track declarations in current scope
+        const declRe =
+          /^(?:using\s+)?(?:const\s+)?(?:var|bool|byte|sbyte|short|ushort|int|uint|long|ulong|float|double|decimal|char|string|object|[A-Z][A-Za-z0-9_]*(?:<[^>]+>)?(?:\[\])?\??)\s+([a-z_][A-Za-z0-9_]*)\s*(?:=|;|in\b)/;
+        const dm = trimmed.match(declRe);
+        if (dm && !CS_KEYWORDS.has(dm[1]) && scopeStack.length > 0) {
+          scopeStack[scopeStack.length - 1].add(dm[1]);
+        }
+
+        const loopRe =
+          /\b(?:foreach|for|using|catch)\s*\(\s*(?:var|bool|int|long|double|string|char|[A-Z][A-Za-z0-9_<>\[\]\?]*)\s+([a-z_][A-Za-z0-9_]*)\b/g;
+        let lm: RegExpExecArray | null;
+        while ((lm = loopRe.exec(trimmed)) !== null) {
+          if (CS_KEYWORDS.has(lm[1])) continue;
+          if (trimmed.startsWith('using var ') && scopeStack.length > 0) {
+            scopeStack[scopeStack.length - 1].add(lm[1]);
+          } else {
+            pendingLoopVars.push(lm[1]);
+          }
+        }
+
+        const outRe =
+          /\bout\s+(?:var|bool|int|long|double|string|char|[A-Z][A-Za-z0-9_<>\[\]\?]*)\s+([a-z_][A-Za-z0-9_]*)\b/g;
+        let om: RegExpExecArray | null;
+        while ((om = outRe.exec(trimmed)) !== null) {
+          if (!CS_KEYWORDS.has(om[1]) && om[1] !== '_' && scopeStack.length > 0) {
+            scopeStack[scopeStack.length - 1].add(om[1]);
+          }
+        }
+
+        // Collect single- and multi-parameter lambda parameters for enclosing block scope
+        const lambdaParams = new Set<string>();
+        const singleLambdaMatch = trimmed.match(/\b([a-z_][A-Za-z0-9_]*)\s*=>/);
+        if (singleLambdaMatch && !CS_KEYWORDS.has(singleLambdaMatch[1])) {
+          pendingLoopVars.push(singleLambdaMatch[1]);
+          lambdaParams.add(singleLambdaMatch[1]);
+        }
+        const multiLambdaMatch = trimmed.match(/\(\s*([a-z_][A-Za-z0-9_]*(?:\s*,\s*[a-z_][A-Za-z0-9_]*)*)\s*\)\s*=>/);
+        if (multiLambdaMatch) {
+          for (const p of multiLambdaMatch[1].split(',')) {
+            const name = p.trim();
+            if (name && name !== '_' && !CS_KEYWORDS.has(name)) {
+              pendingLoopVars.push(name);
+              lambdaParams.add(name);
+            }
+          }
+        }
+        // Also inspect inline lambdas on preceding few lines for expression-bodied LINQ chains
+        const ctxWindow = lines.slice(Math.max(0, ln - 6), ln + 1).join(' ');
+        for (const lpm of ctxWindow.matchAll(/\b([a-z_][A-Za-z0-9_]*)\s*=>/g)) {
+          lambdaParams.add(lpm[1]);
+        }
+        for (const lpm of ctxWindow.matchAll(/\(\s*([a-z_][A-Za-z0-9_]*(?:\s*,\s*[a-z_][A-Za-z0-9_]*)*)\s*\)\s*=>/g)) {
+          for (const p of lpm[1].split(',')) lambdaParams.add(p.trim());
+        }
+
+        // Check private collection calls like _authBlockedAccountIds.Remove(account.AccountId)
+        const collRe = /\b_[a-zA-Z0-9_]+\s*(?:\.\s*(?:Add|Remove|Contains|ContainsKey|TryGetValue)\s*\(\s*|\[\s*)([a-z][A-Za-z0-9_]*)(?=\s*(?:\.[A-Za-z_]|\)|,|\]))/g;
+        let cm: RegExpExecArray | null;
+        while ((cm = collRe.exec(trimmed)) !== null) {
+          const ident = cm[1];
+          if (skipIdents.has(ident) || classFields.has(ident) || lambdaParams.has(ident)) continue;
+          const inScope = scopeStack.some((s) => s.has(ident)) || pendingLoopVars.includes(ident);
+          if (!inScope) {
+            errors.push(
+              `${f.path}:${ln + 1}: Identifier '${ident}' used in collection call is not declared in the current scope (CS0103).`,
+            );
+          }
+        }
+      }
+
+      let openedBraceOnLine = false;
+      for (const ch of line) {
+        if (ch === '{') {
+          openedBraceOnLine = true;
+          depth++;
+          if (methodDepth === -1 && depth >= 3) {
+            if (
+              pendingParams.length > 0 ||
+              /^\s*(?:\{|(?:public|private|protected|internal)\s)/.test(lines[ln]) ||
+              (ln > 0 && /\)\s*$/.test(lines[ln - 1].trim()))
+            ) {
+              methodDepth = depth - 1;
+              scopeStack = [new Set(pendingParams)];
+              pendingParams = [];
+            }
+          } else if (methodDepth !== -1) {
+            scopeStack.push(new Set<string>(pendingLoopVars));
+            pendingLoopVars = [];
+          }
+        } else if (ch === '}') {
+          depth--;
+          if (methodDepth !== -1) {
+            if (scopeStack.length > 0) scopeStack.pop();
+            if (depth <= methodDepth) {
+              methodDepth = -1;
+              scopeStack = [];
+              pendingLoopVars = [];
+            }
+          }
+        }
+      }
+
+      if (!openedBraceOnLine && pendingLoopVars.length > 0 && trimmed.endsWith(';')) {
+        pendingLoopVars = [];
+      }
+    }
+  }
+
+  return errors;
+}
+
 export function verifyGeneratedWindowsProject(
   files?: ReturnType<typeof generateWindowsProjectFiles>,
 ): { fileCount: number; errors: string[] } {
@@ -1393,6 +1549,7 @@ export function verifyGeneratedWindowsProject(
   errors.push(...validateMissingLinqUsing(csFiles));
   errors.push(...validateCSharpRegexLiterals(csFiles));
   errors.push(...validateLocalVariableShadowing(csFiles));
+  errors.push(...validateUndeclaredCollectionKeyVars(csFiles));
   errors.push(...validateRestrictedPropertyWrites(csFiles));
   errors.push(...validateMethodSignaturesAndCalls(csFiles));
 
@@ -1413,6 +1570,6 @@ if (isDirectRun) {
     process.exit(1);
   }
   console.log(
-    `Verified ${fileCount} generated Windows project files (C# syntax, CS1009 escapes, CS1061 LINQ usings, scope shadowing, setters, calls, localization, XML, AV safety): OK`,
+    `Verified ${fileCount} generated Windows project files (C# syntax, CS1009 escapes, CS1061 LINQ usings, CS0103 scope refs, scope shadowing, setters, calls, localization, XML, AV safety): OK`,
   );
 }
