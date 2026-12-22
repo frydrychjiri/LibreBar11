@@ -197,7 +197,7 @@ export function formatWidgetDeltaValue(deltaMgdl: number, unit: GlucoseUnit): st
   const sign = deltaMgdl > 0 ? '+' : deltaMgdl < 0 ? '−' : '±';
   const abs = Math.abs(deltaMgdl);
   if (unit === 'mmol') {
-    const val = (abs / 18.0182).toFixed(1).replace('.', ',');
+    const val = (abs / 18.0182).toFixed(1);
     return `${sign}${val}`;
   }
   return `${sign}${Math.round(abs)}`;
@@ -860,10 +860,51 @@ export function generateSimulatedSeries(
 
 export function parseLluTimestamp(ts?: string, isUtc = false): number {
   if (!ts) return Date.now();
-  const normalized = isUtc && !/UTC|GMT|Z$/i.test(ts) ? `${ts} UTC` : ts;
+  const trimmed = ts.trim();
+
+  // Locale-independent US format: M/d/yyyy h:mm(:ss)? AM/PM (returned by LibreLinkUp)
+  const usMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)$/i.exec(trimmed);
+  if (usMatch) {
+    const month = Number(usMatch[1]);
+    const day = Number(usMatch[2]);
+    const year = Number(usMatch[3]);
+    let hour = Number(usMatch[4]);
+    const minute = Number(usMatch[5]);
+    const second = usMatch[6] ? Number(usMatch[6]) : 0;
+    const mer = usMatch[7].toUpperCase();
+    if (mer === 'PM' && hour < 12) hour += 12;
+    if (mer === 'AM' && hour === 12) hour = 0;
+    if (isUtc) {
+      return Date.UTC(year, month - 1, day, hour, minute, second);
+    }
+    return new Date(year, month - 1, day, hour, minute, second).getTime();
+  }
+
+  // Locale-independent ISO format: yyyy-MM-dd[T ]HH:mm(:ss)?(.sss)?(Z|[+-]HH:?MM)?
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$/i.exec(trimmed);
+  if (isoMatch) {
+    if (isoMatch[8]) {
+      const parsedIso = Date.parse(trimmed.replace(' ', 'T'));
+      if (!Number.isNaN(parsedIso)) return parsedIso;
+    } else {
+      const year = Number(isoMatch[1]);
+      const month = Number(isoMatch[2]);
+      const day = Number(isoMatch[3]);
+      const hour = Number(isoMatch[4]);
+      const minute = Number(isoMatch[5]);
+      const second = isoMatch[6] ? Number(isoMatch[6]) : 0;
+      const ms = isoMatch[7] ? Number(isoMatch[7].slice(0, 3).padEnd(3, '0')) : 0;
+      if (isUtc) {
+        return Date.UTC(year, month - 1, day, hour, minute, second, ms);
+      }
+      return new Date(year, month - 1, day, hour, minute, second, ms).getTime();
+    }
+  }
+
+  const normalized = isUtc && !/UTC|GMT|Z$/i.test(trimmed) ? `${trimmed} UTC` : trimmed;
   const parsed = Date.parse(normalized);
   if (!Number.isNaN(parsed)) return parsed;
-  const fallback = new Date(ts.replace(' ', 'T')).getTime();
+  const fallback = new Date(trimmed.replace(' ', 'T')).getTime();
   return Number.isNaN(fallback) ? Date.now() : fallback;
 }
 

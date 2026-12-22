@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw, ArrowRight } from 'lucide-react';
 import type {
   AlarmDirection,
@@ -144,6 +144,9 @@ export default function App() {
   const [liveSession, setLiveSession] = useState<LibreSession | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
+  const refreshInFlightRef = useRef(false);
+  const connectInFlightRef = useRef(false);
+  const authOrLockoutBlockedRef = useRef(false);
 
   const updateConfig = useCallback((patch: Partial<WindowsAppConfig>) => {
     setConfig((prev) => {
@@ -245,22 +248,39 @@ export default function App() {
       }
     }
 
+    const switchedPatient = Boolean(existingSession?.patientId && existingSession.patientId !== data.patientId);
+    const shouldReplaceHistory = !existingSession || switchedPatient;
+
     if (historyPoints.length > 0) {
-      setPoints((prev) => {
-        const merged = new Map<number, GlucosePoint>();
-        const cutoff24h = Date.now() - 24 * 3600_000;
-        for (const p of prev) {
-          if (p.timestamp >= cutoff24h) {
-            merged.set(Math.round(p.timestamp / 60_000), p);
-          }
-        }
+      const cutoff24h = Date.now() - 24 * 3600_000;
+      const dedupeFresh = () => {
+        const freshMap = new Map<number, GlucosePoint>();
         for (const p of historyPoints) {
           if (p.timestamp >= cutoff24h) {
-            merged.set(Math.round(p.timestamp / 60_000), p);
+            freshMap.set(Math.round(p.timestamp / 60_000), p);
           }
         }
-        return Array.from(merged.values()).sort((a, b) => a.timestamp - b.timestamp);
-      });
+        return Array.from(freshMap.values()).sort((a, b) => a.timestamp - b.timestamp);
+      };
+
+      if (shouldReplaceHistory) {
+        setPoints(dedupeFresh());
+      } else {
+        setPoints((prev) => {
+          const merged = new Map<number, GlucosePoint>();
+          for (const p of prev) {
+            if (p.timestamp >= cutoff24h) {
+              merged.set(Math.round(p.timestamp / 60_000), p);
+            }
+          }
+          for (const p of historyPoints) {
+            if (p.timestamp >= cutoff24h) {
+              merged.set(Math.round(p.timestamp / 60_000), p);
+            }
+          }
+          return Array.from(merged.values()).sort((a, b) => a.timestamp - b.timestamp);
+        });
+      }
     } else {
       setPoints([]);
       setLiveError(
@@ -287,8 +307,7 @@ export default function App() {
       sourceLabel: `LibreLinkUp · ${data.patientName}`,
     });
 
-    const switchedPatient = Boolean(existingSession?.patientId && existingSession.patientId !== data.patientId);
-    if (!existingSession || switchedPatient) {
+    if (shouldReplaceHistory) {
       setLowAlarmSnoozedUntilNextCross(false);
       setHighAlarmSnoozedUntilNextCross(false);
       setSnoozeUntilMs(null);
@@ -314,25 +333,37 @@ export default function App() {
 
   const handleConnectLlu = useCallback(
     async (email: string, password: string, region: string) => {
+      if (connectInFlightRef.current) return;
+      connectInFlightRef.current = true;
       setLiveError(null);
-      const response = await fetch('/api/llu/connect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, region }),
-      });
-      const data = (await response.json()) as LluApiPayload & { error?: string };
-      if (!response.ok) {
-        throw new Error(data.error || 'Přihlášení do LibreLinkUp selhalo.');
+      authOrLockoutBlockedRef.current = false;
+      try {
+        const response = await fetch('/api/llu/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password, region }),
+        });
+        const data = (await response.json()) as LluApiPayload & { error?: string };
+        if (!response.ok) {
+          throw new Error(data.error || 'Přihlášení do LibreLinkUp selhalo.');
+        }
+        updateConfig({ region });
+        applyLluPayload(data);
+      } finally {
+        connectInFlightRef.current = false;
       }
-      updateConfig({ region });
-      applyLluPayload(data);
     },
     [applyLluPayload, updateConfig],
   );
 
   const handleRefreshLlu = useCallback(
-    async (overridePatientId?: string) => {
-      if (!liveSession) return;
+    async (overridePatientId?: string, isUserInitiated = false) => {
+      if (!liveSession || refreshInFlightRef.current) return;
+      if (!isUserInitiated && authOrLockoutBlockedRef.current) return;
+      if (isUserInitiated) {
+        authOrLockoutBlockedRef.current = false;
+      }
+      refreshInFlightRef.current = true;
       setIsRefreshing(true);
       setLiveError(null);
       try {
@@ -352,8 +383,13 @@ export default function App() {
         }
         applyLluPayload(data, liveSession);
       } catch (err) {
-        setLiveError(err instanceof Error ? err.message : 'Nepodařilo se obnovit data.');
+        const msg = err instanceof Error ? err.message : 'Nepodařilo se obnovit data.';
+        if (/429|uzamčen|Neplatný e-mail|MFA|potvrzení podmínek/i.test(msg)) {
+          authOrLockoutBlockedRef.current = true;
+        }
+        setLiveError(msg);
       } finally {
+        refreshInFlightRef.current = false;
         setIsRefreshing(false);
       }
     },
@@ -368,6 +404,7 @@ export default function App() {
   }, []);
 
   const handleDisconnectLlu = useCallback(() => {
+    authOrLockoutBlockedRef.current = false;
     setLiveSession(null);
     setLiveError(null);
     handleResetAlarmSnoozeOnStale();
@@ -387,7 +424,8 @@ export default function App() {
   useEffect(() => {
     if (!liveSession) return;
     const timer = window.setInterval(() => {
-      void handleRefreshLlu();
+      if (authOrLockoutBlockedRef.current || refreshInFlightRef.current) return;
+      void handleRefreshLlu(undefined, false);
     }, Math.max(60, Math.min(300, config.pollIntervalSec)) * 1000);
     return () => window.clearInterval(timer);
   }, [liveSession, handleRefreshLlu, config.pollIntervalSec]);
@@ -569,22 +607,24 @@ export default function App() {
 
   const s = useMemo(() => getAppStrings(config.language), [config.language]);
 
+  const nowMinuteMs = Math.floor(nowMs / 60_000) * 60_000;
+
   const visiblePoints = useMemo(
-    () => filterPointsByHours(points, config.chartHours, nowMs),
-    [points, config.chartHours, nowMs],
+    () => filterPointsByHours(points, config.chartHours, nowMinuteMs),
+    [points, config.chartHours, nowMinuteMs],
   );
 
   const tir = useMemo(() => {
     const latestVisibleTs =
-      visiblePoints.length > 0 ? visiblePoints[visiblePoints.length - 1].timestamp : nowMs;
-    const windowEnd = Math.max(nowMs, latestVisibleTs);
+      visiblePoints.length > 0 ? visiblePoints[visiblePoints.length - 1].timestamp : nowMinuteMs;
+    const windowEnd = Math.max(nowMinuteMs, latestVisibleTs);
     const clampedHours = Math.max(1, Math.min(24, Math.round(config.chartHours)));
     const windowStart = windowEnd - clampedHours * 3600_000;
     const lastMeasuredTs = currentPoint
       ? currentPoint.timestamp
       : points.length > 0
         ? points[points.length - 1].timestamp
-        : nowMs;
+        : nowMinuteMs;
     return computeTimeInRange(
       points,
       config.targetLowMgDl,
@@ -592,7 +632,7 @@ export default function App() {
       windowStart,
       lastMeasuredTs,
     );
-  }, [points, visiblePoints, currentPoint, config.chartHours, config.targetLowMgDl, config.targetHighMgDl, nowMs]);
+  }, [points, visiblePoints, currentPoint, config.chartHours, config.targetLowMgDl, config.targetHighMgDl, nowMinuteMs]);
 
   const navItems: Array<{ id: ActiveTab; label: string }> = [
     { id: 'overview', label: 'Přehled a data' },
@@ -699,8 +739,9 @@ export default function App() {
                     <span aria-hidden="true">·</span>
                     <select
                       value={liveSession.patientId}
-                      onChange={(e) => void handleRefreshLlu(e.target.value)}
-                      className="text-xs border border-slate-200 rounded px-2 py-1 bg-white text-slate-800"
+                      disabled={isRefreshing}
+                      onChange={(e) => void handleRefreshLlu(e.target.value, true)}
+                      className="text-xs border border-slate-200 rounded px-2 py-1 bg-white text-slate-800 disabled:opacity-60"
                     >
                       {liveSession.connections.map((c) => (
                         <option key={c.patientId} value={c.patientId}>
@@ -740,9 +781,9 @@ export default function App() {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => void handleRefreshLlu()}
+                    onClick={() => void handleRefreshLlu(undefined, true)}
                     disabled={isRefreshing}
-                    className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 disabled:opacity-60 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
                     <span>{isRefreshing ? 'Aktualizuji...' : 'Obnovit data'}</span>
@@ -941,6 +982,7 @@ export default function App() {
                 enablePredictiveAlarms={config.enablePredictiveAlarms}
                 nowLabel={s.chartNowLabel}
                 prediction={suppressVisualAlarm ? undefined : prediction}
+                nowMinuteMs={nowMinuteMs}
               />
             </section>
 

@@ -4,6 +4,17 @@
 
 ---
 
+## [1.3.31] - 2026-12-21
+- **Ochrana účtu proti dočasnému uzamčení a překrývání síťových dotazů**
+  - Přihlašovací, ověřovací a obnovovací akce (`_isWizardConnecting`, `_isInlineLoginSubmitting`, `_isAddAccountSubmitting`, `_menuRefreshItem.IsEnabled = false`) brání vícenásobnému kliknutí během probíhajícího požadavku, aby nedošlo k vyvolání zámku účtu (`status 429`).
+  - `App.RefreshDataAsync` zabraňuje překryvu manuálního obnovení s běžícím dotazem (`allowCoalesce: false`), při chybě přihlášení/MFA/podmínek (`LibreLinkUpAuthException`, `DexcomAuthException`) zařadí účet do `_authBlockedAccountIds` bez slepého opakování na pozadí (odblokování nastane při novém přihlášení, odebrání účtu, odhlášení nebo ručním obnovení) a po probuzení systému (`PowerModes.Resume`) neresetuje časovač Dexcom Share, pokud zbývá alespoň `60 s` do dalšího povoleného dotazu (`5 min + 15 s`).
+  - `UpdateCheckerService` aktualizuje hlavičku `User-Agent` na `LibreBar11-Updater/1.3.31` a všechny verze sestavení (`LibreBar11.csproj`, `app.manifest`, `FlyoutWindow`) jsou sjednoceny na `1.3.31`.
+- **Spolehlivé odložení modrého prediktivního banneru pro aktivní osobu**
+  - `App.AcknowledgePredictiveAlarm()` zapisuje 30minutový cooldown (`PredictiveCooldownUntilUtc` a reset `ActivePredictiveDirection`) přímo do `ProfileRuntimeState` získaného přes `GetActiveProfileState()` místo legacy polí, takže následné volání `RenderVisualState()` → `SyncActiveStateToLegacyFields()` již odložení nepřepisuje zpět.
+- **Jednotný formát desetinné tečky a výchozí doba zešednutí dat**
+  - `FormatWidgetDelta` v `WindowsProjectGenerator` odstraňuje `.Replace('.', ',')`, takže hodnota změny (delta) ve widgetu používá desetinnou tečku napříč všemi 6 jazyky; číselné vstupy i nadále přijímají čárku i tečku.
+  - Výchozí práh zešednutí zastaralých dat při exportu projektu i v dokumentaci je sjednocen na `10 min` (`LibreLinkUp`).
+
 ## [1.3.30] - 2026-12-21
 - **Přesnější vykreslení grafu a plynulé napojení predikce po aktualizaci**
   - `GlucoseReading.TryComputeWeightedSlopeMgDlPerMin` a `TryComputePredictiveCurve` nově vyžadují čerstvá a souvislá data (`AgeMinutes <= 20`, minimálně 3 různé body včetně aktuálního měření, rozestup od posledního bodu historie `<= 15 min` v hlavním okně / `<= 18 min` v záložním okně a bez skokové nekonzistence mezi historií a `ValueMgDl`); při nedostatku dat se predikční křivka vůbec nevykreslí.
@@ -14,6 +25,14 @@
 - **Čistší zobrazení průběhu aktualizace v panelu nové verze**
   - V českém překladu klíče `UpdateSkippedLaterHint` upravena formulace na *„Aktualizaci můžete spustit kdykoliv později na kartě O aplikaci.“*.
   - `FlyoutWindow.RenderUpdatePanelTexts` při zahájeném stahování, ověřování, restartu nebo chybě aktualizace skryje `UpdatePanelSkippedHintText` (`Visibility.Collapsed`), aby se text nepřekrýval se stavovou zprávou a indikátorem průběhu.
+- **Predikce glykémie ihned po prvním stažení dat ze serveru**
+  - `GlucoseReading.TryComputeWeightedSlopeMgDlPerMin` sjednocen na jedno souvislé okno `CollectSamples(48.0)` s průchodem od nejnovějšího bodu a zastavením na první mezeře větší než `22 min` (`maxLatestGapMin = 20`, `minSpanMin = 10`, min. 3 souvislé body), takže řidší ~15min body `graphData` z LibreLinkUp poskytují plynulou predikci hned po restartu/aktualizaci (i při prázdné paměťové `HistoryCache24h`).
+  - Váha intervalů `Math.Sqrt(Math.Min(dtMin, 12.0)) * Math.Exp(-midAgeMin / 14.0)` brání tomu, aby jediný nově příchozí 1min odečet přehlušil už staženou historii `graphData`, přičemž při ustálených rovnoměrných 1min/5min datech se redukuje na čisté exponenciální vyhlazování; při skutečném nedostatku souvislých dat se predikce nevykreslí.
+- **Původní jméno ze serveru zůstává vždy v záhlaví karty osoby LibreLinkUp**
+  - V `FlyoutWindow.BuildProfileEditorCard` přidána pomocná funkce `ResolveCardHeaderName()`, která u profilů `LibreLinkUp` vždy zobrazuje `prof.RemoteName` (s nouzovým fallbackem na `ownerAcc.Username` / `ProfileDefaultLabel`, nikdy na `prof.CustomName`) jak při načtení karty, tak během psaní v `customBox.TextChanged` i po uložení v `applyProfilePreview`; chování pro `DexcomShare` zůstalo beze změny.
+- **Oprava ztráty kurzoru a mezer při psaní vlastního názvu osoby**
+  - V `FlyoutWindow.BuildProfileEditorCard` u `customBox.TextChanged` je větev *Nastavení* (`!isWizard`) obalena příznakem `_suppressProfileUiRebuild = true` (stejně jako `applyProfilePreview`), aby živý náhled (`SettingsLivePreviewRequested` → `UpdateProfilesUi`) nepřestavoval celý seznam účtů a neničil právě aktivní `TextBox` po prvním znaku.
+  - Z `customBox.TextChanged` odstraněno předčasné `.Trim()`, takže lze přirozeně psát mezery mezi jménem a příjmením; ořezávání mezer `.Trim()` probíhá až v `LostFocus` a při uložení nastavení do `_config.Profiles`.
 
 ## [1.3.29] - 2026-12-20
 - **Přirozenější práce s textovými poli a přihlašovacími formuláři**

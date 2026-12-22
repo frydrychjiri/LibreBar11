@@ -230,10 +230,18 @@ async function fetchPatientGraph(baseUrl: string, token: string, userId: string,
       connection?: LluConnection;
       graphData?: LluMeasurement[];
     };
+    error?: { message?: string };
   }>(`${baseUrl}/llu/connections/${encodeURIComponent(selected.patientId)}/graph`, {
     method: 'GET',
     headers: authHeaders,
   });
+
+  if (graphRes.status !== 0) {
+    throw new Error(
+      graphRes.error?.message ||
+        `Nepodařilo se načíst graf glykémie (stav ${graphRes.status}).`,
+    );
+  }
 
   const activeConnection = graphRes.data?.connection || selected;
   const current = activeConnection.glucoseMeasurement || activeConnection.glucoseItem || selected.glucoseMeasurement;
@@ -360,7 +368,7 @@ async function startServer() {
 
   const port = Number(process.env.PORT || 3000);
   app.listen(port, '0.0.0.0', () => {
-    console.log(`LibreBar 11 server běží na http://0.0.0.0:${port}`);
+    console.log(`LibreBar11 server běží na http://0.0.0.0:${port}`);
   });
 }
 

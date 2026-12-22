@@ -21,6 +21,7 @@ interface GlucoseChartProps {
   enablePredictiveAlarms?: boolean;
   nowLabel?: string;
   prediction?: GlucosePredictionResult;
+  nowMinuteMs?: number;
 }
 
 export const GlucoseChart: React.FC<GlucoseChartProps> = ({
@@ -34,6 +35,7 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
   enablePredictiveAlarms = true,
   nowLabel = 'Teď',
   prediction,
+  nowMinuteMs,
 }) => {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 
@@ -51,9 +53,11 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
   const futurePlotW = showFutureZone ? plotW - histPlotW : 0;
   const dividerX = padLeft + histPlotW;
 
+  const effectiveNowMs = nowMinuteMs ?? Math.floor(Date.now() / 60_000) * 60_000;
+
   const visiblePoints = useMemo(
-    () => filterPointsByHours(points, chartHours),
-    [points, chartHours],
+    () => filterPointsByHours(points, chartHours, effectiveNowMs),
+    [points, chartHours, effectiveNowMs],
   );
 
   const predAvailable = Boolean(showFutureZone && visiblePoints.length >= 2 && prediction?.available);
@@ -73,13 +77,13 @@ export const GlucoseChart: React.FC<GlucoseChartProps> = ({
   );
 
   const { windowStart, windowEnd } = useMemo(() => {
-    const lastTs = visiblePoints.length > 0 ? visiblePoints[visiblePoints.length - 1].timestamp : Date.now();
-    const end = Math.max(Date.now(), lastTs);
+    const lastTs = visiblePoints.length > 0 ? visiblePoints[visiblePoints.length - 1].timestamp : effectiveNowMs;
+    const end = Math.max(effectiveNowMs, lastTs);
     return {
       windowStart: end - Math.max(1, Math.min(24, chartHours)) * 3600_000,
       windowEnd: end,
     };
-  }, [visiblePoints, chartHours]);
+  }, [visiblePoints, chartHours, effectiveNowMs]);
 
   const unclampedYForMg = (mg: number) => {
     return padTop + plotH - ((mg - minMg) / Math.max(1, maxMg - minMg)) * plotH;

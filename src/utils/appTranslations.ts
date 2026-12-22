@@ -689,10 +689,19 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.31',
+        bullets: [
+          'Ochrana účtu proti zablokování a překrývání dotazů: přihlašovací, ověřovací a obnovovací akce brání nechtěnému dvojkliku a opakovaným dotazům na pozadí; při chybě přihlášení, vyžadovaném ověření nebo dočasném uzamčení účtu aplikace počká na zásah uživatele a respektuje limity služeb LibreLinkUp (min. 1 min) a Dexcom Share (5 min + 15 s).',
+          'Spolehlivější odložení modrého prediktivního varování: tlačítko Odložit v modrém banneru nyní správně utlumí prediktivní upozornění pro aktivní osobu na 30 minut.',
+          'Jednotný formát čísel a výchozí doba zešednutí: změna hodnoty (delta) ve widgetu nyní používá desetinnou tečku napříč všemi jazyky a výchozí doba zešednutí dat je sjednocena na 10 minut (LibreLinkUp).',
+        ],
+      },
+      {
         version: '1.3.30',
         bullets: [
-          'Přesnější graf a predikce po aktualizaci: předpovědní čára nyní vždy plynule navazuje přímo na poslední skutečný bod grafu a pokud chybí dostatek čerstvých dat, raději se vůbec nezobrazuje.',
-          'Spolehlivé zobrazení jména ze serveru LibreLinkUp: jméno sledované osoby se nyní správně načte ze serveru a ihned promítne do karty osoby, výběru jména, widgetu i záhlaví okna místo e-mailu nebo obecného popisku.',
+          'Přesnější graf a predikce po aktualizaci: předpovědní čára nyní vždy plynule navazuje přímo na poslední skutečný bod grafu, hned po prvním stažení dat využívá i starší souvislé body z historie serveru a pokud chybí dostatek čerstvých dat, raději se vůbec nezobrazuje.',
+          'Spolehlivé zobrazení jména ze serveru LibreLinkUp: jméno sledované osoby se nyní správně načte ze serveru a v záhlaví karty osoby v Nastavení i Průvodci vždy zůstává původní jméno ze serveru, i když používáte vlastní název pro widget a záhlaví okna.',
+          'Plynulé psaní vlastního názvu osoby: při zadávání vlastního jména už pole neztrácí kurzor po prvním znaku a umožňuje přirozeně psát mezery mezi slovy.',
           'Čistší průběh aktualizace: během stahování a instalace nové verze se skryje nápověda o pozdější aktualizaci a nahradí ji ukazatel průběhu.',
         ],
       },
@@ -1346,10 +1355,19 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.31',
+        bullets: [
+          'Ochrana účtu pred zablokovaním a prekrývaním dopytov: prihlasovacie, overovacie a obnovovacie akcie bránia nechcenému dvojkliku a opakovaným dopytom na pozadí; pri chybe prihlásenia, vyžadovanom overení alebo dočasnom uzamknutí účtu aplikácia počká na zásah používateľa a rešpektuje limity služieb LibreLinkUp (min. 1 min) a Dexcom Share (5 min + 15 s).',
+          'Spoľahlivejšie odloženie modrého prediktívneho varovania: tlačidlo Odložiť v modrom banneri teraz správne stlmí prediktívne upozornenie pre aktívnu osobu na 30 minút.',
+          'Jednotný formát čísel a predvolený čas zošednutia: zmena hodnoty (delta) vo widgete teraz používa desatinnú bodku naprieč všetkými jazykmi a predvolený čas zošednutia dát je zjednotený na 10 minút (LibreLinkUp).',
+        ],
+      },
+      {
         version: '1.3.30',
         bullets: [
-          'Presnejší graf a predikcia po aktualizácii: krivka predpovede teraz vždy plynule nadväzuje priamo na posledný skutočný bod grafu a ak chýba dostatok čerstvých dát, vôbec sa nezobrazuje.',
-          'Spoľahlivé zobrazenie mena zo servera LibreLinkUp: meno sledovanej osoby sa teraz správne načíta zo servera a ihneď premietne do karty osoby, výberu mena, widgetu aj záhlavia okna namiesto e-mailu alebo všeobecného popisu.',
+          'Presnejší graf a predikcia po aktualizácii: krivka predpovede teraz vždy plynule nadväzuje priamo na posledný skutočný bod grafu, hneď po prvom stiahnutí dát využíva aj staršie súvislé body z histórie servera a ak chýba dostatok čerstvých dát, vôbec sa nezobrazuje.',
+          'Spoľahlivé zobrazenie mena zo servera LibreLinkUp: meno sledovanej osoby sa teraz správne načíta zo servera a v hlavičke karty osoby v Nastaveniach aj Sprievodcovi vždy zostáva pôvodné meno zo servera, aj keď používate vlastný názov pre widget a hlavičku okna.',
+          'Plynulé písanie vlastného názvu osoby: pri zadávaní vlastného mena už pole nestráca kurzor po prvom znaku a umožňuje prirodzene písať medzery medzi slovami.',
           'Čistejší priebeh aktualizácie: počas sťahovania a inštalácie novej verzie sa skryje tip o neskoršej aktualizácii a nahradí ho ukazovateľ priebehu.',
         ],
       },
@@ -2003,10 +2021,19 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.31',
+        bullets: [
+          'Ochrona konta przed blokadą i nakładaniem się zapytań: przyciski logowania, weryfikacji i ręcznego odświeżania chronią przed przypadkowym podwójnym kliknięciem i równoległymi zapytaniami w tle; przy błędzie logowania, wymaganym potwierdzeniu lub tymczasowej blokadzie konta aplikacja czeka na działanie użytkownika i przestrzega limitów LibreLinkUp (min. 1 min) oraz Dexcom Share (5 min + 15 s).',
+          'Niezawodne odkładanie niebieskiego alertu predykcyjnego: przycisk Odłóż w niebieskim banerze prawidłowo wycisza alert predykcyjny aktywnej osoby na 30 minut.',
+          'Jednolity format liczb i domyślny czas wyszarzenia: zmiana wartości (delta) na widgecie używa teraz kropki dziesiętnej we wszystkich językach, a domyślny czas wyszarzenia danych ujednolicono do 10 minut (LibreLinkUp).',
+        ],
+      },
+      {
         version: '1.3.30',
         bullets: [
-          'Dokładniejszy wykres i prognoza po aktualizacji: linia prognozy zawsze płynnie łączy się z ostatnim rzeczywistym punktem wykresu, a przy braku wystarczającej ilości świeżych danych nie jest wyświetlana.',
-          'Poprawne wyświetlanie imienia z serwera LibreLinkUp: imię obserwowanej osoby jest teraz prawidłowo pobierane z serwera i natychmiast widoczne na karcie osoby, na liście wyboru, w widgecie oraz w nagłówku okna zamiast adresu e-mail.',
+          'Dokładniejszy wykres i prognoza po aktualizacji: linia prognozy zawsze płynnie łączy się z ostatnim rzeczywistym punktem wykresu, od razu po pierwszym pobraniu danych korzysta również z wcześniejszych ciągłych punktów z historii serwera, a przy braku wystarczającej ilości świeżych danych nie jest wyświetlana.',
+          'Poprawne wyświetlanie imienia z serwera LibreLinkUp: imię obserwowanej osoby jest teraz prawidłowo pobierane z serwera i w nagłówku karty osoby w Ustawieniach i Kreatorze zawsze pozostaje oryginalną nazwą z serwera, nawet gdy używasz własnej nazwy w widgecie i nagłówku okna.',
+          'Płynne wpisywanie własnej nazwy osoby: pole edycji nie traci już fokusu po pierwszym znaku i pozwala naturalnie wpisywać spacje między słowami.',
           'Czytelniejszy postęp aktualizacji: podczas pobierania i instalacji nowej wersji wskazówka o późniejszej aktualizacji jest ukrywana i zastępowana paskiem postępu.',
         ],
       },
@@ -2660,10 +2687,19 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.31',
+        bullets: [
+          'Account lockout and overlap protection: sign-in, verification, and manual refresh actions guard against double-clicks and overlapping background polls; on login errors, required verification, or temporary lockouts the app pauses automatic retries and respects LibreLinkUp (min 1 min) and Dexcom Share (5 min + 15 s) intervals.',
+          'Reliable blue predictive banner snooze: clicking Snooze on the predictive banner now properly silences the alert for the active person for 30 minutes.',
+          'Consistent decimal dot and default stale time: widget delta values now use a decimal dot across all languages and the default stale grayout threshold is unified at 10 minutes (LibreLinkUp).',
+        ],
+      },
+      {
         version: '1.3.30',
         bullets: [
-          'More accurate chart and prediction after refresh: the dashed prediction curve now always connects smoothly from the last real chart point and stays hidden whenever fresh contiguous data is insufficient.',
-          'Reliable LibreLinkUp server name display: the monitored person\'s name is now properly loaded from the server and immediately reflected in the person card, selector, widget, and window header instead of an email address or generic label.',
+          'More accurate chart and prediction after refresh: the dashed prediction curve now always connects smoothly from the last real chart point, uses earlier contiguous server history right after startup, and stays hidden whenever fresh contiguous data is insufficient.',
+          'Reliable LibreLinkUp server name display: the monitored person\'s name is properly loaded from the server, and the person card header in Settings and the Wizard always keeps the original server name even when a custom name is used for the widget and window header.',
+          'Smooth custom name typing: the custom name field no longer loses focus after the first character and lets you type spaces between words naturally.',
           'Cleaner update progress view: the hint about updating later is now hidden while downloading and installing a new version so the progress bar and status message appear cleanly in its place.',
         ],
       },
@@ -3316,10 +3352,19 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.31',
+        bullets: [
+          'Schutz vor Kontosperrung und überlappenden Abrufen: Anmelde-, Prüf- und Aktualisierungsaktionen verhindern Doppelklicks und überlappende Hintergrundabfragen; bei Anmeldefehlern, erforderlicher Bestätigung oder vorübergehender Sperre wartet die App auf eine Benutzeraktion und hält die Intervalle für LibreLinkUp (mind. 1 Min.) und Dexcom Share (5 Min. + 15 s) strikt ein.',
+          'Zuverlässiges Schlummern des blauen Vorhersage-Banners: Ein Klick auf Schlummern blendet die Vorhersagewarnung für die aktive Person nun zuverlässig für 30 Minuten aus.',
+          'Einheitlicher Dezimalpunkt und Standardzeit fürs Ausgrauen: Der Differenzwert (Delta) im Widget nutzt in allen Sprachen einen Dezimalpunkt und die Standardzeit für veraltete Daten ist auf 10 Minuten vereinheitlicht (LibreLinkUp).',
+        ],
+      },
+      {
         version: '1.3.30',
         bullets: [
-          'Genaueres Diagramm und Prognose nach Aktualisierung: Die gestrichelte Prognoselinie schließt nun immer nahtlos am letzten echten Diagrammpunkt an und bleibt ausgeblendet, wenn zu wenige aktuelle Daten vorliegen.',
-          'Zuverlässiger LibreLinkUp-Servername: Der Name der überwachten Person wird nun korrekt vom Server geladen und sofort in der Personenkarte, Auswahl, im Widget und in der Kopfzeile statt der E-Mail-Adresse angezeigt.',
+          'Genaueres Diagramm und Prognose nach Aktualisierung: Die gestrichelte Prognoselinie schließt nun immer nahtlos am letzten echten Diagrammpunkt an, nutzt direkt nach dem ersten Datenabruf auch ältere zusammenhängende Server-Verlaufspunkte und bleibt ausgeblendet, wenn zu wenige aktuelle Daten vorliegen.',
+          'Zuverlässiger LibreLinkUp-Servername: Der Name der überwachten Person wird korrekt vom Server geladen, und die Kopfzeile der Personenkarte in Einstellungen und Assistent zeigt stets den ursprünglichen Servernamen – auch wenn ein eigener Name für Widget und Fensterkopf verwendet wird.',
+          'Flüssiges Tippen des eigenen Namens: Das Eingabefeld verliert nach dem ersten Zeichen nicht mehr den Fokus und erlaubt Leerzeichen zwischen Wörtern.',
           'Aufgeräumtere Update-Fortschrittsanzeige: Während des Herunterladens und Installierens einer neuen Version wird der Hinweis auf ein späteres Update ausgeblendet und durch Statusmeldung und Fortschrittsbalken ersetzt.',
         ],
       },
@@ -3972,10 +4017,19 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
       {
+        version: '1.3.31',
+        bullets: [
+          'Protección contra bloqueo de cuenta y consultas solapadas: las acciones de inicio de sesión, verificación y actualización manual evitan dobles clics y consultas en paralelo; ante errores de acceso, verificación requerida o bloqueo temporal, la aplicación detiene los reintentos automáticos y respeta los intervalos de LibreLinkUp (mín. 1 min) y Dexcom Share (5 min + 15 s).',
+          'Posposición fiable del aviso predictivo azul: el botón Posponer silencia correctamente la alerta predictiva de la persona activa durante 30 minutos.',
+          'Punto decimal unificado y tiempo predeterminado de datos antiguos: la variación (delta) en el widget usa punto decimal en todos los idiomas y el umbral predeterminado para atenuar datos antiguos queda en 10 minutos (LibreLinkUp).',
+        ],
+      },
+      {
         version: '1.3.30',
         bullets: [
-          'Gráfica y predicción más precisas tras actualizar: la línea discontinua de predicción ahora siempre parte de forma continua desde el último punto real y se oculta si faltan suficientes datos recientes.',
-          'Nombre del servidor LibreLinkUp fiable: el nombre de la persona seguida se carga correctamente desde el servidor y se muestra al instante en la ficha, selector, widget y encabezado en lugar del correo electrónico.',
+          'Gráfica y predicción más precisas tras actualizar: la línea discontinua de predicción ahora siempre parte de forma continua desde el último punto real, aprovecha el historial continuo previo del servidor desde la primera lectura y se oculta si faltan suficientes datos recientes.',
+          'Nombre del servidor LibreLinkUp fiable: el nombre de la persona seguida se carga correctamente desde el servidor y el encabezado de su ficha en Ajustes y en el Asistente mantiene siempre el nombre original del servidor aunque uses un nombre personalizado en el widget y la ventana.',
+          'Escritura fluida del nombre personalizado: el campo de texto ya no pierde el foco tras el primer carácter y permite escribir espacios entre palabras con normalidad.',
           'Progreso de actualización más limpio: durante la descarga e instalación se oculta el aviso para actualizar más tarde y en su lugar aparecen el estado y la barra de progreso.',
         ],
       },

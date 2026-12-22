@@ -30,12 +30,21 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
 
   if (!isOpen) return null;
 
+  const handleClose = () => {
+    setPassword('');
+    setShowPassword(false);
+    onClose();
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setError(null);
     setLoading(true);
     try {
       await onConnect(email.trim(), password, region);
+      setPassword('');
+      setShowPassword(false);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Připojení k LibreLinkUp selhalo.');
@@ -58,7 +67,7 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
           </h3>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
             aria-label="Zavřít okno"
           >
@@ -147,7 +156,7 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
           <div className="flex items-center justify-end gap-3 pt-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
             >
               Zrušit
@@ -155,9 +164,14 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="px-4 py-2 text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+              className="inline-grid place-items-center px-4 py-2 text-xs font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
             >
-              {loading ? 'Ověřuji v LibreView' : 'Připojit senzor'}
+              <span className={`col-start-1 row-start-1 whitespace-nowrap ${loading ? 'invisible' : ''}`}>
+                Připojit senzor
+              </span>
+              <span className={`col-start-1 row-start-1 whitespace-nowrap ${loading ? '' : 'invisible'}`}>
+                Ověřuji v LibreView
+              </span>
             </button>
           </div>
         </form>

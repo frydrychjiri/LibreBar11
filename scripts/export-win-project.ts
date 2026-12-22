@@ -21,7 +21,7 @@ const defaultConfig: WindowsAppConfig = {
   pollIntervalSec: 60,
   snoozeMinutes: 15,
   enableStaleGrayout: true,
-  staleMinutes: 15,
+  staleMinutes: 10,
   chartHours: 12,
   ageDisplayMode: 'minutes',
   sensorDurationDays: 15,
