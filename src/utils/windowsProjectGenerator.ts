@@ -330,6 +330,7 @@ namespace LibreBar11.Models
         public bool ExpandAlarmsSection { get; set; } = ${config.expandAlarmsSection ? 'true' : 'false'};
         public bool ExpandPredictiveAlarmsSection { get; set; } = ${config.expandPredictiveAlarmsSection !== false ? 'true' : 'false'};
         public bool ExpandGeneralSection { get; set; } = ${config.expandGeneralSection ? 'true' : 'false'};
+        public bool ExpandAboutCommunitySection { get; set; } = ${config.expandAboutCommunitySection !== false ? 'true' : 'false'};
         public bool ExpandAboutHelpSection { get; set; } = ${config.expandAboutHelpSection ? 'true' : 'false'};
         public bool ExpandAboutContactSection { get; set; } = ${config.expandAboutContactSection ? 'true' : 'false'};
         public bool ExpandAboutLinksSection { get; set; } = ${config.expandAboutLinksSection ? 'true' : 'false'};
@@ -416,6 +417,7 @@ namespace LibreBar11.Models
             ExpandAlarmsSection = src.ExpandAlarmsSection;
             ExpandPredictiveAlarmsSection = src.ExpandPredictiveAlarmsSection;
             ExpandGeneralSection = src.ExpandGeneralSection;
+            ExpandAboutCommunitySection = src.ExpandAboutCommunitySection;
             ExpandAboutHelpSection = src.ExpandAboutHelpSection;
             ExpandAboutContactSection = src.ExpandAboutContactSection;
             ExpandAboutLinksSection = src.ExpandAboutLinksSection;
@@ -6857,10 +6859,10 @@ namespace LibreBar11.Views
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Border x:Name="AlarmBanner" Grid.Row="0" Visibility="Collapsed" CornerRadius="8" BorderThickness="1" Padding="0" Margin="0,0,0,12" ClipToBounds="True">
+                <Border x:Name="AlarmBanner" Grid.Row="0" Visibility="Collapsed" CornerRadius="8" BorderThickness="1" Padding="0" Margin="0,0,0,12" ClipToBounds="False">
                     <Grid>
-                        <Canvas x:Name="SeasonalBannerCanvas" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" IsHitTestVisible="False" ClipToBounds="True" SizeChanged="OnSeasonalBannerSizeChanged"/>
-                        <Grid Margin="12,9">
+                        <Canvas x:Name="SeasonalBannerCanvas" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" IsHitTestVisible="False" ClipToBounds="False" SizeChanged="OnSeasonalBannerSizeChanged"/>
+                        <Grid x:Name="AlarmBannerContentGrid" Margin="12,9">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
@@ -7620,6 +7622,16 @@ namespace LibreBar11.Views
                         </StackPanel>
                     </Border>
 
+                    <Expander x:Name="AboutCommunityExpander" Style="{StaticResource Win11Expander}" IsExpanded="True" Expanded="OnAboutCommunityExpanderChanged" Collapsed="OnAboutCommunityExpanderChanged" Margin="0,0,0,12">
+                        <Expander.Header>
+                            <TextBlock x:Name="AboutCommunityTitleText" Text="Komunita uživatelů LibreBar11" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        </Expander.Header>
+                        <StackPanel>
+                            <TextBlock x:Name="AboutCommunityBodyText" Text="Připojte se k naší facebookové skupině, kde najdete aktuální informace o nových verzích aplikace, důležitá provozní oznámení a další novinky. Skupina slouží také ke sdílení zkušeností, vzájemné pomoci a radám při používání LibreBar11." TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <Button x:Name="AboutCommunityBtn" Content="Připojit se ke skupině na Facebooku" Click="OnOpenCommunityClick" Style="{StaticResource Win11PrimaryButton}" Padding="12,7" Margin="0,10,0,0" HorizontalAlignment="Left"/>
+                        </StackPanel>
+                    </Expander>
+
                     <Expander x:Name="AboutHelpExpander" Style="{StaticResource Win11Expander}" IsExpanded="True" Expanded="OnAboutHelpExpanderChanged" Collapsed="OnAboutHelpExpanderChanged" Margin="0,0,0,12">
                         <Expander.Header>
                             <TextBlock x:Name="AboutHelpTitleText" Text="Nápověda a tipy" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
@@ -7789,6 +7801,7 @@ namespace LibreBar11.Views
                                     <ComboBox x:Name="WizSensorDurationCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizSensorDurationSelectionChanged">
                                         <ComboBoxItem Content="15 dní (Libre 2+, Libre 3+)"/>
                                         <ComboBoxItem Content="14 dní (Libre 2, Libre 3)"/>
+                                        <ComboBoxItem Content="10 dní (Dexcom)"/>
                                     </ComboBox>
                                 </StackPanel>
 
@@ -8447,6 +8460,7 @@ namespace LibreBar11.Views
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
         private const string WebsiteUrl = "https://github.com/frydrychjiri/LibreBar11";
         private const string ReleasesUrl = "https://github.com/frydrychjiri/LibreBar11/releases";
+        private const string CommunityFacebookUrl = "https://www.facebook.com/groups/librebar11";
         private const string ContactEmailAddress = "librebar11@jirifrydrych.cz";
         private const string SupportCzkAccount = "1504293032/3030";
         private const string SupportCzkIbanDisplay = "CZ02 3030 0000 0015 0429 3032";
@@ -8494,7 +8508,8 @@ namespace LibreBar11.Views
         private readonly DispatcherTimer _saveFeedbackTimer;
         private sealed class SeasonalParticle
         {
-            public Shape Shape = null!;
+            public FrameworkElement Element = null!;
+            public RotateTransform? Rotate;
             public double X;
             public double Y;
             public double SpeedY;
@@ -8502,6 +8517,8 @@ namespace LibreBar11.Views
             public double DriftSpeed;
             public double Phase;
             public double Size;
+            public double Angle;
+            public double RotSpeed;
         }
 
         private readonly DispatcherTimer _copyFeedbackTimer;
@@ -9179,6 +9196,7 @@ namespace LibreBar11.Views
                 AlarmsExpander.IsExpanded = _config.ExpandAlarmsSection;
                 PredictiveAlarmsExpander.IsExpanded = _config.ExpandPredictiveAlarmsSection;
                 GeneralExpander.IsExpanded = _config.ExpandGeneralSection;
+                AboutCommunityExpander.IsExpanded = _config.ExpandAboutCommunitySection;
                 AboutHelpExpander.IsExpanded = _config.ExpandAboutHelpSection;
                 AboutContactExpander.IsExpanded = _config.ExpandAboutContactSection;
                 AboutLinksExpander.IsExpanded = _config.ExpandAboutLinksSection;
@@ -9306,6 +9324,14 @@ namespace LibreBar11.Views
             _savedSnapshot.ExpandAlarmsSection = _config.ExpandAlarmsSection;
             _savedSnapshot.ExpandPredictiveAlarmsSection = _config.ExpandPredictiveAlarmsSection;
             _savedSnapshot.ExpandGeneralSection = _config.ExpandGeneralSection;
+            _savedSnapshot.Save();
+        }
+
+        private void OnAboutCommunityExpanderChanged(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializing) return;
+            _config.ExpandAboutCommunitySection = AboutCommunityExpander.IsExpanded;
+            _savedSnapshot.ExpandAboutCommunitySection = _config.ExpandAboutCommunitySection;
             _savedSnapshot.Save();
         }
 
@@ -9917,6 +9943,9 @@ namespace LibreBar11.Views
                 ResetCopyButtonLabels();
                 RenderSupportSection();
 
+                AboutCommunityTitleText.Text = L.T("AboutCommunityTitle");
+                AboutCommunityBodyText.Text = L.T("AboutCommunityBody");
+                AboutCommunityBtn.Content = L.T("AboutCommunityBtn");
                 AboutHelpTitleText.Text = L.T("AboutHelpTitle");
                 HelpFeaturesTitleText.Text = L.T("HelpFeaturesTitle");
                 HelpFeaturesList.ItemsSource = ParseBulletLines(L.T("HelpFeaturesBody"));
@@ -9943,6 +9972,7 @@ namespace LibreBar11.Views
                 WizLblSensorDurationText.Text = L.T("LblSensorDuration");
                 SetComboItemText(WizSensorDurationCombo, 0, L.T("SensorDuration15"));
                 SetComboItemText(WizSensorDurationCombo, 1, L.T("SensorDuration14"));
+                SetComboItemText(WizSensorDurationCombo, 2, L.T("SensorDuration10Dexcom"));
                 SetComboItemText(WizThemeCombo, 0, L.T("ThemeAuto"));
                 SetComboItemText(WizThemeCombo, 1, L.T("ThemeDark"));
                 SetComboItemText(WizThemeCombo, 2, L.T("ThemeLight"));
@@ -12101,13 +12131,21 @@ namespace LibreBar11.Views
         private void OnWizSensorDurationSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_isInitializing) return;
-            _config.SensorDurationDays = WizSensorDurationCombo.SelectedIndex == 1 ? 14 : 15;
+            if (WizSensorDurationCombo.SelectedIndex == 0)
+                _config.SensorDurationDays = 15;
+            else if (WizSensorDurationCombo.SelectedIndex == 1)
+                _config.SensorDurationDays = 14;
+            else
+                return;
             WizardLivePreviewRequested?.Invoke();
         }
 
         private void OnWizStep1NextClick(object sender, RoutedEventArgs e)
         {
-            _config.SensorDurationDays = WizSensorDurationCombo.SelectedIndex == 1 ? 14 : 15;
+            if (WizSensorDurationCombo.SelectedIndex == 0)
+                _config.SensorDurationDays = 15;
+            else if (WizSensorDurationCombo.SelectedIndex == 1)
+                _config.SensorDurationDays = 14;
             _config.StartWithWindows = WizAutoStartCheck.IsChecked == true;
             Win32TaskbarHelper.SetAutoStart(_config.StartWithWindows);
             SetWizardStep(2);
@@ -12198,7 +12236,10 @@ namespace LibreBar11.Views
 
         private void OnWizFinishImmediateClick(object sender, RoutedEventArgs e)
         {
-            _config.SensorDurationDays = WizSensorDurationCombo.SelectedIndex == 1 ? 14 : 15;
+            if (WizSensorDurationCombo.SelectedIndex == 0)
+                _config.SensorDurationDays = 15;
+            else if (WizSensorDurationCombo.SelectedIndex == 1)
+                _config.SensorDurationDays = 14;
             _config.StartWithWindows = WizAutoStartCheck.IsChecked == true;
             Win32TaskbarHelper.SetAutoStart(_config.StartWithWindows);
             _config.HasCompletedOnboarding = true;
@@ -12445,7 +12486,10 @@ namespace LibreBar11.Views
                 _config.PollIntervalSeconds = Math.Clamp(pollMin, 1, 5) * 60;
             int finishMinStale = GetWizMinStaleMinutes();
             _config.StaleMinutes = Math.Clamp(_config.StaleMinutes, finishMinStale, 180);
-            _config.SensorDurationDays = WizSensorDurationCombo.SelectedIndex == 1 ? 14 : 15;
+            if (WizSensorDurationCombo.SelectedIndex == 0)
+                _config.SensorDurationDays = 15;
+            else if (WizSensorDurationCombo.SelectedIndex == 1)
+                _config.SensorDurationDays = 14;
             _config.ShowPatientNameInHeader = WizShowNameHeaderCheck.IsChecked == true;
             _config.ShowWhatsNewAfterUpdate = WizShowWhatsNewCheck.IsChecked == true;
             _config.StartWithWindows = WizAutoStartCheck.IsChecked == true;
@@ -14308,9 +14352,72 @@ namespace LibreBar11.Views
                 }
 
                 double drawX = p.X + Math.Sin(_seasonalClockSec * p.DriftSpeed + p.Phase) * p.DriftAmp;
-                Canvas.SetLeft(p.Shape, drawX);
-                Canvas.SetTop(p.Shape, p.Y);
+                Canvas.SetLeft(p.Element, drawX);
+                Canvas.SetTop(p.Element, p.Y);
+                if (p.Rotate != null)
+                {
+                    p.Angle = (p.Angle + p.RotSpeed * dt) % 360.0;
+                    p.Rotate.Angle = p.Angle;
+                }
             }
+        }
+
+        private FrameworkElement CreateSnowflakeElement(double size, Brush strokeBrush, bool detailed)
+        {
+            double c = size * 0.5;
+            double r = c * 0.92;
+            var geom = new StreamGeometry();
+            using (var ctx = geom.Open())
+            {
+                for (int k = 0; k < 6; k++)
+                {
+                    double ang = k * Math.PI / 3.0;
+                    double cos = Math.Cos(ang);
+                    double sin = Math.Sin(ang);
+                    ctx.BeginFigure(new Point(c, c), false, false);
+                    ctx.LineTo(new Point(c + cos * r, c + sin * r), true, false);
+
+                    if (detailed)
+                    {
+                        double bPos = r * 0.60;
+                        double bLen = r * 0.34;
+                        double bx = c + cos * bPos;
+                        double by = c + sin * bPos;
+                        double a1 = ang + 0.72;
+                        double a2 = ang - 0.72;
+                        ctx.BeginFigure(new Point(bx, by), false, false);
+                        ctx.LineTo(new Point(bx + Math.Cos(a1) * bLen, by + Math.Sin(a1) * bLen), true, false);
+                        ctx.BeginFigure(new Point(bx, by), false, false);
+                        ctx.LineTo(new Point(bx + Math.Cos(a2) * bLen, by + Math.Sin(a2) * bLen), true, false);
+                    }
+                    else
+                    {
+                        double bPos = r * 0.62;
+                        double bLen = r * 0.26;
+                        double bx = c + cos * bPos;
+                        double by = c + sin * bPos;
+                        double a1 = ang + 0.78;
+                        double a2 = ang - 0.78;
+                        ctx.BeginFigure(new Point(bx, by), false, false);
+                        ctx.LineTo(new Point(bx + Math.Cos(a1) * bLen, by + Math.Sin(a1) * bLen), true, false);
+                        ctx.BeginFigure(new Point(bx, by), false, false);
+                        ctx.LineTo(new Point(bx + Math.Cos(a2) * bLen, by + Math.Sin(a2) * bLen), true, false);
+                    }
+                }
+            }
+            geom.Freeze();
+
+            return new System.Windows.Shapes.Path
+            {
+                Width = size,
+                Height = size,
+                Data = geom,
+                Stroke = strokeBrush,
+                StrokeThickness = detailed ? 1.0 : 0.85,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                IsHitTestVisible = false
+            };
         }
 
         private void BuildSeasonalParticles(SeasonalThemeId theme, double w, double h)
@@ -14325,13 +14432,16 @@ namespace LibreBar11.Views
             {
                 double size = isNewYear
                     ? 2.4 + _seasonalRng.NextDouble() * 3.6
-                    : 2.2 + _seasonalRng.NextDouble() * 3.0;
+                    : 7.5 + _seasonalRng.NextDouble() * 6.5;
                 double alpha = isNewYear
                     ? 0.15 + _seasonalRng.NextDouble() * 0.15
-                    : 0.16 + _seasonalRng.NextDouble() * 0.18;
-                byte a = (byte)Math.Round(Math.Clamp(alpha, 0.12, 0.35) * 255.0);
+                    : 0.24 + _seasonalRng.NextDouble() * 0.20;
+                byte a = (byte)Math.Round(Math.Clamp(alpha, 0.14, 0.45) * 255.0);
 
-                Ellipse dot;
+                FrameworkElement elem;
+                RotateTransform? rot = null;
+                double startAngle = 0.0;
+                double rotSpeed = 0.0;
                 if (isNewYear)
                 {
                     bool isGold = (i % 3) != 0;
@@ -14342,7 +14452,7 @@ namespace LibreBar11.Views
                     Color strokeCol = _isDarkTheme
                         ? (isGold ? Color.FromArgb(strokeA, 250, 204, 21) : Color.FromArgb(strokeA, 241, 245, 249))
                         : (isGold ? Color.FromArgb(strokeA, 161, 98, 7) : Color.FromArgb(strokeA, 100, 116, 139));
-                    dot = new Ellipse
+                    elem = new Ellipse
                     {
                         Width = size,
                         Height = size,
@@ -14355,33 +14465,36 @@ namespace LibreBar11.Views
                 else
                 {
                     Color snowCol = _isDarkTheme
-                        ? ((i % 2 == 0) ? Color.FromArgb(a, 248, 250, 252) : Color.FromArgb(a, 226, 232, 240))
-                        : ((i % 2 == 0) ? Color.FromArgb(a, 96, 165, 250) : Color.FromArgb(a, 148, 163, 184));
-                    dot = new Ellipse
-                    {
-                        Width = size,
-                        Height = size,
-                        Fill = Freeze(snowCol),
-                        IsHitTestVisible = false
-                    };
+                        ? ((i % 2 == 0) ? Color.FromArgb(a, 248, 250, 252) : Color.FromArgb(a, 203, 213, 225))
+                        : ((i % 2 == 0) ? Color.FromArgb(a, 59, 130, 246) : Color.FromArgb(a, 100, 116, 139));
+                    bool detailed = (i % 2) == 0;
+                    elem = CreateSnowflakeElement(size, Freeze(snowCol), detailed);
+                    startAngle = _seasonalRng.NextDouble() * 360.0;
+                    rotSpeed = (_seasonalRng.NextDouble() < 0.5 ? -1.0 : 1.0) * (14.0 + _seasonalRng.NextDouble() * 24.0);
+                    rot = new RotateTransform(startAngle);
+                    elem.RenderTransformOrigin = new Point(0.5, 0.5);
+                    elem.RenderTransform = rot;
                 }
 
                 double x = _seasonalRng.NextDouble() * w;
                 double y = _seasonalRng.NextDouble() * h;
-                Canvas.SetLeft(dot, x);
-                Canvas.SetTop(dot, y);
-                SeasonalParticleCanvas.Children.Add(dot);
+                Canvas.SetLeft(elem, x);
+                Canvas.SetTop(elem, y);
+                SeasonalParticleCanvas.Children.Add(elem);
 
                 _seasonalParticles.Add(new SeasonalParticle
                 {
-                    Shape = dot,
+                    Element = elem,
+                    Rotate = rot,
                     X = x,
                     Y = y,
-                    SpeedY = isNewYear ? (10.0 + _seasonalRng.NextDouble() * 14.0) : (8.0 + _seasonalRng.NextDouble() * 12.0),
-                    DriftAmp = 4.0 + _seasonalRng.NextDouble() * 7.0,
+                    SpeedY = isNewYear ? (10.0 + _seasonalRng.NextDouble() * 14.0) : (9.0 + _seasonalRng.NextDouble() * 13.0),
+                    DriftAmp = 4.0 + _seasonalRng.NextDouble() * 7.5,
                     DriftSpeed = 0.6 + _seasonalRng.NextDouble() * 0.9,
                     Phase = _seasonalRng.NextDouble() * Math.PI * 2.0,
-                    Size = size
+                    Size = size,
+                    Angle = startAngle,
+                    RotSpeed = rotSpeed
                 });
             }
         }
@@ -14575,6 +14688,7 @@ namespace LibreBar11.Views
         private void RenderSeasonalBannerDecoration(int bannerKind)
         {
             SeasonalBannerCanvas.Children.Clear();
+            AlarmBannerContentGrid.Margin = new Thickness(12, 9, 12, 9);
             if (bannerKind == 0 || !_config.EnableSeasonalThemes) return;
             var theme = _activeSeasonalTheme != SeasonalThemeId.None
                 ? _activeSeasonalTheme
@@ -14589,32 +14703,76 @@ namespace LibreBar11.Views
             {
                 if (bannerKind == 1)
                 {
-                    // Low alarm (red): thin red-and-white candy cane accent stripe on left edge
-                    var bgRect = new Rectangle
-                    {
-                        Width = 4.5,
-                        Height = h,
-                        Fill = Freeze(Color.FromArgb(200, 225, 29, 72)),
-                        IsHitTestVisible = false
-                    };
-                    Canvas.SetLeft(bgRect, 0);
-                    Canvas.SetTop(bgRect, 0);
-                    SeasonalBannerCanvas.Children.Add(bgRect);
+                    // Low alarm (red): classic curved J-shaped candy cane slightly protruding past top-left corner
+                    AlarmBannerContentGrid.Margin = new Thickness(28, 9, 12, 9);
 
-                    Brush whiteStripe = Freeze(Color.FromArgb(215, 248, 250, 252));
-                    for (double sy = -6; sy < h + 10; sy += 10)
+                    double caneBottomY = Math.Max(22.0, h - 4.0);
+                    double caneTopY = 3.0;
+                    var caneGeom = new StreamGeometry();
+                    using (var ctx = caneGeom.Open())
                     {
-                        SeasonalBannerCanvas.Children.Add(new Line
-                        {
-                            X1 = -1,
-                            Y1 = sy + 4,
-                            X2 = 5.5,
-                            Y2 = sy,
-                            Stroke = whiteStripe,
-                            StrokeThickness = 2.6,
-                            IsHitTestVisible = false
-                        });
+                        ctx.BeginFigure(new Point(2.5, caneBottomY), false, false);
+                        ctx.LineTo(new Point(2.5, caneTopY), true, false);
+                        ctx.ArcTo(new Point(17.5, caneTopY + 1.5), new Size(7.5, 8.2), 0, false, SweepDirection.Clockwise, true, false);
+                        ctx.LineTo(new Point(17.5, caneTopY + 6.5), true, false);
                     }
+                    caneGeom.Freeze();
+
+                    // Soft outline/shadow for crisp separation in both Dark and Light mode
+                    SeasonalBannerCanvas.Children.Add(new System.Windows.Shapes.Path
+                    {
+                        Data = caneGeom,
+                        Stroke = Freeze(_isDarkTheme ? Color.FromArgb(165, 15, 23, 42) : Color.FromArgb(100, 136, 19, 55)),
+                        StrokeThickness = 9.4,
+                        StrokeStartLineCap = PenLineCap.Round,
+                        StrokeEndLineCap = PenLineCap.Round,
+                        StrokeLineJoin = PenLineJoin.Round,
+                        IsHitTestVisible = false
+                    });
+
+                    // Repeating diagonal red-and-white candy cane stripes mapped directly onto the curved stroke
+                    var stripeBrush = new LinearGradientBrush
+                    {
+                        MappingMode = BrushMappingMode.Absolute,
+                        StartPoint = new Point(0, 0),
+                        EndPoint = new Point(9.0, 9.0),
+                        SpreadMethod = GradientSpreadMethod.Repeat
+                    };
+                    stripeBrush.GradientStops.Add(new GradientStop(Color.FromRgb(225, 29, 72), 0.00));
+                    stripeBrush.GradientStops.Add(new GradientStop(Color.FromRgb(225, 29, 72), 0.45));
+                    stripeBrush.GradientStops.Add(new GradientStop(Color.FromRgb(248, 250, 252), 0.46));
+                    stripeBrush.GradientStops.Add(new GradientStop(Color.FromRgb(248, 250, 252), 0.99));
+                    stripeBrush.Freeze();
+
+                    SeasonalBannerCanvas.Children.Add(new System.Windows.Shapes.Path
+                    {
+                        Data = caneGeom,
+                        Stroke = stripeBrush,
+                        StrokeThickness = 7.4,
+                        StrokeStartLineCap = PenLineCap.Round,
+                        StrokeEndLineCap = PenLineCap.Round,
+                        StrokeLineJoin = PenLineJoin.Round,
+                        IsHitTestVisible = false
+                    });
+
+                    // Subtle glossy highlight running along the cane
+                    var glossGeom = new StreamGeometry();
+                    using (var ctx = glossGeom.Open())
+                    {
+                        ctx.BeginFigure(new Point(0.9, caneBottomY - 1.0), false, false);
+                        ctx.LineTo(new Point(0.9, caneTopY), true, false);
+                        ctx.ArcTo(new Point(15.6, caneTopY + 1.0), new Size(7.4, 8.0), 0, false, SweepDirection.Clockwise, true, false);
+                    }
+                    glossGeom.Freeze();
+                    SeasonalBannerCanvas.Children.Add(new System.Windows.Shapes.Path
+                    {
+                        Data = glossGeom,
+                        Stroke = Freeze(Color.FromArgb(120, 255, 255, 255)),
+                        StrokeThickness = 1.6,
+                        StrokeStartLineCap = PenLineCap.Round,
+                        StrokeEndLineCap = PenLineCap.Round,
+                        IsHitTestVisible = false
+                    });
                 }
                 else if (bannerKind == 2)
                 {
@@ -14870,6 +15028,7 @@ namespace LibreBar11.Views
             _config.ExpandAlarmsSection = AlarmsExpander.IsExpanded;
             _config.ExpandPredictiveAlarmsSection = PredictiveAlarmsExpander.IsExpanded;
             _config.ExpandGeneralSection = GeneralExpander.IsExpanded;
+            _config.ExpandAboutCommunitySection = AboutCommunityExpander.IsExpanded;
             _config.ExpandAboutHelpSection = AboutHelpExpander.IsExpanded;
             _config.ExpandAboutContactSection = AboutContactExpander.IsExpanded;
             _config.ExpandAboutLinksSection = AboutLinksExpander.IsExpanded;
@@ -14926,6 +15085,21 @@ namespace LibreBar11.Views
             catch
             {
                 // Ignore if no default e-mail client is registered
+            }
+        }
+
+        private void OnOpenCommunityClick(object sender, RoutedEventArgs e)
+        {
+            if (!string.Equals(CommunityFacebookUrl, "https://www.facebook.com/groups/librebar11", StringComparison.Ordinal))
+                return;
+            _resumeLastViewOnNextOpen = true;
+            try
+            {
+                Process.Start(new ProcessStartInfo(CommunityFacebookUrl) { UseShellExecute = true });
+            }
+            catch
+            {
+                // Ignore if system browser cannot be launched
             }
         }
 

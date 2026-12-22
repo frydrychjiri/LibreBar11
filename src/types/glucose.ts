@@ -130,6 +130,7 @@ export interface WindowsAppConfig {
   expandAlarmsSection: boolean;
   expandPredictiveAlarmsSection: boolean;
   expandGeneralSection: boolean;
+  expandAboutCommunitySection: boolean;
   expandAboutHelpSection: boolean;
   expandAboutContactSection: boolean;
   expandAboutLinksSection: boolean;

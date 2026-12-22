@@ -786,15 +786,20 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
       Array.from({ length: 22 }, (_, i) => {
         const seed = (i * 37 + 13) % 100;
         const xPct = (i * 4.55 + (seed % 7) * 0.6) % 98 + 1;
-        const size = 1.6 + ((i * 7) % 10) * 0.22;
+        const size = activeSeasonalTheme === 'new_year'
+          ? 1.6 + ((i * 7) % 10) * 0.22
+          : 4.0 + ((i * 7) % 10) * 0.34;
         const dur = 7.5 + ((i * 11) % 7) * 1.1;
         const delay = -((i * 1.37) % dur);
-        const drift = (i % 2 === 0 ? 1 : -1) * (2.2 + (i % 4) * 1.1);
+        const drift = (i % 2 === 0 ? 1 : -1) * (3.2 + (i % 4) * 1.4);
         const opacity = activeSeasonalTheme === 'new_year'
           ? 0.15 + ((i * 5) % 10) * 0.015
-          : 0.16 + ((i * 5) % 10) * 0.018;
+          : 0.24 + ((i * 5) % 10) * 0.02;
         const isGold = i % 3 !== 0;
-        return { id: i, xPct, size, dur, delay, drift, opacity, isGold };
+        const detailed = i % 2 === 0;
+        const rotDir = i % 2 === 0 ? 1 : -1;
+        const rotDur = 9 + (i % 5) * 2.5;
+        return { id: i, xPct, size, dur, delay, drift, opacity, isGold, detailed, rotDir, rotDur };
       }),
     [activeSeasonalTheme],
   );
@@ -1893,9 +1898,12 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           </div>
                           <select
                             value={config.sensorDurationDays}
-                            onChange={(e) =>
-                              onConfigChange({ sensorDurationDays: Number(e.target.value) === 14 ? 14 : 15 })
-                            }
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              if (v === 14 || v === 15) {
+                                onConfigChange({ sensorDurationDays: v });
+                              }
+                            }}
                             className={`w-full h-8.5 px-2.5 rounded-md border ${fs.control} ${
                               isDarkTaskbar
                                 ? 'bg-[#141820] border-[#333C4D] text-slate-100'
@@ -1904,6 +1912,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           >
                             <option value={15}>{s.sensorDuration15}</option>
                             <option value={14}>{s.sensorDuration14}</option>
+                            <option value={10}>{s.sensorDuration10Dexcom}</option>
                           </select>
                         </div>
 
@@ -2863,44 +2872,78 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                     <div className="p-4 space-y-3">
                       {!simAccountConnected ? null : effectiveActiveAlarm !== 'none' ? (
                         <div
-                          className="relative overflow-hidden rounded-lg border px-3 py-2 flex flex-col gap-2"
+                          className={`relative overflow-visible rounded-lg border py-2 pr-3 flex flex-col gap-2 ${
+                            activeSeasonalTheme === 'christmas' && isAlarmLowDir ? 'pl-8' : 'pl-3'
+                          }`}
                           style={{
                             borderColor: alarmAccentHex,
                             backgroundColor: `${alarmAccentHex}1F`,
                           }}
                         >
                           {activeSeasonalTheme !== 'none' && (
-                            <svg
-                              className="pointer-events-none absolute inset-0 w-full h-full"
-                              viewBox="0 0 420 68"
-                              preserveAspectRatio="none"
-                              aria-hidden="true"
-                            >
-                              {isAlarmLowDir ? (
-                                activeSeasonalTheme === 'christmas' ? (
-                                  <>
-                                    <rect x="0" y="0" width="5" height="68" fill="#E11D48" opacity="0.7" />
-                                    <path d="M0 10 L5 5 M0 24 L5 19 M0 38 L5 33 M0 52 L5 47 M0 66 L5 61" stroke="#FFFFFF" strokeWidth="2.2" opacity="0.65" />
-                                  </>
-                                ) : (
+                            isAlarmLowDir && activeSeasonalTheme === 'christmas' ? (
+                              <svg
+                                className="pointer-events-none absolute -left-1.5 -top-2.5 w-8 h-[calc(100%+12px)] overflow-visible"
+                                viewBox="0 0 32 76"
+                                preserveAspectRatio="xMinYMin meet"
+                                aria-hidden="true"
+                              >
+                                <defs>
+                                  <pattern id="simCandyCaneStripes" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                                    <rect width="5" height="10" fill="#E11D48" />
+                                    <rect x="5" width="5" height="10" fill="#F8FAFC" />
+                                  </pattern>
+                                </defs>
+                                <path
+                                  d="M 8 70 L 8 15 A 7.5 8 0 0 1 23 16 L 23 21.5"
+                                  fill="none"
+                                  stroke={isDarkTaskbar ? 'rgba(15,23,42,0.65)' : 'rgba(136,19,55,0.4)'}
+                                  strokeWidth="9.4"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                                <path
+                                  d="M 8 70 L 8 15 A 7.5 8 0 0 1 23 16 L 23 21.5"
+                                  fill="none"
+                                  stroke="url(#simCandyCaneStripes)"
+                                  strokeWidth="7.4"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                                <path
+                                  d="M 6.2 69 L 6.2 15 A 7.4 7.8 0 0 1 21 15.5"
+                                  fill="none"
+                                  stroke="rgba(255,255,255,0.48)"
+                                  strokeWidth="1.6"
+                                  strokeLinecap="round"
+                                />
+                              </svg>
+                            ) : (
+                              <svg
+                                className="pointer-events-none absolute inset-0 w-full h-full"
+                                viewBox="0 0 420 68"
+                                preserveAspectRatio="none"
+                                aria-hidden="true"
+                              >
+                                {isAlarmLowDir ? (
                                   <rect x="0" y="0" width="4" height="68" fill="#D4AF37" opacity="0.75" />
-                                )
-                              ) : activeSeasonalTheme === 'christmas' ? (
-                                <g opacity="0.65">
-                                  <path d="M352 0 Q384 16 420 6" fill="none" stroke="#B8860B" strokeWidth="0.9" />
-                                  <circle cx="366" cy="9" r="2.2" fill="#FBBF24" />
-                                  <circle cx="386" cy="11" r="2.4" fill="#FDE68A" />
-                                  <circle cx="406" cy="9" r="2.1" fill="#F59E0B" />
-                                </g>
-                              ) : (
-                                <g opacity="0.7">
-                                  <polygon points="392,7 394,12 399,14 394,16 392,21 390,16 385,14 390,12" fill="#EAB308" />
-                                  <circle cx="406" cy="10" r="1.6" fill="#FDE68A" />
-                                  <circle cx="378" cy="16" r="1.4" fill="#D4AF37" />
-                                  <rect x="410" y="20" width="3.2" height="1.8" transform="rotate(-24 410 20)" fill="#FBBF24" />
-                                </g>
-                              )}
-                            </svg>
+                                ) : activeSeasonalTheme === 'christmas' ? (
+                                  <g opacity="0.65">
+                                    <path d="M352 0 Q384 16 420 6" fill="none" stroke="#B8860B" strokeWidth="0.9" />
+                                    <circle cx="366" cy="9" r="2.2" fill="#FBBF24" />
+                                    <circle cx="386" cy="11" r="2.4" fill="#FDE68A" />
+                                    <circle cx="406" cy="9" r="2.1" fill="#F59E0B" />
+                                  </g>
+                                ) : (
+                                  <g opacity="0.7">
+                                    <polygon points="392,7 394,12 399,14 394,16 392,21 390,16 385,14 390,12" fill="#EAB308" />
+                                    <circle cx="406" cy="10" r="1.6" fill="#FDE68A" />
+                                    <circle cx="378" cy="16" r="1.4" fill="#D4AF37" />
+                                    <rect x="410" y="20" width="3.2" height="1.8" transform="rotate(-24 410 20)" fill="#FBBF24" />
+                                  </g>
+                                )}
+                              </svg>
+                            )
                           )}
                           <div className={`relative z-10 ${fs.control} w-full space-y-0.5`}>
                             <div className="font-semibold" style={{ color: alarmAccentHex }}>
@@ -3156,7 +3199,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                             <svg
                               className="w-full h-full"
                               viewBox="0 0 420 170"
-                              preserveAspectRatio="none"
+                              preserveAspectRatio="xMidYMid slice"
                             >
                               {seasonalParticles.map((p) => {
                                 const cx = (p.xPct / 100) * 420;
@@ -3164,31 +3207,77 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 const fill = isSnow
                                   ? isDarkTaskbar
                                     ? '#E2E8F0'
-                                    : '#60A5FA'
+                                    : '#3B82F6'
                                   : p.isGold
                                     ? '#D4AF37'
                                     : isDarkTaskbar
                                       ? '#CBD5E1'
                                       : '#94A3B8';
+                                if (!isSnow) {
+                                  return (
+                                    <g key={p.id} opacity={p.opacity}>
+                                      <circle cx={cx} cy={176} r={p.size} fill={fill}>
+                                        <animate
+                                          attributeName="cy"
+                                          from={176}
+                                          to={-6}
+                                          dur={`${p.dur}s`}
+                                          begin={`${p.delay}s`}
+                                          repeatCount="indefinite"
+                                        />
+                                        <animate
+                                          attributeName="cx"
+                                          values={`${cx};${cx + p.drift};${cx}`}
+                                          dur={`${Math.max(4, p.dur * 0.6)}s`}
+                                          begin={`${p.delay}s`}
+                                          repeatCount="indefinite"
+                                        />
+                                      </circle>
+                                    </g>
+                                  );
+                                }
+                                const r = p.size;
+                                const bp = r * (p.detailed ? 0.6 : 0.62);
+                                const bl = r * (p.detailed ? 0.34 : 0.26);
+                                const ba = p.detailed ? 0.72 : 0.78;
+                                const arms = [0, 1, 2, 3, 4, 5].map((k) => {
+                                  const ang = (k * Math.PI) / 3;
+                                  const ex = Math.cos(ang) * r;
+                                  const ey = Math.sin(ang) * r;
+                                  const bx = Math.cos(ang) * bp;
+                                  const by = Math.sin(ang) * bp;
+                                  return (
+                                    <g key={k}>
+                                      <line x1={0} y1={0} x2={ex} y2={ey} />
+                                      <line x1={bx} y1={by} x2={bx + Math.cos(ang + ba) * bl} y2={by + Math.sin(ang + ba) * bl} />
+                                      <line x1={bx} y1={by} x2={bx + Math.cos(ang - ba) * bl} y2={by + Math.sin(ang - ba) * bl} />
+                                    </g>
+                                  );
+                                });
                                 return (
-                                  <g key={p.id} opacity={p.opacity}>
-                                    <circle cx={cx} cy={isSnow ? -6 : 176} r={p.size} fill={fill}>
-                                      <animate
-                                        attributeName="cy"
-                                        from={isSnow ? -6 : 176}
-                                        to={isSnow ? 176 : -6}
+                                  <g key={p.id} opacity={p.opacity} stroke={fill} strokeWidth={p.detailed ? 0.9 : 0.75} strokeLinecap="round">
+                                    <g>
+                                      <animateTransform
+                                        attributeName="transform"
+                                        type="translate"
+                                        values={`${cx} -10;${cx + p.drift} 85;${cx} 180`}
                                         dur={`${p.dur}s`}
                                         begin={`${p.delay}s`}
                                         repeatCount="indefinite"
                                       />
-                                      <animate
-                                        attributeName="cx"
-                                        values={`${cx};${cx + p.drift};${cx}`}
-                                        dur={`${Math.max(4, p.dur * 0.6)}s`}
-                                        begin={`${p.delay}s`}
-                                        repeatCount="indefinite"
-                                      />
-                                    </circle>
+                                      <g>
+                                        <animateTransform
+                                          attributeName="transform"
+                                          type="rotate"
+                                          from={0}
+                                          to={360 * p.rotDir}
+                                          dur={`${p.rotDur}s`}
+                                          begin={`${p.delay}s`}
+                                          repeatCount="indefinite"
+                                        />
+                                        {arms}
+                                      </g>
+                                    </g>
                                   </g>
                                 );
                               })}
@@ -5443,6 +5532,41 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 </div>
                               </>
                             )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Collapsible Community Card */}
+                      <div
+                        className={`rounded-lg border ${
+                          isDarkTaskbar ? 'bg-[#1E232D] border-white/10 text-slate-400' : 'bg-white border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onConfigChange({ expandAboutCommunitySection: !config.expandAboutCommunitySection })}
+                          className={`w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer ${
+                            isDarkTaskbar ? 'text-slate-100' : 'text-slate-900'
+                          }`}
+                        >
+                          <span className={`${fs.section} font-semibold`}>{s.aboutCommunityTitle}</span>
+                          {config.expandAboutCommunitySection ? (
+                            <ChevronUp className="w-4 h-4 opacity-70 shrink-0" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 opacity-70 shrink-0" />
+                          )}
+                        </button>
+                        {config.expandAboutCommunitySection && (
+                          <div className={`px-3 pb-3 space-y-2.5 ${fs.body} leading-relaxed`}>
+                            <p>{s.aboutCommunityBody}</p>
+                            <a
+                              href="https://www.facebook.com/groups/librebar11"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`inline-flex items-center px-3 py-1.5 rounded-md ${fs.control} font-semibold text-white bg-[#2D5F8B] hover:bg-[#244E73] border border-[#4782B5]/60`}
+                            >
+                              {s.aboutCommunityBtn}
+                            </a>
                           </div>
                         )}
                       </div>

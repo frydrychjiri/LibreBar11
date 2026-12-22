@@ -215,6 +215,7 @@ export interface AppStrings {
   lblSensorDuration: string;
   sensorDuration15: string;
   sensorDuration14: string;
+  sensorDuration10Dexcom: string;
   showNameInHeader: string;
   startWithWindows: string;
   saveBtn: string;
@@ -265,6 +266,9 @@ export interface AppStrings {
   aboutContactMailBtn: string;
   aboutWebBtn: string;
   aboutSupportBtn: string;
+  aboutCommunityTitle: string;
+  aboutCommunityBody: string;
+  aboutCommunityBtn: string;
   aboutHelpTitle: string;
   helpDeltaLead: string;
   helpDeltaBody: string;
@@ -613,6 +617,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     lblSensorDuration: 'Životnost senzoru',
     sensorDuration15: '15 dní (Libre 2+, Libre 3+)',
     sensorDuration14: '14 dní (Libre 2, Libre 3)',
+    sensorDuration10Dexcom: '10 dní (Dexcom)',
     showNameInHeader: 'Zobrazovat jméno v horním panelu',
     startWithWindows: 'Spouštět automaticky po startu Windows 11',
     saveBtn: 'Uložit',
@@ -663,6 +668,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboutContactMailBtn: 'Otevřít e-mailový klient',
     aboutWebBtn: 'GitHub projektu',
     aboutSupportBtn: 'Vydání a soubory (.exe)',
+    aboutCommunityTitle: 'Komunita uživatelů LibreBar11',
+    aboutCommunityBody: 'Připojte se k naší facebookové skupině, kde najdete aktuální informace o nových verzích aplikace, důležitá provozní oznámení a další novinky. Skupina slouží také ke sdílení zkušeností, vzájemné pomoci a radám při používání LibreBar11.',
+    aboutCommunityBtn: 'Připojit se ke skupině na Facebooku',
     aboutHelpTitle: 'Nápověda a tipy',
     helpDeltaLead: 'Delta (změna glykémie): ',
     helpDeltaBody: 'Zobrazuje rozdíl aktuální hodnoty oproti předchozímu měření ze senzoru (např. +0,4 nebo −0,3 mmol/l). Pomůže rychle odhadnout, jak rychle hladina stoupá či klesá.',
@@ -1295,6 +1303,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     lblSensorDuration: 'Životnosť senzora',
     sensorDuration15: '15 dní (Libre 2+, Libre 3+)',
     sensorDuration14: '14 dní (Libre 2, Libre 3)',
+    sensorDuration10Dexcom: '10 dní (Dexcom)',
     showNameInHeader: 'Zobrazovať meno v hornom paneli',
     startWithWindows: 'Spúšťať automaticky po štarte Windows 11',
     saveBtn: 'Uložiť',
@@ -1345,6 +1354,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboutContactMailBtn: 'Otvoriť e-mailového klienta',
     aboutWebBtn: 'GitHub projektu',
     aboutSupportBtn: 'Vydania a súbory (.exe)',
+    aboutCommunityTitle: 'Komunita používateľov LibreBar11',
+    aboutCommunityBody: 'Pripojte sa k našej facebookovej skupine, kde nájdete aktuálne informácie o nových verziách aplikácie, dôležité prevádzkové oznámenia a ďalšie novinky. Skupina slúži aj na zdieľanie skúseností, vzájomnú pomoc a rady pri používaní LibreBar11.',
+    aboutCommunityBtn: 'Pripojiť sa ku skupine na Facebooku',
     aboutHelpTitle: 'Nápoveda a tipy',
     helpDeltaLead: 'Delta (zmena glykémie): ',
     helpDeltaBody: 'Zobrazuje rozdiel aktuálnej hodnoty oproti predchádzajúcemu meraniu zo senzora (napr. +0,4 alebo −0,3 mmol/l). Pomôže rýchlo odhadnúť, ako rýchlo hladina stúpa alebo klesá.',
@@ -1978,6 +1990,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     lblSensorDuration: 'Żywotność sensora',
     sensorDuration15: '15 dni (Libre 2+, Libre 3+)',
     sensorDuration14: '14 dni (Libre 2, Libre 3)',
+    sensorDuration10Dexcom: '10 dni (Dexcom)',
     showNameInHeader: 'Pokaż imię w górnym pasku',
     startWithWindows: 'Uruchamiaj automatycznie ze startem Windows 11',
     saveBtn: 'Zapisz',
@@ -2028,6 +2041,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboutContactMailBtn: 'Otwórz klienta poczty',
     aboutWebBtn: 'GitHub projektu',
     aboutSupportBtn: 'Wydania i pliki (.exe)',
+    aboutCommunityTitle: 'Społeczność użytkowników LibreBar11',
+    aboutCommunityBody: 'Dołącz do naszej grupy na Facebooku, gdzie znajdziesz aktualne informacje o nowych wersjach aplikacji, ważne komunikaty i kolejne nowości. Grupa służy również do dzielenia się doświadczeniami, wzajemnej pomocy oraz porad dotyczących korzystania z LibreBar11.',
+    aboutCommunityBtn: 'Dołącz do grupy na Facebooku',
     aboutHelpTitle: 'Pomoc i wskazówki',
     helpDeltaLead: 'Delta (zmiana glikemii): ',
     helpDeltaBody: 'Pokazuje różnicę między aktualnym a poprzednim odczytem z sensora (np. +0,4 lub −0,3 mmol/l). Pomaga szybko ocenić tempo wzrostu lub spadku.',
@@ -2661,6 +2677,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     lblSensorDuration: 'Sensor lifespan',
     sensorDuration15: '15 days (Libre 2+, Libre 3+)',
     sensorDuration14: '14 days (Libre 2, Libre 3)',
+    sensorDuration10Dexcom: '10 days (Dexcom)',
     showNameInHeader: 'Show patient name in header',
     startWithWindows: 'Start automatically with Windows 11',
     saveBtn: 'Save',
@@ -2711,6 +2728,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboutContactMailBtn: 'Open email client',
     aboutWebBtn: 'Project GitHub',
     aboutSupportBtn: 'Releases & (.exe)',
+    aboutCommunityTitle: 'LibreBar11 User Community',
+    aboutCommunityBody: 'Join our Facebook group for updates on new app versions, important service announcements, and other news. It is also a place to share experiences, help each other, and exchange tips on using LibreBar11.',
+    aboutCommunityBtn: 'Join the Facebook Group',
     aboutHelpTitle: 'Help & Tips',
     helpDeltaLead: 'Delta (glucose change): ',
     helpDeltaBody: 'Shows the difference between the current sensor value and the previous reading (e.g. +0.4 or −0.3 mmol/l), helping you gauge how fast levels are moving.',
@@ -3343,6 +3363,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     lblSensorDuration: 'Sensorlaufzeit',
     sensorDuration15: '15 Tage (Libre 2+, Libre 3+)',
     sensorDuration14: '14 Tage (Libre 2, Libre 3)',
+    sensorDuration10Dexcom: '10 Tage (Dexcom)',
     showNameInHeader: 'Namen in der Kopfzeile anzeigen',
     startWithWindows: 'Automatisch mit Windows 11 starten',
     saveBtn: 'Speichern',
@@ -3393,6 +3414,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboutContactMailBtn: 'E-Mail-Programm öffnen',
     aboutWebBtn: 'Projekt-GitHub',
     aboutSupportBtn: 'Releases & (.exe)',
+    aboutCommunityTitle: 'LibreBar11-Benutzercommunity',
+    aboutCommunityBody: 'Treten Sie unserer Facebook-Gruppe bei, um aktuelle Informationen zu neuen App-Versionen, wichtige Betriebshinweise und weitere Neuigkeiten zu erhalten. Die Gruppe dient außerdem dem Erfahrungsaustausch, der gegenseitigen Hilfe und Tipps rund um die Nutzung von LibreBar11.',
+    aboutCommunityBtn: 'Der Facebook-Gruppe beitreten',
     aboutHelpTitle: 'Hilfe & Tipps',
     helpDeltaLead: 'Delta (Glukoseänderung): ',
     helpDeltaBody: 'Zeigt die Differenz zwischen aktuellem und vorherigem Sensorwert (z. B. +0,4 oder −0,3 mmol/l), um das Tempo des Anstiegs oder Abfalls schnell einzuschätzen.',
@@ -4025,6 +4049,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     lblSensorDuration: 'Duración del sensor',
     sensorDuration15: '15 días (Libre 2+, Libre 3+)',
     sensorDuration14: '14 días (Libre 2, Libre 3)',
+    sensorDuration10Dexcom: '10 días (Dexcom)',
     showNameInHeader: 'Mostrar nombre en la cabecera',
     startWithWindows: 'Iniciar automáticamente con Windows 11',
     saveBtn: 'Guardar',
@@ -4075,6 +4100,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     aboutContactMailBtn: 'Abrir cliente de correo',
     aboutWebBtn: 'GitHub del proyecto',
     aboutSupportBtn: 'Versiones y (.exe)',
+    aboutCommunityTitle: 'Comunidad de usuarios de LibreBar11',
+    aboutCommunityBody: 'Únete a nuestro grupo de Facebook para recibir información actualizada sobre nuevas versiones, avisos importantes y otras novedades. El grupo también sirve para compartir experiencias, ayudarse mutuamente y dar consejos sobre el uso de LibreBar11.',
+    aboutCommunityBtn: 'Unirse al grupo de Facebook',
     aboutHelpTitle: 'Ayuda y consejos',
     helpDeltaLead: 'Delta (cambio de glucosa): ',
     helpDeltaBody: 'Muestra la diferencia entre el valor actual y la lectura anterior del sensor (p. ej. +0,4 o −0,3 mmol/l) para estimar rápidamente si sube o baja.',

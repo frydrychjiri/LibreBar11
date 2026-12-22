@@ -54,6 +54,7 @@ const defaultConfig: WindowsAppConfig = {
   expandAlarmsSection: true,
   expandPredictiveAlarmsSection: true,
   expandGeneralSection: true,
+  expandAboutCommunitySection: true,
   expandAboutHelpSection: true,
   expandAboutContactSection: true,
   expandAboutLinksSection: true,
