@@ -86,7 +86,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre (LibreLinkUp) and Dexcom (Share)</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.32</Version>
+    <Version>1.3.33</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -98,7 +98,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.32.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.3.33.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -309,6 +309,7 @@ namespace LibreBar11.Models
         public bool IncludeBetaUpdates { get; set; } = ${config.includeBetaUpdates ? 'true' : 'false'};
         public bool ShowWhatsNewAfterUpdate { get; set; } = ${config.showWhatsNewAfterUpdate ? 'true' : 'false'};
         public bool CloseWindowOnlyWithX { get; set; } = ${config.closeWindowOnlyWithX ? 'true' : 'false'};
+        public bool EnableSeasonalThemes { get; set; } = ${config.enableSeasonalThemes !== false ? 'true' : 'false'};
         public TrendArrowMode TrendArrowMode { get; set; } = TrendArrowMode.${trendArrowModeEnum};
         public int SensorDurationDays { get; set; } = ${config.sensorDurationDays === 14 ? 14 : 15};
         public string LastSeenChangelogVersion { get; set; } = string.Empty;
@@ -397,6 +398,7 @@ namespace LibreBar11.Models
             IncludeBetaUpdates = src.IncludeBetaUpdates;
             ShowWhatsNewAfterUpdate = src.ShowWhatsNewAfterUpdate;
             CloseWindowOnlyWithX = src.CloseWindowOnlyWithX;
+            EnableSeasonalThemes = src.EnableSeasonalThemes;
             TrendArrowMode = src.TrendArrowMode;
             SensorDurationDays = src.SensorDurationDays == 14 ? 14 : 15;
             LastSeenChangelogVersion = src.LastSeenChangelogVersion;
@@ -2339,7 +2341,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.32");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.33");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -2347,7 +2349,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateDownloadHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.32");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.33");
             return client;
         }
 
@@ -2803,6 +2805,86 @@ namespace LibreBar11.Services
             {
                 return false;
             }
+        }
+    }
+}
+`;
+
+  const seasonalThemeServiceCs = `using System;
+using System.Collections.Generic;
+
+namespace LibreBar11.Services
+{
+    public enum SeasonalThemeId
+    {
+        None,
+        Christmas,
+        NewYear
+    }
+
+    public sealed record SeasonalThemeRule(
+        SeasonalThemeId Id,
+        int StartMonth,
+        int StartDay,
+        int EndMonth,
+        int EndDay,
+        int? SpecificYear = null
+    );
+
+    public static class SeasonalThemeService
+    {
+        private static readonly IReadOnlyList<SeasonalThemeRule> DefaultRules = new SeasonalThemeRule[]
+        {
+            new(SeasonalThemeId.Christmas, 12, 21, 12, 30),
+            new(SeasonalThemeId.NewYear, 12, 31, 1, 1)
+        };
+
+        public static SeasonalThemeId GetActiveTheme(DateTime localNow)
+        {
+            return ResolveTheme(localNow, DefaultRules);
+        }
+
+        public static SeasonalThemeId ResolveTheme(DateTime localNow, IReadOnlyList<SeasonalThemeRule> rules)
+        {
+            if (rules == null || rules.Count == 0)
+                return SeasonalThemeId.None;
+
+            int year = localNow.Year;
+            int currentKey = localNow.Month * 100 + localNow.Day;
+            SeasonalThemeId? annualMatch = null;
+
+            for (int i = 0; i < rules.Count; i++)
+            {
+                var rule = rules[i];
+                if (!IsDateInRule(currentKey, rule))
+                    continue;
+
+                if (rule.SpecificYear.HasValue)
+                {
+                    if (rule.SpecificYear.Value == year)
+                        return rule.Id;
+                }
+                else if (!annualMatch.HasValue)
+                {
+                    annualMatch = rule.Id;
+                }
+            }
+
+            return annualMatch ?? SeasonalThemeId.None;
+        }
+
+        private static bool IsDateInRule(int currentKey, SeasonalThemeRule rule)
+        {
+            int startKey = rule.StartMonth * 100 + rule.StartDay;
+            int endKey = rule.EndMonth * 100 + rule.EndDay;
+            if (startKey <= endKey)
+                return currentKey >= startKey && currentKey <= endKey;
+            return currentKey >= startKey || currentKey <= endKey;
+        }
+
+        public static int GetUpcomingNewYear(DateTime localNow)
+        {
+            return localNow.Month == 12 ? localNow.Year + 1 : localNow.Year;
         }
     }
 }
@@ -6775,27 +6857,30 @@ namespace LibreBar11.Views
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Border x:Name="AlarmBanner" Grid.Row="0" Visibility="Collapsed" CornerRadius="8" BorderThickness="1" Padding="12,9" Margin="0,0,0,12">
+                <Border x:Name="AlarmBanner" Grid.Row="0" Visibility="Collapsed" CornerRadius="8" BorderThickness="1" Padding="0" Margin="0,0,0,12" ClipToBounds="True">
                     <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <StackPanel x:Name="AlarmBannerTextPanel" Grid.Row="0" Grid.Column="0" VerticalAlignment="Center">
-                            <TextBlock x:Name="AlarmBannerTitle" FontSize="{DynamicResource FsInput}" FontWeight="Bold" TextWrapping="Wrap"/>
-                            <TextBlock x:Name="AlarmBannerSub" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                        </StackPanel>
-                        <WrapPanel x:Name="AlarmBannerActions" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-                            <Button x:Name="SnoozeMinBtn" Content="Odložit na 15 min" Click="OnSnoozeMinutesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="0,0,6,0"/>
-                            <Button x:Name="AckAlarmBtn" Click="OnAcknowledgeAlarmClick" Style="{StaticResource Win11PrimaryButton}" Padding="12,6">
-                                <TextBlock x:Name="AckAlarmBtnText" Text="Odložit" MaxWidth="390" TextWrapping="Wrap" TextAlignment="Center"/>
-                            </Button>
-                            <Button x:Name="AckPredictiveBtn" Content="Odložit" Click="OnAcknowledgePredictiveClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,6" Visibility="Collapsed"/>
-                        </WrapPanel>
+                        <Canvas x:Name="SeasonalBannerCanvas" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" IsHitTestVisible="False" ClipToBounds="True" SizeChanged="OnSeasonalBannerSizeChanged"/>
+                        <Grid Margin="12,9">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <StackPanel x:Name="AlarmBannerTextPanel" Grid.Row="0" Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock x:Name="AlarmBannerTitle" FontSize="{DynamicResource FsInput}" FontWeight="Bold" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="AlarmBannerSub" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <WrapPanel x:Name="AlarmBannerActions" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
+                                <Button x:Name="SnoozeMinBtn" Content="Odložit na 15 min" Click="OnSnoozeMinutesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="0,0,6,0"/>
+                                <Button x:Name="AckAlarmBtn" Click="OnAcknowledgeAlarmClick" Style="{StaticResource Win11PrimaryButton}" Padding="12,6">
+                                    <TextBlock x:Name="AckAlarmBtnText" Text="Odložit" MaxWidth="390" TextWrapping="Wrap" TextAlignment="Center"/>
+                                </Button>
+                                <Button x:Name="AckPredictiveBtn" Content="Odložit" Click="OnAcknowledgePredictiveClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,6" Visibility="Collapsed"/>
+                            </WrapPanel>
+                        </Grid>
                     </Grid>
                 </Border>
 
@@ -6853,7 +6938,7 @@ namespace LibreBar11.Views
                 </Border>
 
                 <!-- Dynamic Glucose Chart / Post-Update What's New View / Available Update Panel -->
-                <Border Grid.Row="2" Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="8,8,8,6">
+                <Border Grid.Row="2" Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="8,8,8,6" ClipToBounds="True">
                     <Grid>
                         <Canvas x:Name="TrendCanvas" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ClipToBounds="True" SnapsToDevicePixels="False" UseLayoutRounding="False" SizeChanged="OnTrendCanvasSizeChanged"/>
                         <Grid x:Name="WhatsNewPanel" Visibility="Collapsed" Margin="8,6,8,6">
@@ -6864,7 +6949,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.32" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.33" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -6932,6 +7017,8 @@ namespace LibreBar11.Views
                                 <ProgressBar x:Name="UpdatePanelProgressBar" Height="4" Minimum="0" Maximum="100" Value="0" BorderThickness="0" Foreground="#2D5F8B" Background="{DynamicResource BorderSubtleBrush}" Margin="0,6,0,0" Visibility="Collapsed"/>
                             </StackPanel>
                         </Grid>
+                        <Canvas x:Name="SeasonalParticleCanvas" Panel.ZIndex="10" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ClipToBounds="True" IsHitTestVisible="False" SizeChanged="OnSeasonalOverlaySizeChanged"/>
+                        <Canvas x:Name="SeasonalCornerCanvas" Panel.ZIndex="11" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ClipToBounds="True" IsHitTestVisible="False"/>
                     </Grid>
                 </Border>
 
@@ -7450,7 +7537,8 @@ namespace LibreBar11.Views
                             <CheckBox x:Name="AutoStartCheck" Content="Spouštět automaticky po startu Windows 11" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
                             <CheckBox x:Name="IncludeBetaUpdatesCheck" Content="Zahrnout testovací (beta) verze při kontrole aktualizací" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
                             <CheckBox x:Name="ShowWhatsNewCheck" Content="Zobrazit přehled novinek po aktualizaci aplikace" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
-                            <CheckBox x:Name="CloseWindowOnlyWithXCheck" Content="Zavírat hlavní okno aplikace pouze křížkem" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,2"/>
+                            <CheckBox x:Name="CloseWindowOnlyWithXCheck" Content="Zavírat hlavní okno aplikace pouze křížkem" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
+                            <CheckBox x:Name="EnableSeasonalThemesCheck" Content="Sezónní motivy aplikace" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,2"/>
                         </StackPanel>
                     </Expander>
                 </StackPanel>
@@ -7512,7 +7600,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.32" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.3.33" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -8345,7 +8433,7 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.32";
+        public const string AppVersionLabel = "v1.3.33";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion)
@@ -8404,7 +8492,28 @@ namespace LibreBar11.Views
         private readonly AppConfig _savedSnapshot;
         private readonly List<Button> _wizLanguageButtons = new();
         private readonly DispatcherTimer _saveFeedbackTimer;
+        private sealed class SeasonalParticle
+        {
+            public Shape Shape = null!;
+            public double X;
+            public double Y;
+            public double SpeedY;
+            public double DriftAmp;
+            public double DriftSpeed;
+            public double Phase;
+            public double Size;
+        }
+
         private readonly DispatcherTimer _copyFeedbackTimer;
+        private readonly DispatcherTimer _seasonalAnimTimer;
+        private readonly List<SeasonalParticle> _seasonalParticles = new();
+        private readonly Random _seasonalRng = new();
+        private SeasonalThemeId _activeSeasonalTheme = SeasonalThemeId.None;
+        private bool _seasonalDarkThemeRendered = true;
+        private bool _seasonalCornerShowLeft;
+        private int _seasonalBannerKind;
+        private double _seasonalClockSec;
+        private DateTime _lastSeasonalDateCheck = DateTime.MinValue;
         private Button? _copyFeedbackBtn;
         private bool _supportRevealed;
         private string? _selectedSupportMethod;
@@ -8529,6 +8638,8 @@ namespace LibreBar11.Views
             };
             _copyFeedbackTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.0) };
             _copyFeedbackTimer.Tick += (_, _) => ClearCopyFeedback();
+            _seasonalAnimTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+            _seasonalAnimTimer.Tick += OnSeasonalAnimTick;
             TryLoadWindowIcon();
             VersionLinkBtn.Content = AppVersionLabel;
 
@@ -8548,12 +8659,16 @@ namespace LibreBar11.Views
             {
                 if (e.NewValue is bool visible && !visible)
                     HandleWindowHideOrMinimizeCleanup();
+                else
+                    UpdateSeasonalThemeUi();
             };
 
             StateChanged += (_, _) =>
             {
                 if (WindowState == WindowState.Minimized)
                     HandleWindowHideOrMinimizeCleanup();
+                else
+                    UpdateSeasonalThemeUi();
             };
 
             Activated += (_, _) =>
@@ -8819,6 +8934,7 @@ namespace LibreBar11.Views
             UpdateTabButtons();
             UpdateWizardLanguageButtonsState();
             _lastChartSignature = string.Empty;
+            UpdateSeasonalThemeUi();
             if (_activeHelpTopic != SettingsHelpTopic.None)
                 RenderSettingsHelpContent();
             return true;
@@ -9129,6 +9245,7 @@ namespace LibreBar11.Views
                     DrawChart(_lastChartHistory, _lastChartWindowStart, _lastChartWindowEnd, _lastChartHours, _lastChartUseMmol, _lastChartPredAvailable, _lastChartPredCurve);
                 }
             }
+            UpdateSeasonalThemeUi();
         }
 
         public void SetWhatsNewPending(bool pending, string? sinceVersion = null)
@@ -9345,6 +9462,13 @@ namespace LibreBar11.Views
             ShowWhatsNewCheck.Unchecked += onNonVisualCheck;
             CloseWindowOnlyWithXCheck.Checked += onNonVisualCheck;
             CloseWindowOnlyWithXCheck.Unchecked += onNonVisualCheck;
+            RoutedEventHandler onSeasonalCheck = (_, _) =>
+            {
+                OnSettingsInputEdited(affectsVisuals: true);
+                UpdateSeasonalThemeUi();
+            };
+            EnableSeasonalThemesCheck.Checked += onSeasonalCheck;
+            EnableSeasonalThemesCheck.Unchecked += onSeasonalCheck;
         }
 
         private void ApplySettingsPreviewToConfig()
@@ -9401,6 +9525,7 @@ namespace LibreBar11.Views
             _config.ShowUnitInTaskbar = ShowUnitCheck.IsChecked == true;
             _config.ShowDeltaInTaskbar = ShowDeltaCheck.IsChecked == true;
             _config.ShowAgeInTaskbar = ShowAgeCheck.IsChecked == true;
+            _config.EnableSeasonalThemes = EnableSeasonalThemesCheck.IsChecked == true;
             if (_draftProfiles.Count > 0)
             {
                 _config.Profiles = _draftProfiles.Select(p => p.Clone()).ToList();
@@ -9409,6 +9534,7 @@ namespace LibreBar11.Views
             UpdateHeaderPatientVisibility();
             ApplyTheme(ResolveIsDarkTheme());
             ApplyFontScale(_config.FontSize);
+            UpdateSeasonalThemeUi();
         }
 
         private void OnSettingsInputEdited(bool affectsVisuals)
@@ -9533,6 +9659,7 @@ namespace LibreBar11.Views
             if ((IncludeBetaUpdatesCheck.IsChecked == true) != _savedSnapshot.IncludeBetaUpdates) return true;
             if ((ShowWhatsNewCheck.IsChecked == true) != _savedSnapshot.ShowWhatsNewAfterUpdate) return true;
             if ((CloseWindowOnlyWithXCheck.IsChecked == true) != _savedSnapshot.CloseWindowOnlyWithX) return true;
+            if ((EnableSeasonalThemesCheck.IsChecked == true) != _savedSnapshot.EnableSeasonalThemes) return true;
 
             return false;
         }
@@ -9729,6 +9856,8 @@ namespace LibreBar11.Views
                 ShowWhatsNewCheck.Content = L.T("ChkShowWhatsNew");
                 CloseWindowOnlyWithXCheck.Content = L.T("ChkCloseWindowOnlyWithX");
                 CloseWindowOnlyWithXCheck.ToolTip = L.T("ChkCloseWindowOnlyWithXTip");
+                EnableSeasonalThemesCheck.Content = L.T("ChkEnableSeasonalThemes");
+                EnableSeasonalThemesCheck.ToolTip = L.T("ChkEnableSeasonalThemesTip");
                 DiscardButton.Content = L.T("BtnDiscardChanges");
                 ExitBtn.Content = L.T("BtnExit");
 
@@ -10414,6 +10543,7 @@ namespace LibreBar11.Views
             UpdateHeaderPatientVisibility();
             if (_lastReading != null)
                 UpdateAgeOnly(_lastReading);
+            UpdateSeasonalThemeUi();
             TabChanged?.Invoke();
         }
 
@@ -10433,6 +10563,7 @@ namespace LibreBar11.Views
             SetExpandersFromConfig();
             UpdateHeaderPatientVisibility();
             UpdateSaveButtonDirtyState();
+            UpdateSeasonalThemeUi();
             TabChanged?.Invoke();
         }
 
@@ -10453,6 +10584,7 @@ namespace LibreBar11.Views
             UpdateTabButtons();
             SetExpandersFromConfig();
             UpdateHeaderPatientVisibility();
+            UpdateSeasonalThemeUi();
             TabChanged?.Invoke();
         }
 
@@ -10467,6 +10599,7 @@ namespace LibreBar11.Views
             CloseSettingsHelp();
             CloseWizHelp();
             SetWizardActive(true);
+            UpdateSeasonalThemeUi();
             _isWizardConnecting = false;
             _wizardAddAccountMode = false;
             _wizardHasPendingNameEdit = false;
@@ -11501,7 +11634,9 @@ namespace LibreBar11.Views
                 IncludeBetaUpdatesCheck.IsChecked = _config.IncludeBetaUpdates;
                 ShowWhatsNewCheck.IsChecked = _config.ShowWhatsNewAfterUpdate;
                 CloseWindowOnlyWithXCheck.IsChecked = _config.CloseWindowOnlyWithX;
+                EnableSeasonalThemesCheck.IsChecked = _config.EnableSeasonalThemes;
                 SyncWindowTopmost();
+                UpdateSeasonalThemeUi();
                 UpdatePlacementDependentControls();
                 UpdateAgeFormatPanelEnabled();
                 UpdateAlarmThresholdControlsEnabled();
@@ -12393,6 +12528,8 @@ namespace LibreBar11.Views
                 _lastChartSignature = string.Empty;
                 TrendCanvas.Children.Clear();
                 AlarmBanner.Visibility = Visibility.Collapsed;
+                _seasonalBannerKind = 0;
+                SeasonalBannerCanvas.Children.Clear();
                 DataSensorFooter.Text = string.Empty;
                 DataSensorFooter.Visibility = Visibility.Collapsed;
                 KpiValueText.Text = string.Empty;
@@ -12512,8 +12649,10 @@ namespace LibreBar11.Views
             if (hasActiveAlarm && !suppressVisual)
             {
                 AlarmBanner.Visibility = Visibility.Visible;
+                _seasonalBannerKind = isAlarmLow ? 1 : 2;
                 AlarmBanner.BorderBrush = isAlarmLow ? RoseAccent : AmberAccent;
                 AlarmBanner.Background = isAlarmLow ? AlarmLowBgBrush : AlarmHighBgBrush;
+                RenderSeasonalBannerDecoration(_seasonalBannerKind);
                 AlarmBannerTitle.Foreground = isAlarmLow ? RoseAccent : AmberAccent;
                 AlarmBannerTitle.Text = isAlarmLow
                     ? L.F("AlarmBannerLow", valStr, unitStr)
@@ -12562,8 +12701,10 @@ namespace LibreBar11.Views
                     : ((int)Math.Round(displayPredMg)).ToString(CultureInfo.InvariantCulture);
 
                 AlarmBanner.Visibility = Visibility.Visible;
+                _seasonalBannerKind = 3;
                 AlarmBanner.BorderBrush = _isDarkTheme ? PredictiveAccentDarkBrush : PredictiveBorderBrush;
                 AlarmBanner.Background = PredictiveBannerBgBrush;
+                RenderSeasonalBannerDecoration(_seasonalBannerKind);
                 AlarmBannerTitle.Foreground = _isDarkTheme ? PredictiveAccentDarkBrush : PredictiveAccentLightBrush;
                 AlarmBannerTitle.Text = predictiveAlarmDirection < 0
                     ? L.F(useMmol ? "PredictiveBannerLowMmol" : "PredictiveBannerLowMgdl", predValStr, etaMin)
@@ -12586,6 +12727,8 @@ namespace LibreBar11.Views
             else
             {
                 AlarmBanner.Visibility = Visibility.Collapsed;
+                _seasonalBannerKind = 0;
+                SeasonalBannerCanvas.Children.Clear();
             }
 
             List<(double Minutes, double MgDl)>? predCurve = null;
@@ -14035,6 +14178,7 @@ namespace LibreBar11.Views
 
         private void HandleWindowHideOrMinimizeCleanup()
         {
+            _seasonalAnimTimer.Stop();
             WizardAlarmDemoStopped?.Invoke();
             CloseSettingsHelp();
             CloseWizHelp();
@@ -14046,6 +14190,555 @@ namespace LibreBar11.Views
                 SyncDataOverlayVisibility();
             }
             DiscardUnsavedSettings(onlyIfDirty: true);
+        }
+
+        private void OnSeasonalOverlaySizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (e.NewSize.Width < 20 || e.NewSize.Height < 20) return;
+            if (_activeSeasonalTheme == SeasonalThemeId.None || !_config.EnableSeasonalThemes) return;
+            BuildSeasonalParticles(_activeSeasonalTheme, e.NewSize.Width, e.NewSize.Height);
+            RenderSeasonalCornerDecoration(_activeSeasonalTheme);
+        }
+
+        private void OnSeasonalBannerSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (e.NewSize.Width < 20 || e.NewSize.Height < 10) return;
+            RenderSeasonalBannerDecoration(_seasonalBannerKind);
+        }
+
+        private void UpdateSeasonalThemeUi()
+        {
+            var now = DateTime.Now;
+            var resolved = _config.EnableSeasonalThemes
+                ? SeasonalThemeService.GetActiveTheme(now)
+                : SeasonalThemeId.None;
+
+            bool showLeftCorner = TrendCanvas.Visibility == Visibility.Visible;
+            bool shouldAnimate = resolved != SeasonalThemeId.None && IsVisible && _activeTabIndex == 0 && !_isWizardActive;
+            bool themeChanged = resolved != _activeSeasonalTheme || _seasonalDarkThemeRendered != _isDarkTheme;
+            bool cornerChanged = themeChanged || showLeftCorner != _seasonalCornerShowLeft;
+
+            _activeSeasonalTheme = resolved;
+            _seasonalDarkThemeRendered = _isDarkTheme;
+            _seasonalCornerShowLeft = showLeftCorner;
+            _lastSeasonalDateCheck = now;
+
+            if (resolved == SeasonalThemeId.None)
+            {
+                _seasonalAnimTimer.Stop();
+                _seasonalParticles.Clear();
+                SeasonalParticleCanvas.Children.Clear();
+                SeasonalCornerCanvas.Children.Clear();
+                SeasonalBannerCanvas.Children.Clear();
+                return;
+            }
+
+            if (!shouldAnimate)
+            {
+                _seasonalAnimTimer.Stop();
+                if (cornerChanged)
+                    RenderSeasonalCornerDecoration(resolved);
+                RenderSeasonalBannerDecoration(_seasonalBannerKind);
+                return;
+            }
+
+            double w = SeasonalParticleCanvas.ActualWidth;
+            double h = SeasonalParticleCanvas.ActualHeight;
+            if (w >= 20 && h >= 20 && (themeChanged || _seasonalParticles.Count == 0))
+            {
+                BuildSeasonalParticles(resolved, w, h);
+            }
+            if (cornerChanged || SeasonalCornerCanvas.Children.Count == 0)
+                RenderSeasonalCornerDecoration(resolved);
+            RenderSeasonalBannerDecoration(_seasonalBannerKind);
+
+            if (!_seasonalAnimTimer.IsEnabled)
+                _seasonalAnimTimer.Start();
+        }
+
+        private void OnSeasonalAnimTick(object? sender, EventArgs e)
+        {
+            if (!_config.EnableSeasonalThemes || !IsVisible || _activeTabIndex != 0 || _isWizardActive)
+            {
+                _seasonalAnimTimer.Stop();
+                return;
+            }
+
+            var now = DateTime.Now;
+            if ((now - _lastSeasonalDateCheck).TotalSeconds >= 10.0)
+            {
+                _lastSeasonalDateCheck = now;
+                var refreshed = SeasonalThemeService.GetActiveTheme(now);
+                if (refreshed != _activeSeasonalTheme)
+                {
+                    UpdateSeasonalThemeUi();
+                    return;
+                }
+            }
+
+            double w = SeasonalParticleCanvas.ActualWidth;
+            double h = SeasonalParticleCanvas.ActualHeight;
+            if (w < 20 || h < 20 || _seasonalParticles.Count == 0)
+                return;
+
+            double dt = 0.04;
+            _seasonalClockSec += dt;
+            bool isRising = _activeSeasonalTheme == SeasonalThemeId.NewYear;
+
+            for (int i = 0; i < _seasonalParticles.Count; i++)
+            {
+                var p = _seasonalParticles[i];
+                if (isRising)
+                {
+                    p.Y -= p.SpeedY * dt;
+                    if (p.Y < -p.Size - 4)
+                    {
+                        p.Y = h + p.Size + _seasonalRng.NextDouble() * 14.0;
+                        p.X = _seasonalRng.NextDouble() * w;
+                    }
+                }
+                else
+                {
+                    p.Y += p.SpeedY * dt;
+                    if (p.Y > h + p.Size + 4)
+                    {
+                        p.Y = -p.Size - _seasonalRng.NextDouble() * 14.0;
+                        p.X = _seasonalRng.NextDouble() * w;
+                    }
+                }
+
+                double drawX = p.X + Math.Sin(_seasonalClockSec * p.DriftSpeed + p.Phase) * p.DriftAmp;
+                Canvas.SetLeft(p.Shape, drawX);
+                Canvas.SetTop(p.Shape, p.Y);
+            }
+        }
+
+        private void BuildSeasonalParticles(SeasonalThemeId theme, double w, double h)
+        {
+            _seasonalParticles.Clear();
+            SeasonalParticleCanvas.Children.Clear();
+            if (theme == SeasonalThemeId.None || w < 20 || h < 20) return;
+
+            int count = 22;
+            bool isNewYear = theme == SeasonalThemeId.NewYear;
+            for (int i = 0; i < count; i++)
+            {
+                double size = isNewYear
+                    ? 2.4 + _seasonalRng.NextDouble() * 3.6
+                    : 2.2 + _seasonalRng.NextDouble() * 3.0;
+                double alpha = isNewYear
+                    ? 0.15 + _seasonalRng.NextDouble() * 0.15
+                    : 0.16 + _seasonalRng.NextDouble() * 0.18;
+                byte a = (byte)Math.Round(Math.Clamp(alpha, 0.12, 0.35) * 255.0);
+
+                Ellipse dot;
+                if (isNewYear)
+                {
+                    bool isGold = (i % 3) != 0;
+                    Color baseCol = _isDarkTheme
+                        ? (isGold ? Color.FromArgb(a, 234, 179, 8) : Color.FromArgb(a, 226, 232, 240))
+                        : (isGold ? Color.FromArgb(a, 180, 130, 10) : Color.FromArgb(a, 100, 116, 139));
+                    byte strokeA = (byte)Math.Min(255, a + 22);
+                    Color strokeCol = _isDarkTheme
+                        ? (isGold ? Color.FromArgb(strokeA, 250, 204, 21) : Color.FromArgb(strokeA, 241, 245, 249))
+                        : (isGold ? Color.FromArgb(strokeA, 161, 98, 7) : Color.FromArgb(strokeA, 100, 116, 139));
+                    dot = new Ellipse
+                    {
+                        Width = size,
+                        Height = size,
+                        Fill = Freeze(baseCol),
+                        Stroke = Freeze(strokeCol),
+                        StrokeThickness = 0.6,
+                        IsHitTestVisible = false
+                    };
+                }
+                else
+                {
+                    Color snowCol = _isDarkTheme
+                        ? ((i % 2 == 0) ? Color.FromArgb(a, 248, 250, 252) : Color.FromArgb(a, 226, 232, 240))
+                        : ((i % 2 == 0) ? Color.FromArgb(a, 96, 165, 250) : Color.FromArgb(a, 148, 163, 184));
+                    dot = new Ellipse
+                    {
+                        Width = size,
+                        Height = size,
+                        Fill = Freeze(snowCol),
+                        IsHitTestVisible = false
+                    };
+                }
+
+                double x = _seasonalRng.NextDouble() * w;
+                double y = _seasonalRng.NextDouble() * h;
+                Canvas.SetLeft(dot, x);
+                Canvas.SetTop(dot, y);
+                SeasonalParticleCanvas.Children.Add(dot);
+
+                _seasonalParticles.Add(new SeasonalParticle
+                {
+                    Shape = dot,
+                    X = x,
+                    Y = y,
+                    SpeedY = isNewYear ? (10.0 + _seasonalRng.NextDouble() * 14.0) : (8.0 + _seasonalRng.NextDouble() * 12.0),
+                    DriftAmp = 4.0 + _seasonalRng.NextDouble() * 7.0,
+                    DriftSpeed = 0.6 + _seasonalRng.NextDouble() * 0.9,
+                    Phase = _seasonalRng.NextDouble() * Math.PI * 2.0,
+                    Size = size
+                });
+            }
+        }
+
+        private void AddFourPointStar(Canvas canvas, double cx, double cy, double r, Brush fill)
+        {
+            double inner = r * 0.32;
+            var geom = new StreamGeometry();
+            using (var ctx = geom.Open())
+            {
+                ctx.BeginFigure(new Point(cx, cy - r), true, true);
+                ctx.LineTo(new Point(cx + inner, cy - inner), true, false);
+                ctx.LineTo(new Point(cx + r, cy), true, false);
+                ctx.LineTo(new Point(cx + inner, cy + inner), true, false);
+                ctx.LineTo(new Point(cx, cy + r), true, false);
+                ctx.LineTo(new Point(cx - inner, cy + inner), true, false);
+                ctx.LineTo(new Point(cx - r, cy), true, false);
+                ctx.LineTo(new Point(cx - inner, cy - inner), true, false);
+            }
+            geom.Freeze();
+            canvas.Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = geom,
+                Fill = fill,
+                IsHitTestVisible = false
+            });
+        }
+
+        private void RenderSeasonalCornerDecoration(SeasonalThemeId theme)
+        {
+            SeasonalCornerCanvas.Children.Clear();
+            double w = SeasonalCornerCanvas.ActualWidth;
+            if (w < 80) w = SeasonalParticleCanvas.ActualWidth;
+            if (theme == SeasonalThemeId.None || w < 80) return;
+
+            bool showLeft = _seasonalCornerShowLeft;
+
+            if (theme == SeasonalThemeId.Christmas)
+            {
+                Brush pineBrush = Freeze(_isDarkTheme ? Color.FromArgb(165, 34, 94, 68) : Color.FromArgb(150, 29, 88, 63));
+                Brush pineHighlight = Freeze(_isDarkTheme ? Color.FromArgb(120, 46, 125, 86) : Color.FromArgb(115, 42, 118, 82));
+                Brush[] baubles =
+                {
+                    Freeze(Color.FromArgb(215, 201, 162, 75)),  // muted gold
+                    Freeze(Color.FromArgb(210, 71, 130, 181)),  // steel blue
+                    Freeze(Color.FromArgb(215, 139, 47, 75)),   // burgundy
+                    Freeze(Color.FromArgb(205, 46, 111, 78))    // deep green
+                };
+
+                void DrawCornerGarland(bool isRight)
+                {
+                    double sx = isRight ? w : 0;
+                    double dir = isRight ? -1.0 : 1.0;
+
+                    var sprigGeom = new StreamGeometry();
+                    using (var ctx = sprigGeom.Open())
+                    {
+                        ctx.BeginFigure(new Point(sx, 0), false, false);
+                        ctx.QuadraticBezierTo(new Point(sx + dir * 24, 14), new Point(sx + dir * 56, 3), true, false);
+                    }
+                    sprigGeom.Freeze();
+                    SeasonalCornerCanvas.Children.Add(new System.Windows.Shapes.Path
+                    {
+                        Data = sprigGeom,
+                        Stroke = pineBrush,
+                        StrokeThickness = 2.6,
+                        StrokeStartLineCap = PenLineCap.Round,
+                        StrokeEndLineCap = PenLineCap.Round,
+                        IsHitTestVisible = false
+                    });
+
+                    // Subtle pine needles
+                    for (int n = 0; n < 7; n++)
+                    {
+                        double t = 0.1 + n * 0.12;
+                        double bx = sx + dir * (t * 54.0);
+                        double by = Math.Sin(t * Math.PI) * 9.5 + 1.5;
+                        double len = 5.5 + (n % 2) * 2.0;
+                        SeasonalCornerCanvas.Children.Add(new Line
+                        {
+                            X1 = bx,
+                            Y1 = by,
+                            X2 = bx + dir * (n % 2 == 0 ? 4.0 : -3.5),
+                            Y2 = by + len,
+                            Stroke = pineHighlight,
+                            StrokeThickness = 1.25,
+                            StrokeStartLineCap = PenLineCap.Round,
+                            StrokeEndLineCap = PenLineCap.Round,
+                            IsHitTestVisible = false
+                        });
+                    }
+
+                    // 2 matte baubles on each corner sprig
+                    (double OffX, double OffY, double R, int ColorIdx)[] orbSpecs = isRight
+                        ? new[] { (15.0, 12.0, 3.0, 0), (35.0, 10.5, 2.7, 2) }
+                        : new[] { (14.0, 12.5, 2.9, 1), (34.0, 10.5, 2.6, 3) };
+
+                    for (int o = 0; o < orbSpecs.Length; o++)
+                    {
+                        var spec = orbSpecs[o];
+                        double cx = sx + dir * spec.OffX;
+                        double cy = spec.OffY;
+                        var orb = new Ellipse
+                        {
+                            Width = spec.R * 2,
+                            Height = spec.R * 2,
+                            Fill = baubles[spec.ColorIdx % baubles.Length],
+                            IsHitTestVisible = false
+                        };
+                        Canvas.SetLeft(orb, cx - spec.R);
+                        Canvas.SetTop(orb, cy - spec.R);
+                        SeasonalCornerCanvas.Children.Add(orb);
+                    }
+                }
+
+                DrawCornerGarland(isRight: true);
+                if (showLeft)
+                    DrawCornerGarland(isRight: false);
+            }
+            else if (theme == SeasonalThemeId.NewYear)
+            {
+                Brush goldLine = Freeze(_isDarkTheme ? Color.FromArgb(145, 234, 179, 8) : Color.FromArgb(150, 180, 120, 12));
+                Brush goldStar = Freeze(_isDarkTheme ? Color.FromArgb(175, 250, 204, 21) : Color.FromArgb(165, 161, 98, 7));
+                Brush silverStar = Freeze(_isDarkTheme ? Color.FromArgb(150, 226, 232, 240) : Color.FromArgb(140, 100, 116, 139));
+
+                // Right corner gold line + dynamic year
+                SeasonalCornerCanvas.Children.Add(new Line
+                {
+                    X1 = w - 64,
+                    Y1 = 2,
+                    X2 = w - 2,
+                    Y2 = 2,
+                    Stroke = goldLine,
+                    StrokeThickness = 1.2,
+                    IsHitTestVisible = false
+                });
+                SeasonalCornerCanvas.Children.Add(new Line
+                {
+                    X1 = w - 2,
+                    Y1 = 2,
+                    X2 = w - 2,
+                    Y2 = 22,
+                    Stroke = goldLine,
+                    StrokeThickness = 1.2,
+                    IsHitTestVisible = false
+                });
+                AddFourPointStar(SeasonalCornerCanvas, w - 58, 9, 4.2, goldStar);
+                AddFourPointStar(SeasonalCornerCanvas, w - 11, 18, 3.0, silverStar);
+
+                string yearStr = SeasonalThemeService.GetUpcomingNewYear(DateTime.Now).ToString(CultureInfo.InvariantCulture);
+                var yearTb = new TextBlock
+                {
+                    Text = yearStr,
+                    FontSize = 10.5,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = goldLine,
+                    IsHitTestVisible = false
+                };
+                Canvas.SetLeft(yearTb, w - 48);
+                Canvas.SetTop(yearTb, 4);
+                SeasonalCornerCanvas.Children.Add(yearTb);
+
+                if (showLeft)
+                {
+                    SeasonalCornerCanvas.Children.Add(new Line
+                    {
+                        X1 = 2,
+                        Y1 = 2,
+                        X2 = 44,
+                        Y2 = 2,
+                        Stroke = goldLine,
+                        StrokeThickness = 1.2,
+                        IsHitTestVisible = false
+                    });
+                    SeasonalCornerCanvas.Children.Add(new Line
+                    {
+                        X1 = 2,
+                        Y1 = 2,
+                        X2 = 2,
+                        Y2 = 20,
+                        Stroke = goldLine,
+                        StrokeThickness = 1.2,
+                        IsHitTestVisible = false
+                    });
+                    AddFourPointStar(SeasonalCornerCanvas, 12, 10, 3.8, goldStar);
+                    AddFourPointStar(SeasonalCornerCanvas, 26, 7, 2.6, silverStar);
+                }
+            }
+        }
+
+        private void RenderSeasonalBannerDecoration(int bannerKind)
+        {
+            SeasonalBannerCanvas.Children.Clear();
+            if (bannerKind == 0 || !_config.EnableSeasonalThemes) return;
+            var theme = _activeSeasonalTheme != SeasonalThemeId.None
+                ? _activeSeasonalTheme
+                : SeasonalThemeService.GetActiveTheme(DateTime.Now);
+            if (theme == SeasonalThemeId.None) return;
+
+            double w = SeasonalBannerCanvas.ActualWidth;
+            double h = SeasonalBannerCanvas.ActualHeight;
+            if (w < 40 || h < 18) return;
+
+            if (theme == SeasonalThemeId.Christmas)
+            {
+                if (bannerKind == 1)
+                {
+                    // Low alarm (red): thin red-and-white candy cane accent stripe on left edge
+                    var bgRect = new Rectangle
+                    {
+                        Width = 4.5,
+                        Height = h,
+                        Fill = Freeze(Color.FromArgb(200, 225, 29, 72)),
+                        IsHitTestVisible = false
+                    };
+                    Canvas.SetLeft(bgRect, 0);
+                    Canvas.SetTop(bgRect, 0);
+                    SeasonalBannerCanvas.Children.Add(bgRect);
+
+                    Brush whiteStripe = Freeze(Color.FromArgb(215, 248, 250, 252));
+                    for (double sy = -6; sy < h + 10; sy += 10)
+                    {
+                        SeasonalBannerCanvas.Children.Add(new Line
+                        {
+                            X1 = -1,
+                            Y1 = sy + 4,
+                            X2 = 5.5,
+                            Y2 = sy,
+                            Stroke = whiteStripe,
+                            StrokeThickness = 2.6,
+                            IsHitTestVisible = false
+                        });
+                    }
+                }
+                else if (bannerKind == 2)
+                {
+                    // High alarm (amber): tiny warm gold light string / sparkles in right corner
+                    Brush wire = Freeze(_isDarkTheme ? Color.FromArgb(95, 250, 204, 21) : Color.FromArgb(110, 180, 110, 10));
+                    var cordGeom = new StreamGeometry();
+                    using (var ctx = cordGeom.Open())
+                    {
+                        ctx.BeginFigure(new Point(w - 58, 0), false, false);
+                        ctx.QuadraticBezierTo(new Point(w - 30, 10), new Point(w, 2), true, false);
+                    }
+                    cordGeom.Freeze();
+                    SeasonalBannerCanvas.Children.Add(new System.Windows.Shapes.Path
+                    {
+                        Data = cordGeom,
+                        Stroke = wire,
+                        StrokeThickness = 0.9,
+                        IsHitTestVisible = false
+                    });
+                    (double x, double y, double r)[] bulbs = { (w - 46, 5.2, 2.0), (w - 31, 6.2, 2.2), (w - 15, 4.2, 2.0) };
+                    Brush bulbGold = Freeze(_isDarkTheme ? Color.FromArgb(190, 253, 224, 71) : Color.FromArgb(180, 217, 119, 6));
+                    for (int i = 0; i < bulbs.Length; i++)
+                    {
+                        var bulb = new Ellipse { Width = bulbs[i].r * 2, Height = bulbs[i].r * 2, Fill = bulbGold, IsHitTestVisible = false };
+                        Canvas.SetLeft(bulb, bulbs[i].x - bulbs[i].r);
+                        Canvas.SetTop(bulb, bulbs[i].y - bulbs[i].r);
+                        SeasonalBannerCanvas.Children.Add(bulb);
+                    }
+                    AddFourPointStar(SeasonalBannerCanvas, w - 10, h - 9, 3.0, bulbGold);
+                }
+                else if (bannerKind == 3)
+                {
+                    // Predictive banner (blue): delicate icicles along top edge + small crystalline snowflake
+                    Brush icicleFill = Freeze(_isDarkTheme ? Color.FromArgb(95, 186, 230, 253) : Color.FromArgb(110, 96, 165, 250));
+                    double[] xs = { 24, 48, 86, 128, Math.Max(155, w - 64) };
+                    double[] hs = { 6.5, 4.5, 7.5, 5.0, 6.5 };
+                    for (int i = 0; i < xs.Length; i++)
+                    {
+                        if (xs[i] + 8 >= w) continue;
+                        var tri = new StreamGeometry();
+                        using (var ctx = tri.Open())
+                        {
+                            ctx.BeginFigure(new Point(xs[i], 0), true, true);
+                            ctx.LineTo(new Point(xs[i] + 7, 0), true, false);
+                            ctx.LineTo(new Point(xs[i] + 3.5, hs[i]), true, false);
+                        }
+                        tri.Freeze();
+                        SeasonalBannerCanvas.Children.Add(new System.Windows.Shapes.Path
+                        {
+                            Data = tri,
+                            Fill = icicleFill,
+                            IsHitTestVisible = false
+                        });
+                    }
+
+                    // Small 6-arm crystalline snowflake in top-right corner
+                    double cx = w - 12;
+                    double cy = 11;
+                    double arm = 5.5;
+                    Brush flakeStroke = Freeze(_isDarkTheme ? Color.FromArgb(135, 224, 242, 254) : Color.FromArgb(135, 59, 130, 246));
+                    for (int k = 0; k < 3; k++)
+                    {
+                        double rad = k * Math.PI / 3.0;
+                        double dx = Math.Cos(rad) * arm;
+                        double dy = Math.Sin(rad) * arm;
+                        SeasonalBannerCanvas.Children.Add(new Line
+                        {
+                            X1 = cx - dx,
+                            Y1 = cy - dy,
+                            X2 = cx + dx,
+                            Y2 = cy + dy,
+                            Stroke = flakeStroke,
+                            StrokeThickness = 1.0,
+                            StrokeStartLineCap = PenLineCap.Round,
+                            StrokeEndLineCap = PenLineCap.Round,
+                            IsHitTestVisible = false
+                        });
+                    }
+                }
+            }
+            else if (theme == SeasonalThemeId.NewYear)
+            {
+                Brush gold = Freeze(_isDarkTheme ? Color.FromArgb(180, 250, 204, 21) : Color.FromArgb(165, 180, 120, 10));
+                Brush silver = Freeze(_isDarkTheme ? Color.FromArgb(155, 226, 232, 240) : Color.FromArgb(145, 100, 116, 139));
+                if (bannerKind == 1)
+                {
+                    // Subtle shimmering gold/rose accent stripe on left edge
+                    var leftBar = new Rectangle
+                    {
+                        Width = 4.0,
+                        Height = h,
+                        Fill = Freeze(Color.FromArgb(170, 234, 179, 8)),
+                        IsHitTestVisible = false
+                    };
+                    Canvas.SetLeft(leftBar, 0);
+                    Canvas.SetTop(leftBar, 0);
+                    SeasonalBannerCanvas.Children.Add(leftBar);
+                    for (double sy = 6; sy < h - 4; sy += 11)
+                    {
+                        var glint = new Ellipse { Width = 2.6, Height = 2.6, Fill = Freeze(Color.FromArgb(200, 254, 240, 138)), IsHitTestVisible = false };
+                        Canvas.SetLeft(glint, 0.7);
+                        Canvas.SetTop(glint, sy);
+                        SeasonalBannerCanvas.Children.Add(glint);
+                    }
+                }
+                else if (bannerKind == 2)
+                {
+                    // Golden confetti / sparkle cluster in corner
+                    AddFourPointStar(SeasonalBannerCanvas, w - 14, 11, 4.4, gold);
+                    AddFourPointStar(SeasonalBannerCanvas, w - 27, 17, 2.6, silver);
+                    var c1 = new Ellipse { Width = 3.2, Height = 3.2, Fill = gold, IsHitTestVisible = false };
+                    Canvas.SetLeft(c1, w - 38);
+                    Canvas.SetTop(c1, 7);
+                    SeasonalBannerCanvas.Children.Add(c1);
+                }
+                else if (bannerKind == 3)
+                {
+                    // Blue-silver stars for predictive banner
+                    Brush iceStar = Freeze(_isDarkTheme ? Color.FromArgb(175, 186, 230, 253) : Color.FromArgb(160, 59, 130, 246));
+                    AddFourPointStar(SeasonalBannerCanvas, w - 13, 10, 4.2, iceStar);
+                    AddFourPointStar(SeasonalBannerCanvas, w - 26, 16, 2.8, silver);
+                    AddFourPointStar(SeasonalBannerCanvas, w - 36, 7, 2.1, iceStar);
+                }
+            }
         }
 
         private void OnDiscardClick(object sender, RoutedEventArgs e)
@@ -14169,6 +14862,7 @@ namespace LibreBar11.Views
             _config.IncludeBetaUpdates = IncludeBetaUpdatesCheck.IsChecked == true;
             _config.ShowWhatsNewAfterUpdate = ShowWhatsNewCheck.IsChecked == true;
             _config.CloseWindowOnlyWithX = CloseWindowOnlyWithXCheck.IsChecked == true;
+            _config.EnableSeasonalThemes = EnableSeasonalThemesCheck.IsChecked == true;
             SyncWindowTopmost();
             _config.ExpandConnectionSection = ConnectionExpander.IsExpanded;
             _config.ExpandWidgetSection = WidgetPropsExpander.IsExpanded;
@@ -14196,6 +14890,7 @@ namespace LibreBar11.Views
             LoadFromConfig();
             ApplyTheme(ResolveIsDarkTheme());
             RefreshTranslations();
+            UpdateSeasonalThemeUi();
 
             ConnectionActionNotice.Visibility = Visibility.Collapsed;
             _showingSavedFeedback = true;
@@ -19021,7 +19716,8 @@ pause
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
        LibreBar11.exe
 
-4. FUNKCE APLIKACE (v1.3.32)
+4. FUNKCE APLIKACE (v1.3.33)
+   - Sezónní motivy aplikace (nativně zapnuté, lze je kdykoli vypnout v Nastavení → Obecné, motiv a jazyk): jemné vektorové vánoční sněžení s minimalistickou girlandou a drobnými baňkami v rozích (21. 12. – 30. 12.) a novoroční stoupající zlaté/stříbrné bublinky s nadcházejícím rokem (31. 12. – 1. 1.), včetně decentních detailů ve výstražných bannerech a podpory světlého i tmavého režimu bez dopadu na widget na hlavním panelu.
    - Stabilnější widget na hlavním panelu bez problikávání při běžném přepínání oken, spolehlivější alarmy a jména napříč všemi připojenými účty, srozumitelnější HTTP chyby serveru, bezpečnější přihlašování bez možnosti přepnout službu během odesílání, ochrana proti souběžnému dvojitému přihlášení, sjednocené minimum zešednutí pro Dexcom (11 min) a jednotná desetinná tečka i v nápovědě k trendovým šipkám.
    - Rychlá oprava vykreslení grafu a predikce po startu/aktualizaci (plynulé napojení predikční čáry přímo na poslední skutečný bod bez odtržené vodorovné čárky, bezpečné skrytí predikce při nedostatku souvislých dat a přesnější umístění hodinových popisků osy X), spolehlivé načítání a okamžitá synchronizace jména osoby ze serveru LibreLinkUp (místo e-mailu nebo „Ze serveru (Osoba)“) a skrytí nápovědy o pozdější aktualizaci během probíhajícího stahování a instalace nové verze.
    - Přehlednější vstupní formuláře a přidávání dalších účtů v Průvodci (nápovědný text zmizí ihned po kliknutí do pole, klávesa Enter potvrzuje pouze přihlášení uvnitř formuláře, konkrétní chybová hláška podle vybrané služby a automatické smazání při přepnutí, sjednocené odpojené upozornění v patičce, okamžité skrytí štítku #2 po odebrání druhého účtu, oddělený formulář pro další účet pod seznamem připojených účtů, uložení dodatečného vlastního názvu Dexcom bez ukládání nápovědného textu, zobrazení všech připojených profilů v kroku 3 Průvodce, výchozí čas zešednutí 10 min pro LibreLinkUp a 11 min pro Dexcom Share, přepracované rozložení přepínače 2/3/4 osob na kartě Data, jednořádkový popisek „Čas v rozmezí (12 h)“ a tlumené popisky „+30 m“ a „+1 h“ v grafu).
@@ -19145,6 +19841,12 @@ pause
       language: 'csharp',
       description: 'Kontrola aktualizací z GitHub Releases (frydrychjiri/LibreBar11) vč. podpory beta kanálu a bezpečného ošetření soukromého repozitáře',
       content: updateCheckerCs,
+    },
+    {
+      path: 'Services/SeasonalThemeService.cs',
+      language: 'csharp',
+      description: 'Univerzální kalendářový plánovač sezónních motivů aplikace (vánoční a novoroční režim s podporou ročních i jednorázových pravidel)',
+      content: seasonalThemeServiceCs,
     },
     {
       path: 'Services/TrayIconRenderer.cs',

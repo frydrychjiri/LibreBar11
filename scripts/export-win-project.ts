@@ -46,6 +46,7 @@ const defaultConfig: WindowsAppConfig = {
   includeBetaUpdates: false,
   showWhatsNewAfterUpdate: true,
   closeWindowOnlyWithX: false,
+  enableSeasonalThemes: true,
   trendArrowMode: 'official',
   expandConnectionSection: false,
   expandWidgetSection: true,

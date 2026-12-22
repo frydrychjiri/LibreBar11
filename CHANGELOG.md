@@ -4,6 +4,15 @@
 
 ---
 
+## [1.3.33] - 2026-12-21
+- **Jemné sezónní motivy a sváteční dekorace v hlavním okně aplikace (ve výchozím nastavení zapnuto, lze kdykoliv vypnout v Nastavení)**
+  - Přidán univerzální plánovač `Services/SeasonalThemeService.cs` s podporou každoročních i jednorázových pravidel (`SeasonalThemeRule` s volitelným `SpecificYear`, přičemž jednorázová pravidla mají vyšší prioritu a přechod přes Nový rok je korektně ošetřen). Výchozí roční okna: `21. 12. – 30. 12.` (`Christmas`) a `31. 12. – 1. 1.` (`NewYear`); mimo tato data je aktivní `SeasonalThemeId.None`.
+  - Všechny dekorace jsou vykresleny čistými nativními WPF vektory (`IsHitTestVisible="False"`, `ClipToBounds="True"`) bez externích obrázků, zvuků či Win32 API. Časovač animace (`40 ms`) běží výhradně při zapnutém nastavení, aktivním svátečním okně a viditelné kartě *Data* (`IsVisible && _activeTabIndex == 0 && !_isWizardActive`). Widget na hlavním panelu i ikona u hodin zůstávají zcela beze změny.
+  - Sdílená vrstva `SeasonalParticleCanvas` + `SeasonalCornerCanvas` v `<Border Grid.Row="2">` zobrazuje 22 jemných sněhových vloček a borové girlandy s matnými ozdobami (Vánoce), resp. 22 stoupajících zlatých/stříbrných bublinek, tenké zlaté rohové linky a číslo nového roku (Silvestr / Nový rok) přes graf, panel *Co je nového* i panel aktualizace (levý rohový dekor se vykresluje pouze při viditelném `TrendCanvas`).
+  - Plná adaptace pro tmavý i světlý režim (ve světlém motivu použity jemné ledově modré odstíny `#60A5FA` / `#94A3B8`) a jemné sváteční detaily uvnitř `AlarmBanner` (`SeasonalBannerCanvas`): červeno-bílý cukrový proužek / třpytivý zlatý proužek (nízká), zlatá světýlka / konfety (vysoká) a rampouchy s krystalickou vločkou / modrostříbrné hvězdy (prediktivní banner).
+- **Nová volba „Sezónní motivy aplikace“ v Nastavení s živým náhledem**
+  - Do `AppConfig` přidána vlastnost `EnableSeasonalThemes` (výchozí `true`, kopírovaná v `CopyFrom(...)` a `Clone()`). V sekci *Nastavení → Obecné, motiv a jazyk* přibyl checkbox `EnableSeasonalThemesCheck` s nápovědou `ChkEnableSeasonalThemesTip` v souladu se Settings Draft Pattern (živý náhled okamžitě, uložení na disk až tlačítkem *Uložit*) a lokalizací ve všech 6 jazycích (`cs`, `sk`, `pl`, `en`, `de`, `es`).
+
 ## [1.3.32] - 2026-12-21
 - **Stabilnější widget na hlavním panelu bez problikávání při přepínání oken**
   - `Win32TaskbarHelper.InstallForegroundZOrderHooks` při běžných událostech `EVENT_SYSTEM_FOREGROUND`, `EVENT_SYSTEM_CAPTURESTART` a `EVENT_SYSTEM_CAPTUREEND` mezi standardními okny již nespouští 4krokový `_reanchorTimer`, ale přes `NeedsZOrderCorrection` ověřuje, zda některý widget skutečně ztratil `WS_EX_TOPMOST` nebo spadl pod hlavní panel, a zasahuje jen v takovém případě.

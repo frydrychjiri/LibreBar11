@@ -281,6 +281,8 @@ export interface AppStrings {
   showWhatsNewLabel: string;
   closeWindowOnlyWithXLabel: string;
   closeWindowOnlyWithXTip: string;
+  enableSeasonalThemesLabel: string;
+  enableSeasonalThemesTip: string;
   discardChangesBtn: string;
   exitConfirmTitle: string;
   exitConfirmBody: string;
@@ -677,6 +679,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     showWhatsNewLabel: 'Zobrazit přehled novinek po aktualizaci aplikace',
     closeWindowOnlyWithXLabel: 'Zavírat hlavní okno aplikace pouze křížkem',
     closeWindowOnlyWithXTip: 'Pokud je zapnuto, hlavní okno se při kliknutí mimo něj nezavře, ale zůstane na pozadí, dokud nekliknete na křížek.',
+    enableSeasonalThemesLabel: 'Sezónní motivy aplikace',
+    enableSeasonalThemesTip: 'Zobrazuje např. jemné sváteční dekorace v grafu a výstražných bannerech během vybraných dní v roce.',
     discardChangesBtn: 'Zahodit změny',
     exitConfirmTitle: 'Ukončit LibreBar11?',
     exitConfirmBody: 'Aplikace přestane zobrazovat glykémii na hlavní liště i v oznamovací oblasti. Opravdu ji chcete ukončit?',
@@ -688,6 +692,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Přehled změn po aktualizaci',
     whatsNewVersionHeader: (ver) => `Verze ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.33',
+        bullets: [
+          'Jemné sezónní motivy v hlavní obrazovce aplikace: během Vánoc (21. 12. – 30. 12.) přináší graf, přehled novinek i aktualizační panel nenápadné sněžení, jehličnaté dekorace a sváteční detaily ve výstražných bannerech; na Silvestra a Nový rok (31. 12. – 1. 1.) pak jemné stoupající bublinky, zlaté akcenty a číslo nového roku. Widget na hlavním panelu i ikona u hodin zůstávají beze změny.',
+          'Výchozí zapnutí s možností kdykoliv vypnout: sezónní motivy jsou ve výchozím nastavení zapnuté a lze je kdykoliv vypnout v Nastavení (sekce Obecné, motiv a jazyk).',
+        ],
+      },
       {
         version: '1.3.32',
         bullets: [
@@ -1351,6 +1362,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     showWhatsNewLabel: 'Zobraziť prehľad noviniek po aktualizácii aplikácie',
     closeWindowOnlyWithXLabel: 'Zatvárať hlavné okno aplikácie iba krížikom',
     closeWindowOnlyWithXTip: 'Ak je zapnuté, hlavné okno sa pri kliknutí mimo neho nezatvorí, ale zostane na pozadí, kým nekliknete na krížik.',
+    enableSeasonalThemesLabel: 'Sezónne motívy aplikácie',
+    enableSeasonalThemesTip: 'Zobrazuje napr. jemné sviatočné dekorácie v grafe a výstražných banneroch počas vybraných dní v roku.',
     discardChangesBtn: 'Zahodiť zmeny',
     exitConfirmTitle: 'Ukončiť LibreBar11?',
     exitConfirmBody: 'Aplikácia prestane zobrazovať glykémiu na hlavnom paneli aj v oznamovacej oblasti. Naozaj ju chcete ukončiť?',
@@ -1362,6 +1375,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Prehľad zmien po aktualizácii',
     whatsNewVersionHeader: (ver) => `Verzia ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.33',
+        bullets: [
+          'Jemné sezónne motívy v hlavnej obrazovke aplikácie: počas Vianoc (21. 12. – 30. 12.) prináša graf, prehľad noviniek aj aktualizačný panel nenápadné sneženie, ihličnaté dekorácie a sviatočné detaily vo výstražných banneroch; na Silvestra a Nový rok (31. 12. – 1. 1.) potom jemné stúpajúce bublinky, zlaté akcenty a číslo nového roka. Widget na paneli úloh ani ikona pri hodinách sa nemenia.',
+          'Predvolene zapnuté s možnosťou kedykoľvek vypnúť: sezónne motívy sú predvolene zapnuté a možno ich kedykoľvek vypnúť v Nastaveniach (sekcia Všeobecné, motív a jazyk).',
+        ],
+      },
       {
         version: '1.3.32',
         bullets: [
@@ -2025,6 +2045,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     showWhatsNewLabel: 'Pokaż podsumowanie nowości po aktualizacji aplikacji',
     closeWindowOnlyWithXLabel: 'Zamykaj główne okno aplikacji tylko krzyżykiem',
     closeWindowOnlyWithXTip: 'Po włączeniu główne okno nie zamknie się po kliknięciu poza nim, lecz pozostanie w tle, dopóki nie klikniesz krzyżyka.',
+    enableSeasonalThemesLabel: 'Motywy sezonowe aplikacji',
+    enableSeasonalThemesTip: 'Wyświetla np. subtelne świąteczne dekoracje na wykresie i w banerach ostrzegawczych w wybrane dni roku.',
     discardChangesBtn: 'Odrzuć zmiany',
     exitConfirmTitle: 'Zamknąć LibreBar11?',
     exitConfirmBody: 'Aplikacja przestanie wyświetlać glikemię na pasku zadań i w zasobniku systemowym. Czy na pewno chcesz ją zamknąć?',
@@ -2036,6 +2058,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Podsumowanie zmian po aktualizacji',
     whatsNewVersionHeader: (ver) => `Wersja ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.33',
+        bullets: [
+          'Subtelne motywy sezonowe w głównym oknie aplikacji: w okresie świątecznym (21.12 – 30.12) na wykresie, w przeglądzie nowości i panelu aktualizacji pojawia się delikatny śnieg, gałązki świerkowe oraz świąteczne detale w banerach ostrzegawczych; w Sylwestra i Nowy Rok (31.12 – 1.01) unoszące się złote bąbelki, cienkie złote akcenty i rok nowego roku. Widżet na pasku zadań oraz ikona obok zegara pozostają bez zmian.',
+          'Włączone domyślnie z możliwością wyłączenia: motywy sezonowe są domyślnie włączone i można je w dowolnym momencie wyłączyć w Ustawieniach (sekcja Ogólne, motyw i język).',
+        ],
+      },
       {
         version: '1.3.32',
         bullets: [
@@ -2699,6 +2728,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     showWhatsNewLabel: 'Show What\'s New summary after app update',
     closeWindowOnlyWithXLabel: 'Close main window only with the close button (X)',
     closeWindowOnlyWithXTip: 'When enabled, the main window will not close when clicking outside of it, remaining in the background until closed with the X button.',
+    enableSeasonalThemesLabel: 'Seasonal app themes',
+    enableSeasonalThemesTip: 'Displays subtle festive decorations on the chart and alert banners on selected days of the year.',
     discardChangesBtn: 'Discard changes',
     exitConfirmTitle: 'Exit LibreBar11?',
     exitConfirmBody: 'The app will stop showing glucose readings on the taskbar and in the system tray. Are you sure you want to exit?',
@@ -2710,6 +2741,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Update highlights',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.33',
+        bullets: [
+          'Subtle seasonal themes in the main window: during Christmas (Dec 21 – Dec 30), the chart, What\'s New view, and update panel show gentle falling snow, minimalist pine accents, and festive banner touches; on New Year\'s Eve and New Year\'s Day (Dec 31 – Jan 1), softly rising champagne bubbles, fine gold accents, and the upcoming year appear. The taskbar widget and tray icon remain completely untouched.',
+          'Enabled by default and easy to turn off: seasonal themes are turned on by default and can be disabled anytime in Settings (General, theme and language).',
+        ],
+      },
       {
         version: '1.3.32',
         bullets: [
@@ -3372,6 +3410,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     showWhatsNewLabel: 'Neuigkeiten-Übersicht nach App-Update anzeigen',
     closeWindowOnlyWithXLabel: 'Hauptfenster nur mit dem Schließen-Kreuz schließen',
     closeWindowOnlyWithXTip: 'Wenn aktiviert, schließt sich das Hauptfenster nicht beim Klicken außerhalb, sondern bleibt im Hintergrund, bis Sie auf das Kreuz klicken.',
+    enableSeasonalThemesLabel: 'Saisonale App-Designs',
+    enableSeasonalThemesTip: 'Zeigt an ausgewählten Tagen im Jahr z. B. dezente festliche Dekorationen im Diagramm und in Warnbannern an.',
     discardChangesBtn: 'Änderungen verwerfen',
     exitConfirmTitle: 'LibreBar11 beenden?',
     exitConfirmBody: 'Die App zeigt keine Glukosewerte mehr auf der Taskleiste und im Infobereich an. Möchten Sie sie wirklich beenden?',
@@ -3383,6 +3423,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Übersicht der Neuerungen',
     whatsNewVersionHeader: (ver) => `Version ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.33',
+        bullets: [
+          'Dezente saisonale Designs im Hauptfenster: In der Weihnachtszeit (21.12. – 30.12.) zeigen Diagramm, Neuigkeiten und Update-Bereich sanften Schneefall, schlichte Tannendekorationen und festliche Details in Warnbannern; an Silvester und Neujahr (31.12. – 1.1.) erscheinen fein aufsteigende Bläschen, goldene Akzente und die neue Jahreszahl. Taskleisten-Widget und Infobereich-Symbol bleiben unverändert.',
+          'Standardmäßig aktiviert und jederzeit abschaltbar: Saisonale Designs sind standardmäßig aktiviert und können jederzeit in den Einstellungen (Allgemein, Design und Sprache) deaktiviert werden.',
+        ],
+      },
       {
         version: '1.3.32',
         bullets: [
@@ -4045,6 +4092,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     showWhatsNewLabel: 'Mostrar resumen de novedades tras actualizar',
     closeWindowOnlyWithXLabel: 'Cerrar la ventana principal solo con la cruz (X)',
     closeWindowOnlyWithXTip: 'Si está activado, la ventana principal no se cerrará al hacer clic fuera, sino que permanecerá en segundo plano hasta que haga clic en la cruz.',
+    enableSeasonalThemesLabel: 'Temas estacionales de la aplicación',
+    enableSeasonalThemesTip: 'Muestra, por ejemplo, sutiles decoraciones festivas en la gráfica y en los avisos durante días concretos del año.',
     discardChangesBtn: 'Descartar cambios',
     exitConfirmTitle: '¿Salir de LibreBar11?',
     exitConfirmBody: 'La aplicación dejará de mostrar la glucosa en la barra de tareas y la bandeja del sistema. ¿Seguro que quieres salir?',
@@ -4056,6 +4105,13 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     whatsNewTitle: 'Resumen de cambios de la actualización',
     whatsNewVersionHeader: (ver) => `Versión ${ver}`,
     whatsNewEntries: [
+      {
+        version: '1.3.33',
+        bullets: [
+          'Sutiles temas estacionales en la ventana principal: durante Navidad (21/12 – 30/12), la gráfica, el panel de novedades y el aviso de actualización muestran nieve cayendo suavemente, adornos de pino minimalistas y detalles festivos en los banners de alerta; en Nochevieja y Año Nuevo (31/12 – 1/1), burbujas doradas ascendentes, finos acentos dorados y el año entrante. El widget de la barra de tareas y el icono junto al reloj no cambian.',
+          'Activados por defecto y fáciles de desactivar: los temas estacionales están activados de forma predeterminada y se pueden desactivar en cualquier momento en Ajustes (General, tema e idioma).',
+        ],
+      },
       {
         version: '1.3.32',
         bullets: [

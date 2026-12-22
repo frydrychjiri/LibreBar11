@@ -37,6 +37,7 @@ import {
 } from '../utils/appTranslations';
 import { CountryFlagIcon } from './CountryFlagIcon';
 import { NumericStepperInput } from './NumericStepperInput';
+import { getActiveSeasonalTheme, getUpcomingNewYear } from '../utils/seasonalTheme';
 
 interface Win11TaskbarSimulatorProps {
   currentMgDl: number;
@@ -105,6 +106,7 @@ function pickSettingsSnapshot(cfg: WindowsAppConfig): string {
     includeBetaUpdates: cfg.includeBetaUpdates,
     showWhatsNewAfterUpdate: cfg.showWhatsNewAfterUpdate,
     closeWindowOnlyWithX: cfg.closeWindowOnlyWithX,
+    enableSeasonalThemes: cfg.enableSeasonalThemes !== false,
   });
 }
 
@@ -181,7 +183,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [clearDataConfirmOpen, setClearDataConfirmOpen] = useState(false);
   const [clearDataHintVisible, setClearDataHintVisible] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
-  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.31' | '1.3.30' | '1.3.29' | '1.3.28' | '1.3.27' | '1.3.26' | '1.3.25' | '1.3.24' | '1.3.23' | '1.3.22' | '1.3.21' | '1.3.20' | '1.3.19' | '1.3.18' | '1.3.17' | '1.3.16' | '1.3.15' | '1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.31');
+  const [simPrevWhatsNewVer, setSimPrevWhatsNewVer] = useState<'1.3.32' | '1.3.31' | '1.3.30' | '1.3.29' | '1.3.28' | '1.3.27' | '1.3.26' | '1.3.25' | '1.3.24' | '1.3.23' | '1.3.22' | '1.3.21' | '1.3.20' | '1.3.19' | '1.3.18' | '1.3.17' | '1.3.16' | '1.3.15' | '1.3.14' | '1.3.13' | '1.3.12' | '1.3.11' | '1.3.10' | '1.3.9' | '1.3.8' | '1.3.7' | '1.3.6' | '1.0.0'>('1.3.32');
   const [simProfileCount, setSimProfileCount] = useState<1 | 2 | 3>(1);
   const [simActiveProfileIdx, setSimActiveProfileIdx] = useState<number>(0);
   const [simProfileNames, setSimProfileNames] = useState<string[]>(['Michael', 'Nikolka', 'Lucie']);
@@ -774,6 +776,29 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
 
   const isSettingsDirty = pickSettingsSnapshot(config) !== savedSettingsSnapshot;
 
+  const activeSeasonalTheme = useMemo(
+    () => (config.enableSeasonalThemes !== false ? getActiveSeasonalTheme(new Date(nowMs)) : 'none'),
+    [config.enableSeasonalThemes, nowMs],
+  );
+  const seasonalNewYear = useMemo(() => getUpcomingNewYear(new Date(nowMs)), [nowMs]);
+  const seasonalParticles = useMemo(
+    () =>
+      Array.from({ length: 22 }, (_, i) => {
+        const seed = (i * 37 + 13) % 100;
+        const xPct = (i * 4.55 + (seed % 7) * 0.6) % 98 + 1;
+        const size = 1.6 + ((i * 7) % 10) * 0.22;
+        const dur = 7.5 + ((i * 11) % 7) * 1.1;
+        const delay = -((i * 1.37) % dur);
+        const drift = (i % 2 === 0 ? 1 : -1) * (2.2 + (i % 4) * 1.1);
+        const opacity = activeSeasonalTheme === 'new_year'
+          ? 0.15 + ((i * 5) % 10) * 0.015
+          : 0.16 + ((i * 5) % 10) * 0.018;
+        const isGold = i % 3 !== 0;
+        return { id: i, xPct, size, dur, delay, drift, opacity, isGold };
+      }),
+    [activeSeasonalTheme],
+  );
+
   useEffect(() => {
     if (isSettingsDirty && savedFeedback) {
       setSavedFeedback(false);
@@ -1130,7 +1155,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {s.whatsNewBadge('v1.3.32')}
+              {s.whatsNewBadge('v1.3.33')}
             </button>
             <button
               type="button"
@@ -2838,13 +2863,46 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                     <div className="p-4 space-y-3">
                       {!simAccountConnected ? null : effectiveActiveAlarm !== 'none' ? (
                         <div
-                          className="rounded-lg border px-3 py-2 flex flex-col gap-2"
+                          className="relative overflow-hidden rounded-lg border px-3 py-2 flex flex-col gap-2"
                           style={{
                             borderColor: alarmAccentHex,
                             backgroundColor: `${alarmAccentHex}1F`,
                           }}
                         >
-                          <div className={`${fs.control} w-full space-y-0.5`}>
+                          {activeSeasonalTheme !== 'none' && (
+                            <svg
+                              className="pointer-events-none absolute inset-0 w-full h-full"
+                              viewBox="0 0 420 68"
+                              preserveAspectRatio="none"
+                              aria-hidden="true"
+                            >
+                              {isAlarmLowDir ? (
+                                activeSeasonalTheme === 'christmas' ? (
+                                  <>
+                                    <rect x="0" y="0" width="5" height="68" fill="#E11D48" opacity="0.7" />
+                                    <path d="M0 10 L5 5 M0 24 L5 19 M0 38 L5 33 M0 52 L5 47 M0 66 L5 61" stroke="#FFFFFF" strokeWidth="2.2" opacity="0.65" />
+                                  </>
+                                ) : (
+                                  <rect x="0" y="0" width="4" height="68" fill="#D4AF37" opacity="0.75" />
+                                )
+                              ) : activeSeasonalTheme === 'christmas' ? (
+                                <g opacity="0.65">
+                                  <path d="M352 0 Q384 16 420 6" fill="none" stroke="#B8860B" strokeWidth="0.9" />
+                                  <circle cx="366" cy="9" r="2.2" fill="#FBBF24" />
+                                  <circle cx="386" cy="11" r="2.4" fill="#FDE68A" />
+                                  <circle cx="406" cy="9" r="2.1" fill="#F59E0B" />
+                                </g>
+                              ) : (
+                                <g opacity="0.7">
+                                  <polygon points="392,7 394,12 399,14 394,16 392,21 390,16 385,14 390,12" fill="#EAB308" />
+                                  <circle cx="406" cy="10" r="1.6" fill="#FDE68A" />
+                                  <circle cx="378" cy="16" r="1.4" fill="#D4AF37" />
+                                  <rect x="410" y="20" width="3.2" height="1.8" transform="rotate(-24 410 20)" fill="#FBBF24" />
+                                </g>
+                              )}
+                            </svg>
+                          )}
+                          <div className={`relative z-10 ${fs.control} w-full space-y-0.5`}>
                             <div className="font-semibold" style={{ color: alarmAccentHex }}>
                               {isAlarmLowDir ? `▼ ${s.alarmLowTitle}` : `▲ ${s.alarmHighTitle}`} ({valStr} {unitStr})
                             </div>
@@ -2883,13 +2941,39 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         </div>
                       ) : isPredictiveAlarmActive ? (
                         <div
-                          className="rounded-lg border px-3 py-2 flex items-center justify-between gap-3"
+                          className="relative overflow-hidden rounded-lg border px-3 py-2 flex items-center justify-between gap-3"
                           style={{
                             borderColor: isDarkTaskbar ? '#60A5FA' : '#4782B5',
                             backgroundColor: 'rgba(45, 95, 139, 0.125)',
                           }}
                         >
-                          <div className="min-w-0 flex-1 space-y-0.5">
+                          {activeSeasonalTheme !== 'none' && (
+                            <svg
+                              className="pointer-events-none absolute inset-0 w-full h-full"
+                              viewBox="0 0 420 60"
+                              preserveAspectRatio="none"
+                              aria-hidden="true"
+                            >
+                              {activeSeasonalTheme === 'christmas' ? (
+                                <g opacity={isDarkTaskbar ? 0.55 : 0.48}>
+                                  <path d="M18 0 L22 9 L26 0 M52 0 L55 7 L58 0 M96 0 L100 10 L104 0 M148 0 L151 6 L154 0 M210 0 L214 8 L218 0 M272 0 L276 10 L280 0 M332 0 L335 7 L338 0 M376 0 L380 11 L384 0" fill={isDarkTaskbar ? '#BAE6FD' : '#60A5FA'} />
+                                  <g stroke={isDarkTaskbar ? '#E0F2FE' : '#60A5FA'} strokeWidth="1" transform="translate(394,14)">
+                                    <line x1="-5" y1="0" x2="5" y2="0" />
+                                    <line x1="0" y1="-5" x2="0" y2="5" />
+                                    <line x1="-3.5" y1="-3.5" x2="3.5" y2="3.5" />
+                                    <line x1="-3.5" y1="3.5" x2="3.5" y2="-3.5" />
+                                  </g>
+                                </g>
+                              ) : (
+                                <g opacity={isDarkTaskbar ? 0.65 : 0.55}>
+                                  <polygon points="368,6 370,11 375,13 370,15 368,20 366,15 361,13 366,11" fill={isDarkTaskbar ? '#BAE6FD' : '#60A5FA'} />
+                                  <polygon points="398,10 399.5,13.5 403,15 399.5,16.5 398,20 396.5,16.5 393,15 396.5,13.5" fill={isDarkTaskbar ? '#CBD5E1' : '#94A3B8'} />
+                                  <circle cx="384" cy="10" r="1.3" fill={isDarkTaskbar ? '#E2E8F0' : '#60A5FA'} />
+                                </g>
+                              )}
+                            </svg>
+                          )}
+                          <div className="relative z-10 min-w-0 flex-1 space-y-0.5">
                             <div
                               className={`${fs.control} font-semibold`}
                               style={{ color: isDarkTaskbar ? '#60A5FA' : '#2D5F8B' }}
@@ -2913,7 +2997,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           <button
                             type="button"
                             onClick={() => onSnoozePredictive?.()}
-                            className={`px-3 py-1.5 rounded-md ${fs.control} font-semibold bg-[#2D5F8B] hover:bg-[#244E73] text-white whitespace-nowrap shrink-0 self-center cursor-pointer`}
+                            className={`relative z-10 px-3 py-1.5 rounded-md ${fs.control} font-semibold bg-[#2D5F8B] hover:bg-[#244E73] text-white whitespace-nowrap shrink-0 self-center cursor-pointer`}
                           >
                             {s.snoozeAlarm}
                           </button>
@@ -3063,16 +3147,108 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                       </div>
 
                       <div
-                        className={`rounded-lg p-2 border min-h-[162px] flex flex-col justify-center ${
+                        className={`relative overflow-hidden rounded-lg p-2 border min-h-[162px] flex flex-col justify-center ${
                           isDarkTaskbar ? 'bg-[#141820] border-white/10' : 'bg-white border-slate-200'
                         }`}
                       >
+                        {activeSeasonalTheme !== 'none' && flyoutOpen && flyoutTab === 'data' && !wizardOpen && (
+                          <div className="pointer-events-none absolute inset-0 overflow-hidden z-10" aria-hidden="true">
+                            <svg
+                              className="w-full h-full"
+                              viewBox="0 0 420 170"
+                              preserveAspectRatio="none"
+                            >
+                              {seasonalParticles.map((p) => {
+                                const cx = (p.xPct / 100) * 420;
+                                const isSnow = activeSeasonalTheme === 'christmas';
+                                const fill = isSnow
+                                  ? isDarkTaskbar
+                                    ? '#E2E8F0'
+                                    : '#60A5FA'
+                                  : p.isGold
+                                    ? '#D4AF37'
+                                    : isDarkTaskbar
+                                      ? '#CBD5E1'
+                                      : '#94A3B8';
+                                return (
+                                  <g key={p.id} opacity={p.opacity}>
+                                    <circle cx={cx} cy={isSnow ? -6 : 176} r={p.size} fill={fill}>
+                                      <animate
+                                        attributeName="cy"
+                                        from={isSnow ? -6 : 176}
+                                        to={isSnow ? 176 : -6}
+                                        dur={`${p.dur}s`}
+                                        begin={`${p.delay}s`}
+                                        repeatCount="indefinite"
+                                      />
+                                      <animate
+                                        attributeName="cx"
+                                        values={`${cx};${cx + p.drift};${cx}`}
+                                        dur={`${Math.max(4, p.dur * 0.6)}s`}
+                                        begin={`${p.delay}s`}
+                                        repeatCount="indefinite"
+                                      />
+                                    </circle>
+                                  </g>
+                                );
+                              })}
+                            </svg>
+                            <svg
+                              className="absolute top-0 right-0 w-24 h-12"
+                              viewBox="0 0 96 48"
+                            >
+                              {activeSeasonalTheme === 'christmas' ? (
+                                <g opacity={isDarkTaskbar ? 0.55 : 0.45}>
+                                  <path d="M96 6 Q70 20 34 4" fill="none" stroke={isDarkTaskbar ? '#1E5B3A' : '#2F6F4E'} strokeWidth="2.2" strokeLinecap="round" />
+                                  <path d="M92 9 L86 2 M84 12 L79 5 M76 14 L72 7 M67 14 L63 8 M58 13 L55 7 M49 10 L47 4" stroke={isDarkTaskbar ? '#2D6A4F' : '#3B8260'} strokeWidth="1.2" strokeLinecap="round" />
+                                  <circle cx="80" cy="17" r="3.4" fill="#B8963E" />
+                                  <circle cx="64" cy="18" r="2.8" fill="#4A6B8A" />
+                                  <circle cx="49" cy="13" r="2.6" fill="#7C2D3B" />
+                                </g>
+                              ) : (
+                                <g opacity={isDarkTaskbar ? 0.65 : 0.55}>
+                                  <path d="M96 14 L72 14 M82 0 L82 22" stroke="#D4AF37" strokeWidth="0.9" opacity="0.6" />
+                                  <polygon points="72,6 73.5,9.5 77,11 73.5,12.5 72,16 70.5,12.5 67,11 70.5,9.5" fill="#D4AF37" />
+                                  <text x="64" y="29" textAnchor="end" fontSize="10" fontWeight="600" fill={isDarkTaskbar ? '#EAB308' : '#B48A1E'} opacity="0.85">
+                                    {seasonalNewYear}
+                                  </text>
+                                </g>
+                              )}
+                            </svg>
+                            {!whatsNewOpen &&
+                              !(
+                                simUpdateAvailable &&
+                                !simUpdateSnoozedThisOpen &&
+                                simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.33' : '1.4.0')
+                              ) && (
+                                <svg
+                                  className="absolute top-0 left-0 w-24 h-12"
+                                  viewBox="0 0 96 48"
+                                >
+                                  {activeSeasonalTheme === 'christmas' ? (
+                                    <g opacity={isDarkTaskbar ? 0.5 : 0.42}>
+                                      <path d="M0 6 Q26 20 62 4" fill="none" stroke={isDarkTaskbar ? '#1E5B3A' : '#2F6F4E'} strokeWidth="2.2" strokeLinecap="round" />
+                                      <path d="M4 9 L10 2 M12 12 L17 5 M20 14 L24 7 M29 14 L33 8 M38 13 L41 7 M47 10 L49 4" stroke={isDarkTaskbar ? '#2D6A4F' : '#3B8260'} strokeWidth="1.2" strokeLinecap="round" />
+                                      <circle cx="16" cy="17" r="3.2" fill="#7C2D3B" />
+                                      <circle cx="32" cy="18" r="2.8" fill="#1E5B3A" />
+                                      <circle cx="47" cy="13" r="2.5" fill="#B8963E" />
+                                    </g>
+                                  ) : (
+                                    <g opacity={isDarkTaskbar ? 0.55 : 0.45}>
+                                      <path d="M0 14 L24 14 M14 0 L14 22" stroke="#D4AF37" strokeWidth="0.9" opacity="0.55" />
+                                      <polygon points="24,6 25.5,9.5 29,11 25.5,12.5 24,16 22.5,12.5 19,11 22.5,9.5" fill={isDarkTaskbar ? '#CBD5E1' : '#94A3B8'} />
+                                    </g>
+                                  )}
+                                </svg>
+                              )}
+                          </div>
+                        )}
                         {simUpdateAvailable &&
                         !simUpdateSnoozedThisOpen &&
-                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.32' : '1.4.0') ? (
+                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.33' : '1.4.0') ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.32' : '1.4.0')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.33' : '1.4.0')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -3113,7 +3289,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   type="button"
                                   disabled={simUpdateStage !== 'idle'}
                                   onClick={() => {
-                                    const targetVer = config.includeBetaUpdates ? '1.3.32' : '1.4.0';
+                                    const targetVer = config.includeBetaUpdates ? '1.3.33' : '1.4.0';
                                     setSimSkippedUpdateVersion(targetVer);
                                     setSimShowSkippedUpdateHint(true);
                                     setSimUpdateSnoozedThisOpen(false);
@@ -3160,10 +3336,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className={`inline-block px-2 py-0.5 rounded border border-[#2D5F8B]/40 bg-[#2D5F8B]/15 ${fs.caption} font-semibold text-[#60A5FA]`}>
-                                {s.whatsNewBadge('v1.3.32')}
+                                {s.whatsNewBadge('v1.3.33')}
                               </span>
                               <div className="flex items-center gap-1 text-[10px] flex-wrap justify-end">
-                                {(['1.3.31', '1.3.30', '1.3.29', '1.3.28', '1.3.27', '1.3.26', '1.3.25', '1.3.24', '1.3.23', '1.3.22', '1.3.21', '1.3.20', '1.3.19', '1.3.18', '1.3.17', '1.3.16', '1.3.15', '1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
+                                {(['1.3.32', '1.3.31', '1.3.30', '1.3.29', '1.3.28', '1.3.27', '1.3.26', '1.3.25', '1.3.24', '1.3.23', '1.3.22', '1.3.21', '1.3.20', '1.3.19', '1.3.18', '1.3.17', '1.3.16', '1.3.15', '1.3.14', '1.3.13', '1.3.12', '1.3.11', '1.3.10', '1.3.9', '1.3.8', '1.3.7', '1.3.6', '1.0.0'] as const).map((ver) => (
                                   <button
                                     key={ver}
                                     type="button"
@@ -3188,7 +3364,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'
                               }`}
                             >
-                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.32').map((entry) => (
+                              {getWhatsNewEntriesSince(s.whatsNewEntries, simPrevWhatsNewVer, '1.3.33').map((entry) => (
                                 <div key={entry.version} className="space-y-1">
                                   <div className={`font-semibold ${isDarkTaskbar ? 'text-[#60A5FA]' : 'text-[#2D5F8B]'}`}>
                                     {s.whatsNewVersionHeader(entry.version)}
@@ -4684,6 +4860,15 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               />
                               <span>{s.closeWindowOnlyWithXLabel}</span>
                             </label>
+                            <label className="flex items-center gap-2 cursor-pointer" title={s.enableSeasonalThemesTip}>
+                              <input
+                                type="checkbox"
+                                checked={config.enableSeasonalThemes !== false}
+                                onChange={(e) => onConfigChange({ enableSeasonalThemes: e.target.checked })}
+                                className="accent-[#2D5F8B]"
+                              />
+                              <span>{s.enableSeasonalThemesLabel}</span>
+                            </label>
                           </div>
                         )}
                       </div>
@@ -5188,7 +5373,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               }`}
                               title="Changelog"
                             >
-                              v1.3.32 <ExternalLink className="w-3 h-3 opacity-70" />
+                              v1.3.33 <ExternalLink className="w-3 h-3 opacity-70" />
                             </a>
                             <button
                               type="button"
@@ -5219,7 +5404,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                         ? s.updateStatusVerifying
                                         : simUpdateStage === 'restarting'
                                           ? s.updateStatusRestarting
-                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.32' : 'v1.4.0')}
+                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.33' : 'v1.4.0')}
                                   </div>
                                   <button
                                     type="button"
@@ -5246,15 +5431,15 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               </>
                             ) : config.includeBetaUpdates ? (
                               <div className="text-emerald-500 font-medium">
-                                {s.updateUpToDate('v1.3.32')}
+                                {s.updateUpToDate('v1.3.33')}
                               </div>
                             ) : (
                               <>
                                 <div className="text-emerald-500 font-medium">
-                                  {s.updateUpToDateMainOnly('v1.3.32')}
+                                  {s.updateUpToDateMainOnly('v1.3.33')}
                                 </div>
                                 <div className={isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}>
-                                  {s.updateBetaAvailableHint('v1.3.32')}
+                                  {s.updateBetaAvailableHint('v1.3.33')}
                                 </div>
                               </>
                             )}

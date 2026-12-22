@@ -122,6 +122,7 @@ export interface WindowsAppConfig {
   includeBetaUpdates: boolean;
   showWhatsNewAfterUpdate: boolean;
   closeWindowOnlyWithX: boolean;
+  enableSeasonalThemes: boolean;
   trendArrowMode: TrendArrowMode;
   expandConnectionSection: boolean;
   expandWidgetSection: boolean;
