@@ -139,7 +139,7 @@ Copyright © 2026 Jiří Frydrych
   A lightweight, portable Windows 11 taskbar glucose widget connected to LibreLinkUp and Dexcom Share.
 </p>
 
-> **Quick links:** [GitHub Releases](https://github.com/frydrychjiri/LibreBar11/releases) · [Installation steps](#installation) · [Project website](https://librebar11.fun/) · [Facebook group](https://www.facebook.com/groups/librebar11) · [Legal & medical disclaimer](#legal--medical-disclaimer)
+> **Quick links:** [GitHub Releases](https://github.com/frydrychjiri/LibreBar11/releases) · [Installation steps](#download--quick-start) · [Project website](https://librebar11.fun/) · [Facebook group](https://www.facebook.com/groups/librebar11) · [Legal & medical disclaimer](#legal--medical-disclaimer)
 
 ---
 
