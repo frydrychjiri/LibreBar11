@@ -4,6 +4,13 @@
 
 ---
 
+## [1.4.0] - 2026-12-22
+- **Opraveno obnovování dat při výpadku spojení u delších intervalů (3–5 minut)**
+  - V `App.ComputePollInterval` byla horní mez `Math.Clamp` opravena ze `120` na `Math.Max(baseSeconds, 120)`, takže při `baseSeconds > 120` již nedochází k `ArgumentException` a následnému zastavení aktualizace chybového stavu či opakovaných pokusů po startu a probuzení. Chování pro intervaly do `120 s` zůstává beze změny.
+- **První stabilní vydání po sérii testovacích verzí 1.3.x**
+  - Sjednocuje a stabilizuje klíčová vylepšení z předchozích verzí `1.3.30–1.3.34` včetně plynulé predikce glykémie ihned po startu, spolehlivého načítání jmen ze serveru LibreLinkUp, ochrany proti zahlcení účtu i paralelnímu přihlášení a stabilnějšího widgetu bez problikávání při přepínání oken.
+  - Přináší také odložení alarmu z kontextového menu ikony u hodin pro prioritní profil při více účtech, přesnější zobrazení chyb připojení mezi účty a jemné sezónní motivy aplikace (s možností vypnutí v Nastavení).
+
 ## [1.3.34-beta] - 2026-12-22
 - **Spolehlivější odložení alarmu z kontextového menu ikony u hodin při více účtech**
   - Kliknutí na položku „Odložit alarm“ (`_menuAckItem`) v `App.xaml.cs` nově volá `AcknowledgeHighestPriorityAlarm()` přes společný helper `AcknowledgeProfileAlarm(ProfileRuntimeState? st)` místo aktivního profilu (`AcknowledgeUntilNormal()`), takže akce odpovídá stavu `Enabled` počítanému z `ResolveHighestPriorityProfile()`. U jednoho účtu zůstává chování beze změny.

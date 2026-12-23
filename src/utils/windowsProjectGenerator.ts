@@ -86,7 +86,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre (LibreLinkUp) and Dexcom (Share)</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.3.34-beta</Version>
+    <Version>1.4.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -98,7 +98,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.3.34.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.4.0.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -1398,27 +1398,74 @@ namespace LibreBar11.Services
             return Convert.ToHexString(bytes).ToLowerInvariant();
         }
 
-        private static DateTimeOffset ParseLluTimestamp(JsonElement el)
+        private static bool TryParseTimestampElement(JsonElement el, bool assumeUniversal, out DateTimeOffset utcDt)
         {
-            if (el.TryGetProperty("FactoryTimestamp", out var ftsEl))
+            utcDt = default;
+            if (el.ValueKind == JsonValueKind.String)
             {
-                string? raw = ftsEl.GetString();
-                if (!string.IsNullOrWhiteSpace(raw) &&
-                    DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var utcDt))
-                {
-                    return utcDt;
-                }
+                string? raw = el.GetString();
+                if (string.IsNullOrWhiteSpace(raw))
+                    return false;
+                var styles = (assumeUniversal ? DateTimeStyles.AssumeUniversal : DateTimeStyles.AssumeLocal) | DateTimeStyles.AdjustToUniversal;
+                if (!DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, styles, out var parsed))
+                    return false;
+                utcDt = parsed.ToUniversalTime();
+                return true;
             }
-            if (el.TryGetProperty("Timestamp", out var tsEl))
+            if (el.ValueKind == JsonValueKind.Number)
             {
-                string? raw = tsEl.GetString();
-                if (!string.IsNullOrWhiteSpace(raw) &&
-                    DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var localDt))
+                long rawNum;
+                if (el.TryGetInt64(out var i64))
+                    rawNum = i64;
+                else if (el.TryGetDouble(out var dbl) && double.IsFinite(dbl))
+                    rawNum = (long)Math.Truncate(dbl);
+                else
+                    return false;
+
+                long absNum = Math.Abs(rawNum);
+                if (absNum >= 10_000_000_000L)
                 {
-                    return localDt.ToUniversalTime();
+                    if (rawNum < 1_500_000_000_000L) return false;
+                    utcDt = DateTimeOffset.FromUnixTimeMilliseconds(rawNum);
+                    return true;
                 }
+                if (rawNum < 1_500_000_000L)
+                    return false;
+                utcDt = DateTimeOffset.FromUnixTimeSeconds(rawNum);
+                return true;
             }
-            return DateTimeOffset.UtcNow;
+            return false;
+        }
+
+        private static bool TryParseLluTimestamp(JsonElement el, out DateTimeOffset timestampUtc)
+        {
+            timestampUtc = default;
+            if (el.ValueKind != JsonValueKind.Object)
+                return false;
+
+            bool parsed = false;
+            if (el.TryGetProperty("FactoryTimestamp", out var ftsEl) &&
+                TryParseTimestampElement(ftsEl, assumeUniversal: true, out var factoryUtc))
+            {
+                timestampUtc = factoryUtc;
+                parsed = true;
+            }
+            else if (el.TryGetProperty("Timestamp", out var tsEl) &&
+                     TryParseTimestampElement(tsEl, assumeUniversal: false, out var localUtc))
+            {
+                timestampUtc = localUtc;
+                parsed = true;
+            }
+
+            if (!parsed)
+                return false;
+
+            var nowUtc = DateTimeOffset.UtcNow;
+            double aheadSec = (timestampUtc - nowUtc).TotalSeconds;
+            if (aheadSec > 0.0 && aheadSec <= 5.0)
+                timestampUtc = nowUtc;
+
+            return true;
         }
 
         public async Task AuthenticateAsync(string email, string password, string region, CancellationToken ct = default)
@@ -1751,17 +1798,61 @@ namespace LibreBar11.Services
             if (string.Equals(resolvedPatientName, "Libre 2+", StringComparison.OrdinalIgnoreCase))
                 resolvedPatientName = string.Empty;
 
-            JsonElement currentEl;
-            if (!connectionEl.TryGetProperty("glucoseMeasurement", out currentEl) &&
-                !connectionEl.TryGetProperty("glucoseItem", out currentEl) &&
-                !fallbackConnEl.TryGetProperty("glucoseMeasurement", out currentEl))
+            static bool TryReadMeasurement(JsonElement candidate, out int mgDl, out int trend, out DateTimeOffset ts)
+            {
+                mgDl = 0;
+                trend = 3;
+                ts = default;
+                if (candidate.ValueKind != JsonValueKind.Object)
+                    return false;
+                if (!candidate.TryGetProperty("ValueInMgPerDl", out var vEl) || vEl.ValueKind != JsonValueKind.Number)
+                    return false;
+                mgDl = vEl.TryGetInt32(out var iv) ? iv : (vEl.TryGetDouble(out var dv) && double.IsFinite(dv) ? (int)Math.Round(dv) : 0);
+                if (mgDl <= 0)
+                    return false;
+                if (!TryParseLluTimestamp(candidate, out ts))
+                    return false;
+                if (candidate.TryGetProperty("TrendArrow", out var taEl) && taEl.ValueKind == JsonValueKind.Number)
+                    trend = taEl.TryGetInt32(out var it) ? it : 3;
+                return true;
+            }
+
+            bool hasCurrent = false;
+            int valueMgDl = 0;
+            int trendArrow = 3;
+            DateTimeOffset tsUtc = default;
+
+            if (connectionEl.TryGetProperty("glucoseMeasurement", out var cmEl) &&
+                TryReadMeasurement(cmEl, out int cmVal, out int cmTrend, out var cmTs))
+            {
+                hasCurrent = true;
+                valueMgDl = cmVal;
+                trendArrow = cmTrend;
+                tsUtc = cmTs;
+            }
+            if (connectionEl.TryGetProperty("glucoseItem", out var ciEl) &&
+                TryReadMeasurement(ciEl, out int ciVal, out int ciTrend, out var ciTs) &&
+                (!hasCurrent || ciTs > tsUtc))
+            {
+                hasCurrent = true;
+                valueMgDl = ciVal;
+                trendArrow = ciTrend;
+                tsUtc = ciTs;
+            }
+            if (fallbackConnEl.ValueKind == JsonValueKind.Object &&
+                fallbackConnEl.TryGetProperty("glucoseMeasurement", out var fmEl) &&
+                TryReadMeasurement(fmEl, out int fmVal, out int fmTrend, out var fmTs) &&
+                (!hasCurrent || fmTs > tsUtc))
+            {
+                hasCurrent = true;
+                valueMgDl = fmVal;
+                trendArrow = fmTrend;
+                tsUtc = fmTs;
+            }
+            if (!hasCurrent)
             {
                 throw new InvalidOperationException(L.T("ErrWarmup"));
             }
-
-            int valueMgDl = currentEl.GetProperty("ValueInMgPerDl").GetInt32();
-            int trendArrow = currentEl.TryGetProperty("TrendArrow", out var ta) ? ta.GetInt32() : 3;
-            DateTimeOffset tsUtc = ParseLluTimestamp(currentEl);
 
             string serial = string.Empty;
             int sensorDay = 1;
@@ -1844,9 +1935,14 @@ namespace LibreBar11.Services
             {
                 foreach (var item in graphArr.EnumerateArray())
                 {
-                    if (item.TryGetProperty("ValueInMgPerDl", out var valEl))
+                    if (item.ValueKind == JsonValueKind.Object &&
+                        item.TryGetProperty("ValueInMgPerDl", out var valEl) &&
+                        valEl.ValueKind == JsonValueKind.Number &&
+                        TryParseLluTimestamp(item, out var itemTs))
                     {
-                        history.Add((ParseLluTimestamp(item), valEl.GetInt32()));
+                        int itemVal = valEl.TryGetInt32(out var iVal) ? iVal : (valEl.TryGetDouble(out var dVal) && double.IsFinite(dVal) ? (int)Math.Round(dVal) : 0);
+                        if (itemVal > 0)
+                            history.Add((itemTs, itemVal));
                     }
                 }
             }
@@ -2343,7 +2439,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.34-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.0");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -2351,7 +2447,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateDownloadHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.3.34-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.0");
             return client;
         }
 
@@ -6951,7 +7047,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.3.34-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.4.0" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -7602,7 +7698,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.3.34-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.4.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -8446,7 +8542,7 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.3.34-beta";
+        public const string AppVersionLabel = "v1.4.0";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion)
@@ -18373,7 +18469,7 @@ namespace LibreBar11
         {
             if (_consecutiveFetchFailures <= 1 || isRateLimited)
                 return TimeSpan.FromSeconds(baseSeconds);
-            int backoffSec = Math.Clamp(baseSeconds * Math.Min(_consecutiveFetchFailures, 2), baseSeconds, 120);
+            int backoffSec = Math.Clamp(baseSeconds * Math.Min(_consecutiveFetchFailures, 2), baseSeconds, Math.Max(baseSeconds, 120));
             return TimeSpan.FromSeconds(backoffSec);
         }
 
@@ -18805,7 +18901,15 @@ namespace LibreBar11
                     _flyout.SetConnectionState(false, L.T("ConnAuthErrShort"), isTransientError: false);
                 else
                     _flyout.SetConnectionState(false, L.T("ConnErrShort"), isTransientError: true);
-                _lastStatusNote = L.F("DataFooterError", firstErrorMsg ?? L.T("ConnErrShort"));
+                var activeProfForErr = _config.GetActiveProfile();
+                var activeAccForErr = activeProfForErr != null ? _config.GetAccountForProfile(activeProfForErr) : null;
+                var activeStForErr = activeProfForErr != null && _profileStates.TryGetValue(activeProfForErr.ProfileId, out var astErr) ? astErr : null;
+                string fallbackNetErr = activeAccForErr?.ProviderType == GlucoseProviderType.DexcomShare
+                    ? L.T("ErrDexcomNetwork")
+                    : L.T("ErrNetworkConnection");
+                _lastStatusNote = activeStForErr != null && activeStForErr.LastFetchFailed && !string.IsNullOrWhiteSpace(activeStForErr.LastStatusNote)
+                    ? activeStForErr.LastStatusNote
+                    : L.F("DataFooterError", firstErrorMsg ?? fallbackNetErr);
                 _flyout.UpdateProfilesUi(BuildProfileSummaries());
                 bool hasAlarm = _config.BlinkOnAlarm && !IsAlarmSuppressed(_latestReading) && _activeAlarmKind != AlarmKind.None;
                 bool isAck = hasAlarm && IsCurrentAlarmSnoozedUntilNextCross();

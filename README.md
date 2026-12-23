@@ -100,7 +100,15 @@ LibreBar11 je a navždy zůstane **zcela zdarma, bez reklam a bez jakýchkoliv z
 >
 > Aplikace nenahrazuje oficiální aplikaci FreeStyle LibreLink, čtečku ani odbornou lékařskou péči. Zobrazené hodnoty jsou přebírány ze služby LibreLinkUp a mohou být zpožděné, neúplné nebo nedostupné z důvodu výpadku sítě či služeb třetích stran. **Nikdy podle hodnot v této aplikaci nedávkujte inzulín** a nepoužívejte ji jako jediný podklad pro léčebná rozhodnutí — před každým zásahem vždy ověřte glykémii oficiální aplikací, čtečkou nebo měřením glukometrem z krve.
 >
-> **Ochranné známky:** LibreBar11 je nezávislý komunitní projekt a není nijak spojen, sponzorován, schválen ani podporován společnostmi Abbott Laboratories nebo Microsoft Corporation. FreeStyle, Libre, LibreLink a LibreLinkUp jsou ochranné známky skupiny společností Abbott; Windows je ochranná známka společnosti Microsoft Corporation.
+> **Ochranné známky:** LibreBar11 je nezávislý komunitní projekt a není nijak spojen, sponzorován, schválen ani podporován společnostmi Abbott Laboratories, Dexcom, Inc. nebo Microsoft Corporation. FreeStyle, Libre, LibreLink a LibreLinkUp jsou ochranné známky skupiny společností Abbott; Dexcom a Dexcom Share jsou ochranné známky společnosti Dexcom, Inc.; Windows je ochranná známka společnosti Microsoft Corporation.
+
+---
+
+## Licence
+
+Tento projekt je šířen pod licencí **GNU General Public License v3.0 (GPLv3)** — viz soubor [`LICENSE`](LICENSE).
+
+Copyright © 2026 Jiří Frydrych
 
 ---
 ---
@@ -199,4 +207,12 @@ LibreBar11 is and will always remain **completely free, ad-free, and without pay
 >
 > It does not replace the official FreeStyle LibreLink app, reader, or professional medical advice. Glucose values are retrieved from LibreLinkUp and may be delayed, incomplete, or unavailable due to network or third-party service outages. **Never dose insulin based on readings shown in this widget** and never use it as the sole basis for treatment decisions — always verify your blood glucose using an official app, reader, or blood glucose meter first.
 >
-> **Trademarks:** LibreBar11 is an independent project and is not affiliated with, sponsored, endorsed, or supported by Abbott Laboratories or Microsoft Corporation. FreeStyle, Libre, LibreLink, and LibreLinkUp are trademarks of the Abbott group of companies; Windows is a trademark of Microsoft Corporation.
+> **Trademarks:** LibreBar11 is an independent project and is not affiliated with, sponsored, endorsed, or supported by Abbott Laboratories, Dexcom, Inc., or Microsoft Corporation. FreeStyle, Libre, LibreLink, and LibreLinkUp are trademarks of the Abbott group of companies; Dexcom and Dexcom Share are trademarks of Dexcom, Inc.; Windows is a trademark of Microsoft Corporation.
+
+---
+
+## License
+
+This project is distributed under the **GNU General Public License v3.0 (GPLv3)** — see the [`LICENSE`](LICENSE) file for the full license text.
+
+Copyright © 2026 Jiří Frydrych
