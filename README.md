@@ -98,7 +98,7 @@ LibreBar11 je a navždy zůstane **zcela zdarma, bez reklam a bez jakýchkoliv z
 
 > **Upozornění:** LibreBar11 je nezávislý informační nástroj určený výhradně pro přehledové zobrazení dat a **není certifikovaným zdravotnickým prostředkem**.
 >
-> Aplikace nenahrazuje oficiální aplikaci FreeStyle LibreLink, čtečku ani odbornou lékařskou péči. Zobrazené hodnoty jsou přebírány ze služby LibreLinkUp a mohou být zpožděné, neúplné nebo nedostupné z důvodu výpadku sítě či služeb třetích stran. **Nikdy podle hodnot v této aplikaci nedávkujte inzulín** a nepoužívejte ji jako jediný podklad pro léčebná rozhodnutí — před každým zásahem vždy ověřte glykémii oficiální aplikací, čtečkou nebo měřením glukometrem z krve.
+> Aplikace nenahrazuje oficiální aplikaci FreeStyle LibreLink či Dexcom, čtečku/přijímač ani odbornou lékařskou péči. Zobrazené hodnoty jsou přebírány ze služeb LibreLinkUp a Dexcom Share a mohou být zpožděné, neúplné nebo nedostupné z důvodu výpadku sítě či služeb třetích stran. **Nikdy podle hodnot v této aplikaci nedávkujte inzulín** a nepoužívejte ji jako jediný podklad pro léčebná rozhodnutí — před každým zásahem vždy ověřte glykémii oficiální aplikací (FreeStyle LibreLink nebo Dexcom), čtečkou/přijímačem nebo měřením glukometrem z krve.
 >
 > **Ochranné známky:** LibreBar11 je nezávislý komunitní projekt a není nijak spojen, sponzorován, schválen ani podporován společnostmi Abbott Laboratories, Dexcom, Inc. nebo Microsoft Corporation. FreeStyle, Libre, LibreLink a LibreLinkUp jsou ochranné známky skupiny společností Abbott; Dexcom a Dexcom Share jsou ochranné známky společnosti Dexcom, Inc.; Windows je ochranná známka společnosti Microsoft Corporation.
 
@@ -205,7 +205,7 @@ LibreBar11 is and will always remain **completely free, ad-free, and without pay
 
 > **Important Notice:** LibreBar11 is an independent informational display utility and is **not a certified medical device**.
 >
-> It does not replace the official FreeStyle LibreLink app, reader, or professional medical advice. Glucose values are retrieved from LibreLinkUp and may be delayed, incomplete, or unavailable due to network or third-party service outages. **Never dose insulin based on readings shown in this widget** and never use it as the sole basis for treatment decisions — always verify your blood glucose using an official app, reader, or blood glucose meter first.
+> It does not replace the official FreeStyle LibreLink or Dexcom app, reader/receiver, or professional medical advice. Glucose values are retrieved from LibreLinkUp and Dexcom Share and may be delayed, incomplete, or unavailable due to network or third-party service outages. **Never dose insulin based on readings shown in this widget** and never use it as the sole basis for treatment decisions — always verify your blood glucose using an official app (FreeStyle LibreLink or Dexcom), reader/receiver, or blood glucose meter first.
 >
 > **Trademarks:** LibreBar11 is an independent project and is not affiliated with, sponsored, endorsed, or supported by Abbott Laboratories, Dexcom, Inc., or Microsoft Corporation. FreeStyle, Libre, LibreLink, and LibreLinkUp are trademarks of the Abbott group of companies; Dexcom and Dexcom Share are trademarks of Dexcom, Inc.; Windows is a trademark of Microsoft Corporation.
 
