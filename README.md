@@ -13,6 +13,9 @@
 <p align="center">
   Widget glykémie pro hlavní panel Windows 11 napojený na služby LibreLinkUp a Dexcom Share.
 </p>
+
+> **Rychlé odkazy:** [Releases na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases) · [Postup instalace](#instalace) · [Web projektu](https://librebar11.fun/) · [Facebook skupina](https://www.facebook.com/groups/librebar11) · [Právní upozornění](#právní-a-zdravotní-upozornění)
+
 <p align="center">
   Web projektu: https://librebar11.fun/
 </p>
