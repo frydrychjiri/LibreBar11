@@ -11,7 +11,7 @@
 <h1 align="center">LibreBar11</h1>
 
 <p align="center">
-  Widget glykémie pro hlavní panel Windows 11 napojený na službu LibreLinkUp.
+  Widget glykémie pro hlavní panel Windows 11 napojený na služby LibreLinkUp a Dexcom Share.
 </p>
 <p align="center">
   Web projektu: https://librebar11.fun/
@@ -36,7 +36,7 @@ Cílem bylo mít aktuální hodnotu a trendovou šipku nenápadně přímo na o�
 
 ![Taskbar Preview](docs/images/taskbar-preview.png)
 
-* **Standardní i kompaktní zobrazení:** Vyberte si klasický widget nebo kompaktní variantu na liště Windows 11. Př používání více monitorů je widget vždy na hlavní obrazovce.
+* **Standardní i kompaktní zobrazení:** Vyberte si klasický widget nebo kompaktní variantu na liště Windows 11. Při používání více monitorů je widget vždy na hlavní obrazovce.
 * **Kde se vám to hodí:** Widget se může zobrazovat vlevo na hlavní liště, jako dynamická ikona v oznamovací oblasti u hodin (System Tray), nebo na obou místech současně.
 * **Přirozený vzhled Windows 11:** Automaticky respektuje tmavý i světlý režim systému (případně si vyberete napevno), při hře nebo videu přes celou obrazovku se sám skryje a nikdy nepřekáží.
 * **Bezpečné rozpoznání výpadku:** Pokud jsou data ze senzoru starší než vámi nastavený limit (výchozí doba je 10 min), údaj čitelně zešedne, abyste se nikdy nespoléhali na zastaralé číslo. Podporuje **`mmol/l`** i **`mg/dl`**.
@@ -50,26 +50,35 @@ Cílem bylo mít aktuální hodnotu a trendovou šipku nenápadně přímo na o�
 * **Oddělené cíle a alarmy:** Cílové rozmezí (např. `3,9–10,0 mmol/l`) pro graf a TIR nastavujete zvlášť od prahů, kdy vás má aplikace aktivně varovat.
 * **Info o senzoru v patičce:** V dolní liště karty *Data* vidíte na levé straně čas poslední aktualizace a vpravo stáří běžícího senzoru včetně jeho sériového čísla.
 
-### 3. Chytré vizuální alarmy a 2 režimy odložení
+### 3. Chytré vizuální a prediktivní alarmy + 2 režimy odložení
 
 Když glykémie překročí nastavený dolní nebo horní práh alarmu, widget na liště začne jemně, ale nepřehlédnutelně blikat. Po kliknutí máte na výběr hned ze **2 chytrých způsobů odložení**:
 
 1. **Odložit na *X* minut:** Potřebujete se jen na chvíli soustředit? Nebo si myslíte, že se hladina po korekci sama vrátí do normálu, ale chcete to za chvíli raději ověřit? Nastavte si vlastní délku odložení — pokud glykémie po uplynutí času zůstane mimo rozmezí, widget vás znovu upozorní.
 2. **Odložit do návratu do cílového rozmezí:** Už jste na výkyv zareagovali a nechcete, aby vám lišta za nějaký čas opět blikala? Alarm zůstane vypnutý, dokud se glykémie nevrátí zpět do cílového pásma (a pak se automaticky znovu aktivuje).
 
-### 4. Testovací kanál pro nedočkavé (Beta / Insider)
+* **Prediktivní alarmy:** Kromě reakce na již překročené meze umí LibreBar11 na základě aktuální hodnoty a trendu upozornit i s předstihem na blížící se pokles nebo vzestup glykémie. Díky tomu máte více času zareagovat dříve, než se hodnota skutečně dostane mimo nastavený práh.
+
+### 4. Více účtů současně a více sledovaných profilů
+
+Ideální pro rodiče, pečující osoby i situace, kdy potřebujete mít na očích více lidí najednou:
+
+* **Více účtů současně:** V aplikaci můžete mít připojených více účtů najednou — včetně kombinace služeb **LibreLinkUp** a **Dexcom Share** — a snadno mezi nimi přepínat podle toho, koho zrovna chcete sledovat.
+* **Více sledovaných profilů/osob v účtu LibreLinkUp:** Pokud pod jedním účtem LibreLinkUp sledujete více osob (například více dětí nebo členů rodiny), LibreBar11 rozpozná všechny dostupné profily a umožní vám mezi nimi přehledně přepínat bez nutnosti se znovu přihlašovat.
+
+### 5. Testovací kanál pro nedočkavé (Beta / Insider)
 
 Chcete zkoušet nové funkce dříve než ostatní? V sekci **Obecné, motiv a jazyk** stačí zaškrtnout volbu **Zahrnout testovací (beta) verze při kontrole aktualizací**.
 
 Aplikace automaticky jednou denně (ve 14:00 lokálního času zařízení) i kdykoliv na vyžádání na kartě *O aplikaci* kontroluje nová vydání přímo na GitHubu. Pokud používáte stabilní kanál, dostáváte jen ověřené verze; zapnutím beta kanálu uvidíte i předběžná (pre-release) vydání.
 
-### 5. Šest jazyků a 100% soukromí bez instalace
+### 6. Šest jazyků a 100% soukromí bez instalace
 
 * **6 jazyků s automatickou detekcí:** Čeština, Deutsch, English, Español, Polski a Slovenčina.
 * **Jediný `.exe` soubor:** Žádný instalátor, žádné služby na pozadí. Stačí spustit `LibreBar11.exe` a volitelně si zapnout spouštění po startu Windows 11.
-* **Vaše data zůstávají jen u vás:** Aplikace nemá žádné vlastní servery ani telemetrii. Heslo k účtu LibreLinkUp je na vašem disku šifrováno a komunikace probíhá výhradně přímo mezi vaším počítačem a oficiálními servery LibreLinkUp.
+* **Vaše data zůstávají jen u vás:** Aplikace nemá žádné vlastní servery ani telemetrii. Přihlašovací údaje k účtům LibreLinkUp a Dexcom Share jsou na vašem disku šifrovány a komunikace probíhá výhradně přímo mezi vaším počítačem a oficiálními servery příslušné služby.
 
-### 6. Co se chystá dál (Roadmap)
+### 7. Co se chystá dál (Roadmap)
 
 * Dlouhodobé dolaďování stability, rychlosti a nových drobností podle zpětné vazby komunity.
 * Spousta dalších funkcí a vylepšení, ale o tom potom :)
@@ -80,11 +89,13 @@ Aplikace automaticky jednou denně (ve 14:00 lokálního času zařízení) i kd
 
 Nejnovější verzi si vždy stáhnete přímo na stránce **[Releases na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases)**.
 
-1. **Připravte si účet sledujícího (Follower):** LibreBar11 čte data přes **LibreLinkUp**. Proto si ji prosím nainstalujte.
-2. **Zprovoznění aplikace LibreLinkUp:** V mobilní aplikaci FreeStyle LibreLink (v té aplikaci, kterou skenujete senzor) pošlete e-mailovou pozvánku na svůj jiný (sekundární) e-mail (Menu → *Propojené aplikace* → *LibreLinkUp*) a pozvánku potvrďte v e-mailu a mobilní aplikaci LibreLinkUp. *(Použití jiné e-mailové adresy, než která je použita pro registraci účtu LibreLink, je přímé doporučení poskytovatelů aplikace. Provázání se shodnou e-mailovou adresou v obou aplikacích při vývoji LibreBar11 netestováno.)*
+1. **Připravte si účet pro čtení dat:** LibreBar11 čte data přes **LibreLinkUp** nebo **Dexcom Share**.
+2. **Zprovoznění zdroje dat:**
+   * **LibreLinkUp:** V mobilní aplikaci FreeStyle LibreLink pošlete e-mailovou pozvánku na jiný (sekundární) e-mail (Menu → *Propojené aplikace* → *LibreLinkUp*) a pozvánku potvrďte v e-mailu i v aplikaci LibreLinkUp. *(Použití jiné e-mailové adresy než pro hlavní účet je doporučení poskytovatele; shodný e-mail nebyl při vývoji LibreBar11 testován.)*
+   * **Dexcom Share:** Ověřte, že máte aktivní sdílení v aplikaci Dexcom a funkční účet/region pro Dexcom Share.
 3. **Stáhněte `LibreBar11.exe`:** Na stránce **[Releases](https://github.com/frydrychjiri/LibreBar11/releases)** rozklikněte poslední vydání, stáhněte soubor `LibreBar11.exe` (nebo ZIP s ním) a uložte ho na libovolné místo v počítači.
 4. **Spusťte aplikaci:** Při prvním spuštění se může objevit modré okno **Windows SmartScreen** (*Systém Windows ochrannil váš počítač*). Je to běžné u nezávislých open-source aplikací bez komerčního podpisového certifikátu — klikněte na **Další informace** a poté na **Přesto spustit**.
-5. **Projděte krátkým průvodcem:** Vyberte si jazyk, vzhled lišty, jednotky a přihlaste se účtem sledujícího LibreLinkUp. Během minuty máte glykémii na liště.
+5. **Projděte krátkým průvodcem:** Vyberte si jazyk, vzhled lišty, jednotky a přihlaste se účtem LibreLinkUp nebo Dexcom Share. Během minuty máte glykémii na liště.
 
 ---
 
@@ -117,14 +128,16 @@ Copyright © 2026 Jiří Frydrych
 
 <div align="center">
 
-**🇬🇧 English** &nbsp;|&nbsp; **🇨🇿 [Zpět na českou verzi](#librebar-11)**
+**🇬🇧 English** &nbsp;|&nbsp; **🇨🇿 [Zpět na českou verzi](#czech-version)**
 
 </div>
+
+<a id="czech-version"></a>
 
 <h1 align="center">LibreBar11</h1>
 
 <p align="center">
-  A lightweight, portable Windows 11 taskbar glucose widget connected to LibreLinkUp.
+  A lightweight, portable Windows 11 taskbar glucose widget connected to LibreLinkUp and Dexcom Share.
 </p>
 
 ---
@@ -157,26 +170,35 @@ I wanted my current glucose reading and trend arrow sitting quietly in plain sig
 * **Target Range Separate from Alarms:** Keep your healthy target band (e.g., `3.9–10.0 mmol/l`) independent from the stricter low/high limits that trigger active visual alerts.
 * **Sensor Age & Serial Number:** The footer of the *Data* tab shows the latest sync time (`HH:mm`) on the left and active sensor day plus serial number on the right.
 
-### 3. Smart Visual Alarms & 2 Snooze Modes
+### 3. Smart Visual & Predictive Alarms + 2 Snooze Modes
 
 Whenever glucose crosses your low or high alarm limits, the taskbar widget gently flashes so you notice without noisy interruptions. Clicking it gives you **two thoughtful snooze options**:
 
 1. **Timed Snooze (*X* minutes):** Do you expect your glucose level to return to normal on its own after a correction, but want to double-check it later? Set a custom snooze duration—if your glucose level is still outside the target range once the time is up, the widget will alert you again.
 2. **Smart Snooze Until Back in Target Range:** Already treated the low or high and don't want repeated flashing while waiting for numbers to settle? Snooze until glucose returns inside your target range, and the alarm arms itself again automatically.
 
-### 4. Beta / Insider Channel for Early Features
+* **Predictive Alarms:** In addition to standard threshold alerts, LibreBar11 can warn you ahead of time when your current reading and trend indicate an approaching low or high—giving you more time to act before glucose actually crosses your limit.
+
+### 4. Multiple Accounts & Followed Profiles
+
+Built for parents, caregivers, and anyone keeping an eye on more than one person:
+
+* **Multiple Accounts Simultaneously:** Connect multiple accounts at the same time—including any mix of **LibreLinkUp** and **Dexcom Share**—and switch smoothly between them whenever you need.
+* **Multiple Followed Profiles in LibreLinkUp:** If a single LibreLinkUp account follows more than one person (such as multiple children or family members), LibreBar11 detects all available profiles and lets you switch between them cleanly without signing out and back in.
+
+### 5. Beta / Insider Channel for Early Features
 
 Want to try upcoming improvements before general release? Just tick **Include pre-release (beta) versions when checking for updates** under **General, Theme & Language**.
 
 LibreBar11 checks GitHub Releases silently once a day at 14:00 local time (and manually anytime from the *About* tab). Stable users only see tested stable releases, while opt-in beta testers get pre-releases right away.
 
-### 5. Six Languages & 100% Local Privacy
+### 6. Six Languages & 100% Local Privacy
 
 * **6 Languages + Auto-Detection:** Čeština, Deutsch, English, Español, Polski, and Slovenčina.
 * **Single Portable `.exe`:** Zero installer, zero background bloat. Just run portable `LibreBar11.exe` from any folder and optionally toggle automatic startup with Windows 11.
-* **Your Health Data Stays Yours:** No telemetry, no analytics, and no middleman servers. Your LibreLinkUp password is encrypted locally on your PC, and the app communicates exclusively with official LibreLinkUp servers.
+* **Your Health Data Stays Yours:** No telemetry, no analytics, and no middleman servers. Credentials for LibreLinkUp and Dexcom Share are encrypted locally on your PC, and the app communicates exclusively with the official servers of the selected service.
 
-### 6. Planned Improvements (Roadmap)
+### 7. Planned Improvements (Roadmap)
 
 * Ongoing polish, reliability improvements, and community-driven refinements.
 * More great features :)
@@ -187,11 +209,13 @@ LibreBar11 checks GitHub Releases silently once a day at 14:00 local time (and m
 
 Grab the latest build directly from the **[GitHub Releases page](https://github.com/frydrychjiri/LibreBar11/releases)**.
 
-1. **Prepare a Follower Account:** LibreBar11 reads data via **LibreLinkUp**. Please install this application.
-2. **Setting up LibreLinkUp:** In the FreeStyle LibreLink mobile app (the app you use to scan your sensor), send an email invitation to a different (secondary) email address (Menu → *Connected Apps* → *LibreLinkUp*). Then, confirm the invitation via the email received and within the LibreLinkUp mobile app. *(The apps developers specifically recommend using an email address different from the one used for your main LibreLink account. Using the same email address for both applications has not been tested during LibreBar11 development.)*
+1. **Prepare a Data Account:** LibreBar11 reads data via **LibreLinkUp** or **Dexcom Share**.
+2. **Setting Up Your Source:**
+   * **LibreLinkUp:** In the FreeStyle LibreLink mobile app, send an email invitation to a different (secondary) email address (Menu → *Connected Apps* → *LibreLinkUp*) and confirm it in both the email and the LibreLinkUp app. *(Using a separate email address is recommended by the provider; using the same email address has not been tested during LibreBar11 development.)*
+   * **Dexcom Share:** Make sure sharing is enabled in the Dexcom app and verify your Dexcom Share credentials and region.
 3. **Download `LibreBar11.exe`:** Open **[Releases](https://github.com/frydrychjiri/LibreBar11/releases)**, download `LibreBar11.exe` (or the release ZIP), and place it in any folder you like on your computer.
 4. **Launch & SmartScreen Note:** On first launch, Windows may show a **Windows SmartScreen** prompt (*Windows protected your PC*). That happens because independent open-source builds aren't signed with a paid commercial certificate — click **More info** and then **Run anyway**.
-5. **Follow the quick setup guide:** Select your preferred language, the appearance of the bar, and your units of measurement, then log in using your LibreLinkUp follower account. Within a minute, your blood glucose level will appear on the bar.
+5. **Follow the quick setup guide:** Select your preferred language, the appearance of the bar, and your units of measurement, then sign in with your LibreLinkUp or Dexcom Share account. Within a minute, your blood glucose level will appear on the bar.
 
 ---
 
