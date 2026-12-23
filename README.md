@@ -128,7 +128,7 @@ Copyright © 2026 Jiří Frydrych
 
 <div align="center">
 
-**🇬🇧 English** &nbsp;|&nbsp; **🇨🇿 [Zpět na českou verzi](#czech-version)**
+**🇬🇧 English** &nbsp;|&nbsp; **🇨🇿 [Zpět na českou verzi](#librebar11)**
 
 </div>
 
