@@ -87,12 +87,15 @@ Aplikace automaticky jednou denně (ve 14:00 lokálního času zařízení) i kd
 
 ## Stažení aplikace a návod ke spuštění
 
-Nejnovější verzi si vždy stáhnete přímo na stránce **[Releases na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases)**.
+> **Rychlé odkazy:** [Releases na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases) · [Postup instalace](#instalace) · [Web projektu](https://librebar11.fun/) · [Facebook skupina](https://www.facebook.com/groups/librebar11) · [Právní upozornění](#právní-a-zdravotní-upozornění)
 
-1. **Připravte si účet pro čtení dat:** LibreBar11 čte data přes **LibreLinkUp** nebo **Dexcom Share**.
+Nejnovější verzi si vždy stáhnete přímo na stránce **[Releases na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases)** (pro testovací `-beta` sestavení je potřeba zapnout beta kanál v nastavení).
+
+1. **Připravte si účet pro čtení dat:** LibreBar11 čte data přes **LibreLinkUp** nebo **Dexcom Share**. *(Obecně doporučujeme použít samostatný/sekundární e-mail nebo účet odlišný od hlavního účtu senzoru — u obou služeb jde o doporučení z praxe a použití shodného e-mailu nebylo při vývoji LibreBar11 testováno.)*
 2. **Zprovoznění zdroje dat:**
-   * **LibreLinkUp:** V mobilní aplikaci FreeStyle LibreLink pošlete e-mailovou pozvánku na jiný (sekundární) e-mail (Menu → *Propojené aplikace* → *LibreLinkUp*) a pozvánku potvrďte v e-mailu i v aplikaci LibreLinkUp. *(Použití jiné e-mailové adresy než pro hlavní účet je doporučení poskytovatele; shodný e-mail nebyl při vývoji LibreBar11 testován.)*
-   * **Dexcom Share:** Ověřte, že máte aktivní sdílení v aplikaci Dexcom a funkční účet/region pro Dexcom Share.
+   * **LibreLinkUp:** V mobilní aplikaci FreeStyle LibreLink pošlete pozvánku na sekundární e-mail (Menu → *Propojené aplikace* → *LibreLinkUp*) a potvrďte ji. Samotný widget pak ke čtení nepotřebuje běžet v „Follow“ režimu na telefonu, pokud už máte sdílení aktivní.
+   * **Dexcom Share:** V aplikaci Dexcom je nutné mít aktivní sdílení alespoň s jedním příjemcem, aby se data odesílala na server; mobilní aplikaci **Dexcom Follow** ale pro LibreBar11 nepotřebujete. Ověřte také správný region účtu.
+<a id="instalace"></a>
 3. **Stáhněte `LibreBar11.exe`:** Na stránce **[Releases](https://github.com/frydrychjiri/LibreBar11/releases)** rozklikněte poslední vydání, stáhněte soubor `LibreBar11.exe` (nebo ZIP s ním) a uložte ho na libovolné místo v počítači.
 4. **Spusťte aplikaci:** Při prvním spuštění se může objevit modré okno **Windows SmartScreen** (*Systém Windows ochrannil váš počítač*). Je to běžné u nezávislých open-source aplikací bez komerčního podpisového certifikátu — klikněte na **Další informace** a poté na **Přesto spustit**.
 5. **Projděte krátkým průvodcem:** Vyberte si jazyk, vzhled lišty, jednotky a přihlaste se účtem LibreLinkUp nebo Dexcom Share. Během minuty máte glykémii na liště.
@@ -207,12 +210,15 @@ LibreBar11 checks GitHub Releases silently once a day at 14:00 local time (and m
 
 ## Download & Quick Start
 
-Grab the latest build directly from the **[GitHub Releases page](https://github.com/frydrychjiri/LibreBar11/releases)**.
+> **Quick links:** [GitHub Releases](https://github.com/frydrychjiri/LibreBar11/releases) · [Installation steps](#installation) · [Project website](https://librebar11.fun/) · [Facebook group](https://www.facebook.com/groups/librebar11) · [Legal & medical disclaimer](#legal--medical-disclaimer)
 
-1. **Prepare a Data Account:** LibreBar11 reads data via **LibreLinkUp** or **Dexcom Share**.
+Grab the latest build directly from the **[GitHub Releases page](https://github.com/frydrychjiri/LibreBar11/releases)** (enable the beta channel in settings for `-beta` builds).
+
+1. **Prepare a Data Account:** LibreBar11 reads data via **LibreLinkUp** or **Dexcom Share**. *(As a general rule, using a separate/secondary email or account distinct from the primary sensor account is recommended; using the same email address has not been tested during LibreBar11 development.)*
 2. **Setting Up Your Source:**
-   * **LibreLinkUp:** In the FreeStyle LibreLink mobile app, send an email invitation to a different (secondary) email address (Menu → *Connected Apps* → *LibreLinkUp*) and confirm it in both the email and the LibreLinkUp app. *(Using a separate email address is recommended by the provider; using the same email address has not been tested during LibreBar11 development.)*
-   * **Dexcom Share:** Make sure sharing is enabled in the Dexcom app and verify your Dexcom Share credentials and region.
+   * **LibreLinkUp:** In the FreeStyle LibreLink mobile app, send an invitation to a secondary email address (Menu → *Connected Apps* → *LibreLinkUp*) and confirm it.
+   * **Dexcom Share:** Sharing must be enabled with at least one follower in the Dexcom app so readings are uploaded to the server, but you do **not** need the **Dexcom Follow** app to use LibreBar11. Make sure your account region is set properly.
+<a id="installation"></a>
 3. **Download `LibreBar11.exe`:** Open **[Releases](https://github.com/frydrychjiri/LibreBar11/releases)**, download `LibreBar11.exe` (or the release ZIP), and place it in any folder you like on your computer.
 4. **Launch & SmartScreen Note:** On first launch, Windows may show a **Windows SmartScreen** prompt (*Windows protected your PC*). That happens because independent open-source builds aren't signed with a paid commercial certificate — click **More info** and then **Run anyway**.
 5. **Follow the quick setup guide:** Select your preferred language, the appearance of the bar, and your units of measurement, then sign in with your LibreLinkUp or Dexcom Share account. Within a minute, your blood glucose level will appear on the bar.
