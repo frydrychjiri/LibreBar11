@@ -15,7 +15,7 @@
 </p>
 
 
-> **Rychlé odkazy:** [Releases na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases) · [Postup instalace](#stažení-aplikace-a-návod-ke-spuštění) · [Web projektu](https://librebar11.fun/) · [Facebooková skupina komunity uživatelů](https://www.facebook.com/groups/librebar11) · [Právní a zdravotní upozornění](#právní-a-zdravotní-upozornění)
+> **Rychlé odkazy:** [Releases na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases) · [Postup instalace](#stažení-aplikace-a-návod-ke-spuštění) · [Web projektu](https://librebar11.fun/) · [Facebooková skupina pro uživatele](https://www.facebook.com/groups/librebar11) · [Právní a zdravotní upozornění](#právní-a-zdravotní-upozornění)
 
 
 ---
