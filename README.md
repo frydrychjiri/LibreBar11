@@ -36,7 +36,7 @@ Cílem bylo mít aktuální hodnotu a trendovou šipku nenápadně přímo na o�
 
 * **Standardní i kompaktní zobrazení:** Vyberte si klasický widget nebo kompaktní variantu na liště Windows 11. Při používání více monitorů je widget vždy na hlavní obrazovce.
 * **Kde se vám to hodí:** Widget se může zobrazovat vlevo na hlavní liště, jako dynamická ikona v oznamovací oblasti u hodin (System Tray), nebo na obou místech současně.
-* **Přirozený vzhled Windows 11 i OLED režim:** Automaticky respektuje tmavý i světlý režim systému (případně si vyberete napevno), při hře nebo videu přes celou obrazovku se sám skryje a nikdy nepřekáží. Nechybí ani ručně volitelný režim **OLED černý** s čistě černým pozadím bez stínů a průhledným widgetem na liště a samostatná ochrana proti vypálení displeje, která widget každé 4 minuty nepozorovaně posouvá o pár pixelů (funguje nezávisle na zvoleném motivu).
+* **Přirozený vzhled Windows 11 i OLED režim:** Automaticky respektuje tmavý i světlý režim systému (případně si vyberete napevno), při hře nebo videu přes celou obrazovku se sám skryje a nikdy nepřekáží. Nechybí ani ručně volitelný režim **OLED** s čistě černým pozadím bez stínů a průhledným widgetem na liště a samostatná ochrana proti vypálení displeje, která widget každé 4 minuty nepozorovaně posouvá o pár pixelů (funguje nezávisle na zvoleném motivu).
 * **Bezpečné rozpoznání výpadku:** Pokud jsou data ze senzoru starší než vámi nastavený limit (výchozí doba je 10 min), údaj čitelně zešedne, abyste se nikdy nespoléhali na zastaralé číslo. Podporuje **`mmol/l`** i **`mg/dl`**.
 
 ### 2. Interaktivní 1–24h graf, cílové rozmezí a TIR
@@ -160,7 +160,7 @@ I wanted my current glucose reading and trend arrow sitting quietly in plain sig
 
 * **Standard & Compact Modes:** Choose between a classic widget or a compact version on the Windows 11 taskbar. When using multiple monitors, the widget always appears on the main screen.
 * **Flexible Placement:** The widget can appear on the left side of the main taskbar, as a dynamic icon in the system tray (near the clock), or in both locations simultaneously.
-* **Native Windows 11 Look & OLED Mode:** Automatically follows Windows Dark & Light themes (or locks to your preferred mode) and hides itself automatically during fullscreen games or videos. Also includes a manually selectable **OLED Black** theme with pure black backgrounds, no shadows, and a transparent taskbar pill, plus independent OLED burn-in protection that subtly shifts the widget by a few pixels every 4 minutes (works regardless of the selected theme).
+* **Native Windows 11 Look & OLED Mode:** Automatically follows Windows Dark & Light themes (or locks to your preferred mode) and hides itself automatically during fullscreen games or videos. Also includes a manually selectable **OLED** theme with pure black backgrounds, no shadows, and a transparent taskbar pill, plus independent OLED burn-in protection that subtly shifts the widget by a few pixels every 4 minutes (works regardless of the selected theme).
 * **Clear Stale-Data Protection:** If sensor data becomes older than your chosen threshold (default is 10 minutes), the reading turns grey, ensuring you never rely on outdated information. Supports both **`mmol/l`** and **`mg/dl`**.
 
 ### 2. Configurable 1–24h Chart, Custom Target Range & TIR

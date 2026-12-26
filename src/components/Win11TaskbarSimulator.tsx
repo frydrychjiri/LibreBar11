@@ -5164,24 +5164,55 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                             ) : settingsHelpTopic === 'generalUpdates' ? (
                               <>
                                 <div
-                                  className={`rounded-lg border p-3 space-y-1 ${
-                                    isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                  className={`rounded-lg border p-3 space-y-1.5 ${
+                                    isOledTheme
+                                      ? 'bg-black border-[#1F1F1F]'
+                                      : isDarkTaskbar
+                                        ? 'bg-[#1E232D] border-white/10'
+                                        : 'bg-white border-slate-200'
                                   }`}
                                 >
-                                  <div className={`${fs.control} font-semibold`}>{s.helpBetaLead.replace(/:\s*$/, '')}</div>
-                                  <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
-                                    {s.helpBetaBody}
-                                  </div>
+                                  <div className={`${fs.control} font-semibold`}>{s.helpGenAppearanceLead}</div>
+                                  <ul className={`${fs.body} leading-relaxed space-y-1 ${isOledTheme ? 'text-[#D4D4D4]' : isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                    <li className="flex gap-1.5"><span className="text-[#4782B5] font-bold shrink-0">•</span><span>{s.helpGenThemeAutoDarkLight}</span></li>
+                                    <li className="flex gap-1.5"><span className="text-[#4782B5] font-bold shrink-0">•</span><span>{s.helpGenThemeOled}</span></li>
+                                    <li className="flex gap-1.5"><span className="text-[#4782B5] font-bold shrink-0">•</span><span>{s.helpGenFontSize}</span></li>
+                                    <li className="flex gap-1.5"><span className="text-[#4782B5] font-bold shrink-0">•</span><span>{s.helpGenSeasonal}</span></li>
+                                  </ul>
                                 </div>
                                 <div
-                                  className={`rounded-lg border p-3 space-y-1 ${
-                                    isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                  className={`rounded-lg border p-3 space-y-1.5 ${
+                                    isOledTheme
+                                      ? 'bg-black border-[#1F1F1F]'
+                                      : isDarkTaskbar
+                                        ? 'bg-[#1E232D] border-white/10'
+                                        : 'bg-white border-slate-200'
                                   }`}
                                 >
-                                  <div className={`${fs.control} font-semibold`}>{s.helpUpdatesLead.replace(/:\s*$/, '')}</div>
-                                  <div className={`${fs.body} leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
-                                    {s.helpUpdatesBody}
-                                  </div>
+                                  <div className={`${fs.control} font-semibold`}>{s.helpGenAppLead}</div>
+                                  <ul className={`${fs.body} leading-relaxed space-y-1 ${isOledTheme ? 'text-[#D4D4D4]' : isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                    <li className="flex gap-1.5"><span className="text-[#4782B5] font-bold shrink-0">•</span><span>{s.helpGenLanguage}</span></li>
+                                    <li className="flex gap-1.5"><span className="text-[#4782B5] font-bold shrink-0">•</span><span>{s.helpGenSensorDuration}</span></li>
+                                    <li className="flex gap-1.5"><span className="text-[#4782B5] font-bold shrink-0">•</span><span>{s.helpGenAutoStart}</span></li>
+                                    <li className="flex gap-1.5"><span className="text-[#4782B5] font-bold shrink-0">•</span><span>{s.helpGenCloseOnlyX}</span></li>
+                                    <li className="flex gap-1.5"><span className="text-[#4782B5] font-bold shrink-0">•</span><span>{s.helpGenOledShift}</span></li>
+                                  </ul>
+                                </div>
+                                <div
+                                  className={`rounded-lg border p-3 space-y-1.5 ${
+                                    isOledTheme
+                                      ? 'bg-black border-[#1F1F1F]'
+                                      : isDarkTaskbar
+                                        ? 'bg-[#1E232D] border-white/10'
+                                        : 'bg-white border-slate-200'
+                                  }`}
+                                >
+                                  <div className={`${fs.control} font-semibold`}>{s.helpGenUpdatesLead}</div>
+                                  <ul className={`${fs.body} leading-relaxed space-y-1 ${isOledTheme ? 'text-[#D4D4D4]' : isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                    <li className="flex gap-1.5"><span className="text-[#4782B5] font-bold shrink-0">•</span><span>{`${s.helpBetaLead.replace(/:\s*$/, '')}: ${s.helpBetaBody}`}</span></li>
+                                    <li className="flex gap-1.5"><span className="text-[#4782B5] font-bold shrink-0">•</span><span>{`${s.helpUpdatesLead.replace(/:\s*$/, '')}: ${s.helpUpdatesBody}`}</span></li>
+                                    <li className="flex gap-1.5"><span className="text-[#4782B5] font-bold shrink-0">•</span><span>{s.helpGenWhatsNew}</span></li>
+                                  </ul>
                                 </div>
                               </>
                             ) : settingsHelpTopic === 'widgetProps' ? (

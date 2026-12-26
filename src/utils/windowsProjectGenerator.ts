@@ -5462,6 +5462,8 @@ namespace LibreBar11.Views
         private static readonly Brush OledPredictiveAccent = Freeze(Color.FromRgb(74, 143, 231));
         private static readonly Brush OledInvertBorder = Freeze(Color.FromRgb(212, 212, 212));
         private static readonly Brush OledInvertDarkText = Freeze(Color.FromRgb(0, 0, 0));
+        // Non-zero alpha (1/255) keeps Win32 layered-window hit-testing active while remaining invisible on OLED displays.
+        private static readonly Brush OledHitTestBg = Freeze(Color.FromArgb(1, 0, 0, 0));
         private static readonly Brush TransparentBrush = Freeze(Colors.Transparent);
 
         private static readonly Brush InvertDarkText = Freeze(Color.FromRgb(15, 23, 42));
@@ -5873,7 +5875,7 @@ namespace LibreBar11.Views
             if (isStale)
             {
                 Brush staleGray = isOled ? OledStaleGray : (darkTheme ? StaleDarkGray : StaleLightGray);
-                PillBorder.Background = isOled ? TransparentBrush : (darkTheme ? DarkPillBg : LightPillBg);
+                PillBorder.Background = isOled ? OledHitTestBg : (darkTheme ? DarkPillBg : LightPillBg);
                 PillBorder.BorderBrush = isOled ? TransparentBrush : (darkTheme ? DarkPillBorder : LightPillBorder);
                 StatusDot.Fill = staleGray;
                 ProfileNameText.Foreground = staleGray;
@@ -5889,7 +5891,7 @@ namespace LibreBar11.Views
             {
                 if (isOled)
                 {
-                    PillBorder.Background = TransparentBrush;
+                    PillBorder.Background = OledHitTestBg;
                     PillBorder.BorderBrush = OledPredictiveAccent;
                     StatusDot.Fill = OledPredictiveAccent;
                     ProfileNameText.Foreground = OledMutedFg;
@@ -5919,7 +5921,7 @@ namespace LibreBar11.Views
 
             if (isOled)
             {
-                PillBorder.Background = TransparentBrush;
+                PillBorder.Background = OledHitTestBg;
                 PillBorder.BorderBrush = showAlarmBorder ? statusBrush : TransparentBrush;
                 ProfileNameText.Foreground = OledMutedFg;
                 ValueText.Foreground = OledValueFg;
@@ -7808,7 +7810,7 @@ namespace LibreBar11.Views
                                         <ComboBoxItem Content="Automaticky"/>
                                         <ComboBoxItem Content="Tmavý"/>
                                         <ComboBoxItem Content="Světlý"/>
-                                        <ComboBoxItem Content="OLED černý"/>
+                                        <ComboBoxItem Content="OLED"/>
                                     </ComboBox>
                                 </StackPanel>
                             </Grid>
@@ -8084,7 +8086,7 @@ namespace LibreBar11.Views
                                             <ComboBoxItem Content="Automaticky"/>
                                             <ComboBoxItem Content="Tmavý"/>
                                             <ComboBoxItem Content="Světlý"/>
-                                            <ComboBoxItem Content="OLED černý"/>
+                                            <ComboBoxItem Content="OLED"/>
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
@@ -14728,8 +14730,24 @@ namespace LibreBar11.Views
             else if (topic == SettingsHelpTopic.GeneralUpdates)
             {
                 titleBlock.Text = L.T("HelpGeneralUpdatesTitle");
-                bodyHost.Children.Add(MakeInfoCard(L.T("HelpBetaLead").TrimEnd(':', ' '), L.T("HelpBetaBody")));
-                bodyHost.Children.Add(MakeInfoCard(L.T("HelpUpdatesLead").TrimEnd(':', ' '), L.T("HelpUpdatesBody")));
+                bodyHost.Children.Add(MakeBulletCard(
+                    L.T("HelpGenAppearanceLead"),
+                    L.T("HelpGenThemeAutoDarkLight"),
+                    L.T("HelpGenThemeOled"),
+                    L.T("HelpGenFontSize"),
+                    L.T("HelpGenSeasonal")));
+                bodyHost.Children.Add(MakeBulletCard(
+                    L.T("HelpGenAppLead"),
+                    L.T("HelpGenLanguage"),
+                    L.T("HelpGenSensorDuration"),
+                    L.T("HelpGenAutoStart"),
+                    L.T("HelpGenCloseOnlyX"),
+                    L.T("HelpGenOledShift")));
+                bodyHost.Children.Add(MakeBulletCard(
+                    L.T("HelpGenUpdatesLead"),
+                    L.T("HelpBetaLead").TrimEnd(':', ' ') + ": " + L.T("HelpBetaBody"),
+                    L.T("HelpUpdatesLead").TrimEnd(':', ' ') + ": " + L.T("HelpUpdatesBody"),
+                    L.T("HelpGenWhatsNew")));
             }
         }
 
