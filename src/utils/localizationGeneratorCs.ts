@@ -88,6 +88,8 @@ namespace LibreBar11.Services
 
         private static readonly (string Version, string LocalizationKey)[] WhatsNewVersionIndex =
         {
+            ("1.4.1", "WhatsNew_1_4_1"),
+            ("1.4.0", "WhatsNew_1_4_0"),
             ("1.3.33", "WhatsNew_1_3_33"),
             ("1.3.32", "WhatsNew_1_3_32"),
             ("1.3.31", "WhatsNew_1_3_31"),
@@ -174,7 +176,49 @@ namespace LibreBar11.Services
             return aPat.CompareTo(bPat);
         }
 
-        public static List<WhatsNewVersionEntry> GetWhatsNewEntriesSince(string? lastSeenVersion, string currentVersion)
+        public static bool IsPrereleaseVersion(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            string s = raw.Trim();
+            if (s.StartsWith("v", StringComparison.OrdinalIgnoreCase))
+                s = s.Substring(1).Trim();
+            int plusIdx = s.IndexOf('+');
+            if (plusIdx >= 0) s = s.Substring(0, plusIdx);
+            return s.IndexOf('-') >= 0;
+        }
+
+        public static bool IsBetaToStableSameBase(string? lastSeenFullVersion, string currentVersion)
+        {
+            if (string.IsNullOrWhiteSpace(lastSeenFullVersion) || string.IsNullOrWhiteSpace(currentVersion))
+                return false;
+            return IsPrereleaseVersion(lastSeenFullVersion) &&
+                   !IsPrereleaseVersion(currentVersion) &&
+                   TryParseBaseVersion(lastSeenFullVersion, out _, out _, out _) &&
+                   TryParseBaseVersion(currentVersion, out _, out _, out _) &&
+                   CompareBaseVersion(currentVersion, lastSeenFullVersion) == 0;
+        }
+
+        public static bool ShouldShowWhatsNew(string? lastSeenBaseVersion, string? lastSeenFullVersion, string currentVersion)
+        {
+            bool hasNewerBase = !string.IsNullOrWhiteSpace(lastSeenBaseVersion) &&
+                                TryParseBaseVersion(lastSeenBaseVersion, out _, out _, out _) &&
+                                CompareBaseVersion(currentVersion, lastSeenBaseVersion) > 0;
+            bool isBetaToStable = IsBetaToStableSameBase(lastSeenFullVersion, currentVersion);
+            if (!hasNewerBase && !isBetaToStable)
+                return false;
+
+            string effectiveSince = !string.IsNullOrWhiteSpace(lastSeenBaseVersion) &&
+                                    TryParseBaseVersion(lastSeenBaseVersion, out _, out _, out _)
+                ? lastSeenBaseVersion
+                : (lastSeenFullVersion ?? string.Empty);
+
+            return GetWhatsNewEntriesSince(effectiveSince, currentVersion, isBetaToStable).Count > 0;
+        }
+
+        public static List<WhatsNewVersionEntry> GetWhatsNewEntriesSince(
+            string? lastSeenVersion,
+            string currentVersion,
+            bool includeCurrentOnBetaToStable = false)
         {
             var result = new List<WhatsNewVersionEntry>();
             if (!TryParseBaseVersion(lastSeenVersion, out _, out _, out _))
@@ -184,7 +228,11 @@ namespace LibreBar11.Services
 
             foreach (var (ver, key) in WhatsNewVersionIndex)
             {
-                if (CompareBaseVersion(ver, lastSeenVersion) > 0 && CompareBaseVersion(ver, currentVersion) <= 0)
+                int cmpSince = CompareBaseVersion(ver, lastSeenVersion);
+                int cmpCurrent = CompareBaseVersion(ver, currentVersion);
+                bool matchesRange = (cmpSince > 0 && cmpCurrent <= 0) ||
+                                    (includeCurrentOnBetaToStable && cmpSince == 0 && cmpCurrent == 0);
+                if (matchesRange)
                 {
                     string raw = T(key);
                     var bullets = new List<string>();
@@ -663,6 +711,7 @@ namespace LibreBar11.Services
                 ["ThemeAuto"] = "Automaticky",
                 ["ThemeDark"] = "Tmavý",
                 ["ThemeLight"] = "Světlý",
+                ["ThemeOled"] = "OLED černý",
                 ["ChkShowNameHeader"] = "Zobrazovat jméno v horním panelu",
                 ["ChkAutoStart"] = "Spouštět automaticky po startu Windows 11",
                 ["BtnSave"] = "Uložit",
@@ -733,6 +782,8 @@ namespace LibreBar11.Services
                 ["ChkCloseWindowOnlyWithXTip"] = "Pokud je zapnuto, hlavní okno se při kliknutí mimo něj nezavře, ale zůstane na pozadí, dokud nekliknete na křížek.",
                 ["ChkEnableSeasonalThemes"] = "Sezónní motivy aplikace",
                 ["ChkEnableSeasonalThemesTip"] = "Zobrazuje např. jemné sváteční dekorace v grafu a výstražných bannerech během vybraných dní v roce.",
+                ["ChkOledPixelShift"] = "Ochrana OLED displeje (posun widgetu)",
+                ["ChkOledPixelShiftTip"] = "Každé 4 minuty nepatrně posune widget na hlavním panelu v mřížce 3×3 (-2 / 0 / +2 px), aby se snížilo riziko vypálení OLED obrazovky. Funguje u všech motivů.",
                 ["BtnDiscardChanges"] = "Zahodit změny",
                 ["ExitConfirmTitle"] = "Ukončit LibreBar11?",
                 ["ExitConfirmBody"] = "Aplikace přestane zobrazovat glykémii na hlavní liště i v oznamovací oblasti. Opravdu ji chcete ukončit?",
@@ -747,6 +798,8 @@ namespace LibreBar11.Services
                 ["BtnSignIn"] = "Přihlásit se",
                 ["BtnLaunchWizard"] = "Spustit průvodce prvním spuštěním",
                 ["WhatsNew_1_3_24"] = "• Opětovné přihlášení bez restartu: po odhlášení se v Nastavení zobrazí přímý přihlašovací formulář i tlačítko pro ruční spuštění průvodce prvním spuštěním. Karta Data se po odhlášení čistě vyprázdní a widget zůstane neaktivní se dvěma pomlčkami (--); po přihlášení se vše ihned obnoví bez restartu aplikace.\\n• Bezpečné kopírování přihlašovacích údajů: pokud je kurzor v poli e-mail nebo heslo, hlavní okno se při přepnutí do správce hesel ani při Alt+Tab samo nezavře.\\n• Srozumitelnější texty a rozložení tlačítek u alarmů: popisky odložení alarmu přesněji popisují opětovné upozornění až po návratu mezi nastavené prahy a u banneru nízkého i vysokého alarmu jsou tlačítka odložení na samostatném řádku pod textem.",
+                ["WhatsNew_1_4_1"] = "• Nový režim OLED černý: čtvrtá volba motivu s pravou černou (#000000), tenkými rámečky bez stínů a poloprůhledných ploch, tlumenějšími texty i stavovými barvami pro nižší únavu očí a úsporu energie na OLED displejích. Widget na hlavním panelu je v tomto režimu plně průhledný bez výplně a bez rámečku.\\n• Ochrana OLED displeje posunem widgetu: nová samostatná volba v Nastavení (ve výchozím nastavení zapnutá) každé 4 minuty nepatrně posune widget na liště v mřížce 3×3 celých bodů obrazovky a funguje s libovolným motivem.",
+                ["WhatsNew_1_4_0"] = "• Spolehlivější obnova dat při výpadku spojení u delších intervalů (3–5 min): aplikace již po opakovaném výpadku správně aktualizuje chybový stav a pokračuje v pokusech o připojení po startu i probuzení.\\n• První stabilní vydání po testovací řadě 1.3.x: sjednocuje plynulou predikci glykémie ihned po startu, spolehlivější zobrazování jmen z LibreLinkUp, ochranu proti zahlcení účtu i souběžnému přihlášení a stabilnější widget bez problikávání při přepínání oken.\\n• Vylepšení pro více účtů a sezónní vzhled: odložení alarmu z kontextového menu ikony u hodin vždy působí na nejdůležitější účet, chyby připojení se přesněji oddělují mezi jednotlivými účty a v Nastavení lze kdykoliv zapnout či vypnout jemné sezónní motivy.",
                 ["WhatsNew_1_3_33"] = "• Jemné sezónní motivy v hlavní obrazovce aplikace: během Vánoc (21. 12. – 30. 12.) přináší graf, přehled novinek i aktualizační panel nenápadné sněžení, jehličnaté dekorace a sváteční detaily ve výstražných bannerech; na Silvestra a Nový rok (31. 12. – 1. 1.) pak jemné stoupající bublinky, zlaté akcenty a číslo nového roku. Widget na hlavním panelu i ikona u hodin zůstávají beze změny.\\n• Výchozí zapnutí s možností kdykoliv vypnout: sezónní motivy jsou ve výchozím nastavení zapnuté a lze je kdykoliv vypnout v Nastavení (sekce Obecné, motiv a jazyk).",
                 ["WhatsNew_1_3_32"] = "• Stabilnější widget na hlavním panelu bez problikávání: běžné přepínání mezi okny a aplikacemi již nevyvolává zbytečné přeskládávání widgetu, který zůstává spolehlivě viditelný nad panelem.\\n• Spolehlivější alarmy a jména při více účtech: odložení alarmu i předpovědi, zešednutí starých dat a výchozí zobrazení jména ve widgetu nyní správně fungují pro všechny připojené osoby současně.\\n• Srozumitelnější chyby, bezpečnější přihlašování a jednotná desetinná tečka: při nedostupnosti serveru se zobrazí čitelný kód chyby, během přihlašování nelze omylem přepnout službu ani spustit krok zpět, sjednoceno je minimum zešednutí pro Dexcom (11 min) a desetinná tečka se používá i v nápovědě k trendovým šipkám.",
                 ["WhatsNew_1_3_31"] = "• Ochrana účtu proti zablokování a překrývání dotazů: přihlašovací, ověřovací a obnovovací akce brání nechtěnému dvojkliku a opakovaným dotazům na pozadí; při chybě přihlášení, vyžadovaném ověření nebo dočasném uzamčení účtu aplikace počká na zásah uživatele a respektuje limity služeb LibreLinkUp (min. 1 min) a Dexcom Share (5 min + 15 s).\\n• Spolehlivější odložení modrého prediktivního varování: tlačítko Odložit v modrém banneru nyní správně utlumí prediktivní upozornění pro aktivní osobu na 30 minut.\\n• Jednotný formát čísel a výchozí doba zešednutí: změna hodnoty (delta) ve widgetu nyní používá desetinnou tečku napříč všemi jazyky a výchozí doba zešednutí dat je sjednocena na 10 minut (LibreLinkUp).",
@@ -831,7 +884,7 @@ namespace LibreBar11.Services
                 ["UpdateBalloonTitle"] = "Dostupná aktualizace LibreBar11",
                 ["UpdateBalloonBody"] = "Nová verze {0} je připravena ke stažení na kartě O aplikaci.",
                 ["StartupInfoTitle"] = "Jak LibreBar11 funguje na hlavním panelu",
-                ["StartupInfoBody"] = "Po dokončení nastavení poběží LibreBar11 nenápadně přímo na hlavním panelu Windows 11 a v oznamovací oblasti u hodin.\\n\\n• Levým kliknutím na widget nebo ikonu u hodin otevřete přehled, graf i nastavení.\\n• Pravým kliknutím zobrazíte rychlou nabídku pro aktualizaci dat, nastavení nebo ukončení.\\n• Při sledování videa nebo hraní přes celou obrazovku se widget automaticky skryje.",
+                ["StartupInfoBody"] = "Po dokončení nastavení poběží LibreBar11 nenápadně přímo na hlavním panelu Windows 11 a v oznamovací oblasti u hodin.\\n\\n• Levým kliknutím na widget nebo ikonu u hodin otevřete přehled, graf i nastavení.\\n• Pravým kliknutím na ikonu u hodin zobrazíte rychlou nabídku pro aktualizaci dat, nastavení nebo ukončení.\\n• Při sledování videa nebo hraní přes celou obrazovku se widget automaticky skryje.",
                 ["StartupInfoContinueBtn"] = "Pokračovat",
                 ["DisclaimerModalTitle"] = "Důležité upozornění před prvním použitím",
                 ["DisclaimerModalBody"] = "LibreBar11 není zdravotnický prostředek a zobrazené hodnoty mohou být zpožděné nebo nedostupné. Nikdy podle nich nedávkujte inzulín – před každým léčebným rozhodnutím vždy ověřte glykémii oficiální aplikací, čtečkou nebo glukometrem. Vaše přihlašovací údaje slouží pouze pro přímé spojení se službami LibreLinkUp a Dexcom Share a nikam se neodesílají.",
@@ -1157,6 +1210,7 @@ namespace LibreBar11.Services
                 ["ThemeAuto"] = "Automaticky",
                 ["ThemeDark"] = "Tmavý",
                 ["ThemeLight"] = "Svetlý",
+                ["ThemeOled"] = "OLED čierny",
                 ["ChkShowNameHeader"] = "Zobrazovať meno v hornom paneli",
                 ["ChkAutoStart"] = "Spúšťať automaticky po štarte Windows 11",
                 ["BtnSave"] = "Uložiť",
@@ -1227,6 +1281,8 @@ namespace LibreBar11.Services
                 ["ChkCloseWindowOnlyWithXTip"] = "Ak je zapnuté, hlavné okno sa pri kliknutí mimo neho nezatvorí, ale zostane na pozadí, kým nekliknete na krížik.",
                 ["ChkEnableSeasonalThemes"] = "Sezónne motívy aplikácie",
                 ["ChkEnableSeasonalThemesTip"] = "Zobrazuje napr. jemné sviatočné dekorácie v grafe a výstražných banneroch počas vybraných dní v roku.",
+                ["ChkOledPixelShift"] = "Ochrana OLED displeja (posun widgetu)",
+                ["ChkOledPixelShiftTip"] = "Každé 4 minúty nepatrne posunie widget na paneli úloh v mriežke 3×3 (-2 / 0 / +2 px), aby sa znížilo riziko vypálenia OLED obrazovky. Funguje pri všetkých motívoch.",
                 ["BtnDiscardChanges"] = "Zahodiť zmeny",
                 ["ExitConfirmTitle"] = "Ukončiť LibreBar11?",
                 ["ExitConfirmBody"] = "Aplikácia prestane zobrazovať glykémiu na hlavnom paneli aj v oznamovacej oblasti. Naozaj ju chcete ukončiť?",
@@ -1241,6 +1297,8 @@ namespace LibreBar11.Services
                 ["BtnSignIn"] = "Prihlásiť sa",
                 ["BtnLaunchWizard"] = "Spustiť sprievodcu prvým spustením",
                 ["WhatsNew_1_3_24"] = "• Opätovné prihlásenie bez reštartu: po odhlásení sa v Nastaveniach zobrazí priamy prihlasovací formulár aj tlačidlo na ručné spustenie sprievodcu prvým spustením. Karta Dáta sa po odhlásení čisto vyprázdni a widget zostane neaktívny s dvoma pomlčkami (--); po prihlásení sa všetko hneď obnoví bez reštartu aplikácie.\\n• Bezpečné kopírovanie prihlasovacích údajov: ak je kurzor v poli e-mail alebo heslo, hlavné okno sa pri prepnutí do správcu hesiel ani pri Alt+Tab samo nezavrie.\\n• Zrozumiteľnejšie texty a rozloženie tlačidiel pri alarmoch: popisky odloženia alarmu presnejšie popisujú opätovné upozornenie až po návrate medzi nastavené prahy a pri banneri nízkeho aj vysokého alarmu sú tlačidlá odloženia na samostatnom riadku pod textom.",
+                ["WhatsNew_1_4_1"] = "• Nový režim OLED čierny: štvrtá voľba motívu s pravou čiernou (#000000), tenkými rámčekmi bez tieňov a polopriehľadných plôch, tlmenejšími textami aj stavovými farbami pre nižšiu únavu očí a úsporu energie na OLED displejoch. Widget na paneli úloh je v tomto režime úplne priehľadný bez výplne a bez rámčeka.\\n• Ochrana OLED displeja posunom widgetu: nová samostatná voľba v Nastaveniach (predvolene zapnutá) každé 4 minúty nepatrne posunie widget na lište v mriežke 3×3 celých bodov obrazovky a funguje s ľubovoľným motívom.",
+                ["WhatsNew_1_4_0"] = "• Spoľahlivejšia obnova dát pri výpadku spojenia pri dlhších intervaloch (3–5 min): aplikácia už po opakovanom výpadku správne aktualizuje chybový stav a pokračuje v pokusoch o pripojenie po štarte aj prebudení.\\n• Prvé stabilné vydanie po testovacej rade 1.3.x: zjednocuje plynulú predikciu glykémie ihneď po štarte, spoľahlivejšie zobrazovanie mien z LibreLinkUp, ochranu proti zahlteniu účtu aj súbežnému prihláseniu a stabilnejší widget bez preblikávania pri prepínaní okien.\\n• Vylepšenia pre viac účtov a sezónny vzhľad: odloženie alarmu z kontextového menu ikony pri hodinách vždy pôsobí na najdôležitejší účet, chyby pripojenia sa presnejšie oddeľujú medzi jednotlivými účtami a v Nastaveniach možno kedykoľvek zapnúť či vypnúť jemné sezónne motívy.",
                 ["WhatsNew_1_3_33"] = "• Jemné sezónne motívy v hlavnej obrazovke aplikácie: počas Vianoc (21. 12. – 30. 12.) prináša graf, prehľad noviniek aj aktualizačný panel nenápadné sneženie, ihličnaté dekorácie a sviatočné detaily vo výstražných banneroch; na Silvestra a Nový rok (31. 12. – 1. 1.) potom jemné stúpajúce bublinky, zlaté akcenty a číslo nového roka. Widget na paneli úloh ani ikona pri hodinách sa nemenia.\\n• Predvolene zapnuté s možnosťou kedykoľvek vypnúť: sezónne motívy sú predvolene zapnuté a možno ich kedykoľvek vypnúť v Nastaveniach (sekcia Všeobecné, motív a jazyk).",
                 ["WhatsNew_1_3_32"] = "• Stabilnejší widget na paneli úloh bez preblikávania: bežné prepínanie medzi oknami a aplikáciami už nevyvoláva zbytočné preskupovanie widgetu, ktorý zostáva spoľahlivo viditeľný nad panelom.\\n• Spoľahlivejšie alarmy a mená pri viacerých účtoch: odloženie alarmu aj predpovede, zošednutie starých dát a predvolené zobrazenie mena vo widgete teraz správne fungujú pre všetky pripojené osoby súčasne.\\n• Zrozumiteľnejšie chyby, bezpečnejšie prihlasovanie a jednotná desatinná bodka: pri nedostupnosti servera sa zobrazí čitateľný kód chyby, počas prihlasovania nemožno omylom prepnúť službu ani sa vrátiť späť, zjednotené je minimum zošednutia pre Dexcom (11 min) a desatinná bodka sa používa aj v pomocníkovi trendových šípok.",
                 ["WhatsNew_1_3_31"] = "• Ochrana účtu pred zablokovaním a prekrývaním dopytov: prihlasovacie, overovacie a obnovovacie akcie bránia nechcenému dvojkliku a opakovaným dopytom na pozadí; pri chybe prihlásenia, vyžadovanom overení alebo dočasnom uzamknutí účtu aplikácia počká na zásah používateľa a rešpektuje limity služieb LibreLinkUp (min. 1 min) a Dexcom Share (5 min + 15 s).\\n• Spoľahlivejšie odloženie modrého prediktívneho varovania: tlačidlo Odložiť v modrom banneri teraz správne stlmí prediktívne upozornenie pre aktívnu osobu na 30 minút.\\n• Jednotný formát čísel a predvolený čas zošednutia: zmena hodnoty (delta) vo widgete teraz používa desatinnú bodku naprieč všetkými jazykmi a predvolený čas zošednutia dát je zjednotený na 10 minút (LibreLinkUp).",
@@ -1325,7 +1383,7 @@ namespace LibreBar11.Services
                 ["UpdateBalloonTitle"] = "Dostupná aktualizácia LibreBar11",
                 ["UpdateBalloonBody"] = "Nová verzia {0} je pripravená na stiahnutie na karte O aplikácii.",
                 ["StartupInfoTitle"] = "Ako LibreBar11 funguje na hlavnom paneli",
-                ["StartupInfoBody"] = "Po dokončení nastavenia bude LibreBar11 bežať nenápadne priamo na hlavnom paneli Windows 11 a v oznamovacej oblasti pri hodinách.\\n\\n• Ľavým kliknutím na widget alebo ikonu pri hodinách otvoríte prehľad, graf aj nastavenia.\\n• Pravým kliknutím zobrazíte rýchlu ponuku na obnovenie dát, nastavenia alebo ukončenie.\\n• Pri sledovaní videa alebo hraní cez celú obrazovku sa widget automaticky skryje.",
+                ["StartupInfoBody"] = "Po dokončení nastavenia bude LibreBar11 bežať nenápadne priamo na hlavnom paneli Windows 11 a v oznamovacej oblasti pri hodinách.\\n\\n• Ľavým kliknutím na widget alebo ikonu pri hodinách otvoríte prehľad, graf aj nastavenia.\\n• Pravým kliknutím na ikonu pri hodinách zobrazíte rýchlu ponuku na obnovenie dát, nastavenia alebo ukončenie.\\n• Pri sledovaní videa alebo hraní cez celú obrazovku sa widget automaticky skryje.",
                 ["StartupInfoContinueBtn"] = "Pokračovať",
                 ["DisclaimerModalTitle"] = "Dôležité upozornenie pred prvým použitím",
                 ["DisclaimerModalBody"] = "LibreBar11 nie je zdravotnícka pomôcka a zobrazené hodnoty môžu byť oneskorené alebo nedostupné. Nikdy podľa nich nedávkujte inzulín – pred každým liečebným rozhodnutím vždy overte glykémiu oficiálnou aplikáciou, čítačkou alebo glukomerom. Vaše prihlasovacie údaje slúžia len na priame spojenie so službami LibreLinkUp a Dexcom Share a nikam sa neodosielajú.",
@@ -1651,6 +1709,7 @@ namespace LibreBar11.Services
                 ["ThemeAuto"] = "Automatycznie",
                 ["ThemeDark"] = "Ciemny",
                 ["ThemeLight"] = "Jasny",
+                ["ThemeOled"] = "OLED czarny",
                 ["ChkShowNameHeader"] = "Pokaż imię w górnym pasku",
                 ["ChkAutoStart"] = "Uruchamiaj automatycznie ze startem Windows 11",
                 ["BtnSave"] = "Zapisz",
@@ -1721,6 +1780,8 @@ namespace LibreBar11.Services
                 ["ChkCloseWindowOnlyWithXTip"] = "Po włączeniu główne okno nie zamknie się po kliknięciu poza nim, lecz pozostanie w tle, dopóki nie klikniesz krzyżyka.",
                 ["ChkEnableSeasonalThemes"] = "Motywy sezonowe aplikacji",
                 ["ChkEnableSeasonalThemesTip"] = "Wyświetla np. subtelne świąteczne dekoracje na wykresie i w banerach ostrzegawczych w wybrane dni roku.",
+                ["ChkOledPixelShift"] = "Ochrona ekranu OLED (przesunięcie widżetu)",
+                ["ChkOledPixelShiftTip"] = "Co 4 minuty nieznacznie przesuwa widżet na pasku zadań w siatce 3×3 (-2 / 0 / +2 px), aby zmniejszyć ryzyko wypalenia ekranu OLED. Działa ze wszystkimi motywami.",
                 ["BtnDiscardChanges"] = "Odrzuć zmiany",
                 ["ExitConfirmTitle"] = "Zamknąć LibreBar11?",
                 ["ExitConfirmBody"] = "Aplikacja przestanie wyświetlać glikemię na pasku zadań i w zasobniku systemowym. Czy na pewno chcesz ją zamknąć?",
@@ -1735,6 +1796,8 @@ namespace LibreBar11.Services
                 ["BtnSignIn"] = "Zaloguj się",
                 ["BtnLaunchWizard"] = "Uruchom kreator pierwszego uruchomienia",
                 ["WhatsNew_1_3_24"] = "• Ponowne logowanie bez restartu: po wylogowaniu w Ustawieniach pojawia się formularz logowania oraz przycisk uruchamiający kreator pierwszego uruchomienia. Karta Dane zostaje wyczyszczona, a widżet pokazuje dwie kreski (--); po zalogowaniu wszystko od razu wraca bez restartu aplikacji.\\n• Wygodne kopiowanie danych logowania: gdy kursor znajduje się w polu e-mail lub hasło, główne okno nie zamyka się przy przełączeniu do menedżera haseł ani przy Alt+Tab.\\n• Czytelniejsze opisy i układ przycisków alarmów: komunikaty wyciszenia precyzyjnie wyjaśniają ponowne ostrzeżenie po powrocie między progi, a w banerze niskiego i wysokiego alarmu przyciski są teraz w osobnym wierszu pod opisem.",
+                ["WhatsNew_1_4_1"] = "• Nowy motyw OLED czarny: czwarta opcja wyglądu z prawdziwą czernią (#000000), cienkimi obramowaniami bez cieni i półprzezroczystych warstw, stonowanym tekstem oraz kolorami stanów dla większego komfortu na ekranach OLED. Widżet na pasku zadań jest w tym trybie całkowicie przezroczysty, bez tła i ramki.\\n• Ochrona ekranu OLED przez przesunięcie widżetu: nowa niezależna opcja w Ustawieniach (domyślnie włączona) co 4 minuty nieznacznie przesuwa widżet na pasku zadań w siatce 3×3 pełnych pikseli i działa z każdym motywem.",
+                ["WhatsNew_1_4_0"] = "• Bardziej niezawodne odświeżanie danych podczas przerw w połączeniu przy dłuższych interwałach (3–5 min): po powtarzających się błędach aplikacja poprawnie aktualizuje stan błędu i ponawia próby połączenia po uruchomieniu oraz wybudzeniu.\\n• Pierwsze stabilne wydanie po serii testowej 1.3.x: łączy płynną predykcję glikemii zaraz po starcie, dokładniejsze wyświetlanie imion z LibreLinkUp, ochronę przed przeciążeniem konta i równoczesnym logowaniem oraz stabilniejszy widżet bez migotania przy przełączaniu okien.\\n• Ulepszenia dla wielu kont i motywy sezonowe: drzemka alarmu z menu ikony obok zegara zawsze dotyczy najważniejszego konta, błędy połączenia są dokładniej rozdzielone między kontami, a subtelne motywy sezonowe można w każdej chwili wyłączyć w Ustawieniach.",
                 ["WhatsNew_1_3_33"] = "• Subtelne motywy sezonowe w głównym oknie aplikacji: w okresie świątecznym (21.12 – 30.12) na wykresie, w przeglądzie nowości i panelu aktualizacji pojawia się delikatny śnieg, gałązki świerkowe oraz świąteczne detale w banerach ostrzegawczych; w Sylwestra i Nowy Rok (31.12 – 1.01) unoszące się złote bąbelki, cienkie złote akcenty i rok nowego roku. Widżet na pasku zadań oraz ikona obok zegara pozostają bez zmian.\\n• Włączone domyślnie z możliwością wyłączenia: motywy sezonowe są domyślnie włączone i można je w dowolnym momencie wyłączyć w Ustawieniach (sekcja Ogólne, motyw i język).",
                 ["WhatsNew_1_3_32"] = "• Stabilniejszy widżet na pasku zadań bez migotania: zwykłe przełączanie między oknami i aplikacjami nie wywołuje już zbędnego przestawiania widżetu, który pozostaje pewnie widoczny nad paskiem.\\n• Niezawodne alarmy i nazwy przy wielu kontach: odkładanie alarmów i predykcji, wyszarzanie starych danych oraz domyślne wyświetlanie nazwy na widżecie działają teraz prawidłowo dla wszystkich podłączonych osób naraz.\\n• Czytelniejsze błędy, bezpieczniejsze logowanie i jednolita kropka dziesiętna: przy niedostępności serwera wyświetlany jest czytelny kod błędu, podczas logowania nie można przypadkowo przełączyć usługi ani cofnąć kroku, ujednolicono minimum wyszarzenia dla Dexcom (11 min) oraz kropkę dziesiętną w opisie strzałek trendu.",
                 ["WhatsNew_1_3_31"] = "• Ochrona konta przed blokadą i nakładaniem się zapytań: przyciski logowania, weryfikacji i ręcznego odświeżania chronią przed przypadkowym podwójnym kliknięciem i równoległymi zapytaniami w tle; przy błędzie logowania, wymaganym potwierdzeniu lub tymczasowej blokadzie konta aplikacja czeka na działanie użytkownika i przestrzega limitów LibreLinkUp (min. 1 min) oraz Dexcom Share (5 min + 15 s).\\n• Niezawodne odkładanie niebieskiego alertu predykcyjnego: przycisk Odłóż w niebieskim banerze prawidłowo wycisza alert predykcyjny aktywnej osoby na 30 minut.\\n• Jednolity format liczb i domyślny czas wyszarzenia: zmiana wartości (delta) na widgecie używa teraz kropki dziesiętnej we wszystkich językach, a domyślny czas wyszarzenia danych ujednolicono do 10 minut (LibreLinkUp).",
@@ -1819,7 +1882,7 @@ namespace LibreBar11.Services
                 ["UpdateBalloonTitle"] = "Dostępna aktualizacja LibreBar11",
                 ["UpdateBalloonBody"] = "Nowa wersja {0} jest gotowa do pobrania w zakładce O aplikacji.",
                 ["StartupInfoTitle"] = "Jak LibreBar11 działa na pasku zadań",
-                ["StartupInfoBody"] = "Po zakończeniu konfiguracji LibreBar11 będzie działać dyskretnie bezpośrednio na pasku zadań Windows 11 i w zasobniku obok zegara.\\n\\n• Kliknij widżet lub ikonę przy zegarze lewym przyciskiem myszy, aby otworzyć podgląd, wykres i ustawienia.\\n• Kliknij prawym przyciskiem myszy, aby otworzyć szybkie menu odświeżania danych, ustawień lub zamknięcia.\\n• Podczas oglądania wideo lub grania na pełnym ekranie widżet ukrywa się automatycznie.",
+                ["StartupInfoBody"] = "Po zakończeniu konfiguracji LibreBar11 będzie działać dyskretnie bezpośrednio na pasku zadań Windows 11 i w zasobniku obok zegara.\\n\\n• Kliknij widżet lub ikonę przy zegarze lewym przyciskiem myszy, aby otworzyć podgląd, wykres i ustawienia.\\n• Kliknij prawym przyciskiem myszy ikonę przy zegarze, aby otworzyć szybkie menu odświeżania danych, ustawień lub zamknięcia.\\n• Podczas oglądania wideo lub grania na pełnym ekranie widżet ukrywa się automatycznie.",
                 ["StartupInfoContinueBtn"] = "Dalej",
                 ["DisclaimerModalTitle"] = "Ważna informacja przed pierwszym użyciem",
                 ["DisclaimerModalBody"] = "LibreBar11 nie jest wyrobem medycznym, a wyświetlane wartości mogą być opóźnione lub niedostępne. Nigdy nie dawkuj insuliny na ich podstawie – przed każdą decyzją terapeutyczną zawsze sprawdź wynik w oficjalnej aplikacji, czytniku lub glukometrze. Twoje dane logowania służą wyłącznie do bezpośredniego połączenia z usługami LibreLinkUp i Dexcom Share i nie są nigdzie wysyłane.",
@@ -2145,6 +2208,7 @@ namespace LibreBar11.Services
                 ["ThemeAuto"] = "Automatic",
                 ["ThemeDark"] = "Dark",
                 ["ThemeLight"] = "Light",
+                ["ThemeOled"] = "OLED black",
                 ["ChkShowNameHeader"] = "Show patient name in header",
                 ["ChkAutoStart"] = "Start automatically with Windows 11",
                 ["BtnSave"] = "Save",
@@ -2215,6 +2279,8 @@ namespace LibreBar11.Services
                 ["ChkCloseWindowOnlyWithXTip"] = "When enabled, the main window will not close when clicking outside of it, remaining in the background until closed with the X button.",
                 ["ChkEnableSeasonalThemes"] = "Seasonal app themes",
                 ["ChkEnableSeasonalThemesTip"] = "Displays subtle festive decorations on the chart and alert banners on selected days of the year.",
+                ["ChkOledPixelShift"] = "OLED burn-in protection (widget shift)",
+                ["ChkOledPixelShiftTip"] = "Every 4 minutes shifts the taskbar widget slightly on a 3×3 grid (-2 / 0 / +2 px) to reduce OLED burn-in risk. Works with all themes.",
                 ["BtnDiscardChanges"] = "Discard changes",
                 ["ExitConfirmTitle"] = "Exit LibreBar11?",
                 ["ExitConfirmBody"] = "The app will stop showing glucose readings on the taskbar and in the system tray. Are you sure you want to exit?",
@@ -2229,6 +2295,8 @@ namespace LibreBar11.Services
                 ["BtnSignIn"] = "Sign in",
                 ["BtnLaunchWizard"] = "Run setup wizard",
                 ["WhatsNew_1_3_24"] = "• Sign in again without restarting: after logging out, Settings shows an inline login form alongside a button to launch the setup wizard on demand. The Data tab clears cleanly and the widget stays inactive with dashes (--); signing back in immediately resumes live data without restarting.\\n• Safer credential copy-paste: while the email or password field has keyboard focus, the main window stays open when switching to a password manager or pressing Alt+Tab.\\n• Clearer alarm copy and banner layout: snooze descriptions now clearly explain re-alerting after returning between thresholds, and action buttons on low/high alarm banners sit on their own row beneath the full-width description.",
+                ["WhatsNew_1_4_1"] = "• New OLED black theme: a fourth appearance option with true black (#000000), thin outline borders without shadows or translucent layers, softer text contrast, and gently desaturated status colors for OLED displays. In this mode the taskbar widget is completely transparent with no fill or border.\\n• OLED burn-in protection via widget shift: a new independent setting (enabled by default) shifts the taskbar widget slightly across a 3×3 grid of whole pixels every 4 minutes and works with every theme.",
+                ["WhatsNew_1_4_0"] = "• Reliable data recovery for longer refresh intervals (3–5 min): after repeated connection outages, the app now properly updates the error state and keeps retrying after startup or system wake.\\n• First stable release after the 1.3.x beta series: consolidates smooth glucose prediction right after startup, more reliable patient names from LibreLinkUp, protection against account rate-limiting and parallel logins, and a steadier taskbar widget without flickering when switching windows.\\n• Multi-account alarm improvements and seasonal themes: snoozing an alarm from the tray icon menu near the clock always targets the highest-priority account, connection errors are tracked accurately per account, and subtle seasonal themes can be toggled anytime in Settings.",
                 ["WhatsNew_1_3_33"] = "• Subtle seasonal themes in the main window: during Christmas (Dec 21 – Dec 30), the chart, What's New view, and update panel show gentle falling snow, minimalist pine accents, and festive banner touches; on New Year's Eve and New Year's Day (Dec 31 – Jan 1), softly rising champagne bubbles, fine gold accents, and the upcoming year appear. The taskbar widget and tray icon remain completely untouched.\\n• Enabled by default and easy to turn off: seasonal themes are turned on by default and can be disabled anytime in Settings (General, theme and language).",
                 ["WhatsNew_1_3_32"] = "• Steadier taskbar widget with less flicker: switching between normal windows and apps no longer triggers unnecessary repositioning, keeping the widget reliably visible above the taskbar.\\n• More reliable alarms and names across multiple accounts: timed snoozes, predictive cooldowns, stale grayout transitions, and default widget names now work properly for every connected person simultaneously.\\n• Clearer errors, safer sign-in, and consistent decimal dot: server errors now display a readable HTTP code, switching providers or going back is disabled while signing in, the minimum Dexcom stale time is unified at 11 minutes, and the trend arrow help table uses a decimal dot across all languages.",
                 ["WhatsNew_1_3_31"] = "• Account lockout and overlap protection: sign-in, verification, and manual refresh actions guard against double-clicks and overlapping background polls; on login errors, required verification, or temporary lockouts the app pauses automatic retries and respects LibreLinkUp (min 1 min) and Dexcom Share (5 min + 15 s) intervals.\\n• Reliable blue predictive banner snooze: clicking Snooze on the predictive banner now properly silences the alert for the active person for 30 minutes.\\n• Consistent decimal dot and default stale time: widget delta values now use a decimal dot across all languages and the default stale grayout threshold is unified at 10 minutes (LibreLinkUp).",
@@ -2313,7 +2381,7 @@ namespace LibreBar11.Services
                 ["UpdateBalloonTitle"] = "LibreBar11 update available",
                 ["UpdateBalloonBody"] = "Version {0} is ready to download in the About tab.",
                 ["StartupInfoTitle"] = "How LibreBar11 Runs on the Taskbar",
-                ["StartupInfoBody"] = "Once set up, LibreBar11 runs quietly right on the Windows 11 taskbar and in the notification area near the clock.\\n\\n• Left-click the widget or tray icon to open the overview, chart, and settings.\\n• Right-click for the quick menu to refresh data, open settings, or exit.\\n• The widget automatically hides while watching fullscreen videos or playing games.",
+                ["StartupInfoBody"] = "Once set up, LibreBar11 runs quietly right on the Windows 11 taskbar and in the notification area near the clock.\\n\\n• Left-click the widget or tray icon to open the overview, chart, and settings.\\n• Right-click the tray icon near the clock for the quick menu to refresh data, open settings, or exit.\\n• The widget automatically hides while watching fullscreen videos or playing games.",
                 ["StartupInfoContinueBtn"] = "Continue",
                 ["DisclaimerModalTitle"] = "Important Notice Before First Use",
                 ["DisclaimerModalBody"] = "LibreBar11 is not a medical device, and displayed glucose values may be delayed or unavailable. Never use this app for insulin dosing – always verify readings with an official app, reader, or blood glucose meter before making any treatment decisions. Your credentials are used solely for direct connection to LibreLinkUp and Dexcom Share and are never sent elsewhere.",
@@ -2639,6 +2707,7 @@ namespace LibreBar11.Services
                 ["ThemeAuto"] = "Automatisch",
                 ["ThemeDark"] = "Dunkel",
                 ["ThemeLight"] = "Hell",
+                ["ThemeOled"] = "OLED-Schwarz",
                 ["ChkShowNameHeader"] = "Namen in der Kopfzeile anzeigen",
                 ["ChkAutoStart"] = "Automatisch mit Windows 11 starten",
                 ["BtnSave"] = "Speichern",
@@ -2709,6 +2778,8 @@ namespace LibreBar11.Services
                 ["ChkCloseWindowOnlyWithXTip"] = "Wenn aktiviert, schließt sich das Hauptfenster nicht beim Klicken außerhalb, sondern bleibt im Hintergrund, bis Sie auf das Kreuz klicken.",
                 ["ChkEnableSeasonalThemes"] = "Saisonale App-Designs",
                 ["ChkEnableSeasonalThemesTip"] = "Zeigt an ausgewählten Tagen im Jahr z. B. dezente festliche Dekorationen im Diagramm und in Warnbannern an.",
+                ["ChkOledPixelShift"] = "OLED-Einbrennschutz (Widget-Verschiebung)",
+                ["ChkOledPixelShiftTip"] = "Verschiebt das Taskleisten-Widget alle 4 Minuten leicht in einem 3×3-Raster (-2 / 0 / +2 px), um das Einbrennrisiko bei OLED-Displays zu verringern. Funktioniert mit allen Designs.",
                 ["BtnDiscardChanges"] = "Änderungen verwerfen",
                 ["ExitConfirmTitle"] = "LibreBar11 beenden?",
                 ["ExitConfirmBody"] = "Die App zeigt keine Glukosewerte mehr auf der Taskleiste und im Infobereich an. Möchten Sie sie wirklich beenden?",
@@ -2723,6 +2794,8 @@ namespace LibreBar11.Services
                 ["BtnSignIn"] = "Anmelden",
                 ["BtnLaunchWizard"] = "Einrichtungsassistent starten",
                 ["WhatsNew_1_3_24"] = "• Erneute Anmeldung ohne Neustart: Nach dem Abmelden zeigt die Einstellungsansicht direkt ein Anmeldeformular sowie eine Schaltfläche zum Starten des Einrichtungsassistenten. Der Tab Daten wird geleert und das Widget zeigt Bindestriche (--); nach dem Anmelden laufen die Live-Daten sofort weiter.\\n• Sicheres Kopieren von Zugangsdaten: Solange der Fokus im E-Mail- oder Passwortfeld liegt, schließt sich das Hauptfenster beim Wechsel zum Passwortmanager oder per Alt+Tab nicht.\\n• Klarere Alarmtexte und Schaltflächenanordnung: Die Schlummerhinweise beschreiben die erneute Meldung nach Rückkehr zwischen die Schwellen nun präzise, und die Schaltflächen im Niedrig-/Hoch-Alarmbanner stehen in einer eigenen Zeile unter dem Beschreibungstext.",
+                ["WhatsNew_1_4_1"] = "• Neues Design OLED-Schwarz: eine vierte Design-Option mit echtem Schwarz (#000000), feinen Rahmen ohne Schatten und halbtransparente Ebenen, augenschonendem Kontrast sowie leicht entsättigten Statusfarben für OLED-Bildschirme. Das Taskleisten-Widget ist in diesem Modus vollständig transparent ohne Füllung und Rahmen.\\n• OLED-Einbrennschutz durch Widget-Verschiebung: Eine neue unabhängige Option in den Einstellungen (standardmäßig aktiviert) verschiebt das Taskleisten-Widget alle 4 Minuten um wenige ganze Pixel in einem 3×3-Raster und funktioniert mit jedem Design.",
+                ["WhatsNew_1_4_0"] = "• Zuverlässigere Datenaktualisierung bei längeren Intervallen (3–5 Min.): Nach wiederholten Verbindungsabbrüchen aktualisiert die App den Fehlerstatus korrekt und versucht nach Start oder Aufwachen weiterhin, die Verbindung herzustellen.\\n• Erste stabile Version nach der 1.3.x-Testreihe: Vereint flüssige Glukosevorhersagen direkt nach dem Start, zuverlässigere Namen aus LibreLinkUp, Schutz vor Überlastung des Kontos und parallelen Anmeldungen sowie ein ruhigeres Taskleisten-Widget ohne Flackern beim Fensterwechsel.\\n• Verbesserungen für mehrere Konten und saisonale Designs: Das Schlummern über das Infobereich-Symbol neben der Uhr gilt stets für das wichtigste Konto, Verbindungsfehler werden sauber pro Konto getrennt und dezente saisonale Designs lassen sich jederzeit in den Einstellungen umschalten.",
                 ["WhatsNew_1_3_33"] = "• Dezente saisonale Designs im Hauptfenster: In der Weihnachtszeit (21.12. – 30.12.) zeigen Diagramm, Neuigkeiten und Update-Bereich sanften Schneefall, schlichte Tannendekorationen und festliche Details in Warnbannern; an Silvester und Neujahr (31.12. – 1.1.) erscheinen fein aufsteigende Bläschen, goldene Akzente und die neue Jahreszahl. Taskleisten-Widget und Infobereich-Symbol bleiben unverändert.\\n• Standardmäßig aktiviert und jederzeit abschaltbar: Saisonale Designs sind standardmäßig aktiviert und können jederzeit in den Einstellungen (Allgemein, Design und Sprache) deaktiviert werden.",
                 ["WhatsNew_1_3_32"] = "• Stabileres Taskleisten-Widget ohne Flackern: Normales Wechseln zwischen Fenstern und Apps löst kein unnötiges Neuausrichten mehr aus, sodass das Widget zuverlässig über der Taskleiste sichtbar bleibt.\\n• Zuverlässigere Alarme und Namen bei mehreren Konten: Schlummerfristen, Vorhersagepausen, das Ausgrauen veralteter Daten und die standardmäßige Namensanzeige im Widget funktionieren nun für alle verbundenen Personen gleichzeitig korrekt.\\n• Klarere Fehler, sicherere Anmeldung und einheitlicher Dezimalpunkt: Serverfehler zeigen nun einen lesbaren HTTP-Code, während der Anmeldung sind Anbieterwechsel und Zurück-Taste gesperrt, die Mindestzeit zum Ausgrauen für Dexcom ist auf 11 Minuten vereinheitlicht und die Trendpfeil-Hilfe nutzt in allen Sprachen einen Dezimalpunkt.",
                 ["WhatsNew_1_3_31"] = "• Schutz vor Kontosperrung und überlappenden Abrufen: Anmelde-, Prüf- und Aktualisierungsaktionen verhindern Doppelklicks und überlappende Hintergrundabfragen; bei Anmeldefehlern, erforderlicher Bestätigung oder vorübergehender Sperre wartet die App auf eine Benutzeraktion und hält die Intervalle für LibreLinkUp (mind. 1 Min.) und Dexcom Share (5 Min. + 15 s) strikt ein.\\n• Zuverlässiges Schlummern des blauen Vorhersage-Banners: Ein Klick auf Schlummern blendet die Vorhersagewarnung für die aktive Person nun zuverlässig für 30 Minuten aus.\\n• Einheitlicher Dezimalpunkt und Standardzeit fürs Ausgrauen: Der Differenzwert (Delta) im Widget nutzt in allen Sprachen einen Dezimalpunkt und die Standardzeit für veraltete Daten ist auf 10 Minuten vereinheitlicht (LibreLinkUp).",
@@ -2807,7 +2880,7 @@ namespace LibreBar11.Services
                 ["UpdateBalloonTitle"] = "LibreBar11 Update verfügbar",
                 ["UpdateBalloonBody"] = "Version {0} steht im Tab „Über“ zum Download bereit.",
                 ["StartupInfoTitle"] = "So funktioniert LibreBar11 in der Taskleiste",
-                ["StartupInfoBody"] = "Nach der Einrichtung läuft LibreBar11 dezent direkt in der Windows-11-Taskleiste und im Infobereich neben der Uhr.\\n\\n• Klicken Sie mit der linken Maustaste auf das Widget oder Tray-Symbol, um Übersicht, Diagramm und Einstellungen zu öffnen.\\n• Ein Rechtsklick öffnet das Schnellmenü zum Aktualisieren, für Einstellungen oder zum Beenden.\\n• Bei Vollbildvideos oder Spielen blendet sich das Widget automatisch aus.",
+                ["StartupInfoBody"] = "Nach der Einrichtung läuft LibreBar11 dezent direkt in der Windows-11-Taskleiste und im Infobereich neben der Uhr.\\n\\n• Klicken Sie mit der linken Maustaste auf das Widget oder Tray-Symbol, um Übersicht, Diagramm und Einstellungen zu öffnen.\\n• Ein Rechtsklick auf das Tray-Symbol neben der Uhr öffnet das Schnellmenü zum Aktualisieren, für Einstellungen oder zum Beenden.\\n• Bei Vollbildvideos oder Spielen blendet sich das Widget automatisch aus.",
                 ["StartupInfoContinueBtn"] = "Weiter",
                 ["DisclaimerModalTitle"] = "Wichtiger Hinweis vor der ersten Verwendung",
                 ["DisclaimerModalBody"] = "LibreBar11 ist kein Medizinprodukt und die angezeigten Werte können verzögert oder nicht verfügbar sein. Dosieren Sie Insulin niemals auf Grundlage dieser Anzeige – überprüfen Sie den Wert vor jeder Therapieentscheidung immer mit einer offiziellen App, einem Lesegerät oder einem Blutzuckermessgerät. Ihre Zugangsdaten dienen ausschließlich der direkten Verbindung mit LibreLinkUp und Dexcom Share und werden nirgendwohin gesendet.",
@@ -3133,6 +3206,7 @@ namespace LibreBar11.Services
                 ["ThemeAuto"] = "Automático",
                 ["ThemeDark"] = "Oscuro",
                 ["ThemeLight"] = "Claro",
+                ["ThemeOled"] = "OLED negro",
                 ["ChkShowNameHeader"] = "Mostrar nombre en la cabecera",
                 ["ChkAutoStart"] = "Iniciar automáticamente con Windows 11",
                 ["BtnSave"] = "Guardar",
@@ -3203,6 +3277,8 @@ namespace LibreBar11.Services
                 ["ChkCloseWindowOnlyWithXTip"] = "Si está activado, la ventana principal no se cerrará al hacer clic fuera, sino que permanecerá en segundo plano hasta que haga clic en la cruz.",
                 ["ChkEnableSeasonalThemes"] = "Temas estacionales de la aplicación",
                 ["ChkEnableSeasonalThemesTip"] = "Muestra, por ejemplo, sutiles decoraciones festivas en la gráfica y en los avisos durante días concretos del año.",
+                ["ChkOledPixelShift"] = "Protección OLED (desplazamiento del widget)",
+                ["ChkOledPixelShiftTip"] = "Cada 4 minutos desplaza ligeramente el widget de la barra de tareas en una cuadrícula 3×3 (-2 / 0 / +2 px) para reducir el riesgo de quemado en pantallas OLED. Funciona con todos los temas.",
                 ["BtnDiscardChanges"] = "Descartar cambios",
                 ["ExitConfirmTitle"] = "¿Salir de LibreBar11?",
                 ["ExitConfirmBody"] = "La aplicación dejará de mostrar la glucosa en la barra de tareas y la bandeja del sistema. ¿Seguro que quieres salir?",
@@ -3217,6 +3293,8 @@ namespace LibreBar11.Services
                 ["BtnSignIn"] = "Iniciar sesión",
                 ["BtnLaunchWizard"] = "Ejecutar asistente inicial",
                 ["WhatsNew_1_3_24"] = "• Volver a iniciar sesión sin reiniciar: tras cerrar sesión, Ajustes muestra el formulario de inicio de sesión directo y un botón para abrir el asistente inicial. La pestaña Datos se limpia y el widget queda inactivo con guiones (--); al volver a acceder todo se reanuda al instante.\\n• Copia segura de credenciales: mientras el campo de correo o contraseña tiene el foco, la ventana principal no se cierra al cambiar al gestor de contraseñas ni con Alt+Tab.\\n• Textos y diseño de alarmas más claros: las descripciones de posposición explican mejor el nuevo aviso tras volver entre los umbrales y los botones del banner de alarma baja/alta pasan a una fila propia bajo el texto.",
+                ["WhatsNew_1_4_1"] = "• Nuevo modo OLED negro: cuarta opción de tema con negro puro (#000000), bordes finos sin sombras ni capas semitransparentes, textos más suaves y colores de estado ligeramente desaturados para pantallas OLED. El widget de la barra de tareas es totalmente transparente, sin relleno ni borde.\\n• Protección OLED por desplazamiento del widget: nueva opción independiente en Ajustes (activada por defecto) que desplaza ligeramente el widget cada 4 minutos en una cuadrícula 3×3 de píxeles enteros y funciona con todos los temas.",
+                ["WhatsNew_1_4_0"] = "• Recuperación más fiable en intervalos largos (3–5 min): tras cortes repetidos de conexión, la aplicación actualiza correctamente el estado de error y sigue reintentando después del inicio o al reanudar el sistema.\\n• Primera versión estable tras la serie de pruebas 1.3.x: reúne predicción fluida desde el arranque, nombres más fiables desde LibreLinkUp, protección frente a bloqueos de cuenta e inicios de sesión simultáneos, y un widget más estable sin parpadeos al cambiar de ventana.\\n• Mejoras para varias cuentas y temas estacionales: posponer una alarma desde el icono junto al reloj actúa siempre sobre la cuenta prioritaria, los errores de conexión se separan mejor por cuenta y los sutiles temas estacionales pueden activarse o desactivarse en Ajustes.",
                 ["WhatsNew_1_3_33"] = "• Sutiles temas estacionales en la ventana principal: durante Navidad (21/12 – 30/12), la gráfica, el panel de novedades y el aviso de actualización muestran nieve cayendo suavemente, adornos de pino minimalistas y detalles festivos en los banners de alerta; en Nochevieja y Año Nuevo (31/12 – 1/1), burbujas doradas ascendentes, finos acentos dorados y el año entrante. El widget de la barra de tareas y el icono junto al reloj no cambian.\\n• Activados por defecto y fáciles de desactivar: los temas estacionales están activados de forma predeterminada y se pueden desactivar en cualquier momento en Ajustes (General, tema e idioma).",
                 ["WhatsNew_1_3_32"] = "• Widget en la barra de tareas más estable y sin parpadeos: cambiar entre ventanas y aplicaciones normales ya no provoca reposicionamientos innecesarios y el widget permanece visible sobre la barra.\\n• Alarmas y nombres más fiables con varias cuentas: la posposición de alarmas y predicciones, la atenuación de datos antiguos y el nombre predeterminado en el widget ahora funcionan correctamente para todas las personas conectadas a la vez.\\n• Errores más claros, inicio de sesión más seguro y punto decimal unificado: los errores del servidor muestran un código HTTP legible, no se puede cambiar de servicio ni volver atrás durante el acceso, el mínimo de atenuación para Dexcom se unifica en 11 minutos y la ayuda de flechas de tendencia usa punto decimal en todos los idiomas.",
                 ["WhatsNew_1_3_31"] = "• Protección contra bloqueo de cuenta y consultas solapadas: las acciones de inicio de sesión, verificación y actualización manual evitan dobles clics y consultas en paralelo; ante errores de acceso, verificación requerida o bloqueo temporal, la aplicación detiene los reintentos automáticos y respeta los intervalos de LibreLinkUp (mín. 1 min) y Dexcom Share (5 min + 15 s).\\n• Posposición fiable del aviso predictivo azul: el botón Posponer silencia correctamente la alerta predictiva de la persona activa durante 30 minutos.\\n• Punto decimal unificado y tiempo predeterminado de datos antiguos: la variación (delta) en el widget usa punto decimal en todos los idiomas y el umbral predeterminado para atenuar datos antiguos queda en 10 minutos (LibreLinkUp).",
@@ -3301,7 +3379,7 @@ namespace LibreBar11.Services
                 ["UpdateBalloonTitle"] = "Actualización de LibreBar11 disponible",
                 ["UpdateBalloonBody"] = "La versión {0} está lista para descargar en la pestaña Acerca de.",
                 ["StartupInfoTitle"] = "Cómo funciona LibreBar11 en la barra de tareas",
-                ["StartupInfoBody"] = "Tras la configuración, LibreBar11 funciona discretamente en la barra de tareas de Windows 11 y en el área de notificación junto al reloj.\\n\\n• Haz clic izquierdo en el widget o icono para abrir el resumen, la gráfica y los ajustes.\\n• Haz clic derecho para abrir el menú rápido de actualización, ajustes o salida.\\n• Al ver vídeos o jugar en pantalla completa, el widget se oculta automáticamente.",
+                ["StartupInfoBody"] = "Tras la configuración, LibreBar11 funciona discretamente en la barra de tareas de Windows 11 y en el área de notificación junto al reloj.\\n\\n• Haz clic izquierdo en el widget o icono para abrir el resumen, la gráfica y los ajustes.\\n• Haz clic derecho en el icono junto al reloj para abrir el menú rápido de actualización, ajustes o salida.\\n• Al ver vídeos o jugar en pantalla completa, el widget se oculta automáticamente.",
                 ["StartupInfoContinueBtn"] = "Continuar",
                 ["DisclaimerModalTitle"] = "Aviso importante antes del primer uso",
                 ["DisclaimerModalBody"] = "LibreBar11 no es un producto sanitario y los valores mostrados pueden sufrir retrasos o no estar disponibles. Nunca administre insulina basándose en estos datos; verifique siempre la glucosa con una aplicación oficial, un lector o un glucómetro antes de tomar decisiones médicas. Sus credenciales se utilizan únicamente para conectarse directamente a LibreLinkUp y Dexcom Share y no se envían a ningún otro lugar.",

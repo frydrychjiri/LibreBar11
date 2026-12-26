@@ -378,6 +378,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
               <option value="auto">Automaticky z registru Windows</option>
               <option value="dark">Vždy tmavý styl</option>
               <option value="light">Vždy světlý styl</option>
+              <option value="oled">OLED černý (čistá černá)</option>
             </select>
           </div>
 

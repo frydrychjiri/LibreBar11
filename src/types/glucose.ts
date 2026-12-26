@@ -101,7 +101,7 @@ export interface WindowsAppConfig {
   chartHours: number;
   ageDisplayMode: AgeDisplayMode;
   region: string;
-  taskbarTheme: 'auto' | 'dark' | 'light';
+  taskbarTheme: 'auto' | 'dark' | 'light' | 'oled';
   language: AppLanguage;
   fontSize: AppFontSizeMode;
   leftOffsetPx: number;
@@ -123,6 +123,7 @@ export interface WindowsAppConfig {
   showWhatsNewAfterUpdate: boolean;
   closeWindowOnlyWithX: boolean;
   enableSeasonalThemes: boolean;
+  oledPixelShift?: boolean;
   trendArrowMode: TrendArrowMode;
   expandConnectionSection: boolean;
   expandWidgetSection: boolean;

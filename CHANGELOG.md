@@ -4,6 +4,20 @@
 
 ---
 
+## [1.4.1-beta] - 2026-12-26
+- **Nový motiv OLED černý pro skutečně černé pozadí bez šedých ploch a stínů**
+  - Do `enum TaskbarThemeMode` přidána čtvrtá hodnota `Oled` na konec výčtu kvůli zpětné kompatibilitě starších `config.json`. Režim `Auto` nadále přepíná výhradně mezi `Dark` a `Light`; `Oled` se aktivuje pouze ručním výběrem uživatele (včetně plné podpory Settings Draft Pattern a náhledu v Průvodci).
+  - Nahrazen parametr `bool isDark` za `enum ResolvedThemeKind { Light, Dark, Oled }` napříč `App`, `FlyoutWindow`, `TaskbarWidgetWindow`, `AlarmMenuWindow`, `DisclaimerDialogWindow`, `StartupSplashWindow` i `TrayIconRenderer`. Stávající režimy `Light` a `Dark` zůstávají vizuálně beze změny.
+  - V OLED režimu použita přesná paleta bez alfa kanálu, blur efektu i stínů (`ShadowLayers` skryty při zachování `AllowsTransparency="True"` pro zaoblené rohy): pozadí `#000000`, oddělovače a rámečky karet `#1F1F1F`, rámečky vstupů/dropdownů/ghost tlačítek `#2E2E2E` (hover/fokus `#4A4A4A`), primární tlačítko `#2B5B9E` / `#356DBB` / `#3F78C9` / `#E0E0E0`, primární text `#D4D4D4`, sekundární `#858585`, neaktivní `#525252`, mřížka grafu `#141414`, cílové pásmo `#0A140E` s přerušovanými hranicemi `#1F3B28`, křivka `#4A8FE7`, predikce `#3E9B9B` a tlumené stavové barvy (`#3BA55C`, `#C98A2E`, `#C94A4A`).
+  - `PillBorder` v `TaskbarWidgetWindow` je v OLED režimu v běžném i zastaralém stavu plně průhledný bez výplně a bez rámečku (nevytváří černý obdélník na šedé liště).
+- **Volitelná ochrana proti vypálení OLED displeje jemným posunem widgetu na liště**
+  - Přidána samostatná volba `OledPixelShift` (výchozí `true`, v `CopyFrom`/`Clone` i Settings Draft Pattern) v *Nastavení*, nezávislá na zvoleném motivu. Při vypnutí se posun okamžitě vrátí na `(0, 0)`.
+  - Posunuje `PillBorder` přes `TranslateTransform` v mřížce 3×3 (`-2 / 0 / +2` fyzických pixelů, 9 pozic) bez animace každé 4 minuty s přepočtem na WPF DIPs podle DPI monitoru pro ostrý text na 100/125/150/175 %. Okno samotné se nikdy neposouvá.
+  - Průhledný okraj `PillBorder` zvětšen z `1` na `3` DIP (`Height` `38`/`44`, `MinWidth="72"`), klikání i kontextové menu přesunuty na `PillBorder` a ve `Win32TaskbarHelper` i `App.UpdateTaskbarPosition` je okraj kompenzován tak, aby viditelný widget zůstal přesně na svém místě.
+- **Vylepšené zobrazení novinek po aktualizaci na novou verzi**
+  - Do `WhatsNewVersionIndex` a `LocalizationService.cs` přidána nová položka `WhatsNew_1_4_1` i chybějící `WhatsNew_1_4_0` ve všech 6 jazycích (`cs`, `sk`, `pl`, `en`, `de`, `es`) a sjednoceno označení `v1.4.1-beta` v `.csproj`, `app.manifest`, `FlyoutWindow` i `UpdateCheckerService`.
+  - Vylepšeno porovnávání verzí (`IsBetaToStableSameBase`, `ShouldShowWhatsNew`), aby se novinky spolehlivě zobrazily i při přechodu z předchozí beta verze na stabilní vydání stejného čísla.
+
 ## [1.4.0] - 2026-12-22
 - **Opraveno obnovování dat při výpadku spojení u delších intervalů (3–5 minut)**
   - V `App.ComputePollInterval` byla horní mez `Math.Clamp` opravena ze `120` na `Math.Max(baseSeconds, 120)`, takže při `baseSeconds > 120` již nedochází k `ArgumentException` a následnému zastavení aktualizace chybového stavu či opakovaných pokusů po startu a probuzení. Chování pro intervaly do `120 s` zůstává beze změny.

@@ -1519,6 +1519,152 @@ function validateUndeclaredCollectionKeyVars(
   return errors;
 }
 
+function normalizeBaseVersionForCheck(raw: string): string | null {
+  let s = raw.trim();
+  if (/^v/i.test(s)) s = s.slice(1).trim();
+  const dashIdx = s.indexOf('-');
+  if (dashIdx >= 0) s = s.slice(0, dashIdx);
+  const plusIdx = s.indexOf('+');
+  if (plusIdx >= 0) s = s.slice(0, plusIdx);
+  const parts = s.split('.');
+  if (parts.length < 2 || parts.length > 4) return null;
+  const nums = parts.map((p) => (/^\d+$/.test(p) ? Number(p) : NaN));
+  if (nums.some((n) => !Number.isFinite(n))) return null;
+  return `${nums[0]}.${nums[1]}.${nums[2] ?? 0}`;
+}
+
+function validateWhatsNewCoverage(files: ReturnType<typeof generateWindowsProjectFiles>): string[] {
+  const errors: string[] = [];
+  const csproj = files.find((f) => !f.binaryContent && f.path.endsWith('.csproj'));
+  const loc = files.find((f) => !f.binaryContent && f.path === 'Services/LocalizationService.cs');
+  if (!csproj || !loc) return errors;
+
+  const verMatch = csproj.content.match(/<Version>([^<]+)<\/Version>/);
+  if (!verMatch) {
+    errors.push(`${csproj.path}: Missing <Version> element required for release notes verification.`);
+    return errors;
+  }
+  const projectVersion = verMatch[1].trim();
+  const projectBase = normalizeBaseVersionForCheck(projectVersion);
+  if (!projectBase) {
+    errors.push(`${csproj.path}: Invalid <Version> value '${projectVersion}'.`);
+    return errors;
+  }
+
+  // Ensure FlyoutWindow.AppVersionLabel matches <Version> in .csproj
+  for (const f of files) {
+    if (f.binaryContent || !f.path.endsWith('.cs')) continue;
+    const lblMatch = f.content.match(/public\s+const\s+string\s+AppVersionLabel\s*=\s*"([^"]+)"\s*;/);
+    if (lblMatch) {
+      const lbl = lblMatch[1].trim();
+      const lblClean = lbl.replace(/^v/i, '');
+      if (lblClean !== projectVersion.replace(/^v/i, '')) {
+        errors.push(
+          `${f.path}: AppVersionLabel '${lbl}' does not match ${csproj.path} <Version> '${projectVersion}'.`,
+        );
+      }
+    }
+  }
+
+  // Parse WhatsNewVersionIndex entries
+  const indexMatch = loc.content.match(/WhatsNewVersionIndex\s*=\s*\{([\s\S]*?)\};/);
+  if (!indexMatch) {
+    errors.push(`${loc.path}: Could not locate WhatsNewVersionIndex array.`);
+    return errors;
+  }
+  const entries: { version: string; key: string }[] = [];
+  const seenVersions = new Set<string>();
+  for (const m of indexMatch[1].matchAll(/\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\)/g)) {
+    const version = normalizeBaseVersionForCheck(m[1]) ?? m[1];
+    const key = m[2];
+    if (seenVersions.has(version)) {
+      errors.push(`${loc.path}: Duplicate version '${version}' in WhatsNewVersionIndex.`);
+    }
+    seenVersions.add(version);
+    entries.push({ version, key });
+  }
+
+  // Every release version (stable and beta/prerelease) MUST have a matching WhatsNewVersionIndex entry
+  if (!seenVersions.has(projectBase)) {
+    errors.push(
+      `${loc.path}: Version '${projectVersion}' is missing from WhatsNewVersionIndex (add '${projectBase}' with localized bullets across all 6 languages so updating users see What's New).`,
+    );
+  }
+
+  // Verify every WhatsNewVersionIndex key exists and is non-empty in all 6 languages
+  const requiredLangs = ['cs', 'sk', 'pl', 'en', 'de', 'es'];
+  const dictValuesByLang = new Map<string, Map<string, string>>();
+  const dictRegex = /\["([a-z]{2})"\]\s*=\s*new(?:\s+Dictionary<string,\s*string>\([^)]*\)|\(\))\s*\{/g;
+  let dm: RegExpExecArray | null;
+  while ((dm = dictRegex.exec(loc.content)) !== null) {
+    const lang = dm[1];
+    const map = new Map<string, string>();
+    let idx = dm.index + dm[0].length;
+    const readStr = (): string | null => {
+      if (loc.content[idx] !== '"') return null;
+      idx++;
+      let val = '';
+      while (idx < loc.content.length) {
+        const ch = loc.content[idx];
+        if (ch === '\r' || ch === '\n') return null;
+        if (ch === '\\') {
+          val += ch + (loc.content[idx + 1] ?? '');
+          idx += 2;
+          continue;
+        }
+        if (ch === '"') {
+          idx++;
+          return val;
+        }
+        val += ch;
+        idx++;
+      }
+      return null;
+    };
+    while (idx < loc.content.length) {
+      while (idx < loc.content.length && (loc.content[idx] === ' ' || loc.content[idx] === '\t' || loc.content[idx] === '\r' || loc.content[idx] === '\n')) {
+        idx++;
+      }
+      if (loc.content[idx] === '/' && loc.content[idx + 1] === '/') {
+        while (idx < loc.content.length && loc.content[idx] !== '\n') idx++;
+        continue;
+      }
+      if (loc.content[idx] === '}') break;
+      if (loc.content[idx] === '[') {
+        idx++;
+        const k = readStr();
+        while (idx < loc.content.length && loc.content[idx] !== '=') idx++;
+        idx++;
+        while (idx < loc.content.length && (loc.content[idx] === ' ' || loc.content[idx] === '\t')) idx++;
+        const v = readStr();
+        if (k !== null && v !== null) map.set(k, v);
+        while (idx < loc.content.length && loc.content[idx] !== ',' && loc.content[idx] !== '}') idx++;
+        if (loc.content[idx] === ',') idx++;
+        continue;
+      }
+      idx++;
+    }
+    dictValuesByLang.set(lang, map);
+  }
+
+  for (const entry of entries) {
+    for (const lang of requiredLangs) {
+      const langMap = dictValuesByLang.get(lang);
+      const raw = langMap?.get(entry.key);
+      if (raw === undefined) {
+        errors.push(`${loc.path} [${lang}]: Missing WhatsNew key '${entry.key}' for version '${entry.version}'.`);
+        continue;
+      }
+      const cleaned = raw.replace(/\\n/g, ' ').replace(/•/g, '').trim();
+      if (!cleaned) {
+        errors.push(`${loc.path} [${lang}]: WhatsNew key '${entry.key}' for version '${entry.version}' is empty.`);
+      }
+    }
+  }
+
+  return errors;
+}
+
 export function verifyGeneratedWindowsProject(
   files?: ReturnType<typeof generateWindowsProjectFiles>,
 ): { fileCount: number; errors: string[] } {
@@ -1554,6 +1700,7 @@ export function verifyGeneratedWindowsProject(
   errors.push(...validateUndeclaredCollectionKeyVars(csFiles));
   errors.push(...validateRestrictedPropertyWrites(csFiles));
   errors.push(...validateMethodSignaturesAndCalls(csFiles));
+  errors.push(...validateWhatsNewCoverage(targetFiles));
 
   return { fileCount: targetFiles.length, errors };
 }

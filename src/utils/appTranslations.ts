@@ -208,6 +208,7 @@ export interface AppStrings {
   themeAuto: string;
   themeDark: string;
   themeLight: string;
+  themeOled: string;
   fontSizeLabel: string;
   fontSizeMinimalist: string;
   fontSizeLarger: string;
@@ -287,6 +288,8 @@ export interface AppStrings {
   closeWindowOnlyWithXTip: string;
   enableSeasonalThemesLabel: string;
   enableSeasonalThemesTip: string;
+  oledPixelShiftLabel: string;
+  oledPixelShiftTip: string;
   discardChangesBtn: string;
   exitConfirmTitle: string;
   exitConfirmBody: string;
@@ -610,6 +613,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     themeAuto: 'Automaticky (Windows)',
     themeDark: 'Tmavý',
     themeLight: 'Světlý',
+    themeOled: 'OLED černý',
     fontSizeLabel: 'Velikost písma',
     fontSizeMinimalist: 'Minimalistická',
     fontSizeLarger: 'Větší',
@@ -689,6 +693,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     closeWindowOnlyWithXTip: 'Pokud je zapnuto, hlavní okno se při kliknutí mimo něj nezavře, ale zůstane na pozadí, dokud nekliknete na křížek.',
     enableSeasonalThemesLabel: 'Sezónní motivy aplikace',
     enableSeasonalThemesTip: 'Zobrazuje např. jemné sváteční dekorace v grafu a výstražných bannerech během vybraných dní v roce.',
+    oledPixelShiftLabel: 'Ochrana OLED displeje (posun widgetu)',
+    oledPixelShiftTip: 'Každé 4 minuty nepatrně posune widget na hlavním panelu v mřížce 3×3 (-2 / 0 / +2 px), aby se snížilo riziko vypálení OLED obrazovky. Funguje u všech motivů.',
     discardChangesBtn: 'Zahodit změny',
     exitConfirmTitle: 'Ukončit LibreBar11?',
     exitConfirmBody: 'Aplikace přestane zobrazovat glykémii na hlavní liště i v oznamovací oblasti. Opravdu ji chcete ukončit?',
@@ -1007,7 +1013,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateAvailable: (ver) => `★ Nová verze ke stažení: ${ver}`,
     startupInfoTitle: 'Jak LibreBar11 funguje na hlavním panelu',
     startupInfoBody:
-      'Po dokončení nastavení poběží LibreBar11 nenápadně přímo na hlavním panelu Windows 11 a v oznamovací oblasti u hodin.\n\n• Levým kliknutím na widget nebo ikonu u hodin otevřete přehled, graf i nastavení.\n• Pravým kliknutím zobrazíte rychlou nabídku pro aktualizaci dat, nastavení nebo ukončení.\n• Při sledování videa nebo hraní přes celou obrazovku se widget automaticky skryje.',
+      'Po dokončení nastavení poběží LibreBar11 nenápadně přímo na hlavním panelu Windows 11 a v oznamovací oblasti u hodin.\n\n• Levým kliknutím na widget nebo ikonu u hodin otevřete přehled, graf i nastavení.\n• Pravým kliknutím na ikonu u hodin zobrazíte rychlou nabídku pro aktualizaci dat, nastavení nebo ukončení.\n• Při sledování videa nebo hraní přes celou obrazovku se widget automaticky skryje.',
     startupInfoContinueBtn: 'Pokračovat',
     disclaimerModalTitle: 'Důležité upozornění před prvním použitím',
     disclaimerModalBody: 'LibreBar11 není zdravotnický prostředek a zobrazené hodnoty mohou být zpožděné nebo nedostupné. Nikdy podle nich nedávkujte inzulín – před každým léčebným rozhodnutím vždy ověřte glykémii oficiální aplikací, čtečkou nebo glukometrem. Vaše přihlašovací údaje slouží pouze pro přímé spojení se službami LibreLinkUp a Dexcom Share a nikam se neodesílají.',
@@ -1296,6 +1302,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     themeAuto: 'Automaticky (Windows)',
     themeDark: 'Tmavý',
     themeLight: 'Svetlý',
+    themeOled: 'OLED čierny',
     fontSizeLabel: 'Veľkosť písma',
     fontSizeMinimalist: 'Minimalistická',
     fontSizeLarger: 'Väčšia',
@@ -1376,6 +1383,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     closeWindowOnlyWithXTip: 'Ak je zapnuté, hlavné okno sa pri kliknutí mimo neho nezatvorí, ale zostane na pozadí, kým nekliknete na krížik.',
     enableSeasonalThemesLabel: 'Sezónne motívy aplikácie',
     enableSeasonalThemesTip: 'Zobrazuje napr. jemné sviatočné dekorácie v grafe a výstražných banneroch počas vybraných dní v roku.',
+    oledPixelShiftLabel: 'Ochrana OLED displeja (posun widgetu)',
+    oledPixelShiftTip: 'Každé 4 minúty nepatrne posunie widget na paneli úloh v mriežke 3×3 (-2 / 0 / +2 px), aby sa znížilo riziko vypálenia OLED obrazovky. Funguje pri všetkých motívoch.',
     discardChangesBtn: 'Zahodiť zmeny',
     exitConfirmTitle: 'Ukončiť LibreBar11?',
     exitConfirmBody: 'Aplikácia prestane zobrazovať glykémiu na hlavnom paneli aj v oznamovacej oblasti. Naozaj ju chcete ukončiť?',
@@ -1694,7 +1703,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateAvailable: (ver) => `★ Nová verzia na stiahnutie: ${ver}`,
     startupInfoTitle: 'Ako LibreBar11 funguje na hlavnom paneli',
     startupInfoBody:
-      'Po dokončení nastavenia bude LibreBar11 bežať nenápadne priamo na hlavnom paneli Windows 11 a v oznamovacej oblasti pri hodinách.\n\n• Ľavým kliknutím na widget alebo ikonu pri hodinách otvoríte prehľad, graf aj nastavenia.\n• Pravým kliknutím zobrazíte rýchlu ponuku na obnovenie dát, nastavenia alebo ukončenie.\n• Pri sledovaní videa alebo hraní cez celú obrazovku sa widget automaticky skryje.',
+      'Po dokončení nastavenia bude LibreBar11 bežať nenápadne priamo na hlavnom paneli Windows 11 a v oznamovacej oblasti pri hodinách.\n\n• Ľavým kliknutím na widget alebo ikonu pri hodinách otvoríte prehľad, graf aj nastavenia.\n• Pravým kliknutím na ikonu pri hodinách zobrazíte rýchlu ponuku na obnovenie dát, nastavenia alebo ukončenie.\n• Pri sledovaní videa alebo hraní cez celú obrazovku sa widget automaticky skryje.',
     startupInfoContinueBtn: 'Pokračovať',
     disclaimerModalTitle: 'Dôležité upozornenie pred prvým použitím',
     disclaimerModalBody: 'LibreBar11 nie je zdravotnícka pomôcka a zobrazené hodnoty môžu byť oneskorené alebo nedostupné. Nikdy podľa nich nedávkujte inzulín – pred každým liečebným rozhodnutím vždy overte glykémiu oficiálnou aplikáciou, čítačkou alebo glukomerom. Vaše prihlasovacie údaje slúžia len na priame spojenie so službami LibreLinkUp a Dexcom Share a nikam sa neodosielajú.',
@@ -1983,6 +1992,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     themeAuto: 'Automatyczny (Windows)',
     themeDark: 'Ciemny',
     themeLight: 'Jasny',
+    themeOled: 'OLED czarny',
     fontSizeLabel: 'Rozmiar czcionki',
     fontSizeMinimalist: 'Minimalistyczny',
     fontSizeLarger: 'Większy',
@@ -2063,6 +2073,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     closeWindowOnlyWithXTip: 'Po włączeniu główne okno nie zamknie się po kliknięciu poza nim, lecz pozostanie w tle, dopóki nie klikniesz krzyżyka.',
     enableSeasonalThemesLabel: 'Motywy sezonowe aplikacji',
     enableSeasonalThemesTip: 'Wyświetla np. subtelne świąteczne dekoracje na wykresie i w banerach ostrzegawczych w wybrane dni roku.',
+    oledPixelShiftLabel: 'Ochrona ekranu OLED (przesunięcie widżetu)',
+    oledPixelShiftTip: 'Co 4 minuty nieznacznie przesuwa widżet na pasku zadań w siatce 3×3 (-2 / 0 / +2 px), aby zmniejszyć ryzyko wypalenia ekranu OLED. Działa ze wszystkimi motywami.',
     discardChangesBtn: 'Odrzuć zmiany',
     exitConfirmTitle: 'Zamknąć LibreBar11?',
     exitConfirmBody: 'Aplikacja przestanie wyświetlać glikemię na pasku zadań i w zasobniku systemowym. Czy na pewno chcesz ją zamknąć?',
@@ -2381,7 +2393,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateAvailable: (ver) => `★ Nowa wersja do pobrania: ${ver}`,
     startupInfoTitle: 'Jak LibreBar11 działa na pasku zadań',
     startupInfoBody:
-      'Po zakończeniu konfiguracji LibreBar11 będzie działać dyskretnie bezpośrednio na pasku zadań Windows 11 i w zasobniku obok zegara.\n\n• Kliknij widżet lub ikonę przy zegarze lewym przyciskiem myszy, aby otworzyć podgląd, wykres i ustawienia.\n• Kliknij prawym przyciskiem myszy, aby otworzyć szybkie menu odświeżania danych, ustawień lub zamknięcia.\n• Podczas oglądania wideo lub grania na pełnym ekranie widżet ukrywa się automatycznie.',
+      'Po zakończeniu konfiguracji LibreBar11 będzie działać dyskretnie bezpośrednio na pasku zadań Windows 11 i w zasobniku obok zegara.\n\n• Kliknij widżet lub ikonę przy zegarze lewym przyciskiem myszy, aby otworzyć podgląd, wykres i ustawienia.\n• Kliknij prawym przyciskiem myszy ikonę przy zegarze, aby otworzyć szybkie menu odświeżania danych, ustawień lub zamknięcia.\n• Podczas oglądania wideo lub grania na pełnym ekranie widżet ukrywa się automatycznie.',
     startupInfoContinueBtn: 'Dalej',
     disclaimerModalTitle: 'Ważna informacja przed pierwszym użyciem',
     disclaimerModalBody: 'LibreBar11 nie jest wyrobem medycznym, a wyświetlane wartości mogą być opóźnione lub niedostępne. Nigdy nie dawkuj insuliny na ich podstawie – przed każdą decyzją terapeutyczną zawsze sprawdź wynik w oficjalnej aplikacji, czytniku lub glukometrze. Twoje dane logowania służą wyłącznie do bezpośredniego połączenia z usługami LibreLinkUp i Dexcom Share i nie są nigdzie wysyłane.',
@@ -2670,6 +2682,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     themeAuto: 'Automatic (Windows)',
     themeDark: 'Dark',
     themeLight: 'Light',
+    themeOled: 'OLED black',
     fontSizeLabel: 'Font size',
     fontSizeMinimalist: 'Minimalist',
     fontSizeLarger: 'Larger',
@@ -2750,6 +2763,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     closeWindowOnlyWithXTip: 'When enabled, the main window will not close when clicking outside of it, remaining in the background until closed with the X button.',
     enableSeasonalThemesLabel: 'Seasonal app themes',
     enableSeasonalThemesTip: 'Displays subtle festive decorations on the chart and alert banners on selected days of the year.',
+    oledPixelShiftLabel: 'OLED burn-in protection (widget shift)',
+    oledPixelShiftTip: 'Every 4 minutes shifts the taskbar widget slightly on a 3×3 grid (-2 / 0 / +2 px) to reduce OLED burn-in risk. Works with all themes.',
     discardChangesBtn: 'Discard changes',
     exitConfirmTitle: 'Exit LibreBar11?',
     exitConfirmBody: 'The app will stop showing glucose readings on the taskbar and in the system tray. Are you sure you want to exit?',
@@ -3068,7 +3083,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateAvailable: (ver) => `★ New version available to download: ${ver}`,
     startupInfoTitle: 'How LibreBar11 Runs on the Taskbar',
     startupInfoBody:
-      'Once set up, LibreBar11 runs quietly right on the Windows 11 taskbar and in the notification area near the clock.\n\n• Left-click the widget or tray icon to open the overview, chart, and settings.\n• Right-click for the quick menu to refresh data, open settings, or exit.\n• The widget automatically hides while watching fullscreen videos or playing games.',
+      'Once set up, LibreBar11 runs quietly right on the Windows 11 taskbar and in the notification area near the clock.\n\n• Left-click the widget or tray icon to open the overview, chart, and settings.\n• Right-click the tray icon near the clock for the quick menu to refresh data, open settings, or exit.\n• The widget automatically hides while watching fullscreen videos or playing games.',
     startupInfoContinueBtn: 'Continue',
     disclaimerModalTitle: 'Important Notice Before First Use',
     disclaimerModalBody: 'LibreBar11 is not a medical device, and displayed glucose values may be delayed or unavailable. Never use this app for insulin dosing – always verify readings with an official app, reader, or blood glucose meter before making any treatment decisions. Your credentials are used solely for direct connection to LibreLinkUp and Dexcom Share and are never sent elsewhere.',
@@ -3356,6 +3371,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     themeAuto: 'Automatisch (Windows)',
     themeDark: 'Dunkel',
     themeLight: 'Hell',
+    themeOled: 'OLED-Schwarz',
     fontSizeLabel: 'Schriftgröße',
     fontSizeMinimalist: 'Minimalistisch',
     fontSizeLarger: 'Größer',
@@ -3436,6 +3452,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     closeWindowOnlyWithXTip: 'Wenn aktiviert, schließt sich das Hauptfenster nicht beim Klicken außerhalb, sondern bleibt im Hintergrund, bis Sie auf das Kreuz klicken.',
     enableSeasonalThemesLabel: 'Saisonale App-Designs',
     enableSeasonalThemesTip: 'Zeigt an ausgewählten Tagen im Jahr z. B. dezente festliche Dekorationen im Diagramm und in Warnbannern an.',
+    oledPixelShiftLabel: 'OLED-Einbrennschutz (Widget-Verschiebung)',
+    oledPixelShiftTip: 'Verschiebt das Taskleisten-Widget alle 4 Minuten leicht in einem 3×3-Raster (-2 / 0 / +2 px), um das Einbrennrisiko bei OLED-Displays zu verringern. Funktioniert mit allen Designs.',
     discardChangesBtn: 'Änderungen verwerfen',
     exitConfirmTitle: 'LibreBar11 beenden?',
     exitConfirmBody: 'Die App zeigt keine Glukosewerte mehr auf der Taskleiste und im Infobereich an. Möchten Sie sie wirklich beenden?',
@@ -3754,7 +3772,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateAvailable: (ver) => `★ Neue Version zum Herunterladen: ${ver}`,
     startupInfoTitle: 'So funktioniert LibreBar11 in der Taskleiste',
     startupInfoBody:
-      'Nach der Einrichtung läuft LibreBar11 dezent direkt in der Windows-11-Taskleiste und im Infobereich neben der Uhr.\n\n• Klicken Sie mit der linken Maustaste auf das Widget oder Tray-Symbol, um Übersicht, Diagramm und Einstellungen zu öffnen.\n• Ein Rechtsklick öffnet das Schnellmenü zum Aktualisieren, für Einstellungen oder zum Beenden.\n• Bei Vollbildvideos oder Spielen blendet sich das Widget automatisch aus.',
+      'Nach der Einrichtung läuft LibreBar11 dezent direkt in der Windows-11-Taskleiste und im Infobereich neben der Uhr.\n\n• Klicken Sie mit der linken Maustaste auf das Widget oder Tray-Symbol, um Übersicht, Diagramm und Einstellungen zu öffnen.\n• Ein Rechtsklick auf das Tray-Symbol neben der Uhr öffnet das Schnellmenü zum Aktualisieren, für Einstellungen oder zum Beenden.\n• Bei Vollbildvideos oder Spielen blendet sich das Widget automatisch aus.',
     startupInfoContinueBtn: 'Weiter',
     disclaimerModalTitle: 'Wichtiger Hinweis vor der ersten Verwendung',
     disclaimerModalBody: 'LibreBar11 ist kein Medizinprodukt und die angezeigten Werte können verzögert oder nicht verfügbar sein. Dosieren Sie Insulin niemals auf Grundlage dieser Anzeige – überprüfen Sie den Wert vor jeder Therapieentscheidung immer mit einer offiziellen App, einem Lesegerät oder einem Blutzuckermessgerät. Ihre Zugangsdaten dienen ausschließlich der direkten Verbindung mit LibreLinkUp und Dexcom Share und werden nirgendwohin gesendet.',
@@ -4042,6 +4060,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     themeAuto: 'Automático (Windows)',
     themeDark: 'Oscuro',
     themeLight: 'Claro',
+    themeOled: 'OLED negro',
     fontSizeLabel: 'Tamaño de fuente',
     fontSizeMinimalist: 'Minimalista',
     fontSizeLarger: 'Grande',
@@ -4122,6 +4141,8 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     closeWindowOnlyWithXTip: 'Si está activado, la ventana principal no se cerrará al hacer clic fuera, sino que permanecerá en segundo plano hasta que haga clic en la cruz.',
     enableSeasonalThemesLabel: 'Temas estacionales de la aplicación',
     enableSeasonalThemesTip: 'Muestra, por ejemplo, sutiles decoraciones festivas en la gráfica y en los avisos durante días concretos del año.',
+    oledPixelShiftLabel: 'Protección OLED (desplazamiento del widget)',
+    oledPixelShiftTip: 'Cada 4 minutos desplaza ligeramente el widget de la barra de tareas en una cuadrícula 3×3 (-2 / 0 / +2 px) para reducir el riesgo de quemado en pantallas OLED. Funciona con todos los temas.',
     discardChangesBtn: 'Descartar cambios',
     exitConfirmTitle: '¿Salir de LibreBar11?',
     exitConfirmBody: 'La aplicación dejará de mostrar la glucosa en la barra de tareas y la bandeja del sistema. ¿Seguro que quieres salir?',
@@ -4440,7 +4461,7 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
     updateAvailable: (ver) => `★ Nueva versión para descargar: ${ver}`,
     startupInfoTitle: 'Cómo funciona LibreBar11 en la barra de tareas',
     startupInfoBody:
-      'Tras la configuración, LibreBar11 funciona discretamente en la barra de tareas de Windows 11 y en el área de notificación junto al reloj.\n\n• Haz clic izquierdo en el widget o icono para abrir el resumen, la gráfica y los ajustes.\n• Haz clic derecho para abrir el menú rápido de actualización, ajustes o salida.\n• Al ver vídeos o jugar en pantalla completa, el widget se oculta automáticamente.',
+      'Tras la configuración, LibreBar11 funciona discretamente en la barra de tareas de Windows 11 y en el área de notificación junto al reloj.\n\n• Haz clic izquierdo en el widget o icono para abrir el resumen, la gráfica y los ajustes.\n• Haz clic derecho en el icono junto al reloj para abrir el menú rápido de actualización, ajustes o salida.\n• Al ver vídeos o jugar en pantalla completa, el widget se oculta automáticamente.',
     startupInfoContinueBtn: 'Continuar',
     disclaimerModalTitle: 'Aviso importante antes del primer uso',
     disclaimerModalBody: 'LibreBar11 no es un producto sanitario y los valores mostrados pueden sufrir retrasos o no estar disponibles. Nunca administre insulina basándose en estos datos; verifique siempre la glucosa con una aplicación oficial, un lector o un glucómetro antes de tomar decisiones médicas. Sus credenciales se utilizan únicamente para conectarse directamente a LibreLinkUp y Dexcom Share y no se envían a ningún otro lugar.',

@@ -107,6 +107,7 @@ function pickSettingsSnapshot(cfg: WindowsAppConfig): string {
     showWhatsNewAfterUpdate: cfg.showWhatsNewAfterUpdate,
     closeWindowOnlyWithX: cfg.closeWindowOnlyWithX,
     enableSeasonalThemes: cfg.enableSeasonalThemes !== false,
+    oledPixelShift: cfg.oledPixelShift !== false,
   });
 }
 
@@ -436,8 +437,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 ? s.trendExtUpFast
                 : s.trend3;
 
+  const isOledTheme = config.taskbarTheme === 'oled';
   const isDarkTaskbar = config.taskbarTheme !== 'light';
-  const staleColorHex = isDarkTaskbar ? '#94A3B8' : '#64748B';
+  const staleColorHex = isOledTheme ? '#525252' : isDarkTaskbar ? '#94A3B8' : '#64748B';
 
   const effectiveActiveAlarm: AlarmDirection = suppressVisual || !config.blinkOnAlarm ? 'none' : activeAlarm;
   const isAlarmLowDir = effectiveActiveAlarm === 'low' || effectiveActiveAlarm === 'critical_low';
@@ -525,9 +527,17 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const flashInvert = wizDemoActive
     ? wizDemoMode === 'solid' || blinkPhase
     : isAlarmVisualAlertActive && (config.alarmVisualMode === 'solid' || blinkPhase);
-  const alarmAccentHex = isAlarmLowDir ? '#F43F5E' : '#F59E0B';
-  const baseDisplayAccentHex = effectiveActiveAlarm !== 'none' ? alarmAccentHex : glycemia.accentHex;
-  const pillFlashAccentHex = wizDemoActive && effectiveActiveAlarm === 'none' ? '#F59E0B' : baseDisplayAccentHex;
+  const alarmAccentHex = isAlarmLowDir
+    ? (isOledTheme ? '#C94A4A' : '#F43F5E')
+    : (isOledTheme ? '#C98A2E' : '#F59E0B');
+  const baseDisplayAccentHex = effectiveActiveAlarm !== 'none'
+    ? alarmAccentHex
+    : isOledTheme
+      ? (glycemia.accentHex === '#10B981' ? '#3BA55C' : glycemia.accentHex === '#F59E0B' ? '#C98A2E' : '#C94A4A')
+      : glycemia.accentHex;
+  const pillFlashAccentHex = wizDemoActive && effectiveActiveAlarm === 'none'
+    ? (isOledTheme ? '#C98A2E' : '#F59E0B')
+    : baseDisplayAccentHex;
   const effectiveAccentHex = suppressVisual && !flashInvert ? staleColorHex : baseDisplayAccentHex;
 
   useEffect(() => {
@@ -979,7 +989,17 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     const pAlarmHigh = !simAccountConnected ? false : isPrimary ? (effectiveActiveAlarm !== 'none' && !isAlarmLowDir) : (idx === 1 && config.blinkOnAlarm && pMgdl >= config.highThresholdMgDl);
     const pHasAlarm = pAlarmLow || pAlarmHigh;
     const pStale = !simAccountConnected ? true : isPrimary ? suppressVisual : false;
-    const pDotHex = pStale ? '#94A3B8' : pAlarmLow ? '#F43F5E' : pAlarmHigh ? '#F59E0B' : pMgdl < config.targetLowMgDl ? '#F43F5E' : pMgdl > config.targetHighMgDl ? '#F59E0B' : '#10B981';
+    const pDotHex = pStale
+      ? (isOledTheme ? '#525252' : '#94A3B8')
+      : pAlarmLow
+        ? (isOledTheme ? '#C94A4A' : '#F43F5E')
+        : pAlarmHigh
+          ? (isOledTheme ? '#C98A2E' : '#F59E0B')
+          : pMgdl < config.targetLowMgDl
+            ? (isOledTheme ? '#C94A4A' : '#F43F5E')
+            : pMgdl > config.targetHighMgDl
+              ? (isOledTheme ? '#C98A2E' : '#F59E0B')
+              : (isOledTheme ? '#3BA55C' : '#10B981');
     const pVal = !simAccountConnected ? '--' : config.unit === 'mmol' ? (pMgdl / 18.0182).toFixed(1) : String(Math.round(pMgdl));
     const pAge = !simAccountConnected ? '' : isPrimary ? age.compact : simProviderMode === 'dexcom' || (simProviderMode === 'mixed' && idx === 1) ? '5 m' : idx === 1 ? '1 m' : '2 m';
     const pFlash = !simAccountConnected ? false : isPrimary ? flashInvert : (pHasAlarm && !pStale && (config.alarmVisualMode === 'solid' || blinkPhase));
@@ -1025,19 +1045,28 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 handlePrimaryOverlayClick(e);
               }}
               style={{
-                borderWidth: config.widgetBorderWidth === 'standard' ? '1.5px' : '1px',
+                borderWidth:
+                  isOledTheme && !pFlash && !pShowPred && !(prof.pHasAlarm && !prof.pStale)
+                    ? '0px'
+                    : config.widgetBorderWidth === 'standard'
+                      ? '1.5px'
+                      : '1px',
                 backgroundColor: pFlash
-                  ? (prof.pAlarmLow ? '#F43F5E' : '#F59E0B')
+                  ? (prof.pAlarmLow ? (isOledTheme ? '#C94A4A' : '#F43F5E') : (isOledTheme ? '#C98A2E' : '#F59E0B'))
                   : pShowPred
-                    ? '#2D5F8B'
-                    : undefined,
+                    ? (isOledTheme ? '#2B5B9E' : '#2D5F8B')
+                    : isOledTheme
+                      ? 'transparent'
+                      : undefined,
                 borderColor: pFlash
-                  ? '#FFFFFF'
+                  ? (isOledTheme ? '#D4D4D4' : '#FFFFFF')
                   : pShowPred
-                    ? '#4782B5'
+                    ? (isOledTheme ? '#3F78C9' : '#4782B5')
                     : prof.pHasAlarm && !prof.pStale
                       ? pAccent
-                      : undefined,
+                      : isOledTheme
+                        ? 'transparent'
+                        : undefined,
               }}
               className={`flex items-center justify-center rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 config.widgetSize === 'compact' ? 'h-8 gap-1 px-2 py-0' : 'h-[38px] gap-1.5 px-2.5 py-0'
@@ -1045,14 +1074,18 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 pFlash
                   ? 'text-slate-950'
                   : pShowPred
-                    ? 'text-[#F8FAFC] hover:brightness-110'
-                    : prof.pStale
-                      ? isDarkTaskbar
-                        ? 'bg-[#262B35] border-[#454D5E] hover:bg-[#2F3542] text-slate-400'
-                        : 'bg-[#FFFFFF] border-[#CBD5E1] hover:bg-slate-50 text-slate-500 shadow-xs'
-                      : isDarkTaskbar
-                        ? 'bg-[#262B35] border-[#454D5E] hover:bg-[#2F3542] text-white'
-                        : 'bg-[#FFFFFF] border-[#CBD5E1] hover:bg-slate-50 text-slate-900 shadow-xs'
+                    ? isOledTheme ? 'text-[#E0E0E0] hover:brightness-110' : 'text-[#F8FAFC] hover:brightness-110'
+                    : isOledTheme
+                      ? prof.pStale
+                        ? 'bg-transparent border-transparent text-[#525252]'
+                        : 'bg-transparent border-transparent text-[#D4D4D4]'
+                      : prof.pStale
+                        ? isDarkTaskbar
+                          ? 'bg-[#262B35] border-[#454D5E] hover:bg-[#2F3542] text-slate-400'
+                          : 'bg-[#FFFFFF] border-[#CBD5E1] hover:bg-slate-50 text-slate-500 shadow-xs'
+                        : isDarkTaskbar
+                          ? 'bg-[#262B35] border-[#454D5E] hover:bg-[#2F3542] text-white'
+                          : 'bg-[#FFFFFF] border-[#CBD5E1] hover:bg-slate-50 text-slate-900 shadow-xs'
               }`}
               title={
                 wizardOpen
@@ -1317,7 +1350,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 type="button"
                 onClick={() => onConfigChange({ taskbarTheme: 'dark' })}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  isDarkTaskbar ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                  isDarkTaskbar && !isOledTheme ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 Tmavý režim Win11
@@ -1330,6 +1363,15 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 }`}
               >
                 Světlý režim Win11
+              </button>
+              <button
+                type="button"
+                onClick={() => onConfigChange({ taskbarTheme: 'oled' })}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isOledTheme ? 'bg-black text-[#D4D4D4] shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {s.themeOled}
               </button>
             </div>
           </div>
@@ -1676,10 +1718,12 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
           {flyoutOpen && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className={`relative w-full max-w-[540px] rounded-xl border shadow-[0_12px_32px_rgba(0,0,0,0.28)] overflow-hidden mb-1 ${
-                isDarkTaskbar
-                  ? 'border-white/15 bg-[#181C24]/95 text-slate-100'
-                  : 'border-slate-300/90 bg-[#F8FAFC]/95 text-slate-900'
+              className={`relative w-full max-w-[540px] rounded-xl border overflow-hidden mb-1 ${
+                isOledTheme
+                  ? 'border-[#1F1F1F] bg-black text-[#D4D4D4] shadow-none'
+                  : isDarkTaskbar
+                    ? 'border-white/15 bg-[#181C24]/95 text-slate-100 shadow-[0_12px_32px_rgba(0,0,0,0.28)]'
+                    : 'border-slate-300/90 bg-[#F8FAFC]/95 text-slate-900 shadow-[0_12px_32px_rgba(0,0,0,0.28)]'
               }`}
               style={{
                 marginLeft:
@@ -1695,7 +1739,11 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
               {/* Fluent Header */}
               <div
                 className={`h-11 px-4 border-b flex items-center justify-between gap-2 ${
-                  isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                  isOledTheme
+                    ? 'bg-black border-[#1F1F1F]'
+                    : isDarkTaskbar
+                      ? 'bg-[#1E232D] border-white/10'
+                      : 'bg-white border-slate-200'
                 }`}
               >
                 <div className="flex items-center gap-1.5 min-w-0">
@@ -1871,6 +1919,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               <option value="auto">{s.themeAuto}</option>
                               <option value="dark">{s.themeDark}</option>
                               <option value="light">{s.themeLight}</option>
+                              <option value="oled">{s.themeOled}</option>
                             </select>
                           </div>
                           <div>
@@ -3308,7 +3357,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               !(
                                 simUpdateAvailable &&
                                 !simUpdateSnoozedThisOpen &&
-                                simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.33' : '1.4.0')
+                                simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.33' : '1.4.1-beta')
                               ) && (
                                 <svg
                                   className="absolute top-0 left-0 w-24 h-12"
@@ -3334,10 +3383,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         )}
                         {simUpdateAvailable &&
                         !simUpdateSnoozedThisOpen &&
-                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.33' : '1.4.0') ? (
+                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.33' : '1.4.1-beta') ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.33' : '1.4.0')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.33' : '1.4.1-beta')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -3378,7 +3427,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   type="button"
                                   disabled={simUpdateStage !== 'idle'}
                                   onClick={() => {
-                                    const targetVer = config.includeBetaUpdates ? '1.3.33' : '1.4.0';
+                                    const targetVer = config.includeBetaUpdates ? '1.3.33' : '1.4.1-beta';
                                     setSimSkippedUpdateVersion(targetVer);
                                     setSimShowSkippedUpdateHint(true);
                                     setSimUpdateSnoozedThisOpen(false);
@@ -4871,6 +4920,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   <option value="auto">{s.themeAuto}</option>
                                   <option value="dark">{s.themeDark}</option>
                                   <option value="light">{s.themeLight}</option>
+                                  <option value="oled">{s.themeOled}</option>
                                 </select>
                               </div>
                             </div>
@@ -4957,6 +5007,15 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 className="accent-[#2D5F8B]"
                               />
                               <span>{s.enableSeasonalThemesLabel}</span>
+                            </label>
+                            <label className="flex items-center gap-2 cursor-pointer" title={s.oledPixelShiftTip}>
+                              <input
+                                type="checkbox"
+                                checked={config.oledPixelShift !== false}
+                                onChange={(e) => onConfigChange({ oledPixelShift: e.target.checked })}
+                                className="accent-[#2D5F8B]"
+                              />
+                              <span>{s.oledPixelShiftLabel}</span>
                             </label>
                           </div>
                         )}
@@ -5493,7 +5552,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                         ? s.updateStatusVerifying
                                         : simUpdateStage === 'restarting'
                                           ? s.updateStatusRestarting
-                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.33' : 'v1.4.0')}
+                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.33' : 'v1.4.1-beta')}
                                   </div>
                                   <button
                                     type="button"

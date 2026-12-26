@@ -30,7 +30,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
   const widgetSizeEnum = config.widgetSize === 'compact' ? 'Compact' : 'Standard';
   const borderWidthEnum = config.widgetBorderWidth === 'standard' ? 'Standard' : 'Thin';
   const themeEnum =
-    config.taskbarTheme === 'dark' ? 'Dark' : config.taskbarTheme === 'light' ? 'Light' : 'Auto';
+    config.taskbarTheme === 'dark' ? 'Dark' : config.taskbarTheme === 'light' ? 'Light' : config.taskbarTheme === 'oled' ? 'Oled' : 'Auto';
   const ageModeEnum = config.ageDisplayMode === 'seconds' ? 'Seconds' : 'Minutes';
   const languageEnum =
     config.language === 'cs'
@@ -86,7 +86,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre (LibreLinkUp) and Dexcom (Share)</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.4.0</Version>
+    <Version>1.4.1-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -98,7 +98,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.4.0.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.4.1.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -119,7 +119,8 @@ namespace LibreBar11.Models
     public enum TrayIconStyle { SolidCard, TransparentNumber, RingBadge }
     public enum WidgetSizeMode { Standard, Compact }
     public enum WidgetBorderWidthMode { Thin, Standard }
-    public enum TaskbarThemeMode { Auto, Dark, Light }
+    public enum TaskbarThemeMode { Auto, Dark, Light, Oled }
+    public enum ResolvedThemeKind { Light, Dark, Oled }
     public enum AgeDisplayMode { Minutes, Seconds }
     public enum AppLanguage { Auto, Cs, Sk, Pl, En, De, Es }
     public enum AppFontSize { Minimalist, Larger, Largest }
@@ -310,6 +311,7 @@ namespace LibreBar11.Models
         public bool ShowWhatsNewAfterUpdate { get; set; } = ${config.showWhatsNewAfterUpdate ? 'true' : 'false'};
         public bool CloseWindowOnlyWithX { get; set; } = ${config.closeWindowOnlyWithX ? 'true' : 'false'};
         public bool EnableSeasonalThemes { get; set; } = ${config.enableSeasonalThemes !== false ? 'true' : 'false'};
+        public bool OledPixelShift { get; set; } = ${config.oledPixelShift !== false ? 'true' : 'false'};
         public TrendArrowMode TrendArrowMode { get; set; } = TrendArrowMode.${trendArrowModeEnum};
         public int SensorDurationDays { get; set; } = ${config.sensorDurationDays === 14 ? 14 : 15};
         public string LastSeenChangelogVersion { get; set; } = string.Empty;
@@ -400,6 +402,7 @@ namespace LibreBar11.Models
             ShowWhatsNewAfterUpdate = src.ShowWhatsNewAfterUpdate;
             CloseWindowOnlyWithX = src.CloseWindowOnlyWithX;
             EnableSeasonalThemes = src.EnableSeasonalThemes;
+            OledPixelShift = src.OledPixelShift;
             TrendArrowMode = src.TrendArrowMode;
             SensorDurationDays = src.SensorDurationDays == 14 ? 14 : 15;
             LastSeenChangelogVersion = src.LastSeenChangelogVersion;
@@ -693,8 +696,11 @@ namespace LibreBar11.Models
             return fallback;
         }
 
+        private static volatile bool _suppressAllSaves;
+
         public void Save()
         {
+            if (_suppressAllSaves) return;
             SyncLegacyFromPrimaryAccount();
             ClampValues();
             Directory.CreateDirectory(ConfigDir);
@@ -715,6 +721,7 @@ namespace LibreBar11.Models
 
         public static void DeleteAllAppData()
         {
+            _suppressAllSaves = true;
             try
             {
                 if (Directory.Exists(ConfigDir))
@@ -734,6 +741,22 @@ namespace LibreBar11.Models
                 {
                     // Best-effort cleanup on exit
                 }
+            }
+
+            try
+            {
+                if (File.Exists(LegacyConfigPath))
+                    File.Delete(LegacyConfigPath);
+                string legacyTmpPath = LegacyConfigPath + ".tmp";
+                if (File.Exists(legacyTmpPath))
+                    File.Delete(legacyTmpPath);
+                string? legacyDir = Path.GetDirectoryName(LegacyConfigPath);
+                if (!string.IsNullOrEmpty(legacyDir) && Directory.Exists(legacyDir) && !Directory.EnumerateFileSystemEntries(legacyDir).Any())
+                    Directory.Delete(legacyDir, recursive: false);
+            }
+            catch
+            {
+                // Best-effort cleanup of legacy config path on exit
             }
         }
     }
@@ -2439,7 +2462,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.0");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.1-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -2447,7 +2470,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateDownloadHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.0");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.1-beta");
             return client;
         }
 
@@ -3006,13 +3029,15 @@ namespace LibreBar11.Services
             string text,
             Color accentColor,
             TrayIconStyle style,
-            bool darkTheme = true,
+            ResolvedThemeKind theme = ResolvedThemeKind.Dark,
             bool isStale = false,
             bool alarmFlashInvert = false)
         {
+            bool darkTheme = theme != ResolvedThemeKind.Light;
+            bool isOled = theme == ResolvedThemeKind.Oled;
             const int size = 32;
             Color effectiveAccent = (isStale && !alarmFlashInvert)
-                ? (darkTheme ? Color.FromArgb(148, 163, 184) : Color.FromArgb(100, 116, 139))
+                ? (isOled ? Color.FromArgb(82, 82, 82) : darkTheme ? Color.FromArgb(148, 163, 184) : Color.FromArgb(100, 116, 139))
                 : accentColor;
 
             using var bitmap = new Bitmap(size, size);
@@ -3029,7 +3054,9 @@ namespace LibreBar11.Services
                 }
                 else if (style == TrayIconStyle.SolidCard)
                 {
-                    Color cardBg = darkTheme ? Color.FromArgb(245, 24, 28, 36) : Color.FromArgb(250, 255, 255, 255);
+                    Color cardBg = isOled
+                        ? Color.FromArgb(255, 0, 0, 0)
+                        : darkTheme ? Color.FromArgb(245, 24, 28, 36) : Color.FromArgb(250, 255, 255, 255);
                     using var bgBrush = new SolidBrush(cardBg);
                     using var borderPen = new Pen(effectiveAccent, 2.5f);
                     g.FillRectangle(bgBrush, 1, 1, size - 2, size - 2);
@@ -3037,7 +3064,9 @@ namespace LibreBar11.Services
                 }
                 else if (style == TrayIconStyle.RingBadge)
                 {
-                    Color ringBg = darkTheme ? Color.FromArgb(230, 15, 23, 42) : Color.FromArgb(250, 248, 250, 252);
+                    Color ringBg = isOled
+                        ? Color.FromArgb(255, 0, 0, 0)
+                        : darkTheme ? Color.FromArgb(230, 15, 23, 42) : Color.FromArgb(250, 248, 250, 252);
                     using var bgBrush = new SolidBrush(ringBg);
                     using var ringPen = new Pen(effectiveAccent, 3f);
                     g.FillEllipse(bgBrush, 1, 1, size - 2, size - 2);
@@ -3049,11 +3078,11 @@ namespace LibreBar11.Services
                 Color textColor;
                 if (alarmFlashInvert)
                 {
-                    textColor = Color.FromArgb(15, 23, 42);
+                    textColor = isOled ? Color.FromArgb(0, 0, 0) : Color.FromArgb(15, 23, 42);
                 }
                 else if (isStale)
                 {
-                    textColor = darkTheme ? Color.FromArgb(148, 163, 184) : Color.FromArgb(100, 116, 139);
+                    textColor = isOled ? Color.FromArgb(82, 82, 82) : darkTheme ? Color.FromArgb(148, 163, 184) : Color.FromArgb(100, 116, 139);
                 }
                 else if (style == TrayIconStyle.TransparentNumber)
                 {
@@ -3061,7 +3090,7 @@ namespace LibreBar11.Services
                 }
                 else
                 {
-                    textColor = darkTheme ? Color.White : Color.FromArgb(15, 23, 42);
+                    textColor = isOled ? Color.FromArgb(212, 212, 212) : darkTheme ? Color.White : Color.FromArgb(15, 23, 42);
                 }
 
                 using var textBrush = new SolidBrush(textColor);
@@ -3087,13 +3116,15 @@ namespace LibreBar11.Services
 
         public static Icon RenderStatusDotIcon(
             Color accentColor,
-            bool darkTheme = true,
+            ResolvedThemeKind theme = ResolvedThemeKind.Dark,
             bool isStale = false,
             bool alarmFlashInvert = false)
         {
+            bool darkTheme = theme != ResolvedThemeKind.Light;
+            bool isOled = theme == ResolvedThemeKind.Oled;
             const int size = 32;
             Color effectiveAccent = (isStale && !alarmFlashInvert)
-                ? (darkTheme ? Color.FromArgb(148, 163, 184) : Color.FromArgb(100, 116, 139))
+                ? (isOled ? Color.FromArgb(82, 82, 82) : darkTheme ? Color.FromArgb(148, 163, 184) : Color.FromArgb(100, 116, 139))
                 : accentColor;
 
             using var bitmap = new Bitmap(size, size);
@@ -3104,11 +3135,12 @@ namespace LibreBar11.Services
 
                 if (alarmFlashInvert)
                 {
+                    int mixMax = isOled ? 212 : 255;
                     Color flashColor = Color.FromArgb(
                         255,
-                        Math.Min(255, (effectiveAccent.R + 255) / 2),
-                        Math.Min(255, (effectiveAccent.G + 255) / 2),
-                        Math.Min(255, (effectiveAccent.B + 255) / 2));
+                        Math.Min(mixMax, (effectiveAccent.R + mixMax) / 2),
+                        Math.Min(mixMax, (effectiveAccent.G + mixMax) / 2),
+                        Math.Min(mixMax, (effectiveAccent.B + mixMax) / 2));
                     using var flashBrush = new SolidBrush(flashColor);
                     g.FillEllipse(flashBrush, 2, 2, size - 4, size - 4);
                 }
@@ -5003,6 +5035,7 @@ namespace LibreBar11.Services
             }
             physWidth = Math.Max(1, (int)Math.Round(widgetWidthDip * visualScaleX));
 
+            int extraMarginPhys = (int)Math.Round(2.0 * tbScale);
             if (alignment == TaskbarAlignment.Right)
             {
                 bool isPrimaryTb = string.Equals(GetWindowClassName(taskbarHwnd), "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase);
@@ -5023,12 +5056,12 @@ namespace LibreBar11.Services
 
                 int clampedRightPhys = (int)Math.Round(Math.Clamp(rightOffsetPx, 0, 7680) * tbScale);
                 int minLeftPhys = rect.Left + (int)Math.Round(4.0 * tbScale);
-                physLeft = Math.Max(minLeftPhys, anchorLeftPhys - clampedRightPhys - siblingOffsetPhysPx - physWidth);
+                physLeft = Math.Max(minLeftPhys - extraMarginPhys, anchorLeftPhys - clampedRightPhys - siblingOffsetPhysPx - physWidth + extraMarginPhys);
             }
             else
             {
                 int clampedLeftPhys = (int)Math.Round(Math.Clamp(leftOffsetPx, 0, 7680) * tbScale);
-                physLeft = rect.Left + clampedLeftPhys + siblingOffsetPhysPx;
+                physLeft = rect.Left + clampedLeftPhys + siblingOffsetPhysPx - extraMarginPhys;
             }
 
             if (window is TaskbarWidgetWindow tw)
@@ -5339,7 +5372,7 @@ namespace LibreBar11.Services
   const widgetXaml = `<Window x:Class="LibreBar11.Views.TaskbarWidgetWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        SizeToContent="Width" MinWidth="68" Height="40"
+        SizeToContent="Width" MinWidth="72" Height="44"
         WindowStartupLocation="Manual"
         Left="-10000"
         Top="-10000"
@@ -5354,27 +5387,30 @@ namespace LibreBar11.Services
         ResizeMode="NoResize"
         UseLayoutRounding="True"
         SnapsToDevicePixels="False"
-        TextOptions.TextFormattingMode="Display"
-        MouseLeftButtonUp="OnWidgetClick">
-    <Window.ContextMenu>
-        <ContextMenu>
-            <MenuItem x:Name="MenuOpenData" Header="Otevřít LibreBar11" Click="OnMenuOpenData"/>
-            <MenuItem x:Name="MenuAckAlarm" Header="Odložit alarm" Click="OnMenuAckAlarm"/>
-            <MenuItem x:Name="MenuSettings" Header="Nastavení" Click="OnMenuOpenSettings"/>
-            <Separator/>
-            <MenuItem x:Name="MenuRefresh" Header="Obnovit ihned" Click="OnMenuRefresh"/>
-            <MenuItem x:Name="MenuExit" Header="Ukončit" Click="OnMenuExit"/>
-        </ContextMenu>
-    </Window.ContextMenu>
+        TextOptions.TextFormattingMode="Display">
     <Border x:Name="PillBorder"
             CornerRadius="8"
             BorderThickness="1"
-            Margin="1"
+            Margin="3"
             Padding="10,0"
             VerticalAlignment="Stretch"
             Cursor="Hand"
             Background="#1C2128"
-            BorderBrush="#3F495A">
+            BorderBrush="#3F495A"
+            MouseLeftButtonUp="OnWidgetClick">
+        <Border.RenderTransform>
+            <TranslateTransform x:Name="PillShiftTransform" X="0" Y="0"/>
+        </Border.RenderTransform>
+        <Border.ContextMenu>
+            <ContextMenu>
+                <MenuItem x:Name="MenuOpenData" Header="Otevřít LibreBar11" Click="OnMenuOpenData"/>
+                <MenuItem x:Name="MenuAckAlarm" Header="Odložit alarm" Click="OnMenuAckAlarm"/>
+                <MenuItem x:Name="MenuSettings" Header="Nastavení" Click="OnMenuOpenSettings"/>
+                <Separator/>
+                <MenuItem x:Name="MenuRefresh" Header="Obnovit ihned" Click="OnMenuRefresh"/>
+                <MenuItem x:Name="MenuExit" Header="Ukončit" Click="OnMenuExit"/>
+            </ContextMenu>
+        </Border.ContextMenu>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
             <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#10B981" VerticalAlignment="Center" Margin="0,0,7,0"/>
             <TextBlock x:Name="ProfileNameText" Text="" FontSize="10.5" FontWeight="SemiBold" LineHeight="13" LineStackingStrategy="BlockLineHeight" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,5,0" Visibility="Collapsed" MaxWidth="76" TextTrimming="CharacterEllipsis"/>
@@ -5417,6 +5453,17 @@ namespace LibreBar11.Views
         private static readonly Brush LightValueFg = Freeze(Color.FromRgb(15, 23, 42));
         private static readonly Brush LightMutedFg = Freeze(Color.FromRgb(100, 116, 139));
 
+        private static readonly Brush OledValueFg = Freeze(Color.FromRgb(212, 212, 212));
+        private static readonly Brush OledMutedFg = Freeze(Color.FromRgb(133, 133, 133));
+        private static readonly Brush OledStaleGray = Freeze(Color.FromRgb(82, 82, 82));
+        private static readonly Brush OledGreenAccent = Freeze(Color.FromRgb(59, 165, 92));
+        private static readonly Brush OledAmberAccent = Freeze(Color.FromRgb(201, 138, 46));
+        private static readonly Brush OledRoseAccent = Freeze(Color.FromRgb(201, 74, 74));
+        private static readonly Brush OledPredictiveAccent = Freeze(Color.FromRgb(74, 143, 231));
+        private static readonly Brush OledInvertBorder = Freeze(Color.FromRgb(212, 212, 212));
+        private static readonly Brush OledInvertDarkText = Freeze(Color.FromRgb(0, 0, 0));
+        private static readonly Brush TransparentBrush = Freeze(Colors.Transparent);
+
         private static readonly Brush InvertDarkText = Freeze(Color.FromRgb(15, 23, 42));
         private static readonly Brush InvertMutedText = Freeze(Color.FromRgb(30, 41, 59));
         private static readonly Brush WhiteBrush = Freeze(Colors.White);
@@ -5450,6 +5497,8 @@ namespace LibreBar11.Views
         private bool _revealScheduled;
         private bool _isRevealing;
         private bool _dpiReanchorPending;
+        private int _lastShiftPhysDx;
+        private int _lastShiftPhysDy;
 
         public bool IsRevealInProgress => _revealScheduled || _isRevealing;
 
@@ -5498,6 +5547,7 @@ namespace LibreBar11.Views
             base.OnDpiChanged(oldDpi, newDpi);
             uint nextDpi = (uint)Math.Max(96, Math.Round(newDpi.PixelsPerInchX));
             TargetMonitorDpi = nextDpi;
+            ApplyPixelShift(_lastShiftPhysDx, _lastShiftPhysDy);
             if (IsVisible && !_dpiReanchorPending)
             {
                 _dpiReanchorPending = true;
@@ -5507,10 +5557,34 @@ namespace LibreBar11.Views
                     if (IsVisible)
                     {
                         UpdateLayout();
+                        ApplyPixelShift(_lastShiftPhysDx, _lastShiftPhysDy);
                         ReanchorRequested?.Invoke(this);
                     }
                 });
             }
+        }
+
+        public void ApplyPixelShift(int physDx, int physDy)
+        {
+            _lastShiftPhysDx = physDx;
+            _lastShiftPhysDy = physDy;
+            if (physDx == 0 && physDy == 0)
+            {
+                PillShiftTransform.X = 0;
+                PillShiftTransform.Y = 0;
+                return;
+            }
+            double scaleX = TargetMonitorDpi > 0 ? TargetMonitorDpi / 96.0 : 1.0;
+            double scaleY = scaleX;
+            var ps = PresentationSource.FromVisual(this);
+            if (ps?.CompositionTarget != null)
+            {
+                var m = ps.CompositionTarget.TransformToDevice;
+                if (m.M11 > 0.1 && double.IsFinite(m.M11)) scaleX = m.M11;
+                if (m.M22 > 0.1 && double.IsFinite(m.M22)) scaleY = m.M22;
+            }
+            PillShiftTransform.X = physDx / scaleX;
+            PillShiftTransform.Y = physDy / scaleY;
         }
 
         private void DrainPendingRevealActions()
@@ -5647,8 +5721,16 @@ namespace LibreBar11.Views
             return b;
         }
 
-        private static Brush ResolveCachedStatusBrush(Color c)
+        private static Brush ResolveCachedStatusBrush(Color c, bool isOled)
         {
+            if (isOled)
+            {
+                if ((c.R == 16 && c.G == 185 && c.B == 129) || (c.R == 59 && c.G == 165 && c.B == 92)) return OledGreenAccent;
+                if ((c.R == 245 && c.G == 158 && c.B == 11) || (c.R == 201 && c.G == 138 && c.B == 46)) return OledAmberAccent;
+                if ((c.R == 244 && c.G == 63 && c.B == 94) || (c.R == 201 && c.G == 74 && c.B == 74)) return OledRoseAccent;
+                if ((c.R == 148 && c.G == 163 && c.B == 184) || (c.R == 82 && c.G == 82 && c.B == 82)) return OledStaleGray;
+                return Freeze(c);
+            }
             if (c.R == 16 && c.G == 185 && c.B == 129) return GreenAccent;
             if (c.R == 245 && c.G == 158 && c.B == 11) return AmberAccent;
             if (c.R == 244 && c.G == 63 && c.B == 94) return RoseAccent;
@@ -5668,7 +5750,7 @@ namespace LibreBar11.Views
             bool showUnit,
             bool showDelta,
             bool showAge,
-            bool darkTheme,
+            ResolvedThemeKind theme,
             bool isStale,
             bool alarmFlashInvert,
             bool hasUnackAlarm,
@@ -5678,9 +5760,11 @@ namespace LibreBar11.Views
             bool showProfileName = false)
         {
             RefreshTranslations();
+            bool darkTheme = theme != ResolvedThemeKind.Light;
+            bool isOled = theme == ResolvedThemeKind.Oled;
 
             bool compact = widgetSize == WidgetSizeMode.Compact;
-            double targetHeight = compact ? 34 : 40;
+            double targetHeight = compact ? 38 : 44;
             if (Math.Abs(Height - targetHeight) >= 0.5)
                 Height = targetHeight;
 
@@ -5768,27 +5852,29 @@ namespace LibreBar11.Views
             AgeText.Visibility = showAge ? Visibility.Visible : Visibility.Collapsed;
             MenuAckAlarm.IsEnabled = hasUnackAlarm;
 
-            Brush statusBrush = ResolveCachedStatusBrush(statusColor);
+            Brush statusBrush = ResolveCachedStatusBrush(statusColor, isOled);
 
             if (alarmFlashInvert)
             {
                 PillBorder.Background = statusBrush;
-                PillBorder.BorderBrush = WhiteBrush;
-                StatusDot.Fill = InvertDarkText;
-                ProfileNameText.Foreground = InvertDarkText;
-                ValueText.Foreground = InvertDarkText;
-                DeltaText.Foreground = InvertMutedText;
-                UnitText.Foreground = InvertMutedText;
-                TrendText.Foreground = InvertDarkText;
-                AgeText.Foreground = InvertMutedText;
+                PillBorder.BorderBrush = isOled ? OledInvertBorder : WhiteBrush;
+                Brush invFg = isOled ? OledInvertDarkText : InvertDarkText;
+                Brush invMuted = isOled ? OledInvertDarkText : InvertMutedText;
+                StatusDot.Fill = invFg;
+                ProfileNameText.Foreground = invFg;
+                ValueText.Foreground = invFg;
+                DeltaText.Foreground = invMuted;
+                UnitText.Foreground = invMuted;
+                TrendText.Foreground = invFg;
+                AgeText.Foreground = invMuted;
                 return;
             }
 
             if (isStale)
             {
-                Brush staleGray = darkTheme ? StaleDarkGray : StaleLightGray;
-                PillBorder.Background = darkTheme ? DarkPillBg : LightPillBg;
-                PillBorder.BorderBrush = darkTheme ? DarkPillBorder : LightPillBorder;
+                Brush staleGray = isOled ? OledStaleGray : (darkTheme ? StaleDarkGray : StaleLightGray);
+                PillBorder.Background = isOled ? TransparentBrush : (darkTheme ? DarkPillBg : LightPillBg);
+                PillBorder.BorderBrush = isOled ? TransparentBrush : (darkTheme ? DarkPillBorder : LightPillBorder);
                 StatusDot.Fill = staleGray;
                 ProfileNameText.Foreground = staleGray;
                 ValueText.Foreground = staleGray;
@@ -5801,22 +5887,47 @@ namespace LibreBar11.Views
 
             if (isPredictiveAlarm && !hasUnackAlarm)
             {
-                PillBorder.Background = PredictivePillBg;
-                PillBorder.BorderBrush = PredictivePillBorder;
-                StatusDot.Fill = PredictiveValueFg;
-                ProfileNameText.Foreground = PredictiveValueFg;
-                ValueText.Foreground = PredictiveValueFg;
-                DeltaText.Foreground = PredictiveMutedFg;
-                UnitText.Foreground = PredictiveMutedFg;
-                TrendText.Foreground = PredictiveValueFg;
-                AgeText.Foreground = PredictiveMutedFg;
+                if (isOled)
+                {
+                    PillBorder.Background = TransparentBrush;
+                    PillBorder.BorderBrush = OledPredictiveAccent;
+                    StatusDot.Fill = OledPredictiveAccent;
+                    ProfileNameText.Foreground = OledMutedFg;
+                    ValueText.Foreground = OledValueFg;
+                    DeltaText.Foreground = OledMutedFg;
+                    UnitText.Foreground = OledMutedFg;
+                    TrendText.Foreground = OledPredictiveAccent;
+                    AgeText.Foreground = OledMutedFg;
+                }
+                else
+                {
+                    PillBorder.Background = PredictivePillBg;
+                    PillBorder.BorderBrush = PredictivePillBorder;
+                    StatusDot.Fill = PredictiveValueFg;
+                    ProfileNameText.Foreground = PredictiveValueFg;
+                    ValueText.Foreground = PredictiveValueFg;
+                    DeltaText.Foreground = PredictiveMutedFg;
+                    UnitText.Foreground = PredictiveMutedFg;
+                    TrendText.Foreground = PredictiveValueFg;
+                    AgeText.Foreground = PredictiveMutedFg;
+                }
                 return;
             }
 
             StatusDot.Fill = statusBrush;
             TrendText.Foreground = statusBrush;
 
-            if (darkTheme)
+            if (isOled)
+            {
+                PillBorder.Background = TransparentBrush;
+                PillBorder.BorderBrush = showAlarmBorder ? statusBrush : TransparentBrush;
+                ProfileNameText.Foreground = OledMutedFg;
+                ValueText.Foreground = OledValueFg;
+                DeltaText.Foreground = OledMutedFg;
+                UnitText.Foreground = OledMutedFg;
+                AgeText.Foreground = OledMutedFg;
+            }
+            else if (darkTheme)
             {
                 PillBorder.Background = DarkPillBg;
                 PillBorder.BorderBrush = showAlarmBorder ? statusBrush : DarkPillBorder;
@@ -5868,6 +5979,7 @@ namespace LibreBar11.Views
         <SolidColorBrush x:Key="MenuItemBgBrush" Color="#252B36"/>
         <SolidColorBrush x:Key="MenuItemHoverBrush" Color="#303846"/>
         <SolidColorBrush x:Key="MenuItemBorderBrush" Color="#363E4D"/>
+        <SolidColorBrush x:Key="MenuItemHoverBorderBrush" Color="#363E4D"/>
         <SolidColorBrush x:Key="MenuPrimaryTextBrush" Color="#F1F5F9"/>
         <SolidColorBrush x:Key="MenuSecondaryTextBrush" Color="#94A3B8"/>
 
@@ -5893,6 +6005,7 @@ namespace LibreBar11.Views
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MenuItemHoverBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MenuItemHoverBorderBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.86"/>
@@ -5905,10 +6018,12 @@ namespace LibreBar11.Views
     </Window.Resources>
 
     <Grid>
-        <Border IsHitTestVisible="False" Margin="10,11,10,9" CornerRadius="14" Background="#06000000"/>
-        <Border IsHitTestVisible="False" Margin="11,12,11,10" CornerRadius="13" Background="#09000000"/>
-        <Border IsHitTestVisible="False" Margin="12,13,12,11" CornerRadius="12" Background="#0D000000"/>
-        <Border IsHitTestVisible="False" Margin="13,14,13,12" CornerRadius="11" Background="#14000000"/>
+        <Grid x:Name="ShadowLayers" IsHitTestVisible="False">
+            <Border IsHitTestVisible="False" Margin="10,11,10,9" CornerRadius="14" Background="#06000000"/>
+            <Border IsHitTestVisible="False" Margin="11,12,11,10" CornerRadius="13" Background="#09000000"/>
+            <Border IsHitTestVisible="False" Margin="12,13,12,11" CornerRadius="12" Background="#0D000000"/>
+            <Border IsHitTestVisible="False" Margin="13,14,13,12" CornerRadius="11" Background="#14000000"/>
+        </Grid>
         <Border Background="{DynamicResource MenuWindowBgBrush}"
                 BorderBrush="{DynamicResource MenuWindowBorderBrush}"
                 BorderThickness="1"
@@ -5945,6 +6060,7 @@ namespace LibreBar11.Views
   const alarmMenuCs = `using System;
 using System.Windows;
 using System.Windows.Media;
+using LibreBar11.Models;
 using LibreBar11.Services;
 
 namespace LibreBar11.Views
@@ -5957,7 +6073,7 @@ namespace LibreBar11.Views
         public event Action? ClosedOrHidden;
 
         public DateTime LastDeactivatedUtc { get; private set; } = DateTime.MinValue;
-        private bool? _lastThemeIsDark;
+        private ResolvedThemeKind? _lastThemeKind;
 
         public AlarmMenuWindow()
         {
@@ -5977,18 +6093,31 @@ namespace LibreBar11.Views
             return b;
         }
 
-        public void ApplyTheme(bool isDark)
+        public void ApplyTheme(ResolvedThemeKind theme)
         {
-            if (_lastThemeIsDark == isDark) return;
-            _lastThemeIsDark = isDark;
+            if (_lastThemeKind == theme) return;
+            _lastThemeKind = theme;
+            ShadowLayers.Visibility = theme == ResolvedThemeKind.Oled ? Visibility.Collapsed : Visibility.Visible;
 
-            if (isDark)
+            if (theme == ResolvedThemeKind.Oled)
+            {
+                Resources["MenuWindowBgBrush"] = Freeze(Color.FromRgb(0, 0, 0));
+                Resources["MenuWindowBorderBrush"] = Freeze(Color.FromRgb(31, 31, 31));
+                Resources["MenuItemBgBrush"] = Freeze(Color.FromRgb(0, 0, 0));
+                Resources["MenuItemHoverBrush"] = Freeze(Color.FromRgb(0, 0, 0));
+                Resources["MenuItemBorderBrush"] = Freeze(Color.FromRgb(46, 46, 46));
+                Resources["MenuItemHoverBorderBrush"] = Freeze(Color.FromRgb(74, 74, 74));
+                Resources["MenuPrimaryTextBrush"] = Freeze(Color.FromRgb(212, 212, 212));
+                Resources["MenuSecondaryTextBrush"] = Freeze(Color.FromRgb(133, 133, 133));
+            }
+            else if (theme == ResolvedThemeKind.Dark)
             {
                 Resources["MenuWindowBgBrush"] = Freeze(Color.FromRgb(24, 28, 36));
                 Resources["MenuWindowBorderBrush"] = Freeze(Color.FromArgb(51, 255, 255, 255));
                 Resources["MenuItemBgBrush"] = Freeze(Color.FromRgb(37, 43, 54));
                 Resources["MenuItemHoverBrush"] = Freeze(Color.FromRgb(48, 56, 70));
                 Resources["MenuItemBorderBrush"] = Freeze(Color.FromRgb(54, 62, 77));
+                Resources["MenuItemHoverBorderBrush"] = Freeze(Color.FromRgb(54, 62, 77));
                 Resources["MenuPrimaryTextBrush"] = Freeze(Color.FromRgb(241, 245, 249));
                 Resources["MenuSecondaryTextBrush"] = Freeze(Color.FromRgb(148, 163, 184));
             }
@@ -5999,14 +6128,15 @@ namespace LibreBar11.Views
                 Resources["MenuItemBgBrush"] = Freeze(Color.FromRgb(248, 250, 252));
                 Resources["MenuItemHoverBrush"] = Freeze(Color.FromRgb(241, 245, 249));
                 Resources["MenuItemBorderBrush"] = Freeze(Color.FromRgb(226, 232, 240));
+                Resources["MenuItemHoverBorderBrush"] = Freeze(Color.FromRgb(226, 232, 240));
                 Resources["MenuPrimaryTextBrush"] = Freeze(Color.FromRgb(15, 23, 42));
                 Resources["MenuSecondaryTextBrush"] = Freeze(Color.FromRgb(100, 116, 139));
             }
         }
 
-        public void Configure(string title, Color accentColor, int snoozeMinutes, bool isDark, string? personName = null)
+        public void Configure(string title, Color accentColor, int snoozeMinutes, ResolvedThemeKind theme, string? personName = null)
         {
-            ApplyTheme(isDark);
+            ApplyTheme(theme);
             HeaderText.Text = title;
             HeaderText.Foreground = Freeze(accentColor);
             if (!string.IsNullOrWhiteSpace(personName))
@@ -6070,11 +6200,16 @@ namespace LibreBar11.Views
         <SolidColorBrush x:Key="BorderSubtleBrush" Color="#2D3442"/>
         <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F8FAFC"/>
         <SolidColorBrush x:Key="TextSecondaryBrush" Color="#CBD5E1"/>
+        <SolidColorBrush x:Key="PrimaryBtnBgBrush" Color="#2D5F8B"/>
+        <SolidColorBrush x:Key="PrimaryBtnHoverBrush" Color="#3770A3"/>
+        <SolidColorBrush x:Key="PrimaryBtnPressedBrush" Color="#244E73"/>
+        <SolidColorBrush x:Key="PrimaryBtnBorderBrush" Color="#4782B5"/>
+        <SolidColorBrush x:Key="PrimaryBtnFgBrush" Color="#F8FAFC"/>
 
         <Style x:Key="DisclaimerPrimaryButton" TargetType="Button">
-            <Setter Property="Background" Value="#2D5F8B"/>
-            <Setter Property="Foreground" Value="#F8FAFC"/>
-            <Setter Property="BorderBrush" Value="#4782B5"/>
+            <Setter Property="Background" Value="{DynamicResource PrimaryBtnBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryBtnFgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBtnBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="18,10"/>
             <Setter Property="FontSize" Value="13"/>
@@ -6093,10 +6228,10 @@ namespace LibreBar11.Views
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#3770A3"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PrimaryBtnHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#244E73"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PrimaryBtnPressedBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.6"/>
@@ -6110,11 +6245,13 @@ namespace LibreBar11.Views
     </Window.Resources>
 
     <Grid>
-        <Border IsHitTestVisible="False" Margin="11,12,11,10" CornerRadius="17" Background="#06000000"/>
-        <Border IsHitTestVisible="False" Margin="12,13,12,11" CornerRadius="16" Background="#0A000000"/>
-        <Border IsHitTestVisible="False" Margin="13,14,13,12" CornerRadius="15" Background="#0E000000"/>
-        <Border IsHitTestVisible="False" Margin="14,15,14,13" CornerRadius="14" Background="#14000000"/>
-        <Border IsHitTestVisible="False" Margin="15,16,15,14" CornerRadius="13" Background="#1A000000"/>
+        <Grid x:Name="ShadowLayers" IsHitTestVisible="False">
+            <Border IsHitTestVisible="False" Margin="11,12,11,10" CornerRadius="17" Background="#06000000"/>
+            <Border IsHitTestVisible="False" Margin="12,13,12,11" CornerRadius="16" Background="#0A000000"/>
+            <Border IsHitTestVisible="False" Margin="13,14,13,12" CornerRadius="15" Background="#0E000000"/>
+            <Border IsHitTestVisible="False" Margin="14,15,14,13" CornerRadius="14" Background="#14000000"/>
+            <Border IsHitTestVisible="False" Margin="15,16,15,14" CornerRadius="13" Background="#1A000000"/>
+        </Grid>
         <Border Background="{DynamicResource WindowBgBrush}"
                 BorderBrush="{DynamicResource WindowBorderBrush}"
                 BorderThickness="1"
@@ -6175,6 +6312,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using LibreBar11.Models;
 using LibreBar11.Services;
 
 namespace LibreBar11.Views
@@ -6186,11 +6324,11 @@ namespace LibreBar11.Views
         private bool _showingStartupInfo = true;
         private bool _accepted;
 
-        public DisclaimerDialogWindow(bool isDark)
+        public DisclaimerDialogWindow(ResolvedThemeKind theme)
         {
             InitializeComponent();
             TryLoadWindowIcon();
-            ApplyTheme(isDark);
+            ApplyTheme(theme);
 
             _countdownTimer = new DispatcherTimer
             {
@@ -6276,9 +6414,24 @@ namespace LibreBar11.Views
             return b;
         }
 
-        private void ApplyTheme(bool isDark)
+        private void ApplyTheme(ResolvedThemeKind theme)
         {
-            if (isDark)
+            ShadowLayers.Visibility = theme == ResolvedThemeKind.Oled ? Visibility.Collapsed : Visibility.Visible;
+            if (theme == ResolvedThemeKind.Oled)
+            {
+                Resources["WindowBgBrush"] = Freeze(Color.FromRgb(0, 0, 0));
+                Resources["WindowBorderBrush"] = Freeze(Color.FromRgb(31, 31, 31));
+                Resources["CardBgBrush"] = Freeze(Color.FromRgb(0, 0, 0));
+                Resources["BorderSubtleBrush"] = Freeze(Color.FromRgb(31, 31, 31));
+                Resources["TextPrimaryBrush"] = Freeze(Color.FromRgb(212, 212, 212));
+                Resources["TextSecondaryBrush"] = Freeze(Color.FromRgb(133, 133, 133));
+                Resources["PrimaryBtnBgBrush"] = Freeze(Color.FromRgb(43, 91, 158));
+                Resources["PrimaryBtnHoverBrush"] = Freeze(Color.FromRgb(53, 109, 187));
+                Resources["PrimaryBtnPressedBrush"] = Freeze(Color.FromRgb(35, 74, 130));
+                Resources["PrimaryBtnBorderBrush"] = Freeze(Color.FromRgb(63, 120, 201));
+                Resources["PrimaryBtnFgBrush"] = Freeze(Color.FromRgb(224, 224, 224));
+            }
+            else if (theme == ResolvedThemeKind.Dark)
             {
                 Resources["WindowBgBrush"] = Freeze(Color.FromRgb(24, 28, 36));
                 Resources["WindowBorderBrush"] = Freeze(Color.FromArgb(48, 255, 255, 255));
@@ -6286,6 +6439,11 @@ namespace LibreBar11.Views
                 Resources["BorderSubtleBrush"] = Freeze(Color.FromRgb(45, 52, 66));
                 Resources["TextPrimaryBrush"] = Freeze(Color.FromRgb(248, 250, 252));
                 Resources["TextSecondaryBrush"] = Freeze(Color.FromRgb(203, 213, 225));
+                Resources["PrimaryBtnBgBrush"] = Freeze(Color.FromRgb(45, 95, 139));
+                Resources["PrimaryBtnHoverBrush"] = Freeze(Color.FromRgb(55, 112, 163));
+                Resources["PrimaryBtnPressedBrush"] = Freeze(Color.FromRgb(36, 78, 115));
+                Resources["PrimaryBtnBorderBrush"] = Freeze(Color.FromRgb(71, 130, 181));
+                Resources["PrimaryBtnFgBrush"] = Freeze(Color.FromRgb(248, 250, 252));
             }
             else
             {
@@ -6295,6 +6453,11 @@ namespace LibreBar11.Views
                 Resources["BorderSubtleBrush"] = Freeze(Color.FromRgb(226, 232, 240));
                 Resources["TextPrimaryBrush"] = Freeze(Color.FromRgb(15, 23, 42));
                 Resources["TextSecondaryBrush"] = Freeze(Color.FromRgb(51, 65, 85));
+                Resources["PrimaryBtnBgBrush"] = Freeze(Color.FromRgb(45, 95, 139));
+                Resources["PrimaryBtnHoverBrush"] = Freeze(Color.FromRgb(55, 112, 163));
+                Resources["PrimaryBtnPressedBrush"] = Freeze(Color.FromRgb(36, 78, 115));
+                Resources["PrimaryBtnBorderBrush"] = Freeze(Color.FromRgb(71, 130, 181));
+                Resources["PrimaryBtnFgBrush"] = Freeze(Color.FromRgb(248, 250, 252));
             }
         }
 
@@ -6355,12 +6518,15 @@ namespace LibreBar11.Views
         <SolidColorBrush x:Key="SplashBorderBrush" Color="#30FFFFFF"/>
         <SolidColorBrush x:Key="SplashTextBrush" Color="#F8FAFC"/>
         <SolidColorBrush x:Key="SplashSubBrush" Color="#94A3B8"/>
+        <SolidColorBrush x:Key="SplashAccentBrush" Color="#2D5F8B"/>
     </Window.Resources>
 
     <Grid>
-        <Border IsHitTestVisible="False" Margin="9,10,9,8" CornerRadius="15" Background="#08000000"/>
-        <Border IsHitTestVisible="False" Margin="10,11,10,9" CornerRadius="14" Background="#0E000000"/>
-        <Border IsHitTestVisible="False" Margin="11,12,11,10" CornerRadius="13" Background="#16000000"/>
+        <Grid x:Name="ShadowLayers" IsHitTestVisible="False">
+            <Border IsHitTestVisible="False" Margin="9,10,9,8" CornerRadius="15" Background="#08000000"/>
+            <Border IsHitTestVisible="False" Margin="10,11,10,9" CornerRadius="14" Background="#0E000000"/>
+            <Border IsHitTestVisible="False" Margin="11,12,11,10" CornerRadius="13" Background="#16000000"/>
+        </Grid>
         <Border Background="{DynamicResource SplashBgBrush}"
                 BorderBrush="{DynamicResource SplashBorderBrush}"
                 BorderThickness="1"
@@ -6379,7 +6545,7 @@ namespace LibreBar11.Views
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource SplashTextBrush}"/>
                     <StackPanel Orientation="Horizontal" Margin="0,2,0,0" VerticalAlignment="Center">
-                        <Ellipse Width="6" Height="6" Fill="#2D5F8B" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <Ellipse Width="6" Height="6" Fill="{DynamicResource SplashAccentBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                         <TextBlock x:Name="StatusText"
                                    Text="Spouštím aplikaci"
                                    FontSize="11.5"
@@ -6395,16 +6561,17 @@ namespace LibreBar11.Views
   const startupSplashCs = `using System;
 using System.Windows;
 using System.Windows.Media;
+using LibreBar11.Models;
 using LibreBar11.Services;
 
 namespace LibreBar11.Views
 {
     public partial class StartupSplashWindow : Window
     {
-        public StartupSplashWindow(bool isDark)
+        public StartupSplashWindow(ResolvedThemeKind theme)
         {
             InitializeComponent();
-            ApplyTheme(isDark);
+            ApplyTheme(theme);
             StatusText.Text = L.T("StartupSplashText");
             SourceInitialized += (_, _) => Win32TaskbarHelper.ConfigureTaskbarOverlayStyles(this);
         }
@@ -6416,14 +6583,24 @@ namespace LibreBar11.Views
             return b;
         }
 
-        private void ApplyTheme(bool isDark)
+        private void ApplyTheme(ResolvedThemeKind theme)
         {
-            if (isDark)
+            ShadowLayers.Visibility = theme == ResolvedThemeKind.Oled ? Visibility.Collapsed : Visibility.Visible;
+            if (theme == ResolvedThemeKind.Oled)
+            {
+                Resources["SplashBgBrush"] = Freeze(Color.FromRgb(0, 0, 0));
+                Resources["SplashBorderBrush"] = Freeze(Color.FromRgb(31, 31, 31));
+                Resources["SplashTextBrush"] = Freeze(Color.FromRgb(212, 212, 212));
+                Resources["SplashSubBrush"] = Freeze(Color.FromRgb(133, 133, 133));
+                Resources["SplashAccentBrush"] = Freeze(Color.FromRgb(74, 143, 231));
+            }
+            else if (theme == ResolvedThemeKind.Dark)
             {
                 Resources["SplashBgBrush"] = Freeze(Color.FromRgb(24, 28, 36));
                 Resources["SplashBorderBrush"] = Freeze(Color.FromArgb(48, 255, 255, 255));
                 Resources["SplashTextBrush"] = Freeze(Color.FromRgb(248, 250, 252));
                 Resources["SplashSubBrush"] = Freeze(Color.FromRgb(148, 163, 184));
+                Resources["SplashAccentBrush"] = Freeze(Color.FromRgb(45, 95, 139));
             }
             else
             {
@@ -6431,6 +6608,7 @@ namespace LibreBar11.Views
                 Resources["SplashBorderBrush"] = Freeze(Color.FromRgb(203, 213, 225));
                 Resources["SplashTextBrush"] = Freeze(Color.FromRgb(15, 23, 42));
                 Resources["SplashSubBrush"] = Freeze(Color.FromRgb(100, 116, 139));
+                Resources["SplashAccentBrush"] = Freeze(Color.FromRgb(45, 95, 139));
             }
         }
     }
@@ -6496,6 +6674,26 @@ namespace LibreBar11.Views
         <SolidColorBrush x:Key="ComboItemHoverBrush" Color="#2D3544"/>
         <SolidColorBrush x:Key="ScrollThumbBrush" Color="#3B4454"/>
         <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#55627A"/>
+        <SolidColorBrush x:Key="ButtonHoverBorderBrush" Color="#3C4556"/>
+        <SolidColorBrush x:Key="PrimaryBtnBgBrush" Color="#2D5F8B"/>
+        <SolidColorBrush x:Key="PrimaryBtnHoverBrush" Color="#3770A3"/>
+        <SolidColorBrush x:Key="PrimaryBtnPressedBrush" Color="#244E73"/>
+        <SolidColorBrush x:Key="PrimaryBtnBorderBrush" Color="#4782B5"/>
+        <SolidColorBrush x:Key="PrimaryBtnFgBrush" Color="#F8FAFC"/>
+        <SolidColorBrush x:Key="InputFocusBorderBrush" Color="#4782B5"/>
+        <SolidColorBrush x:Key="CaretBrush" Color="#2D5F8B"/>
+        <SolidColorBrush x:Key="BadgeBgBrush" Color="#202D5F8B"/>
+        <SolidColorBrush x:Key="BadgeBorderBrush" Color="#402D5F8B"/>
+        <SolidColorBrush x:Key="ModalBackdropBrush" Color="#8C0B0F17"/>
+        <SolidColorBrush x:Key="StatusGreenBrush" Color="#10B981"/>
+        <SolidColorBrush x:Key="StatusAmberBrush" Color="#F59E0B"/>
+        <SolidColorBrush x:Key="StatusRedBrush" Color="#F43F5E"/>
+        <SolidColorBrush x:Key="ActiveAgeFgBrush" Color="#2D5F8B"/>
+        <SolidColorBrush x:Key="DangerBtnBgBrush" Color="#DC2626"/>
+        <SolidColorBrush x:Key="DangerBtnHoverBrush" Color="#B91C1C"/>
+        <SolidColorBrush x:Key="DangerBtnPressedBrush" Color="#991B1B"/>
+        <SolidColorBrush x:Key="DangerBtnBorderBrush" Color="#EF4444"/>
+        <SolidColorBrush x:Key="SupportQrBgBrush" Color="#FFFFFF"/>
 
         <Style TargetType="CheckBox">
             <Setter Property="FontSize" Value="{DynamicResource FsControl}"/>
@@ -6581,6 +6779,7 @@ namespace LibreBar11.Views
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ButtonHoverBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ButtonHoverBorderBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.86"/>
@@ -6594,11 +6793,11 @@ namespace LibreBar11.Views
             </Setter>
         </Style>
 
-        <!-- Muted calm Steel-Teal CTA button shared across Dark & Light themes -->
+        <!-- Muted calm Steel-Teal CTA button shared across Dark, Light & OLED themes -->
         <Style x:Key="Win11PrimaryButton" TargetType="Button" BasedOn="{StaticResource Win11Button}">
-            <Setter Property="Background" Value="#2D5F8B"/>
-            <Setter Property="Foreground" Value="#F8FAFC"/>
-            <Setter Property="BorderBrush" Value="#4782B5"/>
+            <Setter Property="Background" Value="{DynamicResource PrimaryBtnBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryBtnFgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBtnBorderBrush}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -6612,10 +6811,10 @@ namespace LibreBar11.Views
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#3770A3"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PrimaryBtnHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#244E73"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PrimaryBtnPressedBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
@@ -6626,11 +6825,11 @@ namespace LibreBar11.Views
             </Setter>
         </Style>
 
-        <!-- Destructive danger button shared across Dark & Light themes -->
+        <!-- Destructive danger button shared across Dark, Light & OLED themes -->
         <Style x:Key="Win11DangerButton" TargetType="Button" BasedOn="{StaticResource Win11Button}">
-            <Setter Property="Background" Value="#DC2626"/>
-            <Setter Property="Foreground" Value="#F8FAFC"/>
-            <Setter Property="BorderBrush" Value="#EF4444"/>
+            <Setter Property="Background" Value="{DynamicResource DangerBtnBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryBtnFgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource DangerBtnBorderBrush}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -6644,10 +6843,10 @@ namespace LibreBar11.Views
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#B91C1C"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerBtnHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#991B1B"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource DangerBtnPressedBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
@@ -6661,7 +6860,7 @@ namespace LibreBar11.Views
         <Style x:Key="Win11TextBox" TargetType="TextBox">
             <Setter Property="Background" Value="{DynamicResource InputBgBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="CaretBrush" Value="#2D5F8B"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource CaretBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Height" Value="34"/>
@@ -6681,7 +6880,7 @@ namespace LibreBar11.Views
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#4782B5"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource InputFocusBorderBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -6692,7 +6891,7 @@ namespace LibreBar11.Views
         <Style x:Key="Win11PasswordBox" TargetType="PasswordBox">
             <Setter Property="Background" Value="{DynamicResource InputBgBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-            <Setter Property="CaretBrush" Value="#2D5F8B"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource CaretBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Height" Value="34"/>
@@ -6712,7 +6911,7 @@ namespace LibreBar11.Views
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#4782B5"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource InputFocusBorderBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -6736,8 +6935,8 @@ namespace LibreBar11.Views
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ComboItemHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2D5F8B"/>
-                                <Setter Property="Foreground" Value="#F8FAFC"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PrimaryBtnBgBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource PrimaryBtnFgBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -6779,7 +6978,7 @@ namespace LibreBar11.Views
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bd" Property="BorderBrush" Value="#4782B5"/>
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource InputFocusBorderBrush}"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -6887,14 +7086,14 @@ namespace LibreBar11.Views
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2D5F8B"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#4782B5"/>
-                                <Setter Property="Foreground" Value="#F8FAFC"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PrimaryBtnBgBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PrimaryBtnBorderBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource PrimaryBtnFgBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#244E73"/>
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#4782B5"/>
-                                <Setter Property="Foreground" Value="#F8FAFC"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PrimaryBtnPressedBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PrimaryBtnBorderBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource PrimaryBtnFgBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -6903,13 +7102,15 @@ namespace LibreBar11.Views
         </Style>
     </Window.Resources>
 
-    <!-- Margin 16 with soft concentric shadow layers (zero blur-shader overhead) -->
+    <!-- Margin 16 with soft concentric shadow layers (zero blur-shader overhead; hidden in OLED) -->
     <Grid>
-        <Border IsHitTestVisible="False" Margin="11,12,11,10" CornerRadius="17" Background="#06000000"/>
-        <Border IsHitTestVisible="False" Margin="12,13,12,11" CornerRadius="16" Background="#09000000"/>
-        <Border IsHitTestVisible="False" Margin="13,14,13,12" CornerRadius="15" Background="#0D000000"/>
-        <Border IsHitTestVisible="False" Margin="14,15,14,13" CornerRadius="14" Background="#12000000"/>
-        <Border IsHitTestVisible="False" Margin="15,16,15,14" CornerRadius="13" Background="#18000000"/>
+        <Grid x:Name="ShadowLayers" IsHitTestVisible="False">
+            <Border IsHitTestVisible="False" Margin="11,12,11,10" CornerRadius="17" Background="#06000000"/>
+            <Border IsHitTestVisible="False" Margin="12,13,12,11" CornerRadius="16" Background="#09000000"/>
+            <Border IsHitTestVisible="False" Margin="13,14,13,12" CornerRadius="15" Background="#0D000000"/>
+            <Border IsHitTestVisible="False" Margin="14,15,14,13" CornerRadius="14" Background="#12000000"/>
+            <Border IsHitTestVisible="False" Margin="15,16,15,14" CornerRadius="13" Background="#18000000"/>
+        </Grid>
         <Border Background="{DynamicResource WindowBgBrush}" BorderBrush="{DynamicResource WindowBorderBrush}" BorderThickness="1" CornerRadius="12" Margin="16">
             <Grid>
             <Grid.RowDefinitions>
@@ -6995,11 +7196,11 @@ namespace LibreBar11.Views
                         <StackPanel Grid.Column="0" Margin="0,0,10,0">
                             <TextBlock x:Name="KpiCurrentTitleText" Text="Aktuální glykémie" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                             <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                                <TextBlock x:Name="KpiValueText" Text="--.-" FontSize="{DynamicResource FsKpiValue}" FontWeight="Bold" Foreground="#10B981"/>
+                                <TextBlock x:Name="KpiValueText" Text="--.-" FontSize="{DynamicResource FsKpiValue}" FontWeight="Bold" Foreground="{DynamicResource StatusGreenBrush}"/>
                                 <TextBlock x:Name="KpiUnitText" Text="mmol/l" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Bottom" Margin="4,0,0,5"/>
-                                <TextBlock x:Name="KpiTrendArrowText" Text="→" FontSize="{DynamicResource FsKpiTir}" FontWeight="Bold" Foreground="#10B981" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                <TextBlock x:Name="KpiTrendArrowText" Text="→" FontSize="{DynamicResource FsKpiTir}" FontWeight="Bold" Foreground="{DynamicResource StatusGreenBrush}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                             </StackPanel>
-                            <TextBlock x:Name="KpiStatusText" Text="Čekám na data" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#10B981" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="KpiStatusText" Text="Čekám na data" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="{DynamicResource StatusGreenBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
 
                         <Border Grid.Column="1" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1,0,0,0" Padding="12,0,10,0">
@@ -7014,7 +7215,7 @@ namespace LibreBar11.Views
                             <StackPanel>
                                 <TextBlock x:Name="KpiTirTitleText" Text="Čas v rozmezí (12 h)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock x:Name="KpiTirText" Text="--" FontSize="{DynamicResource FsKpiTir}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0"/>
-                                <TextBlock x:Name="KpiTirSubText" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap"><Run Text="↓ " Foreground="#10B981" FontWeight="Bold"/><Run x:Name="KpiTirLowPctRun" Text="--"/><Run Text=" · "/><Run Text="↑ " Foreground="#F59E0B" FontWeight="Bold"/><Run x:Name="KpiTirHighPctRun" Text="--"/></TextBlock>
+                                <TextBlock x:Name="KpiTirSubText" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap"><Run Text="↓ " Foreground="{DynamicResource StatusGreenBrush}" FontWeight="Bold"/><Run x:Name="KpiTirLowPctRun" Text="--"/><Run Text=" · "/><Run Text="↑ " Foreground="{DynamicResource StatusAmberBrush}" FontWeight="Bold"/><Run x:Name="KpiTirHighPctRun" Text="--"/></TextBlock>
                             </StackPanel>
                         </Border>
 
@@ -7022,7 +7223,7 @@ namespace LibreBar11.Views
                             <Grid>
                                 <StackPanel x:Name="KpiAgePanel">
                                     <TextBlock x:Name="KpiAgeTitleText" Text="Stáří hodnoty" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="KpiAgeText" Text="--" FontSize="{DynamicResource FsKpiAge}" FontWeight="Bold" Foreground="#2D5F8B" Margin="0,5,0,0"/>
+                                    <TextBlock x:Name="KpiAgeText" Text="--" FontSize="{DynamicResource FsKpiAge}" FontWeight="Bold" Foreground="{DynamicResource ActiveAgeFgBrush}" Margin="0,5,0,0"/>
                                     <TextBlock x:Name="KpiStaleNoteText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
                                 </StackPanel>
                                 <Grid x:Name="ProfileSwitcherPanel" Visibility="Collapsed" VerticalAlignment="Center">
@@ -7046,8 +7247,8 @@ namespace LibreBar11.Views
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
-                                <Border Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.4.0" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="#60A5FA"/>
+                                <Border Background="{DynamicResource BadgeBgBrush}" BorderBrush="{DynamicResource BadgeBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.4.1-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -7112,7 +7313,7 @@ namespace LibreBar11.Views
                                 </WrapPanel>
                                 <TextBlock x:Name="UpdatePanelSkippedHintText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                                 <TextBlock x:Name="UpdatePanelInstallStatusText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}" Margin="0,6,0,0" Visibility="Collapsed"/>
-                                <ProgressBar x:Name="UpdatePanelProgressBar" Height="4" Minimum="0" Maximum="100" Value="0" BorderThickness="0" Foreground="#2D5F8B" Background="{DynamicResource BorderSubtleBrush}" Margin="0,6,0,0" Visibility="Collapsed"/>
+                                <ProgressBar x:Name="UpdatePanelProgressBar" Height="4" Minimum="0" Maximum="100" Value="0" BorderThickness="0" Foreground="{DynamicResource PrimaryBtnBgBrush}" Background="{DynamicResource BorderSubtleBrush}" Margin="0,6,0,0" Visibility="Collapsed"/>
                             </StackPanel>
                         </Grid>
                         <Canvas x:Name="SeasonalParticleCanvas" Panel.ZIndex="10" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ClipToBounds="True" IsHitTestVisible="False" SizeChanged="OnSeasonalOverlaySizeChanged"/>
@@ -7210,7 +7411,7 @@ namespace LibreBar11.Views
                                         <TextBlock x:Name="InlineDexcomDisclaimerPredText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </Border>
-                                <TextBlock x:Name="InlineLoginErrorText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="#F43F5E" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
+                                <TextBlock x:Name="InlineLoginErrorText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource StatusRedBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
                                 <UniformGrid Columns="2">
                                     <Button x:Name="InlineLoginSubmitBtn" Content="Přihlásit se" Click="OnInlineLoginSubmitClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,8" Margin="0,0,5,6"/>
                                     <Button x:Name="LaunchWizardBtn" Content="Spustit průvodce prvním spuštěním" Click="OnLaunchWizardClick" Style="{StaticResource Win11Button}" Padding="14,8" Margin="5,0,0,6"/>
@@ -7222,8 +7423,8 @@ namespace LibreBar11.Views
 
                             <CheckBox x:Name="ShowNameHeaderCheck" Content="Zobrazovat jméno v horním panelu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,8"/>
 
-                            <TextBlock x:Name="SettingsProfilesErrorText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="#F43F5E" Margin="0,0,0,6" TextWrapping="Wrap" Visibility="Collapsed"/>
-                            <TextBlock x:Name="ConnectionActionNotice" Text="" FontSize="{DynamicResource FsBody}" Foreground="#10B981" Margin="0,0,0,6" TextWrapping="Wrap" Visibility="Collapsed"/>
+                            <TextBlock x:Name="SettingsProfilesErrorText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource StatusRedBrush}" Margin="0,0,0,6" TextWrapping="Wrap" Visibility="Collapsed"/>
+                            <TextBlock x:Name="ConnectionActionNotice" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource StatusGreenBrush}" Margin="0,0,0,6" TextWrapping="Wrap" Visibility="Collapsed"/>
                             <WrapPanel Orientation="Horizontal">
                                 <Button x:Name="AddAccountBtn" Content="+ Přidat další účet" Click="OnAddAccountOpenClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,8" Margin="0,0,10,6"/>
                                 <Button x:Name="LogoutBtn" Content="Odhlásit se" Click="OnLogoutClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,8" Margin="0,0,10,6"/>
@@ -7607,6 +7808,7 @@ namespace LibreBar11.Views
                                         <ComboBoxItem Content="Automaticky"/>
                                         <ComboBoxItem Content="Tmavý"/>
                                         <ComboBoxItem Content="Světlý"/>
+                                        <ComboBoxItem Content="OLED černý"/>
                                     </ComboBox>
                                 </StackPanel>
                             </Grid>
@@ -7636,7 +7838,8 @@ namespace LibreBar11.Views
                             <CheckBox x:Name="IncludeBetaUpdatesCheck" Content="Zahrnout testovací (beta) verze při kontrole aktualizací" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
                             <CheckBox x:Name="ShowWhatsNewCheck" Content="Zobrazit přehled novinek po aktualizaci aplikace" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
                             <CheckBox x:Name="CloseWindowOnlyWithXCheck" Content="Zavírat hlavní okno aplikace pouze křížkem" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
-                            <CheckBox x:Name="EnableSeasonalThemesCheck" Content="Sezónní motivy aplikace" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,2"/>
+                            <CheckBox x:Name="EnableSeasonalThemesCheck" Content="Sezónní motivy aplikace" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
+                            <CheckBox x:Name="OledPixelShiftCheck" Content="Ochrana proti vypálení OLED displeje (posun widgetu)" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,2"/>
                         </StackPanel>
                     </Expander>
                 </StackPanel>
@@ -7667,8 +7870,8 @@ namespace LibreBar11.Views
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
-                            <Border Width="22" Height="22" CornerRadius="11" Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,9,0">
-                                <TextBlock Text="?" FontSize="{DynamicResource FsControl}" FontWeight="Bold" Foreground="#60A5FA" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource BadgeBgBrush}" BorderBrush="{DynamicResource BadgeBorderBrush}" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,9,0">
+                                <TextBlock Text="?" FontSize="{DynamicResource FsControl}" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                             <TextBlock x:Name="SettingsHelpTitleText" Text="" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                         </StackPanel>
@@ -7698,7 +7901,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.4.0" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.4.1-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -7712,7 +7915,7 @@ namespace LibreBar11.Views
                                     <TextBlock x:Name="AboutUpdateStatusText" Grid.Column="0" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
                                     <Button x:Name="AboutDownloadUpdateBtn" Grid.Column="1" Content="Stáhnout a nainstalovat" Click="OnDownloadUpdateClick" Style="{StaticResource Win11PrimaryButton}" Padding="10,5" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
                                 </Grid>
-                                <ProgressBar x:Name="AboutUpdateProgressBar" Height="4" Minimum="0" Maximum="100" Value="0" BorderThickness="0" Foreground="#2D5F8B" Background="{DynamicResource BorderSubtleBrush}" Margin="0,6,0,0" Visibility="Collapsed"/>
+                                <ProgressBar x:Name="AboutUpdateProgressBar" Height="4" Minimum="0" Maximum="100" Value="0" BorderThickness="0" Foreground="{DynamicResource PrimaryBtnBgBrush}" Background="{DynamicResource BorderSubtleBrush}" Margin="0,6,0,0" Visibility="Collapsed"/>
                                 <TextBlock x:Name="AboutUpdateBetaHintText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}" Visibility="Collapsed"/>
                             </StackPanel>
                         </StackPanel>
@@ -7816,7 +8019,7 @@ namespace LibreBar11.Views
                                         </TextBlock>
                                         <Button x:Name="SupportCopyRow2Btn" Grid.Column="1" Content="Kopírovat" Click="OnCopySupportRow2Click" Style="{StaticResource Win11Button}" Padding="9,4" Margin="8,0,0,0" FontSize="{DynamicResource FsLabel}" VerticalAlignment="Center"/>
                                     </Grid>
-                                    <Border x:Name="SupportQrBorder" Visibility="Collapsed" Background="#FFFFFF" CornerRadius="8" Padding="6" HorizontalAlignment="Left" Margin="0,2,0,0">
+                                    <Border x:Name="SupportQrBorder" Visibility="Collapsed" Background="{DynamicResource SupportQrBgBrush}" CornerRadius="8" Padding="6" HorizontalAlignment="Left" Margin="0,2,0,0">
                                         <Image x:Name="SupportQrImage" MaxWidth="196" MaxHeight="224" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                                     </Border>
                                     <TextBlock x:Name="SupportQrExtraNoteText" Visibility="Collapsed" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -7881,6 +8084,7 @@ namespace LibreBar11.Views
                                             <ComboBoxItem Content="Automaticky"/>
                                             <ComboBoxItem Content="Tmavý"/>
                                             <ComboBoxItem Content="Světlý"/>
+                                            <ComboBoxItem Content="OLED černý"/>
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
@@ -7916,7 +8120,7 @@ namespace LibreBar11.Views
                                 <StackPanel x:Name="WizDiscoveredHost" Visibility="Collapsed" Margin="0,10,0,0">
                                     <Border Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,8">
                                         <StackPanel>
-                                            <TextBlock x:Name="WizDiscoveredTitleText" Text="" FontSize="{DynamicResource FsBody}" FontWeight="SemiBold" Foreground="#10B981" Margin="0,0,0,6"/>
+                                            <TextBlock x:Name="WizDiscoveredTitleText" Text="" FontSize="{DynamicResource FsBody}" FontWeight="SemiBold" Foreground="{DynamicResource StatusGreenBrush}" Margin="0,0,0,6"/>
                                             <StackPanel x:Name="WizDiscoveredProfilesPanel"/>
                                         </StackPanel>
                                     </Border>
@@ -7969,7 +8173,7 @@ namespace LibreBar11.Views
                                         </StackPanel>
                                     </Border>
 
-                                    <TextBlock x:Name="WizErrorText" Text="" FontSize="{DynamicResource FsBody}" Foreground="#F43F5E" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+                                    <TextBlock x:Name="WizErrorText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource StatusRedBrush}" Margin="0,10,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -8344,8 +8548,8 @@ namespace LibreBar11.Views
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
-                        <Border Width="22" Height="22" CornerRadius="11" Background="#202D5F8B" BorderBrush="#402D5F8B" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,9,0">
-                            <TextBlock Text="?" FontSize="{DynamicResource FsControl}" FontWeight="Bold" Foreground="#60A5FA" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource BadgeBgBrush}" BorderBrush="{DynamicResource BadgeBorderBrush}" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,9,0">
+                            <TextBlock Text="?" FontSize="{DynamicResource FsControl}" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <TextBlock x:Name="WizHelpTitleText" Text="" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </StackPanel>
@@ -8357,7 +8561,7 @@ namespace LibreBar11.Views
             </Border>
 
             <!-- In-Window Exit Confirmation Modal -->
-            <Grid x:Name="ExitConfirmOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="#8C0B0F17" MouseLeftButtonDown="OnExitOverlayBackdropClick">
+            <Grid x:Name="ExitConfirmOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="{DynamicResource ModalBackdropBrush}" MouseLeftButtonDown="OnExitOverlayBackdropClick">
                 <Border Width="372" VerticalAlignment="Center" HorizontalAlignment="Center"
                         Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource WindowBorderBrush}"
                         BorderThickness="1" CornerRadius="10" Padding="18,16"
@@ -8374,7 +8578,7 @@ namespace LibreBar11.Views
             </Grid>
 
             <!-- In-Window Logout Confirmation Modal -->
-            <Grid x:Name="LogoutConfirmOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="#8C0B0F17" MouseLeftButtonDown="OnLogoutOverlayBackdropClick">
+            <Grid x:Name="LogoutConfirmOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="{DynamicResource ModalBackdropBrush}" MouseLeftButtonDown="OnLogoutOverlayBackdropClick">
                 <Border Width="408" VerticalAlignment="Center" HorizontalAlignment="Center"
                         Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource WindowBorderBrush}"
                         BorderThickness="1" CornerRadius="10" Padding="18,16"
@@ -8392,7 +8596,7 @@ namespace LibreBar11.Views
             </Grid>
 
             <!-- In-Window Clear App Data Confirmation Modal -->
-            <Grid x:Name="ClearDataConfirmOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="#8C0B0F17" MouseLeftButtonDown="OnClearDataOverlayBackdropClick">
+            <Grid x:Name="ClearDataConfirmOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="{DynamicResource ModalBackdropBrush}" MouseLeftButtonDown="OnClearDataOverlayBackdropClick">
                 <Border Width="444" VerticalAlignment="Center" HorizontalAlignment="Center"
                         Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource WindowBorderBrush}"
                         BorderThickness="1" CornerRadius="10" Padding="18,16"
@@ -8411,7 +8615,7 @@ namespace LibreBar11.Views
             </Grid>
 
             <!-- In-Window Add Account Modal -->
-            <Grid x:Name="AddAccountOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="#8C0B0F17" MouseLeftButtonDown="OnAddAccountOverlayBackdropClick">
+            <Grid x:Name="AddAccountOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="{DynamicResource ModalBackdropBrush}" MouseLeftButtonDown="OnAddAccountOverlayBackdropClick">
                 <Border Width="472" VerticalAlignment="Center" HorizontalAlignment="Center"
                         Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource WindowBorderBrush}"
                         BorderThickness="1" CornerRadius="10" Padding="18,16"
@@ -8460,7 +8664,7 @@ namespace LibreBar11.Views
                             </StackPanel>
                         </Border>
 
-                        <TextBlock x:Name="AddAccountErrorText" Text="" FontSize="{DynamicResource FsBody}" Foreground="#F43F5E" Margin="0,0,0,8" TextWrapping="Wrap" Visibility="Collapsed"/>
+                        <TextBlock x:Name="AddAccountErrorText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource StatusRedBrush}" Margin="0,0,0,8" TextWrapping="Wrap" Visibility="Collapsed"/>
                         <UniformGrid Columns="2">
                             <Button x:Name="AddAccountCancelBtn" Content="Zrušit" Click="OnAddAccountCancelClick" Style="{StaticResource Win11Button}" Padding="12,8" Margin="0,0,5,0"/>
                             <Button x:Name="AddAccountSubmitBtn" Content="Připojit účet" Click="OnAddAccountSubmitClick" Style="{StaticResource Win11PrimaryButton}" Padding="12,8" Margin="5,0,0,0"/>
@@ -8470,7 +8674,7 @@ namespace LibreBar11.Views
             </Grid>
 
             <!-- In-Window Dexcom Share Help Modal -->
-            <Grid x:Name="ShareHelpOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="#8C0B0F17" MouseLeftButtonDown="OnShareHelpOverlayBackdropClick">
+            <Grid x:Name="ShareHelpOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="{DynamicResource ModalBackdropBrush}" MouseLeftButtonDown="OnShareHelpOverlayBackdropClick">
                 <Border Width="408" VerticalAlignment="Center" HorizontalAlignment="Center"
                         Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource WindowBorderBrush}"
                         BorderThickness="1" CornerRadius="10" Padding="18,16"
@@ -8484,7 +8688,7 @@ namespace LibreBar11.Views
             </Grid>
 
             <!-- In-Window Remove Account Confirmation Modal -->
-            <Grid x:Name="RemoveAccountConfirmOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="#8C0B0F17" MouseLeftButtonDown="OnRemoveAccountOverlayBackdropClick">
+            <Grid x:Name="RemoveAccountConfirmOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="{DynamicResource ModalBackdropBrush}" MouseLeftButtonDown="OnRemoveAccountOverlayBackdropClick">
                 <Border Width="408" VerticalAlignment="Center" HorizontalAlignment="Center"
                         Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource WindowBorderBrush}"
                         BorderThickness="1" CornerRadius="10" Padding="18,16"
@@ -8542,15 +8746,12 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.4.0";
+        public const string AppVersionLabel = "v1.4.1-beta";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
-        public static bool ShouldShowWhatsNew(string? lastSeenVersion)
+        public static bool ShouldShowWhatsNew(string? lastSeenVersion, string? lastSeenFullVersion = null)
         {
-            return !string.IsNullOrWhiteSpace(lastSeenVersion) &&
-                   L.TryParseBaseVersion(lastSeenVersion, out _, out _, out _) &&
-                   L.CompareBaseVersion(CurrentBaseVersionString, lastSeenVersion) > 0 &&
-                   L.GetWhatsNewEntriesSince(lastSeenVersion, AppVersionLabel).Count > 0;
+            return L.ShouldShowWhatsNew(lastSeenVersion, lastSeenFullVersion, AppVersionLabel);
         }
         private const int WM_DISPLAYCHANGE = 0x007E;
         private const string ChangelogUrl = "https://github.com/frydrychjiri/LibreBar11/blob/main/CHANGELOG.md";
@@ -8569,26 +8770,41 @@ namespace LibreBar11.Views
         private static readonly Brush GreenAccent = Freeze(Color.FromRgb(16, 185, 129));
         private static readonly Brush AmberAccent = Freeze(Color.FromRgb(245, 158, 11));
         private static readonly Brush RoseAccent = Freeze(Color.FromRgb(244, 63, 94));
+        private static readonly Brush OledGreenAccent = Freeze(Color.FromRgb(59, 165, 92));   // #3BA55C
+        private static readonly Brush OledAmberAccent = Freeze(Color.FromRgb(201, 138, 46));  // #C98A2E
+        private static readonly Brush OledRoseAccent = Freeze(Color.FromRgb(201, 74, 74));    // #C94A4A
         private static readonly Brush ActiveAgeBrush = Freeze(Color.FromRgb(45, 95, 139));
         private static readonly Brush StaleDarkBrush = Freeze(Color.FromRgb(148, 163, 184));
         private static readonly Brush StaleLightBrush = Freeze(Color.FromRgb(100, 116, 139));
+        private static readonly Brush StaleOledBrush = Freeze(Color.FromRgb(82, 82, 82));     // #525252
         private static readonly Brush ChartGridDarkBrush = Freeze(Color.FromArgb(40, 148, 163, 184));
         private static readonly Brush ChartGridLightBrush = Freeze(Color.FromArgb(46, 100, 116, 139));
+        private static readonly Brush ChartGridOledBrush = Freeze(Color.FromRgb(20, 20, 20)); // #141414
         private static readonly Brush ChartAxisDarkBrush = Freeze(Color.FromRgb(148, 163, 184));
         private static readonly Brush ChartAxisLightBrush = Freeze(Color.FromRgb(100, 116, 139));
+        private static readonly Brush ChartAxisOledBrush = Freeze(Color.FromRgb(133, 133, 133)); // #858585
         private static readonly Brush ChartLineDarkBrush = Freeze(Color.FromRgb(96, 165, 250));
         private static readonly Brush ChartLineLightBrush = Freeze(Color.FromRgb(30, 64, 118));
+        private static readonly Brush ChartLineOledBrush = Freeze(Color.FromRgb(74, 143, 231)); // #4A8FE7
         private static readonly Brush ChartBandBrush = Freeze(Color.FromArgb(26, 16, 185, 129));
+        private static readonly Brush ChartBandOledBrush = Freeze(Color.FromRgb(10, 20, 14));   // #0A140E
+        private static readonly Brush ChartBandOledBorderBrush = Freeze(Color.FromRgb(31, 59, 40)); // #1F3B28
         private static readonly Brush ChartTargetHighBrush = Freeze(Color.FromArgb(165, 245, 158, 11));
         private static readonly Brush ChartTargetLowBrush = Freeze(Color.FromArgb(165, 244, 63, 94));
+        private static readonly Brush ChartTargetHighOledBrush = Freeze(Color.FromRgb(201, 138, 46)); // #C98A2E
+        private static readonly Brush ChartTargetLowOledBrush = Freeze(Color.FromRgb(201, 74, 74));   // #C94A4A
         private static readonly Brush AlarmLowBgBrush = Freeze(Color.FromArgb(32, 244, 63, 94));
         private static readonly Brush AlarmHighBgBrush = Freeze(Color.FromArgb(32, 245, 158, 11));
+        private static readonly Brush AlarmOledBgBrush = Freeze(Color.FromRgb(0, 0, 0));
         private static readonly Brush PredictiveAccentDarkBrush = Freeze(Color.FromRgb(96, 165, 250));
         private static readonly Brush PredictiveAccentLightBrush = Freeze(Color.FromRgb(45, 95, 139));
+        private static readonly Brush PredictiveAccentOledBrush = Freeze(Color.FromRgb(74, 143, 231)); // #4A8FE7
         private static readonly Brush PredictiveBorderBrush = Freeze(Color.FromRgb(71, 130, 181));
+        private static readonly Brush PredictiveBorderOledBrush = Freeze(Color.FromRgb(63, 120, 201)); // #3F78C9
         private static readonly Brush PredictiveBannerBgBrush = Freeze(Color.FromArgb(32, 45, 95, 139));
         private static readonly Brush ChartPredDarkBrush = Freeze(Color.FromRgb(6, 182, 212));
         private static readonly Brush ChartPredLightBrush = Freeze(Color.FromRgb(139, 92, 246));
+        private static readonly Brush ChartPredOledBrush = Freeze(Color.FromRgb(62, 155, 155)); // #3E9B9B
         private static readonly DoubleCollection ChartGridDash = CreateFrozenDash(2, 3);
         private static readonly DoubleCollection ChartTargetDash = CreateFrozenDash(4, 4);
         private static readonly DoubleCollection ChartPredDash = CreateFrozenDash(3, 3);
@@ -8596,7 +8812,13 @@ namespace LibreBar11.Views
         private static readonly Brush ActiveLangHoverBrush = Freeze(Color.FromRgb(55, 112, 163));
         private static readonly Brush ActiveLangBorderBrush = Freeze(Color.FromRgb(71, 130, 181));
         private static readonly Brush ActiveLangFgBrush = Freeze(Color.FromRgb(248, 250, 252));
+        private static readonly Brush ActiveLangOledBgBrush = Freeze(Color.FromRgb(43, 91, 158));     // #2B5B9E
+        private static readonly Brush ActiveLangOledHoverBrush = Freeze(Color.FromRgb(53, 109, 187)); // #356DBB
+        private static readonly Brush ActiveLangOledBorderBrush = Freeze(Color.FromRgb(63, 120, 201));// #3F78C9
+        private static readonly Brush ActiveLangOledFgBrush = Freeze(Color.FromRgb(224, 224, 224));   // #E0E0E0
         private static readonly Brush TransparentBrush = Freeze(Colors.Transparent);
+        private static readonly Brush ReadingBadgeBgBrush = Freeze(Color.FromArgb(0x1A, 0x10, 0xB9, 0x81));
+        private static readonly Brush ReadingBadgeBorderBrush = Freeze(Color.FromArgb(0x4D, 0x10, 0xB9, 0x81));
 
         private readonly AppConfig _config;
         private readonly AppConfig _savedSnapshot;
@@ -8635,9 +8857,11 @@ namespace LibreBar11.Views
         private bool _isAccountConnected;
         private bool _showingSavedFeedback;
         private bool _isDarkTheme = true;
+        private ResolvedThemeKind _themeKind = ResolvedThemeKind.Dark;
         private bool _hasAppliedTheme;
         private bool _isWhatsNewPending;
         private string _whatsNewSinceVersion = string.Empty;
+        private string _whatsNewSinceFullVersion = string.Empty;
         private bool _isUpdateBannerPending;
         private bool _snoozedUpdateBannerForCurrentOpen;
         private bool _isWizardActive;
@@ -8765,7 +8989,7 @@ namespace LibreBar11.Views
             RefreshTranslations();
             _isInitializing = false;
             UpdateSaveButtonDirtyState();
-            ApplyTheme(ResolveIsDarkTheme());
+            ApplyTheme(ResolveThemeKind());
             ShowDataTab();
 
             IsVisibleChanged += (_, e) =>
@@ -8986,19 +9210,83 @@ namespace LibreBar11.Views
             return dc;
         }
 
-        private bool ResolveIsDarkTheme() => _config.Theme switch
+        private ResolvedThemeKind ResolveThemeKind() => _config.Theme switch
         {
-            TaskbarThemeMode.Dark => true,
-            TaskbarThemeMode.Light => false,
-            _ => Win32TaskbarHelper.IsWindowsTaskbarDark()
+            TaskbarThemeMode.Oled => ResolvedThemeKind.Oled,
+            TaskbarThemeMode.Dark => ResolvedThemeKind.Dark,
+            TaskbarThemeMode.Light => ResolvedThemeKind.Light,
+            _ => Win32TaskbarHelper.IsWindowsTaskbarDark() ? ResolvedThemeKind.Dark : ResolvedThemeKind.Light
         };
 
-        public bool ApplyTheme(bool isDark)
+        private bool IsOledTheme => _themeKind == ResolvedThemeKind.Oled;
+
+        private Brush ActiveGreenBrush => IsOledTheme ? OledGreenAccent : GreenAccent;
+        private Brush ActiveAmberBrush => IsOledTheme ? OledAmberAccent : AmberAccent;
+        private Brush ActiveRoseBrush => IsOledTheme ? OledRoseAccent : RoseAccent;
+        private Brush ActiveStaleBrush => _themeKind switch
         {
-            if (_hasAppliedTheme && _isDarkTheme == isDark) return false;
+            ResolvedThemeKind.Oled => StaleOledBrush,
+            ResolvedThemeKind.Dark => StaleDarkBrush,
+            _ => StaleLightBrush
+        };
+
+        public bool ApplyTheme(ResolvedThemeKind theme)
+        {
+            if (_hasAppliedTheme && _themeKind == theme) return false;
             _hasAppliedTheme = true;
-            _isDarkTheme = isDark;
-            if (isDark)
+            _themeKind = theme;
+            _isDarkTheme = theme != ResolvedThemeKind.Light;
+
+            if (ShadowLayers != null)
+                ShadowLayers.Visibility = theme == ResolvedThemeKind.Oled ? Visibility.Collapsed : Visibility.Visible;
+
+            if (theme == ResolvedThemeKind.Oled)
+            {
+                Brush black = Freeze(Color.FromRgb(0, 0, 0));
+                Resources["WindowBgBrush"] = black;
+                Resources["WindowBorderBrush"] = Freeze(Color.FromRgb(31, 31, 31));         // #1F1F1F
+                Resources["HeaderBgBrush"] = black;
+                Resources["CardBgBrush"] = black;
+                Resources["SubPanelBgBrush"] = black;
+                Resources["InputBgBrush"] = black;
+                Resources["InputBorderBrush"] = Freeze(Color.FromRgb(46, 46, 46));          // #2E2E2E
+                Resources["InputFocusBorderBrush"] = Freeze(Color.FromRgb(74, 74, 74));     // #4A4A4A
+                Resources["TabStripBgBrush"] = black;
+                Resources["TabActiveBgBrush"] = black;
+                Resources["BorderSubtleBrush"] = Freeze(Color.FromRgb(31, 31, 31));         // #1F1F1F
+                Resources["TextPrimaryBrush"] = Freeze(Color.FromRgb(212, 212, 212));       // #D4D4D4
+                Resources["TextSecondaryBrush"] = Freeze(Color.FromRgb(133, 133, 133));     // #858585
+                Resources["TextCheckBrush"] = Freeze(Color.FromRgb(212, 212, 212));         // #D4D4D4
+                Resources["AccentTextBrush"] = Freeze(Color.FromRgb(74, 143, 231));         // #4A8FE7
+                Resources["ButtonBgBrush"] = black;
+                Resources["ButtonHoverBrush"] = black;
+                Resources["ButtonBorderBrush"] = Freeze(Color.FromRgb(46, 46, 46));         // #2E2E2E
+                Resources["ButtonHoverBorderBrush"] = Freeze(Color.FromRgb(74, 74, 74));    // #4A4A4A
+                Resources["PrimaryBtnBgBrush"] = ActiveLangOledBgBrush;                     // #2B5B9E
+                Resources["PrimaryBtnHoverBrush"] = ActiveLangOledHoverBrush;               // #356DBB
+                Resources["PrimaryBtnPressedBrush"] = Freeze(Color.FromRgb(35, 74, 130));   // #234A82
+                Resources["PrimaryBtnBorderBrush"] = ActiveLangOledBorderBrush;             // #3F78C9
+                Resources["PrimaryBtnFgBrush"] = ActiveLangOledFgBrush;                     // #E0E0E0
+                Resources["CaretBrush"] = Freeze(Color.FromRgb(212, 212, 212));             // #D4D4D4
+                Resources["BadgeBgBrush"] = black;
+                Resources["BadgeBorderBrush"] = Freeze(Color.FromRgb(46, 46, 46));          // #2E2E2E
+                Resources["ModalBackdropBrush"] = black;
+                Resources["StatusGreenBrush"] = OledGreenAccent;                            // #3BA55C
+                Resources["StatusAmberBrush"] = OledAmberAccent;                            // #C98A2E
+                Resources["StatusRedBrush"] = OledRoseAccent;                               // #C94A4A
+                Resources["ActiveAgeFgBrush"] = Freeze(Color.FromRgb(74, 143, 231));        // #4A8FE7
+                Resources["DangerBtnBgBrush"] = Freeze(Color.FromRgb(125, 36, 36));
+                Resources["DangerBtnHoverBrush"] = Freeze(Color.FromRgb(150, 44, 44));
+                Resources["DangerBtnPressedBrush"] = Freeze(Color.FromRgb(102, 29, 29));
+                Resources["DangerBtnBorderBrush"] = OledRoseAccent;
+                Resources["SupportQrBgBrush"] = Freeze(Color.FromRgb(212, 212, 212));       // #D4D4D4
+                Resources["ComboItemHoverBrush"] = Freeze(Color.FromRgb(20, 20, 20));       // #141414
+                Resources["ScrollThumbBrush"] = Freeze(Color.FromRgb(46, 46, 46));          // #2E2E2E
+                Resources["ScrollThumbHoverBrush"] = Freeze(Color.FromRgb(74, 74, 74));     // #4A4A4A
+                Resources["ReadingBadgeBgBrush"] = black;
+                Resources["ReadingBadgeBorderBrush"] = OledGreenAccent;
+            }
+            else if (theme == ResolvedThemeKind.Dark)
             {
                 Resources["WindowBgBrush"] = Freeze(Color.FromRgb(24, 28, 36));
                 Resources["WindowBorderBrush"] = Freeze(Color.FromArgb(48, 255, 255, 255));
@@ -9007,6 +9295,7 @@ namespace LibreBar11.Views
                 Resources["SubPanelBgBrush"] = Freeze(Color.FromRgb(20, 24, 32));
                 Resources["InputBgBrush"] = Freeze(Color.FromRgb(20, 24, 32));
                 Resources["InputBorderBrush"] = Freeze(Color.FromRgb(51, 60, 77));
+                Resources["InputFocusBorderBrush"] = ActiveLangBorderBrush;
                 Resources["TabStripBgBrush"] = Freeze(Color.FromRgb(18, 22, 29));
                 Resources["TabActiveBgBrush"] = Freeze(Color.FromRgb(42, 49, 61));
                 Resources["BorderSubtleBrush"] = Freeze(Color.FromRgb(45, 52, 66));
@@ -9017,9 +9306,30 @@ namespace LibreBar11.Views
                 Resources["ButtonBgBrush"] = Freeze(Color.FromRgb(42, 49, 61));
                 Resources["ButtonHoverBrush"] = Freeze(Color.FromRgb(54, 63, 78));
                 Resources["ButtonBorderBrush"] = Freeze(Color.FromRgb(60, 69, 86));
+                Resources["ButtonHoverBorderBrush"] = Freeze(Color.FromRgb(60, 69, 86));
+                Resources["PrimaryBtnBgBrush"] = ActiveLangBgBrush;
+                Resources["PrimaryBtnHoverBrush"] = ActiveLangHoverBrush;
+                Resources["PrimaryBtnPressedBrush"] = Freeze(Color.FromRgb(36, 78, 115));
+                Resources["PrimaryBtnBorderBrush"] = ActiveLangBorderBrush;
+                Resources["PrimaryBtnFgBrush"] = ActiveLangFgBrush;
+                Resources["CaretBrush"] = ActiveAgeBrush;
+                Resources["BadgeBgBrush"] = Freeze(Color.FromArgb(0x20, 0x2D, 0x5F, 0x8B));
+                Resources["BadgeBorderBrush"] = Freeze(Color.FromArgb(0x40, 0x2D, 0x5F, 0x8B));
+                Resources["ModalBackdropBrush"] = Freeze(Color.FromArgb(0x8C, 0x0B, 0x0F, 0x17));
+                Resources["StatusGreenBrush"] = GreenAccent;
+                Resources["StatusAmberBrush"] = AmberAccent;
+                Resources["StatusRedBrush"] = RoseAccent;
+                Resources["ActiveAgeFgBrush"] = ActiveAgeBrush;
+                Resources["DangerBtnBgBrush"] = Freeze(Color.FromRgb(220, 38, 38));
+                Resources["DangerBtnHoverBrush"] = Freeze(Color.FromRgb(185, 28, 28));
+                Resources["DangerBtnPressedBrush"] = Freeze(Color.FromRgb(153, 27, 27));
+                Resources["DangerBtnBorderBrush"] = Freeze(Color.FromRgb(239, 68, 68));
+                Resources["SupportQrBgBrush"] = Freeze(Color.FromRgb(255, 255, 255));
                 Resources["ComboItemHoverBrush"] = Freeze(Color.FromRgb(45, 53, 68));
                 Resources["ScrollThumbBrush"] = Freeze(Color.FromRgb(59, 68, 84));
                 Resources["ScrollThumbHoverBrush"] = Freeze(Color.FromRgb(85, 98, 122));
+                Resources["ReadingBadgeBgBrush"] = ReadingBadgeBgBrush;
+                Resources["ReadingBadgeBorderBrush"] = ReadingBadgeBorderBrush;
             }
             else
             {
@@ -9030,6 +9340,7 @@ namespace LibreBar11.Views
                 Resources["SubPanelBgBrush"] = Freeze(Color.FromRgb(241, 245, 249));
                 Resources["InputBgBrush"] = Freeze(Color.FromRgb(255, 255, 255));
                 Resources["InputBorderBrush"] = Freeze(Color.FromRgb(203, 213, 225));
+                Resources["InputFocusBorderBrush"] = ActiveLangBorderBrush;
                 Resources["TabStripBgBrush"] = Freeze(Color.FromRgb(241, 245, 249));
                 Resources["TabActiveBgBrush"] = Freeze(Color.FromRgb(255, 255, 255));
                 Resources["BorderSubtleBrush"] = Freeze(Color.FromRgb(226, 232, 240));
@@ -9040,9 +9351,30 @@ namespace LibreBar11.Views
                 Resources["ButtonBgBrush"] = Freeze(Color.FromRgb(241, 245, 249));
                 Resources["ButtonHoverBrush"] = Freeze(Color.FromRgb(226, 232, 240));
                 Resources["ButtonBorderBrush"] = Freeze(Color.FromRgb(203, 213, 225));
+                Resources["ButtonHoverBorderBrush"] = Freeze(Color.FromRgb(203, 213, 225));
+                Resources["PrimaryBtnBgBrush"] = ActiveLangBgBrush;
+                Resources["PrimaryBtnHoverBrush"] = ActiveLangHoverBrush;
+                Resources["PrimaryBtnPressedBrush"] = Freeze(Color.FromRgb(36, 78, 115));
+                Resources["PrimaryBtnBorderBrush"] = ActiveLangBorderBrush;
+                Resources["PrimaryBtnFgBrush"] = ActiveLangFgBrush;
+                Resources["CaretBrush"] = ActiveAgeBrush;
+                Resources["BadgeBgBrush"] = Freeze(Color.FromArgb(0x20, 0x2D, 0x5F, 0x8B));
+                Resources["BadgeBorderBrush"] = Freeze(Color.FromArgb(0x40, 0x2D, 0x5F, 0x8B));
+                Resources["ModalBackdropBrush"] = Freeze(Color.FromArgb(0x8C, 0x0B, 0x0F, 0x17));
+                Resources["StatusGreenBrush"] = GreenAccent;
+                Resources["StatusAmberBrush"] = AmberAccent;
+                Resources["StatusRedBrush"] = RoseAccent;
+                Resources["ActiveAgeFgBrush"] = ActiveAgeBrush;
+                Resources["DangerBtnBgBrush"] = Freeze(Color.FromRgb(220, 38, 38));
+                Resources["DangerBtnHoverBrush"] = Freeze(Color.FromRgb(185, 28, 28));
+                Resources["DangerBtnPressedBrush"] = Freeze(Color.FromRgb(153, 27, 27));
+                Resources["DangerBtnBorderBrush"] = Freeze(Color.FromRgb(239, 68, 68));
+                Resources["SupportQrBgBrush"] = Freeze(Color.FromRgb(255, 255, 255));
                 Resources["ComboItemHoverBrush"] = Freeze(Color.FromRgb(241, 245, 249));
                 Resources["ScrollThumbBrush"] = Freeze(Color.FromRgb(203, 213, 225));
                 Resources["ScrollThumbHoverBrush"] = Freeze(Color.FromRgb(148, 163, 184));
+                Resources["ReadingBadgeBgBrush"] = ReadingBadgeBgBrush;
+                Resources["ReadingBadgeBorderBrush"] = ReadingBadgeBorderBrush;
             }
             UpdateTabButtons();
             UpdateWizardLanguageButtonsState();
@@ -9362,7 +9694,7 @@ namespace LibreBar11.Views
             UpdateSeasonalThemeUi();
         }
 
-        public void SetWhatsNewPending(bool pending, string? sinceVersion = null)
+        public void SetWhatsNewPending(bool pending, string? sinceVersion = null, string? sinceFullVersion = null)
         {
             _isWhatsNewPending = pending;
             if (pending)
@@ -9371,11 +9703,23 @@ namespace LibreBar11.Views
                     _whatsNewSinceVersion = sinceVersion.Trim();
                 else if (!string.IsNullOrWhiteSpace(_config.LastSeenWhatsNewVersion))
                     _whatsNewSinceVersion = _config.LastSeenWhatsNewVersion.Trim();
-                WhatsNewBodyList.ItemsSource = L.GetWhatsNewEntriesSince(_whatsNewSinceVersion, AppVersionLabel);
+                if (!string.IsNullOrWhiteSpace(sinceFullVersion))
+                    _whatsNewSinceFullVersion = sinceFullVersion.Trim();
+                else if (!string.IsNullOrWhiteSpace(_config.LastSeenChangelogVersion))
+                    _whatsNewSinceFullVersion = _config.LastSeenChangelogVersion.Trim();
+                else
+                    _whatsNewSinceFullVersion = string.Empty;
+
+                bool includeCurrent = L.IsBetaToStableSameBase(_whatsNewSinceFullVersion, AppVersionLabel);
+                string effectiveSince = !string.IsNullOrWhiteSpace(_whatsNewSinceVersion)
+                    ? _whatsNewSinceVersion
+                    : _whatsNewSinceFullVersion;
+                WhatsNewBodyList.ItemsSource = L.GetWhatsNewEntriesSince(effectiveSince, AppVersionLabel, includeCurrent);
             }
             else
             {
                 _whatsNewSinceVersion = string.Empty;
+                _whatsNewSinceFullVersion = string.Empty;
                 WhatsNewBodyList.ItemsSource = null;
             }
             SyncDataOverlayVisibility();
@@ -9591,6 +9935,8 @@ namespace LibreBar11.Views
             };
             EnableSeasonalThemesCheck.Checked += onSeasonalCheck;
             EnableSeasonalThemesCheck.Unchecked += onSeasonalCheck;
+            OledPixelShiftCheck.Checked += onVisualCheck;
+            OledPixelShiftCheck.Unchecked += onVisualCheck;
         }
 
         private void ApplySettingsPreviewToConfig()
@@ -9633,6 +9979,7 @@ namespace LibreBar11.Views
             {
                 0 => TaskbarThemeMode.Auto,
                 1 => TaskbarThemeMode.Dark,
+                3 => TaskbarThemeMode.Oled,
                 _ => TaskbarThemeMode.Light
             };
             _config.FontSize = FontSizeCombo.SelectedIndex switch
@@ -9648,13 +9995,14 @@ namespace LibreBar11.Views
             _config.ShowDeltaInTaskbar = ShowDeltaCheck.IsChecked == true;
             _config.ShowAgeInTaskbar = ShowAgeCheck.IsChecked == true;
             _config.EnableSeasonalThemes = EnableSeasonalThemesCheck.IsChecked == true;
+            _config.OledPixelShift = OledPixelShiftCheck.IsChecked == true;
             if (_draftProfiles.Count > 0)
             {
                 _config.Profiles = _draftProfiles.Select(p => p.Clone()).ToList();
             }
 
             UpdateHeaderPatientVisibility();
-            ApplyTheme(ResolveIsDarkTheme());
+            ApplyTheme(ResolveThemeKind());
             ApplyFontScale(_config.FontSize);
             UpdateSeasonalThemeUi();
         }
@@ -9765,6 +10113,7 @@ namespace LibreBar11.Views
             {
                 0 => TaskbarThemeMode.Auto,
                 1 => TaskbarThemeMode.Dark,
+                3 => TaskbarThemeMode.Oled,
                 _ => TaskbarThemeMode.Light
             };
             if (selTheme != _savedSnapshot.Theme) return true;
@@ -9782,6 +10131,7 @@ namespace LibreBar11.Views
             if ((ShowWhatsNewCheck.IsChecked == true) != _savedSnapshot.ShowWhatsNewAfterUpdate) return true;
             if ((CloseWindowOnlyWithXCheck.IsChecked == true) != _savedSnapshot.CloseWindowOnlyWithX) return true;
             if ((EnableSeasonalThemesCheck.IsChecked == true) != _savedSnapshot.EnableSeasonalThemes) return true;
+            if ((OledPixelShiftCheck.IsChecked == true) != _savedSnapshot.OledPixelShift) return true;
 
             return false;
         }
@@ -9966,6 +10316,7 @@ namespace LibreBar11.Views
                 SetComboItemText(ThemeCombo, 0, L.T("ThemeAuto"));
                 SetComboItemText(ThemeCombo, 1, L.T("ThemeDark"));
                 SetComboItemText(ThemeCombo, 2, L.T("ThemeLight"));
+                SetComboItemText(ThemeCombo, 3, L.T("ThemeOled"));
                 LblFontSizeText.Text = L.T("LblFontSize");
                 SetComboItemText(FontSizeCombo, 0, L.T("FontSizeMinimalist"));
                 SetComboItemText(FontSizeCombo, 1, L.T("FontSizeLarger"));
@@ -9980,6 +10331,8 @@ namespace LibreBar11.Views
                 CloseWindowOnlyWithXCheck.ToolTip = L.T("ChkCloseWindowOnlyWithXTip");
                 EnableSeasonalThemesCheck.Content = L.T("ChkEnableSeasonalThemes");
                 EnableSeasonalThemesCheck.ToolTip = L.T("ChkEnableSeasonalThemesTip");
+                OledPixelShiftCheck.Content = L.T("ChkOledPixelShift");
+                OledPixelShiftCheck.ToolTip = L.T("ChkOledPixelShiftTip");
                 DiscardButton.Content = L.T("BtnDiscardChanges");
                 ExitBtn.Content = L.T("BtnExit");
 
@@ -9991,7 +10344,12 @@ namespace LibreBar11.Views
                     string sinceVer = !string.IsNullOrWhiteSpace(_whatsNewSinceVersion)
                         ? _whatsNewSinceVersion
                         : _config.LastSeenWhatsNewVersion;
-                    WhatsNewBodyList.ItemsSource = L.GetWhatsNewEntriesSince(sinceVer, AppVersionLabel);
+                    string sinceFullVer = !string.IsNullOrWhiteSpace(_whatsNewSinceFullVersion)
+                        ? _whatsNewSinceFullVersion
+                        : _config.LastSeenChangelogVersion;
+                    bool includeCurrent = L.IsBetaToStableSameBase(sinceFullVer, AppVersionLabel);
+                    string effectiveSince = !string.IsNullOrWhiteSpace(sinceVer) ? sinceVer : sinceFullVer;
+                    WhatsNewBodyList.ItemsSource = L.GetWhatsNewEntriesSince(effectiveSince, AppVersionLabel, includeCurrent);
                 }
                 WhatsNewDismissBtn.Content = L.T("WhatsNewDismissBtn");
                 if (_updateInstallStatusIsError)
@@ -10072,6 +10430,7 @@ namespace LibreBar11.Views
                 SetComboItemText(WizThemeCombo, 0, L.T("ThemeAuto"));
                 SetComboItemText(WizThemeCombo, 1, L.T("ThemeDark"));
                 SetComboItemText(WizThemeCombo, 2, L.T("ThemeLight"));
+                SetComboItemText(WizThemeCombo, 3, L.T("ThemeOled"));
                 WizAutoStartCheck.Content = L.T("ChkAutoStart");
                 WizStep1Btn.Content = L.T("WizStep1Btn");
 
@@ -10846,20 +11205,21 @@ namespace LibreBar11.Views
             {
                 Text = text,
                 FontWeight = FontWeights.Bold,
-                Foreground = Freeze(Color.FromRgb(0x10, 0xB9, 0x81)),
                 TextWrapping = TextWrapping.Wrap
             };
+            tb.SetResourceReference(TextBlock.ForegroundProperty, "StatusGreenBrush");
             tb.SetResourceReference(TextBlock.FontSizeProperty, "FsSection");
-            return new Border
+            var bd = new Border
             {
-                Background = Freeze(Color.FromArgb(0x1A, 0x10, 0xB9, 0x81)),
-                BorderBrush = Freeze(Color.FromArgb(0x4D, 0x10, 0xB9, 0x81)),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(12, 8, 12, 8),
                 Margin = new Thickness(0, 0, 8, 6),
                 Child = tb
             };
+            bd.SetResourceReference(Border.BackgroundProperty, "ReadingBadgeBgBrush");
+            bd.SetResourceReference(Border.BorderBrushProperty, "ReadingBadgeBorderBrush");
+            return bd;
         }
 
         private void UpdateWizardStep2Buttons()
@@ -11731,6 +12091,7 @@ namespace LibreBar11.Views
                 {
                     TaskbarThemeMode.Auto => 0,
                     TaskbarThemeMode.Dark => 1,
+                    TaskbarThemeMode.Oled => 3,
                     _ => 2
                 };
                 FontSizeCombo.SelectedIndex = _config.FontSize switch
@@ -11761,6 +12122,7 @@ namespace LibreBar11.Views
                 ShowWhatsNewCheck.IsChecked = _config.ShowWhatsNewAfterUpdate;
                 CloseWindowOnlyWithXCheck.IsChecked = _config.CloseWindowOnlyWithX;
                 EnableSeasonalThemesCheck.IsChecked = _config.EnableSeasonalThemes;
+                OledPixelShiftCheck.IsChecked = _config.OledPixelShift;
                 SyncWindowTopmost();
                 UpdateSeasonalThemeUi();
                 UpdatePlacementDependentControls();
@@ -11793,6 +12155,7 @@ namespace LibreBar11.Views
                 {
                     TaskbarThemeMode.Auto => 0,
                     TaskbarThemeMode.Dark => 1,
+                    TaskbarThemeMode.Oled => 3,
                     _ => 2
                 };
                 WizUnitCombo.SelectedIndex = _config.Unit == GlucoseUnit.MmolL ? 0 : 1;
@@ -12172,10 +12535,10 @@ namespace LibreBar11.Views
                 bool isActive = string.Equals(btn.Tag as string, activeCode, StringComparison.Ordinal);
                 if (isActive)
                 {
-                    btn.Background = ActiveLangBgBrush;
-                    btn.BorderBrush = ActiveLangBorderBrush;
-                    btn.Foreground = ActiveLangFgBrush;
-                    btn.Resources["ButtonHoverBrush"] = ActiveLangHoverBrush;
+                    btn.Background = IsOledTheme ? ActiveLangOledBgBrush : ActiveLangBgBrush;
+                    btn.BorderBrush = IsOledTheme ? ActiveLangOledBorderBrush : ActiveLangBorderBrush;
+                    btn.Foreground = IsOledTheme ? ActiveLangOledFgBrush : ActiveLangFgBrush;
+                    btn.Resources["ButtonHoverBrush"] = IsOledTheme ? ActiveLangOledHoverBrush : ActiveLangHoverBrush;
                 }
                 else
                 {
@@ -12209,9 +12572,10 @@ namespace LibreBar11.Views
             {
                 0 => TaskbarThemeMode.Auto,
                 1 => TaskbarThemeMode.Dark,
+                3 => TaskbarThemeMode.Oled,
                 _ => TaskbarThemeMode.Light
             };
-            ApplyTheme(ResolveIsDarkTheme());
+            ApplyTheme(ResolveThemeKind());
             WizardLivePreviewRequested?.Invoke();
         }
 
@@ -12626,13 +12990,13 @@ namespace LibreBar11.Views
             _lastIsFetchError = isFetchError;
             _lastIsShareDataMissing = isShareDataMissing;
 
-            ApplyTheme(ResolveIsDarkTheme());
+            ApplyTheme(ResolveThemeKind());
             bool multiProfile = _config.Profiles != null && _config.Profiles.Count >= 2;
             if (isShareDataMissing)
             {
                 DataStatusFooter.Text = L.T("ShareMissingFooter");
                 FooterShareHelpBtn.Visibility = Visibility.Visible;
-                DataStatusFooter.Foreground = AmberAccent;
+                DataStatusFooter.Foreground = ActiveAmberBrush;
             }
             else
             {
@@ -12651,7 +13015,7 @@ namespace LibreBar11.Views
                     DataStatusFooter.Text = string.IsNullOrEmpty(statusNote) ? L.T("DataFooterReady") : statusNote;
                 }
                 if (isFetchError)
-                    DataStatusFooter.Foreground = isAuthError ? RoseAccent : AmberAccent;
+                    DataStatusFooter.Foreground = isAuthError ? ActiveRoseBrush : ActiveAmberBrush;
                 else
                     DataStatusFooter.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
             }
@@ -12717,12 +13081,12 @@ namespace LibreBar11.Views
             bool showLowColor = isAlarmLow || (!isAlarmHigh && isLow);
             bool showHighColor = !isAlarmLow && (isAlarmHigh || isHigh);
             Brush statusBrush = suppressVisual
-                ? (_isDarkTheme ? StaleDarkBrush : StaleLightBrush)
+                ? ActiveStaleBrush
                 : showLowColor
-                    ? RoseAccent
+                    ? ActiveRoseBrush
                     : showHighColor
-                        ? AmberAccent
-                        : GreenAccent;
+                        ? ActiveAmberBrush
+                        : ActiveGreenBrush;
 
             bool isExtendedTrend = _config.TrendArrowMode == TrendArrowMode.Extended;
             int effectiveTrendCode = reading.EffectiveTrendCode;
@@ -12790,10 +13154,10 @@ namespace LibreBar11.Views
             {
                 AlarmBanner.Visibility = Visibility.Visible;
                 _seasonalBannerKind = isAlarmLow ? 1 : 2;
-                AlarmBanner.BorderBrush = isAlarmLow ? RoseAccent : AmberAccent;
-                AlarmBanner.Background = isAlarmLow ? AlarmLowBgBrush : AlarmHighBgBrush;
+                AlarmBanner.BorderBrush = isAlarmLow ? ActiveRoseBrush : ActiveAmberBrush;
+                AlarmBanner.Background = IsOledTheme ? AlarmOledBgBrush : (isAlarmLow ? AlarmLowBgBrush : AlarmHighBgBrush);
                 RenderSeasonalBannerDecoration(_seasonalBannerKind);
-                AlarmBannerTitle.Foreground = isAlarmLow ? RoseAccent : AmberAccent;
+                AlarmBannerTitle.Foreground = isAlarmLow ? ActiveRoseBrush : ActiveAmberBrush;
                 AlarmBannerTitle.Text = isAlarmLow
                     ? L.F("AlarmBannerLow", valStr, unitStr)
                     : L.F("AlarmBannerHigh", valStr, unitStr);
@@ -12842,10 +13206,20 @@ namespace LibreBar11.Views
 
                 AlarmBanner.Visibility = Visibility.Visible;
                 _seasonalBannerKind = 3;
-                AlarmBanner.BorderBrush = _isDarkTheme ? PredictiveAccentDarkBrush : PredictiveBorderBrush;
-                AlarmBanner.Background = PredictiveBannerBgBrush;
+                AlarmBanner.BorderBrush = _themeKind switch
+                {
+                    ResolvedThemeKind.Oled => PredictiveBorderOledBrush,
+                    ResolvedThemeKind.Dark => PredictiveAccentDarkBrush,
+                    _ => PredictiveBorderBrush
+                };
+                AlarmBanner.Background = IsOledTheme ? AlarmOledBgBrush : PredictiveBannerBgBrush;
                 RenderSeasonalBannerDecoration(_seasonalBannerKind);
-                AlarmBannerTitle.Foreground = _isDarkTheme ? PredictiveAccentDarkBrush : PredictiveAccentLightBrush;
+                AlarmBannerTitle.Foreground = _themeKind switch
+                {
+                    ResolvedThemeKind.Oled => PredictiveAccentOledBrush,
+                    ResolvedThemeKind.Dark => PredictiveAccentDarkBrush,
+                    _ => PredictiveAccentLightBrush
+                };
                 AlarmBannerTitle.Text = predictiveAlarmDirection < 0
                     ? L.F(useMmol ? "PredictiveBannerLowMmol" : "PredictiveBannerLowMgdl", predValStr, etaMin)
                     : L.F(useMmol ? "PredictiveBannerHighMmol" : "PredictiveBannerHighMgdl", predValStr, etaMin);
@@ -13097,8 +13471,8 @@ namespace LibreBar11.Views
                 KpiAgeText.Text = ageText;
 
             Brush targetAgeBrush = suppressVisual
-                ? (_isDarkTheme ? StaleDarkBrush : StaleLightBrush)
-                : ActiveAgeBrush;
+                ? ActiveStaleBrush
+                : (Brush)Resources["ActiveAgeFgBrush"];
             if (!ReferenceEquals(KpiAgeText.Foreground, targetAgeBrush))
                 KpiAgeText.Foreground = targetAgeBrush;
 
@@ -13153,7 +13527,7 @@ namespace LibreBar11.Views
             }
             double axisFs = Resources["FsChartAxis"] is double ax ? ax : 9.5;
             string nowLbl = showFutureZone ? L.T("ChartNowLabel") : string.Empty;
-            string chartSig = $"{(int)Math.Round(w)}x{(int)Math.Round(h)}|{_isDarkTheme}|{useMmol}|{chartHours}|{_config.TargetLowMgDl}|{_config.TargetHighMgDl}|{_config.LowThresholdMgDl}|{_config.HighThresholdMgDl}|{windowStart.ToUnixTimeSeconds() / 60}|{windowEnd.ToUnixTimeSeconds() / 60}|{history.Count}|{ptsHash}|{axisFs:0.0}|{showFutureZone}|{nowLbl}|{predAvailable}|{predHash}";
+            string chartSig = $"{(int)Math.Round(w)}x{(int)Math.Round(h)}|{_themeKind}|{useMmol}|{chartHours}|{_config.TargetLowMgDl}|{_config.TargetHighMgDl}|{_config.LowThresholdMgDl}|{_config.HighThresholdMgDl}|{windowStart.ToUnixTimeSeconds() / 60}|{windowEnd.ToUnixTimeSeconds() / 60}|{history.Count}|{ptsHash}|{axisFs:0.0}|{showFutureZone}|{nowLbl}|{predAvailable}|{predHash}";
             if (chartSig == _lastChartSignature && TrendCanvas.Children.Count > 0)
                 return;
             _lastChartSignature = chartSig;
@@ -13269,11 +13643,26 @@ namespace LibreBar11.Views
                 return dividerX + ratio * futurePlotW;
             }
 
-            Brush gridBrush = _isDarkTheme ? ChartGridDarkBrush : ChartGridLightBrush;
-            Brush axisTextBrush = _isDarkTheme ? ChartAxisDarkBrush : ChartAxisLightBrush;
-            Brush polyStroke = _isDarkTheme ? ChartLineDarkBrush : ChartLineLightBrush;
+            Brush gridBrush = _themeKind switch
+            {
+                ResolvedThemeKind.Oled => ChartGridOledBrush,
+                ResolvedThemeKind.Dark => ChartGridDarkBrush,
+                _ => ChartGridLightBrush
+            };
+            Brush axisTextBrush = _themeKind switch
+            {
+                ResolvedThemeKind.Oled => ChartAxisOledBrush,
+                ResolvedThemeKind.Dark => ChartAxisDarkBrush,
+                _ => ChartAxisLightBrush
+            };
+            Brush polyStroke = _themeKind switch
+            {
+                ResolvedThemeKind.Oled => ChartLineOledBrush,
+                ResolvedThemeKind.Dark => ChartLineDarkBrush,
+                _ => ChartLineLightBrush
+            };
 
-            if (showFutureZone && futurePlotW > 4.0)
+            if (showFutureZone && futurePlotW > 4.0 && !IsOledTheme)
             {
                 var futureBg = new Rectangle
                 {
@@ -13293,11 +13682,29 @@ namespace LibreBar11.Views
             {
                 Width = plotW,
                 Height = Math.Max(2, targetLowY - targetHighY),
-                Fill = ChartBandBrush
+                Fill = IsOledTheme ? ChartBandOledBrush : ChartBandBrush
             };
             Canvas.SetLeft(band, padLeft);
             Canvas.SetTop(band, targetHighY);
             TrendCanvas.Children.Add(band);
+
+            if (IsOledTheme)
+            {
+                TrendCanvas.Children.Add(new Line
+                {
+                    X1 = padLeft, Y1 = targetHighY, X2 = w - padRight, Y2 = targetHighY,
+                    Stroke = ChartBandOledBorderBrush,
+                    StrokeThickness = 1,
+                    StrokeDashArray = ChartPredDash
+                });
+                TrendCanvas.Children.Add(new Line
+                {
+                    X1 = padLeft, Y1 = targetLowY, X2 = w - padRight, Y2 = targetLowY,
+                    Stroke = ChartBandOledBorderBrush,
+                    StrokeThickness = 1,
+                    StrokeDashArray = ChartPredDash
+                });
+            }
 
             // Subtle top/bottom canvas boundary lines visually weaker than main even-step grid lines
             TrendCanvas.Children.Add(new Line
@@ -13484,7 +13891,7 @@ namespace LibreBar11.Views
                 TrendCanvas.Children.Add(new Line
                 {
                     X1 = padLeft, Y1 = clampedHighY, X2 = w - padRight, Y2 = clampedHighY,
-                    Stroke = ChartTargetHighBrush,
+                    Stroke = IsOledTheme ? ChartTargetHighOledBrush : ChartTargetHighBrush,
                     StrokeThickness = 1,
                     StrokeDashArray = ChartTargetDash
                 });
@@ -13497,7 +13904,7 @@ namespace LibreBar11.Views
                 TrendCanvas.Children.Add(new Line
                 {
                     X1 = padLeft, Y1 = clampedLowY, X2 = w - padRight, Y2 = clampedLowY,
-                    Stroke = ChartTargetLowBrush,
+                    Stroke = IsOledTheme ? ChartTargetLowOledBrush : ChartTargetLowBrush,
                     StrokeThickness = 1,
                     StrokeDashArray = ChartTargetDash
                 });
@@ -13747,7 +14154,12 @@ namespace LibreBar11.Views
                 {
                     double yMinPlot = padTop;
                     double yMaxPlot = padTop + plotH;
-                    Brush predStrokeBrush = _isDarkTheme ? ChartPredDarkBrush : ChartPredLightBrush;
+                    Brush predStrokeBrush = _themeKind switch
+                    {
+                        ResolvedThemeKind.Oled => ChartPredOledBrush,
+                        ResolvedThemeKind.Dark => ChartPredDarkBrush,
+                        _ => ChartPredLightBrush
+                    };
 
                     var predGeom = new PathGeometry();
                     PathFigure? activeFigure = null;
@@ -13874,7 +14286,7 @@ namespace LibreBar11.Views
             _showingSavedFeedback = false;
             ConnectionActionNotice.Visibility = Visibility.Collapsed;
             LoadFromConfig();
-            ApplyTheme(ResolveIsDarkTheme());
+            ApplyTheme(ResolveThemeKind());
             RefreshTranslations();
             UpdateSaveButtonDirtyState();
             SettingsLivePreviewRequested?.Invoke();
@@ -14167,7 +14579,12 @@ namespace LibreBar11.Views
                         };
                         tb.SetResourceReference(TextBlock.FontSizeProperty, isHeader ? "FsCaption" : "FsBody");
                         if (highlightFast && !isHeader)
-                            tb.Foreground = _isDarkTheme ? ChartLineDarkBrush : ActiveAgeBrush;
+                            tb.Foreground = _themeKind switch
+                            {
+                                ResolvedThemeKind.Oled => ChartLineOledBrush,
+                                ResolvedThemeKind.Dark => ChartLineDarkBrush,
+                                _ => ActiveAgeBrush
+                            };
                         else
                             tb.SetResourceReference(TextBlock.ForegroundProperty, isHeader ? "TextSecondaryBrush" : (col == 0 ? "TextPrimaryBrush" : "TextCheckBrush"));
                         Grid.SetColumn(tb, col);
@@ -15081,6 +15498,7 @@ namespace LibreBar11.Views
             {
                 0 => TaskbarThemeMode.Auto,
                 1 => TaskbarThemeMode.Dark,
+                3 => TaskbarThemeMode.Oled,
                 _ => TaskbarThemeMode.Light
             };
             _config.FontSize = FontSizeCombo.SelectedIndex switch
@@ -15117,6 +15535,7 @@ namespace LibreBar11.Views
             _config.ShowWhatsNewAfterUpdate = ShowWhatsNewCheck.IsChecked == true;
             _config.CloseWindowOnlyWithX = CloseWindowOnlyWithXCheck.IsChecked == true;
             _config.EnableSeasonalThemes = EnableSeasonalThemesCheck.IsChecked == true;
+            _config.OledPixelShift = OledPixelShiftCheck.IsChecked == true;
             SyncWindowTopmost();
             _config.ExpandConnectionSection = ConnectionExpander.IsExpanded;
             _config.ExpandWidgetSection = WidgetPropsExpander.IsExpanded;
@@ -15143,7 +15562,7 @@ namespace LibreBar11.Views
             _config.Save();
             _savedSnapshot.CopyFrom(_config);
             LoadFromConfig();
-            ApplyTheme(ResolveIsDarkTheme());
+            ApplyTheme(ResolveThemeKind());
             RefreshTranslations();
             UpdateSeasonalThemeUi();
 
@@ -15309,7 +15728,7 @@ namespace LibreBar11.Views
             {
                 UpdatePanelInstallStatusText.Text = _updateInstallStatusMessage;
                 UpdatePanelInstallStatusText.Foreground = _updateInstallStatusIsError
-                    ? RoseAccent
+                    ? ActiveRoseBrush
                     : (Brush)Resources["TextSecondaryBrush"];
                 UpdatePanelInstallStatusText.Visibility = Visibility.Visible;
             }
@@ -15376,7 +15795,7 @@ namespace LibreBar11.Views
                     AboutUpdateStatusRow.Visibility = Visibility.Visible;
                     AboutUpdateStatusText.Text = _updateInstallStatusMessage;
                     AboutUpdateStatusText.Foreground = _updateInstallStatusIsError
-                        ? RoseAccent
+                        ? ActiveRoseBrush
                         : (Brush)Resources["TextSecondaryBrush"];
                 }
                 else
@@ -15397,14 +15816,14 @@ namespace LibreBar11.Views
                     {
                         AboutUpdateStatusText.Text = _updateInstallStatusMessage;
                         AboutUpdateStatusText.Foreground = _updateInstallStatusIsError
-                            ? RoseAccent
+                            ? ActiveRoseBrush
                             : (Brush)Resources["TextSecondaryBrush"];
                     }
                     else
                     {
                         string tag = _lastManualCheckResult.LatestTag ?? AppVersionLabel;
                         AboutUpdateStatusText.Text = L.F("UpdateAvailable", tag);
-                        AboutUpdateStatusText.Foreground = GreenAccent;
+                        AboutUpdateStatusText.Foreground = ActiveGreenBrush;
                     }
                     AboutDownloadUpdateBtn.Visibility = Visibility.Visible;
                     break;
@@ -15413,14 +15832,14 @@ namespace LibreBar11.Views
                     if (!string.IsNullOrWhiteSpace(_lastManualCheckResult.NewerPrereleaseTag))
                     {
                         AboutUpdateStatusText.Text = L.F("UpdateUpToDateMainOnly", AppVersionLabel);
-                        AboutUpdateStatusText.Foreground = GreenAccent;
+                        AboutUpdateStatusText.Foreground = ActiveGreenBrush;
                         AboutUpdateBetaHintText.Text = L.F("UpdateBetaAvailableHint", _lastManualCheckResult.NewerPrereleaseTag);
                         AboutUpdateBetaHintText.Visibility = Visibility.Visible;
                     }
                     else
                     {
                         AboutUpdateStatusText.Text = L.F("UpdateUpToDate", AppVersionLabel);
-                        AboutUpdateStatusText.Foreground = GreenAccent;
+                        AboutUpdateStatusText.Foreground = ActiveGreenBrush;
                     }
                     break;
                 case UpdateCheckStatus.RepoPrivateOrNoReleases:
@@ -15429,7 +15848,7 @@ namespace LibreBar11.Views
                     break;
                 default:
                     AboutUpdateStatusText.Text = L.F("UpdateCheckError", _lastManualCheckResult.ErrorDetail ?? "Error");
-                    AboutUpdateStatusText.Foreground = RoseAccent;
+                    AboutUpdateStatusText.Foreground = ActiveRoseBrush;
                     break;
             }
         }
@@ -16243,6 +16662,12 @@ namespace LibreBar11
         private DispatcherTimer _blinkTimer = null!;
         private DispatcherTimer _dailyUpdateTimer = null!;
         private DispatcherTimer _wizardDemoTimer = null!;
+        private DispatcherTimer _pixelShiftTimer = null!;
+        private int _pixelShiftStep;
+        private static readonly (int Dx, int Dy)[] PixelShiftOffsets =
+        {
+            (0, 0), (2, 0), (2, 2), (0, 2), (-2, 2), (-2, 0), (-2, -2), (0, -2), (2, -2)
+        };
         private bool _wizardDemoActive;
         private AlarmVisualMode _wizardDemoMode = AlarmVisualMode.Blink;
 
@@ -16668,13 +17093,14 @@ namespace LibreBar11
                 bool isHighAlarm = hasAlarm && st.ActiveAlarmKind == AlarmKind.High;
                 bool showLow = isLowAlarm || (!isHighAlarm && r != null && r.ValueMgDl < _config.TargetLowMgDl);
                 bool showHigh = !isLowAlarm && (isHighAlarm || (r != null && r.ValueMgDl > _config.TargetHighMgDl));
+                bool isOledTheme = ResolveThemeKind() == ResolvedThemeKind.Oled;
                 string dotHex = suppressed
-                    ? "#94A3B8"
+                    ? (isOledTheme ? "#525252" : "#94A3B8")
                     : showLow
-                        ? "#F43F5E"
+                        ? (isOledTheme ? "#C94A4A" : "#F43F5E")
                         : showHigh
-                            ? "#F59E0B"
-                            : "#10B981";
+                            ? (isOledTheme ? "#C98A2E" : "#F59E0B")
+                            : (isOledTheme ? "#3BA55C" : "#10B981");
                 list.Add(new ProfileUiSummary
                 {
                     ProfileId = p.ProfileId,
@@ -16749,12 +17175,39 @@ namespace LibreBar11
             RenderTaskbarAndTrayOnly();
         }
 
-        private bool ResolveIsDarkTheme() => _config.Theme switch
+        private ResolvedThemeKind ResolveThemeKind() => _config.Theme switch
         {
-            TaskbarThemeMode.Dark => true,
-            TaskbarThemeMode.Light => false,
-            _ => Win32TaskbarHelper.IsWindowsTaskbarDark()
+            TaskbarThemeMode.Oled => ResolvedThemeKind.Oled,
+            TaskbarThemeMode.Dark => ResolvedThemeKind.Dark,
+            TaskbarThemeMode.Light => ResolvedThemeKind.Light,
+            _ => Win32TaskbarHelper.IsWindowsTaskbarDark() ? ResolvedThemeKind.Dark : ResolvedThemeKind.Light
         };
+
+        private void ApplyPixelShiftToAllWidgets()
+        {
+            var off = _config.OledPixelShift
+                ? PixelShiftOffsets[_pixelShiftStep % PixelShiftOffsets.Length]
+                : (Dx: 0, Dy: 0);
+            foreach (var w in _widgets.ToArray())
+                w.ApplyPixelShift(off.Dx, off.Dy);
+        }
+
+        private void SyncPixelShiftTimerState()
+        {
+            if (_pixelShiftTimer == null) return;
+            if (_config.OledPixelShift)
+            {
+                if (!_pixelShiftTimer.IsEnabled)
+                    _pixelShiftTimer.Start();
+            }
+            else
+            {
+                if (_pixelShiftTimer.IsEnabled)
+                    _pixelShiftTimer.Stop();
+                _pixelShiftStep = 0;
+            }
+            ApplyPixelShiftToAllWidgets();
+        }
 
         private void UpdateAgeTimerInterval()
         {
@@ -16967,7 +17420,8 @@ namespace LibreBar11
 
         private void ApplyCurrentStateToWidget(TaskbarWidgetWindow widget)
         {
-            bool darkTheme = ResolveIsDarkTheme();
+            ResolvedThemeKind theme = ResolveThemeKind();
+            bool isOled = theme == ResolvedThemeKind.Oled;
             bool useMmol = _config.Unit == GlucoseUnit.MmolL;
             string unitStr = useMmol ? "mmol/l" : "mg/dl";
 
@@ -16984,7 +17438,9 @@ namespace LibreBar11
             if (reading == null)
             {
                 bool demoInvertNull = _wizardDemoActive && (_wizardDemoMode == AlarmVisualMode.Solid || _blinkPhase);
-                Media.Color nullColor = _wizardDemoActive ? Media.Color.FromRgb(245, 158, 11) : Media.Color.FromRgb(148, 163, 184);
+                Media.Color nullColor = _wizardDemoActive
+                    ? (isOled ? Media.Color.FromRgb(201, 138, 46) : Media.Color.FromRgb(245, 158, 11))
+                    : (isOled ? Media.Color.FromRgb(82, 82, 82) : Media.Color.FromRgb(148, 163, 184));
                 widget.UpdateDisplay(
                     "--",
                     unitStr,
@@ -16997,7 +17453,7 @@ namespace LibreBar11
                     _config.ShowUnitInTaskbar,
                     false,
                     _config.ShowAgeInTaskbar,
-                    darkTheme,
+                    theme,
                     !_wizardDemoActive,
                     demoInvertNull,
                     _wizardDemoActive,
@@ -17005,6 +17461,8 @@ namespace LibreBar11
                     false,
                     profileName,
                     showProfileName);
+                var nullShift = _config.OledPixelShift ? PixelShiftOffsets[_pixelShiftStep % PixelShiftOffsets.Length] : (Dx: 0, Dy: 0);
+                widget.ApplyPixelShift(nullShift.Dx, nullShift.Dy);
                 return;
             }
 
@@ -17032,13 +17490,12 @@ namespace LibreBar11
                 : (pVisualAlert && (_config.AlarmVisualMode == AlarmVisualMode.Solid || _blinkPhase));
             bool isPredictiveAlarm = !_wizardDemoActive && pPred;
 
+            Media.Color lowCol = isOled ? Media.Color.FromRgb(201, 74, 74) : Media.Color.FromRgb(244, 63, 94);
+            Media.Color highCol = isOled ? Media.Color.FromRgb(201, 138, 46) : Media.Color.FromRgb(245, 158, 11);
+            Media.Color okCol = isOled ? Media.Color.FromRgb(59, 165, 92) : Media.Color.FromRgb(16, 185, 129);
             Media.Color wpfColor = _wizardDemoActive
-                ? (showLowColor ? Media.Color.FromRgb(244, 63, 94) : Media.Color.FromRgb(245, 158, 11))
-                : (showLowColor
-                    ? Media.Color.FromRgb(244, 63, 94)
-                    : showHighColor
-                        ? Media.Color.FromRgb(245, 158, 11)
-                        : Media.Color.FromRgb(16, 185, 129));
+                ? (showLowColor ? lowCol : highCol)
+                : (showLowColor ? lowCol : showHighColor ? highCol : okCol);
 
             string trendSymbol = reading.FormatTrendSymbol();
 
@@ -17054,7 +17511,7 @@ namespace LibreBar11
                 _config.ShowUnitInTaskbar,
                 showDelta,
                 _config.ShowAgeInTaskbar,
-                darkTheme,
+                theme,
                 isGrayed,
                 flashInvert,
                 _wizardDemoActive || hasUnackAlarm,
@@ -17062,6 +17519,8 @@ namespace LibreBar11
                 isPredictiveAlarm,
                 profileName,
                 showProfileName);
+            var shift = _config.OledPixelShift ? PixelShiftOffsets[_pixelShiftStep % PixelShiftOffsets.Length] : (Dx: 0, Dy: 0);
+            widget.ApplyPixelShift(shift.Dx, shift.Dy);
         }
 
         private void OnDisplayTopologyChanged()
@@ -17147,6 +17606,7 @@ namespace LibreBar11
 
         private void SaveOnlyActiveProfileId(string profileId)
         {
+            if (_isShuttingDown) return;
             try
             {
                 var diskCfg = AppConfig.Load();
@@ -17233,7 +17693,7 @@ namespace LibreBar11
             return true;
         }
 
-        protected override void OnStartup(StartupEventArgs e)
+        protected override async void OnStartup(StartupEventArgs e)
         {
             try
             {
@@ -17320,11 +17780,38 @@ namespace LibreBar11
             L.SetLanguage(_config.Language);
             Win32TaskbarHelper.MigrateLegacyMonitorTarget(_config);
 
+            if (!afterUpdate)
+            {
+                try
+                {
+                    _startupSplash = new StartupSplashWindow(ResolveThemeKind());
+                    _startupSplashShownUtc = DateTime.UtcNow;
+                    _startupSplash.Show();
+                    Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+                }
+                catch
+                {
+                    CloseStartupSplash(forceImmediate: true);
+                }
+            }
+
             if (!_config.DisclaimerAccepted)
             {
                 if (!CompleteUpdateHandoffIfNeeded())
+                {
+                    CloseStartupSplash(forceImmediate: true);
                     return;
-                var disclaimerDialog = new DisclaimerDialogWindow(ResolveIsDarkTheme());
+                }
+                if (_startupSplash != null)
+                {
+                    double elapsedMs = (DateTime.UtcNow - _startupSplashShownUtc).TotalMilliseconds;
+                    if (elapsedMs < StartupSplashMinDurationMs)
+                    {
+                        await Task.Delay((int)Math.Ceiling(StartupSplashMinDurationMs - elapsedMs));
+                    }
+                    CloseStartupSplash(forceImmediate: true);
+                }
+                var disclaimerDialog = new DisclaimerDialogWindow(ResolveThemeKind());
                 _activeDisclaimerDialog = disclaimerDialog;
                 bool? accepted = disclaimerDialog.ShowDialog();
                 _activeDisclaimerDialog = null;
@@ -17337,21 +17824,6 @@ namespace LibreBar11
                 _config.DisclaimerVersion = "1.0";
                 _config.DisclaimerAcceptedAtUtc = DateTimeOffset.UtcNow.ToString("O");
                 _config.Save();
-            }
-
-            if (!afterUpdate)
-            {
-                try
-                {
-                    _startupSplash = new StartupSplashWindow(ResolveIsDarkTheme());
-                    _startupSplashShownUtc = DateTime.UtcNow;
-                    _startupSplash.Show();
-                    Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
-                }
-                catch
-                {
-                    CloseStartupSplash(forceImmediate: true);
-                }
             }
 
             if (_config.StartWithWindows)
@@ -17412,6 +17884,7 @@ namespace LibreBar11
                 _lastWidgetSignature = string.Empty;
                 _lastTraySignature = string.Empty;
                 UpdateAgeTimerInterval();
+                SyncPixelShiftTimerState();
                 RenderVisualState();
                 UpdateTaskbarPosition(forceAnchor: true);
                 if (shouldReconnect)
@@ -17427,6 +17900,7 @@ namespace LibreBar11
                 _lastWidgetSignature = string.Empty;
                 _lastTraySignature = string.Empty;
                 UpdateAgeTimerInterval();
+                SyncPixelShiftTimerState();
                 RenderVisualState();
                 UpdateTaskbarPosition(forceAnchor: true);
             };
@@ -17440,6 +17914,7 @@ namespace LibreBar11
                 _lastWidgetSignature = string.Empty;
                 _lastTraySignature = string.Empty;
                 UpdateAgeTimerInterval();
+                SyncPixelShiftTimerState();
                 RenderVisualState();
                 UpdateTaskbarPosition(forceAnchor: true);
             };
@@ -17503,13 +17978,13 @@ namespace LibreBar11
             _alarmMenu.OpenDashboardRequested += () => ShowFlyout(sourceWidget: null, targetTab: "data");
             _alarmMenu.ClosedOrHidden += EnsureAllWidgetsAboveTaskbar;
 
-            bool startupDarkTheme = ResolveIsDarkTheme();
-            _lastTraySignature = $"--|--|{_config.TrayStyle}|{startupDarkTheme}";
+            ResolvedThemeKind startupTheme = ResolveThemeKind();
+            _lastTraySignature = $"--|--|{_config.TrayStyle}|{startupTheme}";
             _trayIcon = new Forms.NotifyIcon
             {
                 Visible = _ownsSingleInstanceMutex,
                 Text = Truncate63(L.T("TrayWaiting")),
-                Icon = TrayIconRenderer.RenderGlucoseIcon("--", Drawing.Color.SlateGray, _config.TrayStyle, startupDarkTheme, true, false)
+                Icon = TrayIconRenderer.RenderGlucoseIcon("--", Drawing.Color.SlateGray, _config.TrayStyle, startupTheme, true, false)
             };
             _trayIcon.MouseClick += (_, args) =>
             {
@@ -17572,6 +18047,14 @@ namespace LibreBar11
             _wizardDemoTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2500) };
             _wizardDemoTimer.Tick += (_, _) => StopWizardAlarmDemo();
 
+            _pixelShiftTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(4) };
+            _pixelShiftTimer.Tick += (_, _) =>
+            {
+                if (_isShuttingDown || !_config.OledPixelShift) return;
+                _pixelShiftStep = (_pixelShiftStep + 1) % PixelShiftOffsets.Length;
+                ApplyPixelShiftToAllWidgets();
+            };
+
             _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Math.Clamp(_config.PollIntervalSeconds, 60, 300)) };
             _pollTimer.Tick += async (_, _) =>
             {
@@ -17617,6 +18100,7 @@ namespace LibreBar11
             Win32TaskbarHelper.EnsureDisplayEventsSubscribed();
 
             SyncWidgetInstances();
+            SyncPixelShiftTimerState();
             UpdateTaskbarPosition(forceAnchor: true);
 
             Action openStartupFlyout = null!;
@@ -17672,9 +18156,9 @@ namespace LibreBar11
                 }
 
                 bool shouldOpenWhatsNew = _config.ShowWhatsNewAfterUpdate &&
-                    FlyoutWindow.ShouldShowWhatsNew(_config.LastSeenWhatsNewVersion);
+                    FlyoutWindow.ShouldShowWhatsNew(_config.LastSeenWhatsNewVersion, _config.LastSeenChangelogVersion);
                 if (shouldOpenWhatsNew)
-                    _flyout.SetWhatsNewPending(true, _config.LastSeenWhatsNewVersion);
+                    _flyout.SetWhatsNewPending(true, _config.LastSeenWhatsNewVersion, _config.LastSeenChangelogVersion);
 
                 if (shouldOpenWhatsNew || afterUpdate)
                 {
@@ -18129,12 +18613,12 @@ namespace LibreBar11
             UpdateAgeTimerInterval();
             SyncWidgetInstances();
 
-            bool darkTheme = ResolveIsDarkTheme();
+            ResolvedThemeKind theme = ResolveThemeKind();
             foreach (var w in _widgets.ToArray())
                 ApplyCurrentStateToWidget(w);
 
             var oldIcon = _trayIcon.Icon;
-            _trayIcon.Icon = TrayIconRenderer.RenderGlucoseIcon("--", Drawing.Color.SlateGray, _config.TrayStyle, darkTheme, true, false);
+            _trayIcon.Icon = TrayIconRenderer.RenderGlucoseIcon("--", Drawing.Color.SlateGray, _config.TrayStyle, theme, true, false);
             oldIcon?.Dispose();
             _lastTooltip = Truncate63(L.T("TrayWaiting"));
             _trayIcon.Text = _lastTooltip;
@@ -18151,7 +18635,14 @@ namespace LibreBar11
             _dexcomPollTimer?.Stop();
             _ageTimer?.Stop();
             _blinkTimer?.Stop();
+            _pixelShiftTimer?.Stop();
             _dailyUpdateTimer?.Stop();
+            _config.Accounts.Clear();
+            _config.Profiles.Clear();
+            _config.ActiveProfileId = string.Empty;
+            _config.Email = string.Empty;
+            _config.SetPassword(string.Empty);
+            _profileStates.Clear();
             try
             {
                 Win32TaskbarHelper.SetAutoStart(false);
@@ -18378,7 +18869,8 @@ namespace LibreBar11
                                 double dpiScale = w.TargetMonitorDpi > 0 ? w.TargetMonitorDpi / 96.0 : 1.0;
                                 double logicalW = w.ActualWidth > 1 ? w.ActualWidth : (w.DesiredSize.Width > 1 ? w.DesiredSize.Width : 96.0);
                                 int physW = (int)Math.Ceiling(logicalW * dpiScale);
-                                cumulativeOffsetPhysPx += physW + siblingGapPhysPx;
+                                int extraMarginBothPhys = (int)Math.Round(4.0 * dpiScale);
+                                cumulativeOffsetPhysPx += Math.Max(0, physW - extraMarginBothPhys) + siblingGapPhysPx;
                             }
                         }
                     }
@@ -18847,7 +19339,8 @@ namespace LibreBar11
                 {
                     _config.ActiveProfileId = _config.Profiles.FirstOrDefault()?.ProfileId ?? string.Empty;
                 }
-                try { _config.Save(); } catch { }
+                if (!_isShuttingDown)
+                    try { _config.Save(); } catch { }
                 SyncWidgetInstances();
                 _flyout.SyncProfileServerMetadata(_config.Profiles, forceFullRefresh: true);
             }
@@ -18927,7 +19420,7 @@ namespace LibreBar11
 
         private void SaveOnlyAccountSession(GlucoseAccount updatedAcc)
         {
-            if (updatedAcc == null || string.IsNullOrWhiteSpace(updatedAcc.AccountId)) return;
+            if (_isShuttingDown || updatedAcc == null || string.IsNullOrWhiteSpace(updatedAcc.AccountId)) return;
             try
             {
                 var disk = AppConfig.Load();
@@ -18945,7 +19438,7 @@ namespace LibreBar11
 
         private void SaveOnlyProfileServerMetadata(GlucoseProfile updatedProf)
         {
-            if (updatedProf == null || string.IsNullOrWhiteSpace(updatedProf.ProfileId)) return;
+            if (_isShuttingDown || updatedProf == null || string.IsNullOrWhiteSpace(updatedProf.ProfileId)) return;
             try
             {
                 var disk = AppConfig.Load();
@@ -19494,7 +19987,7 @@ namespace LibreBar11
                 return;
             }
 
-            bool flyoutThemeChanged = _flyout.IsVisible && _flyout.ApplyTheme(ResolveIsDarkTheme());
+            bool flyoutThemeChanged = _flyout.IsVisible && _flyout.ApplyTheme(ResolveThemeKind());
 
             if (flyoutThemeChanged || stateChanged)
             {
@@ -19565,14 +20058,15 @@ namespace LibreBar11
 
         private void RenderTaskbarAndTrayOnly()
         {
-            bool darkTheme = ResolveIsDarkTheme();
+            ResolvedThemeKind theme = ResolveThemeKind();
+            bool isOled = theme == ResolvedThemeKind.Oled;
             bool useMmol = _config.Unit == GlucoseUnit.MmolL;
             string unitStr = useMmol ? "mmol/l" : "mg/dl";
 
             if (_config.Placement != PlacementMode.TrayOnly && _widgets.Count > 0)
             {
                 var sigBuilder = new StringBuilder();
-                sigBuilder.Append(darkTheme).Append('|').Append(useMmol).Append('|')
+                sigBuilder.Append(theme).Append('|').Append(useMmol).Append('|')
                     .Append(_config.WidgetSize).Append('|').Append(_config.WidgetBorderWidth).Append('|')
                     .Append(_config.ShowUnitInTaskbar).Append('|').Append(_config.ShowDeltaInTaskbar).Append('|')
                     .Append(_config.ShowAgeInTaskbar).Append('|')
@@ -19616,15 +20110,17 @@ namespace LibreBar11
                 bool demoInvertNull = _wizardDemoActive && (_wizardDemoMode == AlarmVisualMode.Solid || _blinkPhase);
                 if (_config.Placement != PlacementMode.TaskbarLeftOnly)
                 {
-                    string traySig = $"--|--|{_config.TrayStyle}|{darkTheme}|{multiAccountTray}|{_wizardDemoActive}|{_wizardDemoMode}|{demoInvertNull}";
+                    string traySig = $"--|--|{_config.TrayStyle}|{theme}|{multiAccountTray}|{_wizardDemoActive}|{_wizardDemoMode}|{demoInvertNull}";
                     if (traySig != _lastTraySignature)
                     {
                         _lastTraySignature = traySig;
-                        Drawing.Color trayDemoColor = _wizardDemoActive ? Drawing.Color.FromArgb(245, 158, 11) : Drawing.Color.SlateGray;
+                        Drawing.Color trayDemoColor = _wizardDemoActive
+                            ? (isOled ? Drawing.Color.FromArgb(201, 138, 46) : Drawing.Color.FromArgb(245, 158, 11))
+                            : (isOled ? Drawing.Color.FromArgb(82, 82, 82) : Drawing.Color.SlateGray);
                         var oldIcon = _trayIcon.Icon;
                         _trayIcon.Icon = multiAccountTray
-                            ? TrayIconRenderer.RenderStatusDotIcon(trayDemoColor, darkTheme, !_wizardDemoActive, demoInvertNull)
-                            : TrayIconRenderer.RenderGlucoseIcon("--", trayDemoColor, _config.TrayStyle, darkTheme, !_wizardDemoActive, demoInvertNull);
+                            ? TrayIconRenderer.RenderStatusDotIcon(trayDemoColor, theme, !_wizardDemoActive, demoInvertNull)
+                            : TrayIconRenderer.RenderGlucoseIcon("--", trayDemoColor, _config.TrayStyle, theme, !_wizardDemoActive, demoInvertNull);
                         oldIcon?.Dispose();
                     }
                 }
@@ -19644,12 +20140,18 @@ namespace LibreBar11
                 : (prioVisualAlert && (_config.AlarmVisualMode == AlarmVisualMode.Solid || _blinkPhase));
             string trayTrendSymbol = trayReading.FormatTrendSymbol();
 
+            Drawing.Color trayLow = isOled ? Drawing.Color.FromArgb(201, 74, 74) : Drawing.Color.FromArgb(244, 63, 94);
+            Drawing.Color trayPred = isOled ? Drawing.Color.FromArgb(74, 143, 231) : Drawing.Color.FromArgb(14, 165, 233);
+            Drawing.Color trayHigh = isOled ? Drawing.Color.FromArgb(201, 138, 46) : Drawing.Color.FromArgb(245, 158, 11);
+            Drawing.Color trayOk = isOled ? Drawing.Color.FromArgb(59, 165, 92) : Drawing.Color.FromArgb(16, 185, 129);
+            Drawing.Color trayStale = isOled ? Drawing.Color.FromArgb(82, 82, 82) : Drawing.Color.SlateGray;
+
             Drawing.Color trayColor;
             char colorCode;
             if (_wizardDemoActive)
             {
                 bool demoLow = prioRank == 0;
-                trayColor = demoLow ? Drawing.Color.FromArgb(244, 63, 94) : Drawing.Color.FromArgb(245, 158, 11);
+                trayColor = demoLow ? trayLow : trayHigh;
                 colorCode = demoLow ? 'L' : 'H';
             }
             else
@@ -19657,23 +20159,23 @@ namespace LibreBar11
                 switch (prioRank)
                 {
                     case 0:
-                        trayColor = Drawing.Color.FromArgb(244, 63, 94);   // Red (low)
+                        trayColor = trayLow;
                         colorCode = 'L';
                         break;
                     case 1:
-                        trayColor = Drawing.Color.FromArgb(14, 165, 233);  // Blue (predictive)
+                        trayColor = trayPred;
                         colorCode = 'P';
                         break;
                     case 2:
-                        trayColor = Drawing.Color.FromArgb(245, 158, 11);  // Orange (high)
+                        trayColor = trayHigh;
                         colorCode = 'H';
                         break;
                     case 3:
-                        trayColor = Drawing.Color.FromArgb(16, 185, 129);  // Green (normal)
+                        trayColor = trayOk;
                         colorCode = 'N';
                         break;
                     default:
-                        trayColor = Drawing.Color.SlateGray;
+                        trayColor = trayStale;
                         colorCode = 'S';
                         break;
                 }
@@ -19681,14 +20183,14 @@ namespace LibreBar11
 
             if (_config.Placement != PlacementMode.TaskbarLeftOnly)
             {
-                string traySig = $"{valueStr}|{colorCode}|{multiAccountTray}|{_config.TrayStyle}|{_config.AlarmVisualMode}|{_wizardDemoActive}|{_wizardDemoMode}|{darkTheme}|{isGrayed}|{flashInvert}";
+                string traySig = $"{valueStr}|{colorCode}|{multiAccountTray}|{_config.TrayStyle}|{_config.AlarmVisualMode}|{_wizardDemoActive}|{_wizardDemoMode}|{theme}|{isGrayed}|{flashInvert}";
                 if (traySig != _lastTraySignature)
                 {
                     _lastTraySignature = traySig;
                     var oldIcon = _trayIcon.Icon;
                     _trayIcon.Icon = multiAccountTray
-                        ? TrayIconRenderer.RenderStatusDotIcon(trayColor, darkTheme, isGrayed, flashInvert)
-                        : TrayIconRenderer.RenderGlucoseIcon(valueStr, trayColor, _config.TrayStyle, darkTheme, isGrayed, flashInvert);
+                        ? TrayIconRenderer.RenderStatusDotIcon(trayColor, theme, isGrayed, flashInvert)
+                        : TrayIconRenderer.RenderGlucoseIcon(valueStr, trayColor, _config.TrayStyle, theme, isGrayed, flashInvert);
                     oldIcon?.Dispose();
                 }
 
@@ -19830,7 +20332,11 @@ namespace LibreBar11
             string val = _latestReading.FormatValue(useMmol);
             string unit = useMmol ? "mmol/l" : "mg/dl";
             bool isLow = _latestReading.ValueMgDl < 54 || _latestReading.ValueMgDl <= _config.LowThresholdMgDl;
-            Media.Color color = isLow ? Media.Color.FromRgb(244, 63, 94) : Media.Color.FromRgb(245, 158, 11);
+            ResolvedThemeKind theme = ResolveThemeKind();
+            bool isOled = theme == ResolvedThemeKind.Oled;
+            Media.Color color = isLow
+                ? (isOled ? Media.Color.FromRgb(201, 74, 74) : Media.Color.FromRgb(244, 63, 94))
+                : (isOled ? Media.Color.FromRgb(201, 138, 46) : Media.Color.FromRgb(245, 158, 11));
             string prefix = isLow ? L.T("AlarmLowPrefix") : L.T("AlarmHighPrefix");
 
             string? personName = null;
@@ -19841,7 +20347,7 @@ namespace LibreBar11
                 personName = activeProf?.GetDisplayName(activeAcc?.Username);
             }
 
-            _alarmMenu.Configure($"{prefix} · {val} {unit}", color, _config.SnoozeMinutes, ResolveIsDarkTheme(), personName);
+            _alarmMenu.Configure($"{prefix} · {val} {unit}", color, _config.SnoozeMinutes, theme, personName);
             var (srcWidget, mon, tb, trayOnly) = ResolvePopupTarget(sourceWidget, preferTrayIfNull);
             Win32TaskbarHelper.PositionPopupAboveSource(_alarmMenu, srcWidget, mon, tb, _config.TaskbarAlignment, trayOnly);
         }
@@ -19861,7 +20367,7 @@ namespace LibreBar11
 
         private void ShowFlyout(TaskbarWidgetWindow? sourceWidget = null, bool preferTrayIfNull = false, string? targetTab = null)
         {
-            _flyout.ApplyTheme(ResolveIsDarkTheme());
+            _flyout.ApplyTheme(ResolveThemeKind());
             if (_latestReading != null)
                 _flyout.UpdateAgeOnly(_latestReading);
             var (srcWidget, mon, tb, trayOnly) = ResolvePopupTarget(sourceWidget, preferTrayIfNull);
@@ -19920,6 +20426,7 @@ namespace LibreBar11
             _ageTimer?.Stop();
             _blinkTimer?.Stop();
             _wizardDemoTimer?.Stop();
+            _pixelShiftTimer?.Stop();
             _dailyUpdateTimer?.Stop();
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             Win32TaskbarHelper.UninstallHooks();
