@@ -18237,7 +18237,7 @@ namespace LibreBar11
                 if (activeWidget != null)
                     activeWidget.RunWhenRevealed(openStartupFlyout);
                 else
-                    Dispatcher.BeginInvoke(DispatcherPriority.Loaded, openStartupFlyout);
+                    _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, openStartupFlyout);
                 if (hasSavedCreds)
                 {
                     int startupSeq = ++_resumeRetrySequence;
@@ -18267,7 +18267,7 @@ namespace LibreBar11
                     if (activeWidget != null)
                         activeWidget.RunWhenRevealed(openStartupFlyout);
                     else
-                        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, openStartupFlyout);
+                        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, openStartupFlyout);
                 }
                 else
                 {
@@ -18278,7 +18278,7 @@ namespace LibreBar11
                         if (activeWidget != null)
                             activeWidget.RunWhenRevealed(() => CloseStartupSplash());
                         else
-                            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => CloseStartupSplash());
+                            _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => CloseStartupSplash());
                     }
                 }
                 int startupSeq = ++_resumeRetrySequence;
