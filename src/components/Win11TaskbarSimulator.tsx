@@ -41,6 +41,7 @@ import { getActiveSeasonalTheme, getUpcomingNewYear } from '../utils/seasonalThe
 
 interface Win11TaskbarSimulatorProps {
   currentMgDl: number;
+  hasNoReading?: boolean;
   trendCode: TrendCode;
   deltaMgDl: number;
   hasDelta?: boolean;
@@ -136,6 +137,7 @@ function truncateDisplayLabel(text: string, maxLen = 28): string {
 
 export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   currentMgDl,
+  hasNoReading = false,
   trendCode,
   deltaMgDl,
   hasDelta = true,
@@ -387,12 +389,12 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     ? false
     : isSensorExpired(effectiveActivationTimeMs, effectiveDurationDays, nowMs);
 
-  const valStr = formatGlucoseValue(currentMgDl, config.unit);
+  const valStr = hasNoReading ? '--' : formatGlucoseValue(currentMgDl, config.unit);
   const unitStr = unitLabel(config.unit);
   const glycemia = classifyGlycemia(currentMgDl, config.targetLowMgDl, config.targetHighMgDl);
   const age = formatReadingAge(effectiveTimestamp, nowMs, config.ageDisplayMode);
-  const isStale = config.enableStaleGrayout && age.minutes >= config.staleMinutes;
-  const suppressVisual = isStale || sensorExpired;
+  const isStale = hasNoReading || age.minutes >= config.staleMinutes;
+  const suppressVisual = hasNoReading || (isStale && (config.enableStaleGrayout || sensorExpired));
 
   useEffect(() => {
     if (suppressVisual) {
@@ -976,7 +978,8 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
     const name = simProfileNames[idx] || `Osoba ${idx + 1}`;
     const isPrimary = idx === 0;
     const pMgdl = isPrimary ? currentMgDl : idx === 1 ? 214 : 112;
-    const pArrow = !simAccountConnected
+    const pNoData = !simAccountConnected || (isPrimary && hasNoReading);
+    const pArrow = pNoData
       ? ''
       : isPrimary
         ? displayArrow
@@ -985,10 +988,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
             ? '⇈'
             : '↗'
           : '→';
-    const pAlarmLow = !simAccountConnected ? false : isPrimary ? (effectiveActiveAlarm !== 'none' && isAlarmLowDir) : false;
-    const pAlarmHigh = !simAccountConnected ? false : isPrimary ? (effectiveActiveAlarm !== 'none' && !isAlarmLowDir) : (idx === 1 && config.blinkOnAlarm && pMgdl >= config.highThresholdMgDl);
+    const pAlarmLow = pNoData ? false : isPrimary ? (effectiveActiveAlarm !== 'none' && isAlarmLowDir) : false;
+    const pAlarmHigh = pNoData ? false : isPrimary ? (effectiveActiveAlarm !== 'none' && !isAlarmLowDir) : (idx === 1 && config.blinkOnAlarm && pMgdl >= config.highThresholdMgDl);
     const pHasAlarm = pAlarmLow || pAlarmHigh;
-    const pStale = !simAccountConnected ? true : isPrimary ? suppressVisual : false;
+    const pStale = pNoData ? true : isPrimary ? suppressVisual : false;
     const pDotHex = pStale
       ? (isOledTheme ? '#525252' : '#94A3B8')
       : pAlarmLow
@@ -1000,9 +1003,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
             : pMgdl > config.targetHighMgDl
               ? (isOledTheme ? '#C98A2E' : '#F59E0B')
               : (isOledTheme ? '#3BA55C' : '#10B981');
-    const pVal = !simAccountConnected ? '--' : config.unit === 'mmol' ? (pMgdl / 18.0182).toFixed(1) : String(Math.round(pMgdl));
-    const pAge = !simAccountConnected ? '' : isPrimary ? age.compact : simProviderMode === 'dexcom' || (simProviderMode === 'mixed' && idx === 1) ? '5 m' : idx === 1 ? '1 m' : '2 m';
-    const pFlash = !simAccountConnected ? false : isPrimary ? flashInvert : (pHasAlarm && !pStale && (config.alarmVisualMode === 'solid' || blinkPhase));
+    const pVal = pNoData ? '--' : config.unit === 'mmol' ? (pMgdl / 18.0182).toFixed(1) : String(Math.round(pMgdl));
+    const pAge = pNoData ? '' : isPrimary ? age.compact : simProviderMode === 'dexcom' || (simProviderMode === 'mixed' && idx === 1) ? '5 m' : idx === 1 ? '1 m' : '2 m';
+    const pFlash = pNoData ? false : isPrimary ? flashInvert : (pHasAlarm && !pStale && (config.alarmVisualMode === 'solid' || blinkPhase));
     return { idx, name, pMgdl, pArrow, pAlarmLow, pAlarmHigh, pHasAlarm, pStale, pDotHex, pVal, pAge, pFlash, visible: simProfileVisible[idx] !== false };
   });
 
@@ -3114,26 +3117,30 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                 >
                                   {valStr}
                                 </span>
-                                <span
-                                  className={`${fs.kpiSmall} font-bold`}
-                                  style={{ color: effectiveAccentHex }}
-                                >
-                                  {displayArrow}
-                                </span>
+                                {!hasNoReading && (
+                                  <span
+                                    className={`${fs.kpiSmall} font-bold`}
+                                    style={{ color: effectiveAccentHex }}
+                                  >
+                                    {displayArrow}
+                                  </span>
+                                )}
                               </div>
                               <div
                                 className={`${fs.caption}`}
                                 style={{ color: effectiveAccentHex }}
                               >
-                                {effectiveActiveAlarm !== 'none'
-                                  ? isAlarmLowDir
-                                    ? s.belowTargetRange
-                                    : s.aboveTargetRange
-                                  : glycemia.status === 'in_range'
-                                    ? s.inTargetRange
-                                    : glycemia.status === 'high'
-                                      ? s.aboveTargetRange
-                                      : s.belowTargetRange}
+                                {hasNoReading
+                                  ? s.liveNoDataLabel
+                                  : effectiveActiveAlarm !== 'none'
+                                    ? isAlarmLowDir
+                                      ? s.belowTargetRange
+                                      : s.aboveTargetRange
+                                    : glycemia.status === 'in_range'
+                                      ? s.inTargetRange
+                                      : glycemia.status === 'high'
+                                        ? s.aboveTargetRange
+                                        : s.belowTargetRange}
                               </div>
                             </>
                           )}
@@ -3144,9 +3151,11 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                           </div>
                           {simAccountConnected && (
                             <>
-                              <div className={`${fs.control} font-semibold mt-1`}>{localizedTrendLabel}</div>
+                              <div className={`${fs.control} font-semibold mt-1`}>
+                                {hasNoReading ? '--' : localizedTrendLabel}
+                              </div>
                               <div className={`${fs.body} font-mono mt-0.5 ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-500'}`}>
-                                {formatDeltaValue(deltaMgDl, config.unit)}
+                                {hasNoReading ? '--' : formatDeltaValue(deltaMgDl, config.unit)}
                               </div>
                             </>
                           )}
@@ -3357,7 +3366,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               !(
                                 simUpdateAvailable &&
                                 !simUpdateSnoozedThisOpen &&
-                                simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.33' : '1.4.1-beta')
+                                simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.33' : '1.4.3')
                               ) && (
                                 <svg
                                   className="absolute top-0 left-0 w-24 h-12"
@@ -3383,10 +3392,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         )}
                         {simUpdateAvailable &&
                         !simUpdateSnoozedThisOpen &&
-                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.33' : '1.4.1-beta') ? (
+                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.33' : '1.4.3') ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.33' : '1.4.1-beta')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.33' : '1.4.3')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -3427,7 +3436,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   type="button"
                                   disabled={simUpdateStage !== 'idle'}
                                   onClick={() => {
-                                    const targetVer = config.includeBetaUpdates ? '1.3.33' : '1.4.1-beta';
+                                    const targetVer = config.includeBetaUpdates ? '1.3.33' : '1.4.3';
                                     setSimSkippedUpdateVersion(targetVer);
                                     setSimShowSkippedUpdateHint(true);
                                     setSimUpdateSnoozedThisOpen(false);
@@ -5583,7 +5592,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                         ? s.updateStatusVerifying
                                         : simUpdateStage === 'restarting'
                                           ? s.updateStatusRestarting
-                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.33' : 'v1.4.1-beta')}
+                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.33' : 'v1.4.3')}
                                   </div>
                                   <button
                                     type="button"
@@ -6337,7 +6346,9 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                 title={
                   wizardOpen
                     ? s.wizActiveTooltip
-                    : `Ikona v oznamovací oblasti (System Tray): ${valStr} ${unitStr} ${trend.trayArrow} (${age.long})`
+                    : hasNoReading
+                      ? `Ikona v oznamovací oblasti (System Tray): -- (${s.liveNoDataLabel})`
+                      : `Ikona v oznamovací oblasti (System Tray): ${valStr} ${unitStr} ${trend.trayArrow} (${age.long})`
                 }
               >
                 <canvas

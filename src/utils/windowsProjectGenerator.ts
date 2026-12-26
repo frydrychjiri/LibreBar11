@@ -64,7 +64,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
   const csproj = `<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -86,7 +86,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre (LibreLinkUp) and Dexcom (Share)</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.4.1-beta</Version>
+    <Version>1.4.3</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -98,7 +98,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.4.1.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.4.3.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -658,11 +658,15 @@ namespace LibreBar11.Models
             HighThresholdMgDl = Math.Clamp(HighThresholdMgDl, Math.Max(LowThresholdMgDl + 9, 18), 270);
         }
 
+        public static string? LastCorruptedConfigBackupPath { get; private set; }
+
         public static AppConfig Load()
         {
+            LastCorruptedConfigBackupPath = null;
+            string? sourcePath = null;
             try
             {
-                string? sourcePath = File.Exists(ConfigPath)
+                sourcePath = File.Exists(ConfigPath)
                     ? ConfigPath
                     : (File.Exists(LegacyConfigPath) ? LegacyConfigPath : null);
                 if (sourcePath != null)
@@ -689,7 +693,19 @@ namespace LibreBar11.Models
             }
             catch
             {
-                // Fallback to defaults when config is unreadable
+                // Preserve corrupted config file before falling back to defaults
+                if (!string.IsNullOrEmpty(sourcePath) && File.Exists(sourcePath))
+                {
+                    try
+                    {
+                        string dir = Path.GetDirectoryName(sourcePath) ?? ConfigDir;
+                        Directory.CreateDirectory(dir);
+                        string backupPath = Path.Combine(dir, $"config.json.bad-{DateTime.Now:yyyyMMdd-HHmmss}");
+                        File.Copy(sourcePath, backupPath, overwrite: true);
+                        LastCorruptedConfigBackupPath = backupPath;
+                    }
+                    catch { }
+                }
             }
             var fallback = new AppConfig();
             fallback.ClampValues();
@@ -1531,15 +1547,23 @@ namespace LibreBar11.Services
 
         public sealed class LibreLinkUpAuthException : InvalidOperationException
         {
-            public LibreLinkUpAuthException(string message) : base(message) { }
+            public bool IsTermsPending { get; }
+            public LibreLinkUpAuthException(string message, bool isTermsPending = false) : base(message)
+            {
+                IsTermsPending = isTermsPending;
+            }
         }
 
         public sealed class LibreLinkUpRateLimitException : InvalidOperationException
         {
-            public LibreLinkUpRateLimitException(string message) : base(message) { }
+            public bool IsFromLogin { get; }
+            public LibreLinkUpRateLimitException(string message, bool isFromLogin = false) : base(message)
+            {
+                IsFromLogin = isFromLogin;
+            }
         }
 
-        private async Task<JsonDocument> SendForJsonAsync(Func<HttpRequestMessage> requestFactory, bool throwOnUnauthorized = false, CancellationToken ct = default)
+        private async Task<JsonDocument> SendForJsonAsync(Func<HttpRequestMessage> requestFactory, bool throwOnUnauthorized = false, bool isLoginRequest = false, CancellationToken ct = default)
         {
             try
             {
@@ -1548,7 +1572,7 @@ namespace LibreBar11.Services
                 if (throwOnUnauthorized && res.StatusCode == HttpStatusCode.Unauthorized)
                     throw new UnauthorizedSessionException();
                 if (res.StatusCode == HttpStatusCode.TooManyRequests)
-                    throw new LibreLinkUpRateLimitException(L.T("Err429"));
+                    throw new LibreLinkUpRateLimitException(L.T("Err429"), isFromLogin: isLoginRequest);
                 string json = await res.Content.ReadAsStringAsync(ct);
                 if (!res.IsSuccessStatusCode)
                 {
@@ -1592,10 +1616,10 @@ namespace LibreBar11.Services
             return SendForJsonAsync(() => new HttpRequestMessage(HttpMethod.Post, $"{host}/llu/auth/login")
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
-            }, throwOnUnauthorized: false, ct: ct);
+            }, throwOnUnauthorized: false, isLoginRequest: true, ct: ct);
         }
 
-        private static void ValidateApiStatus(JsonElement root, bool requireStatusProperty)
+        private static void ValidateApiStatus(JsonElement root, bool requireStatusProperty, bool isLoginRequest = false)
         {
             if (!root.TryGetProperty("status", out var s) || s.ValueKind != JsonValueKind.Number)
             {
@@ -1605,18 +1629,20 @@ namespace LibreBar11.Services
             }
             int status = s.GetInt32();
             if (status == 429)
-                throw new LibreLinkUpRateLimitException(L.T("Err429"));
+                throw new LibreLinkUpRateLimitException(L.T("Err429"), isFromLogin: isLoginRequest);
             if (status == 4)
-                throw new LibreLinkUpAuthException(L.T("Err4"));
+                throw new LibreLinkUpAuthException(L.T("Err4"), isTermsPending: true);
             if (status == 2)
                 throw new LibreLinkUpAuthException(L.T("Err2"));
+            if (status == 920)
+                throw new InvalidOperationException(L.T("Err920"));
             if (status != 0)
                 throw new InvalidOperationException(L.F("ErrStatus", status));
         }
 
         private void ExtractSession(JsonElement root)
         {
-            ValidateApiStatus(root, requireStatusProperty: true);
+            ValidateApiStatus(root, requireStatusProperty: true, isLoginRequest: true);
 
             var data = root.GetProperty("data");
             _token = data.GetProperty("authTicket").GetProperty("token").GetString() ?? string.Empty;
@@ -2088,7 +2114,11 @@ namespace LibreBar11.Services
 
         public sealed class DexcomRateLimitException : InvalidOperationException
         {
-            public DexcomRateLimitException(string message) : base(message) { }
+            public bool IsFromLogin { get; }
+            public DexcomRateLimitException(string message, bool isFromLogin = false) : base(message)
+            {
+                IsFromLogin = isFromLogin;
+            }
         }
 
         public sealed class DexcomSessionExpiredException : InvalidOperationException
@@ -2126,7 +2156,7 @@ namespace LibreBar11.Services
             string.IsNullOrWhiteSpace(val) ||
             string.Equals(val.Trim(), "00000000-0000-0000-0000-000000000000", StringComparison.OrdinalIgnoreCase);
 
-        private async Task<string> PostJsonAsync(string url, string jsonBody)
+        private async Task<string> PostJsonAsync(string url, string jsonBody, bool isLoginRequest = false)
         {
             using var content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
             HttpResponseMessage resp;
@@ -2147,7 +2177,7 @@ namespace LibreBar11.Services
             {
                 string body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
                 if (resp.StatusCode == HttpStatusCode.TooManyRequests)
-                    throw new DexcomRateLimitException(L.T("Err429"));
+                    throw new DexcomRateLimitException(L.T("Err429"), isFromLogin: isLoginRequest);
 
                 if (!resp.IsSuccessStatusCode)
                 {
@@ -2219,7 +2249,7 @@ namespace LibreBar11.Services
                     password,
                     applicationId = ApplicationId
                 });
-                string authResp = await PostJsonAsync($"{baseUrl}/General/AuthenticatePublisherAccount", authPayload).ConfigureAwait(false);
+                string authResp = await PostJsonAsync($"{baseUrl}/General/AuthenticatePublisherAccount", authPayload, isLoginRequest: true).ConfigureAwait(false);
                 string accountId = UnwrapJsonString(authResp);
                 if (IsInvalidGuid(accountId))
                     throw new DexcomAuthException(L.T("ErrDexcomBadCreds"));
@@ -2231,7 +2261,7 @@ namespace LibreBar11.Services
                     password,
                     applicationId = ApplicationId
                 });
-                string loginResp = await PostJsonAsync($"{baseUrl}/General/LoginPublisherAccountById", loginPayload).ConfigureAwait(false);
+                string loginResp = await PostJsonAsync($"{baseUrl}/General/LoginPublisherAccountById", loginPayload, isLoginRequest: true).ConfigureAwait(false);
                 string sessionId = UnwrapJsonString(loginResp);
                 if (IsInvalidGuid(sessionId))
                     throw new DexcomAuthException(L.T("ErrDexcomBadCreds"));
@@ -2247,7 +2277,7 @@ namespace LibreBar11.Services
             }
         }
 
-        private static DateTimeOffset ParseDexcomTimestamp(JsonElement elem)
+        private static bool TryParseDexcomTimestamp(JsonElement elem, out DateTimeOffset timestampUtc)
         {
             foreach (string field in new[] { "WT", "ST", "DT" })
             {
@@ -2257,10 +2287,12 @@ namespace LibreBar11.Services
                 var m = DexcomDateRegex.Match(raw);
                 if (m.Success && long.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long epochMs))
                 {
-                    return DateTimeOffset.FromUnixTimeMilliseconds(epochMs);
+                    timestampUtc = DateTimeOffset.FromUnixTimeMilliseconds(epochMs);
+                    return true;
                 }
             }
-            return DateTimeOffset.UtcNow;
+            timestampUtc = default;
+            return false;
         }
 
         private static (int DirectCode, int LegacyArrow) ParseDexcomTrend(JsonElement elem)
@@ -2333,6 +2365,8 @@ namespace LibreBar11.Services
                     int latestDirectTrend = 3;
                     int latestLegacyArrow = 3;
 
+                    bool sawPositiveValue = false;
+
                     foreach (var item in doc.RootElement.EnumerateArray())
                     {
                         if (!item.TryGetProperty("Value", out var valProp)) continue;
@@ -2343,7 +2377,8 @@ namespace LibreBar11.Services
                             mgDl = (int)Math.Round(vDbl);
                         if (mgDl <= 0) continue;
 
-                        DateTimeOffset ts = ParseDexcomTimestamp(item);
+                        sawPositiveValue = true;
+                        if (!TryParseDexcomTimestamp(item, out DateTimeOffset ts)) continue;
                         history.Add((ts, mgDl));
 
                         if (ts >= latestTs)
@@ -2358,6 +2393,8 @@ namespace LibreBar11.Services
 
                     if (latestMgDl <= 0 || history.Count == 0)
                     {
+                        if (sawPositiveValue)
+                            throw new InvalidOperationException(L.T("ErrInvalidTimestamp"));
                         if (throwOnEmpty)
                             throw new DexcomNoDataException(L.T("ErrDexcomNoData"));
                         return new DexcomFetchResult { AccountId = _accountId, Reading = null, NoData = true };
@@ -2462,7 +2499,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.1-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.3");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -2470,7 +2507,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateDownloadHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.1-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.3");
             return client;
         }
 
@@ -2871,6 +2908,27 @@ namespace LibreBar11.Services
             }
         }
 
+        public static bool IsValidSha256DigestFormat(string? expectedDigest)
+        {
+            if (string.IsNullOrWhiteSpace(expectedDigest))
+                return false;
+            string trimmedDigest = expectedDigest.Trim();
+            const string shaPrefix = "sha256:";
+            if (!trimmedDigest.StartsWith(shaPrefix, StringComparison.OrdinalIgnoreCase))
+                return false;
+            string expectedHex = trimmedDigest.Substring(shaPrefix.Length).Trim();
+            if (expectedHex.Length != 64)
+                return false;
+            for (int i = 0; i < expectedHex.Length; i++)
+            {
+                char c = expectedHex[i];
+                bool isHex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                if (!isHex)
+                    return false;
+            }
+            return true;
+        }
+
         public static async Task<bool> VerifyExeFileAsync(
             string targetTempPath,
             long expectedSize,
@@ -2878,6 +2936,9 @@ namespace LibreBar11.Services
             CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(targetTempPath))
+                return false;
+
+            if (!IsValidSha256DigestFormat(expectedDigest))
                 return false;
 
             try
@@ -2902,23 +2963,12 @@ namespace LibreBar11.Services
                 if (b0 != 0x4D || b1 != 0x5A)
                     return false;
 
-                if (!string.IsNullOrWhiteSpace(expectedDigest))
-                {
-                    string trimmedDigest = expectedDigest.Trim();
-                    const string shaPrefix = "sha256:";
-                    if (trimmedDigest.StartsWith(shaPrefix, StringComparison.OrdinalIgnoreCase))
-                    {
-                        string expectedHex = trimmedDigest.Substring(shaPrefix.Length).Trim();
-                        if (expectedHex.Length == 64)
-                        {
-                            verifyStream.Position = 0;
-                            byte[] hash = await SHA256.HashDataAsync(verifyStream, cancellationToken);
-                            string actualHex = Convert.ToHexString(hash);
-                            if (!string.Equals(actualHex, expectedHex, StringComparison.OrdinalIgnoreCase))
-                                return false;
-                        }
-                    }
-                }
+                string expectedHex = expectedDigest!.Trim().Substring("sha256:".Length).Trim();
+                verifyStream.Position = 0;
+                byte[] hash = await SHA256.HashDataAsync(verifyStream, cancellationToken);
+                string actualHex = Convert.ToHexString(hash);
+                if (!string.Equals(actualHex, expectedHex, StringComparison.OrdinalIgnoreCase))
+                    return false;
 
                 return true;
             }
@@ -7250,7 +7300,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="{DynamicResource BadgeBgBrush}" BorderBrush="{DynamicResource BadgeBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.4.1-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.4.3" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -7903,7 +7953,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.4.1-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.4.3" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -8748,7 +8798,7 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.4.1-beta";
+        public const string AppVersionLabel = "v1.4.3";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion, string? lastSeenFullVersion = null)
@@ -13056,8 +13106,8 @@ namespace LibreBar11.Views
             KpiTirSubText.Visibility = Visibility.Visible;
             bool isDexcomReading = reading.ProviderType == GlucoseProviderType.DexcomShare;
             bool isExpired = !isDexcomReading && reading.IsSensorExpired(_config.SensorDurationDays);
-            bool isStale = _config.EnableStaleGrayout && reading.AgeMinutes >= _config.StaleMinutes;
-            bool suppressVisual = isStale || isExpired;
+            bool isStale = reading.AgeMinutes >= _config.StaleMinutes;
+            bool suppressVisual = isStale && (_config.EnableStaleGrayout || isExpired);
             _lastRenderedExpired = isExpired;
             _lastRenderedStale = isStale;
 
@@ -13433,8 +13483,8 @@ namespace LibreBar11.Views
         public void UpdateAgeOnly(GlucoseReading? reading)
         {
             if (reading == null || !IsDataTabVisible) return;
-            bool isExpired = reading.IsSensorExpired(_config.SensorDurationDays);
-            bool isStale = _config.EnableStaleGrayout && reading.AgeMinutes >= _config.StaleMinutes;
+            bool isExpired = reading.ProviderType != GlucoseProviderType.DexcomShare && reading.IsSensorExpired(_config.SensorDurationDays);
+            bool isStale = reading.AgeMinutes >= _config.StaleMinutes;
             if (isExpired != _lastRenderedExpired || isStale != _lastRenderedStale)
             {
                 RenderReading(reading, _lastStatusNote, _lastHasActiveAlarm, _lastIsAlarmAck, _lastSnoozeUntil, _lastPredictiveDirection, _lastPredictiveMgDl, _lastPredictiveMinutesToCross);
@@ -13456,7 +13506,7 @@ namespace LibreBar11.Views
             }
 
             var age = reading.FormatAge(_config.AgeFormat);
-            bool suppressVisual = isStale || isExpired;
+            bool suppressVisual = isStale && (_config.EnableStaleGrayout || isExpired);
             bool multiProfile = _config.Profiles != null && _config.Profiles.Count >= 2;
             if (multiProfile && !_lastIsFetchError && !_lastIsShareDataMissing)
             {
@@ -13478,7 +13528,7 @@ namespace LibreBar11.Views
             if (!ReferenceEquals(KpiAgeText.Foreground, targetAgeBrush))
                 KpiAgeText.Foreground = targetAgeBrush;
 
-            if (isStale)
+            if (suppressVisual)
             {
                 string staleNote = L.F("OlderThanMin", _config.StaleMinutes);
                 if (!string.Equals(KpiStaleNoteText.Text, staleNote, StringComparison.Ordinal))
@@ -15692,6 +15742,28 @@ namespace LibreBar11.Views
             RenderUpdateStatus();
         }
 
+        public void SetUpdateDigestError()
+        {
+            _isDownloadingUpdate = false;
+            _updateInstallStatusMessage = L.T("UpdateDigestMissingError");
+            _updateInstallStatusIsError = true;
+            _updateProgressVisible = false;
+            _updateProgressIndeterminate = false;
+            RenderUpdatePanelTexts();
+            RenderUpdateStatus();
+        }
+
+        public void SetUpdateRollbackError()
+        {
+            _isDownloadingUpdate = false;
+            _updateInstallStatusMessage = L.T("UpdateRollbackError");
+            _updateInstallStatusIsError = true;
+            _updateProgressVisible = false;
+            _updateProgressIndeterminate = false;
+            RenderUpdatePanelTexts();
+            RenderUpdateStatus();
+        }
+
         public void ApplyUpdateNotification(UpdateCheckResult? result, bool showDataPanel, bool showStatusLine)
         {
             _isCheckingUpdates = false;
@@ -16809,11 +16881,9 @@ namespace LibreBar11
         private bool IsAlarmSuppressed(GlucoseReading? reading)
         {
             if (reading == null) return true;
-            if (_config.EnableStaleGrayout && reading.AgeMinutes >= _config.StaleMinutes)
-                return true;
-            if (reading.IsSensorExpired(_config.SensorDurationDays))
-                return true;
-            return false;
+            bool isExpired = reading.ProviderType != GlucoseProviderType.DexcomShare && reading.IsSensorExpired(_config.SensorDurationDays);
+            bool isStale = reading.AgeMinutes >= _config.StaleMinutes;
+            return isStale && (_config.EnableStaleGrayout || isExpired);
         }
 
         private static string FormatReadingTimeForFooter(DateTimeOffset timestampUtc)
@@ -17103,9 +17173,9 @@ namespace LibreBar11
                 var acc = _config.GetAccountForProfile(p);
                 var st = GetOrCreateProfileState(p.ProfileId);
                 var r = st.LatestReading;
-                bool isExpired = r != null && r.IsSensorExpired(_config.SensorDurationDays);
-                bool isStale = r != null && _config.EnableStaleGrayout && r.AgeMinutes >= _config.StaleMinutes;
-                bool suppressed = r == null || isExpired || isStale;
+                bool isExpired = r != null && r.ProviderType != GlucoseProviderType.DexcomShare && r.IsSensorExpired(_config.SensorDurationDays);
+                bool isStale = r != null && r.AgeMinutes >= _config.StaleMinutes;
+                bool suppressed = r == null || (isStale && (_config.EnableStaleGrayout || isExpired));
                 bool hasAlarm = !suppressed && _config.BlinkOnAlarm && st.ActiveAlarmKind != AlarmKind.None;
                 bool isLowAlarm = hasAlarm && IsLowAlarmKind(st.ActiveAlarmKind);
                 bool isHighAlarm = hasAlarm && st.ActiveAlarmKind == AlarmKind.High;
@@ -17796,6 +17866,18 @@ namespace LibreBar11
 
             _config = AppConfig.Load();
             L.SetLanguage(_config.Language);
+            if (!string.IsNullOrEmpty(AppConfig.LastCorruptedConfigBackupPath))
+            {
+                try
+                {
+                    System.Windows.MessageBox.Show(
+                        L.F("ConfigCorruptedBody", AppConfig.LastCorruptedConfigBackupPath),
+                        L.T("ConfigCorruptedTitle"),
+                        System.Windows.MessageBoxButton.OK,
+                        System.Windows.MessageBoxImage.Warning);
+                }
+                catch { }
+            }
             Win32TaskbarHelper.MigrateLegacyMonitorTarget(_config);
 
             if (!afterUpdate)
@@ -19219,21 +19301,39 @@ namespace LibreBar11
                 }
                 else if (res.Error != null)
                 {
-                    bool isAuth = res.Error is LibreLinkUpClient.LibreLinkUpAuthException;
-                    bool isRate = res.Error is LibreLinkUpClient.LibreLinkUpRateLimitException;
-                    if (isAuth)
+                    var authEx = res.Error as LibreLinkUpClient.LibreLinkUpAuthException;
+                    var rateEx = res.Error as LibreLinkUpClient.LibreLinkUpRateLimitException;
+                    bool isAuth = authEx != null;
+                    bool isTermsPending = authEx?.IsTermsPending == true;
+                    bool isRate = rateEx != null;
+                    bool isLoginRate = rateEx?.IsFromLogin == true;
+                    if (isTermsPending)
                     {
                         anyAuthError = true;
-                        // Stop blind background retries on status 2 (invalid credentials) or status 4 (MFA/TOU)
+                        // Retry LibreLinkUp status 4 (TOU/MFA confirmation pending) at most once every 15 minutes
+                        _lluNextPollUtcByAccount[acc.AccountId] = DateTimeOffset.UtcNow.AddMinutes(15);
+                    }
+                    else if (isAuth)
+                    {
+                        anyAuthError = true;
+                        // Stop automatic retries on status 2 (invalid credentials) until password/connection changes or restart
                         _authBlockedAccountIds.Add(acc.AccountId);
                     }
                     if (isRate)
                     {
                         anyRateLimited = true;
-                        int rlFails = _lluRateLimitFailuresByAccount.TryGetValue(acc.AccountId, out var prevRl) ? prevRl + 1 : 1;
-                        _lluRateLimitFailuresByAccount[acc.AccountId] = Math.Min(rlFails, 5);
-                        int cooldownSec = Math.Clamp(180 * (1 << Math.Min(rlFails - 1, 2)), 180, 600);
-                        _lluNextPollUtcByAccount[acc.AccountId] = DateTimeOffset.UtcNow.AddSeconds(cooldownSec);
+                        if (isLoginRate)
+                        {
+                            // Stop automatic retries when login itself is rate-limited
+                            _authBlockedAccountIds.Add(acc.AccountId);
+                        }
+                        else
+                        {
+                            int rlFails = _lluRateLimitFailuresByAccount.TryGetValue(acc.AccountId, out var prevRl) ? prevRl + 1 : 1;
+                            _lluRateLimitFailuresByAccount[acc.AccountId] = Math.Min(rlFails, 5);
+                            int cooldownSec = Math.Clamp(180 * (1 << Math.Min(rlFails - 1, 2)), 180, 600);
+                            _lluNextPollUtcByAccount[acc.AccountId] = DateTimeOffset.UtcNow.AddSeconds(cooldownSec);
+                        }
                     }
                     firstErrorMsg ??= res.Error.Message;
                     foreach (var prof in _config.Profiles.Where(p => string.Equals(p.AccountId, acc.AccountId, StringComparison.OrdinalIgnoreCase)))
@@ -19322,13 +19422,20 @@ namespace LibreBar11
                 else if (dRes.Error != null)
                 {
                     bool isAuth = dRes.Error is DexcomShareService.DexcomAuthException;
-                    bool isRate = dRes.Error is DexcomShareService.DexcomRateLimitException;
+                    var dexRateEx = dRes.Error as DexcomShareService.DexcomRateLimitException;
+                    bool isRate = dexRateEx != null;
+                    bool isLoginRate = dexRateEx?.IsFromLogin == true;
                     if (isAuth)
                     {
                         anyAuthError = true;
                         _authBlockedAccountIds.Add(acc.AccountId);
                     }
-                    if (isRate) anyRateLimited = true;
+                    if (isRate)
+                    {
+                        anyRateLimited = true;
+                        if (isLoginRate)
+                            _authBlockedAccountIds.Add(acc.AccountId);
+                    }
                     firstErrorMsg ??= dRes.Error.Message;
                     st.LastFetchFailed = true;
                     st.LastFetchAuthError = isAuth;
@@ -19799,6 +19906,16 @@ namespace LibreBar11
                     ? chosen.LatestVersionDisplay
                     : UpdateCheckerService.CleanVersionDisplay(chosen.LatestTag);
 
+                if (!UpdateCheckerService.IsValidSha256DigestFormat(chosen.ExeAssetDigest))
+                {
+                    try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
+                    try { readyEvent?.Dispose(); } catch { }
+                    if (ReferenceEquals(_updateHandoffWaitEvent, readyEvent))
+                        _updateHandoffWaitEvent = null;
+                    _flyout.SetUpdateDigestError();
+                    return;
+                }
+
                 var installOutcome = await Task.Run(async () =>
                 {
                     bool verified = await UpdateCheckerService.VerifyExeFileAsync(
@@ -19806,9 +19923,10 @@ namespace LibreBar11
                         chosen.ExeAssetSize,
                         chosen.ExeAssetDigest).ConfigureAwait(false);
                     if (!verified)
-                        return (Ok: false, RenamedOld: false, Started: false);
+                        return (Ok: false, RenamedOld: false, Started: false, DigestInvalid: true, ChildProc: (Process?)null);
 
                     bool movedOld = false;
+                    Process? startedProc = null;
                     try
                     {
                         if (File.Exists(oldExePath))
@@ -19837,15 +19955,16 @@ namespace LibreBar11
                             WorkingDirectory = Path.GetDirectoryName(currentExePath) ?? string.Empty,
                             UseShellExecute = false
                         };
-                        using var startedProc = Process.Start(psi);
+                        startedProc = Process.Start(psi);
                         if (startedProc != null)
                             Win32TaskbarHelper.AllowSetForegroundWindowForProcess(startedProc.Id);
 
-                        return (Ok: true, RenamedOld: true, Started: true);
+                        return (Ok: startedProc != null, RenamedOld: true, Started: startedProc != null, DigestInvalid: false, ChildProc: startedProc);
                     }
                     catch
                     {
-                        return (Ok: false, RenamedOld: movedOld, Started: false);
+                        try { startedProc?.Dispose(); } catch { }
+                        return (Ok: false, RenamedOld: movedOld, Started: false, DigestInvalid: false, ChildProc: (Process?)null);
                     }
                 });
 
@@ -19854,6 +19973,7 @@ namespace LibreBar11
 
                 if (!installOutcome.Ok || _isShuttingDown)
                 {
+                    try { installOutcome.ChildProc?.Dispose(); } catch { }
                     if (!startedNewProcess && renamedCurrentToOld && File.Exists(oldExePath))
                     {
                         try
@@ -19872,7 +19992,12 @@ namespace LibreBar11
                     {
                         try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
                         if (!_isShuttingDown)
-                            _flyout.SetUpdateInstallError();
+                        {
+                            if (installOutcome.DigestInvalid)
+                                _flyout.SetUpdateDigestError();
+                            else
+                                _flyout.SetUpdateInstallError();
+                        }
                     }
                     return;
                 }
@@ -19890,30 +20015,108 @@ namespace LibreBar11
 
                 if (readyEvent != null)
                 {
-                    _ = Task.Run(() =>
+                    Process? watchedProc = installOutcome.ChildProc;
+                    _ = Task.Run(async () =>
                     {
+                        bool signaled = false;
+                        bool childExitedWithoutSignal = false;
                         try
                         {
-                            readyEvent.WaitOne(TimeSpan.FromSeconds(45));
+                            var sw = Stopwatch.StartNew();
+                            var initialWait = TimeSpan.FromSeconds(45);
+                            var maxWait = TimeSpan.FromSeconds(120);
+
+                            while (sw.Elapsed < maxWait && !_isShuttingDown)
+                            {
+                                if (readyEvent.WaitOne(TimeSpan.FromMilliseconds(500)))
+                                {
+                                    signaled = true;
+                                    break;
+                                }
+
+                                bool hasExited = false;
+                                try
+                                {
+                                    hasExited = watchedProc != null && watchedProc.HasExited;
+                                }
+                                catch { }
+
+                                if (hasExited)
+                                {
+                                    // Final check in case the event was set right before exit
+                                    if (readyEvent.WaitOne(0))
+                                        signaled = true;
+                                    else
+                                        childExitedWithoutSignal = true;
+                                    break;
+                                }
+
+                                // If still running past 45 s (e.g. antivirus/Defender scan), keep waiting up to 120 s total
+                                _ = initialWait;
+                            }
                         }
                         catch { }
+                        finally
+                        {
+                            try { watchedProc?.Dispose(); } catch { }
+                        }
 
-                        if (!_isShuttingDown)
+                        if (_isShuttingDown)
+                            return;
+
+                        if (childExitedWithoutSignal)
                         {
                             try
                             {
-                                Dispatcher.BeginInvoke(() =>
+                                if (File.Exists(oldExePath))
                                 {
-                                    if (!_isShuttingDown)
-                                        ShutdownApp();
+                                    await RetryFileOperationAsync(() =>
+                                    {
+                                        if (File.Exists(currentExePath))
+                                            File.Delete(currentExePath);
+                                        File.Move(oldExePath, currentExePath);
+                                    }).ConfigureAwait(false);
+                                }
+                            }
+                            catch { }
+
+                            try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
+
+                            try
+                            {
+                                await Dispatcher.BeginInvoke(() =>
+                                {
+                                    if (_isShuttingDown) return;
+                                    _pollTimer?.Start();
+                                    RearmDexcomPollTimer();
+                                    _ageTimer?.Start();
+                                    _blinkTimer?.Start();
+                                    _dailyUpdateTimer?.Start();
+                                    _flyout.SetUpdateRollbackError();
+                                    RenderVisualState();
                                 });
                             }
                             catch { }
+                            return;
                         }
+
+                        // Signaled OR still running after 120 s without signal:
+                        // Do NOT kill the new process and do NOT delete .old; exit the old instance cleanly.
+                        try
+                        {
+                            _ = signaled;
+                            await Dispatcher.BeginInvoke(() =>
+                            {
+                                if (!_isShuttingDown)
+                                    ShutdownApp();
+                            });
+                        }
+                        catch { }
                     });
                 }
                 else
                 {
+                    try { installOutcome.ChildProc?.Dispose(); } catch { }
                     ShutdownApp();
                 }
             }
@@ -20499,10 +20702,10 @@ echo   LibreBar11 - Kompilace samostatneho .EXE souboru
 echo ====================================================
 where dotnet >nul 2>nul
 if %errorlevel% neq 0 (
-    echo [CHYBA] Nenalezen .NET 8 SDK.
+    echo [CHYBA] Nenalezen .NET 10 SDK.
     echo Nainstalujte jej v Terminalu Windows prikazem:
-    echo   winget install Microsoft.DotNet.SDK.8
-    echo nebo stahnete z https://dotnet.microsoft.com/download/dotnet/8.0
+    echo   winget install Microsoft.DotNet.SDK.10
+    echo nebo stahnete z https://dotnet.microsoft.com/download/dotnet/10.0
     pause
     exit /b 1
 )
@@ -20538,8 +20741,8 @@ pause
    - Budete-li chtít ikonu v budoucnu změnit, stačí přepsat soubor "app.ico" a spustit build-exe.bat.
 
 3. KOMPILACE DO SAMOSTATNÉHO .EXE SOUBORU
-   - Na Windows 11 otevřete Terminál (Win+X -> Terminál) a nainstalujte .NET 8 SDK:
-       winget install Microsoft.DotNet.SDK.8
+   - Na Windows 11 otevřete Terminál (Win+X -> Terminál) a nainstalujte .NET 10 SDK:
+       winget install Microsoft.DotNet.SDK.10
    - Rozbalte tento ZIP archiv do libovolné složky.
    - Dvakrát klikněte na soubor: build-exe.bat
    - Za cca 20–40 sekund vznikne ve složce "dist-exe" jediný spustitelný soubor:
@@ -20599,7 +20802,7 @@ pause
     {
       path: 'LibreBar11.csproj',
       language: 'xml',
-      description: 'Projektový soubor .NET 8 WPF + WinForms pro sestavení LibreBar11.exe s PerMonitorV2 DPI a vestavěnou ikonou app.ico',
+      description: 'Projektový soubor .NET 10 WPF + WinForms pro sestavení LibreBar11.exe s PerMonitorV2 DPI a vestavěnou ikonou app.ico',
       content: csproj,
     },
     {

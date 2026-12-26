@@ -4,6 +4,30 @@
 
 ---
 
+## [1.4.3] - 2026-12-26
+- **Aplikace pro Windows 11 nyní běží na modernější platformě .NET 10**
+  - Změněn cílový framework v `LibreBar11.csproj` z `net8.0-windows` na `net10.0-windows` a upraveny návody ke kompilaci (`build-exe.bat`, `README.txt`) na `.NET 10 SDK` (`Microsoft.DotNet.SDK.10`).
+  - Ověřena kompatibilita kombinace WPF a WinForms bez kolizí typů: `MenuItem` a `ContextMenu` se používají výhradně v XAML (`TaskbarWidgetWindow.xaml`), zatímco v C# jsou WinForms a System.Drawing importovány přes aliasy (`Forms`, `Drawing`) a používají se `Forms.ContextMenuStrip` / `Forms.ToolStripMenuItem` a `Clipboard.SetText` bez zastaralých BinaryFormatter API.
+  - Všechna nastavení, účty, DPAPI šifrování, aktualizace i chování aplikace zůstávají beze změny; `WhatsNew_1_4_3` doplněn do všech 6 jazyků (`cs`, `sk`, `pl`, `en`, `de`, `es`).
+
+## [1.4.2] - 2026-12-26
+- **Čerstvé hodnoty po uplynutí životnosti senzoru se dál normálně zobrazují i s alarmy**
+  - Sjednoceno potlačení alarmů a zešednutí v `App.IsAlarmSuppressed`, `App.BuildProfileSummaries`, `FlyoutWindow.RenderReading` a `FlyoutWindow.UpdateAgeOnly`: `isStale = reading.AgeMinutes >= StaleMinutes`, `suppress = reading == null || (isStale && (EnableStaleGrayout || isExpired))`.
+  - Dokud po vypršení senzoru chodí čerstvá data, hodnota i alarmy fungují normálně; jakmile data po expiraci přestanou chodit, vše se zešedí a alarmy se potlačí i při vypnuté volbě „Zešednout text při staré hodnotě“. Textová informace o expiraci senzoru zůstává zachována.
+- **Neplatný nebo chybějící čas měření již nenahrazuje aktuální čas**
+  - `DexcomShareService.ParseDexcomTimestamp` nahrazen metodou `TryParseDexcomTimestamp`, která při chybějícím nebo nečitelném čase nevrací `DateTimeOffset.UtcNow`, ale `false`. Body historie s neplatným časem se přeskočí; pokud všechna měření mají neplatný čas, aplikace ponechá poslední platnou hodnotu a zobrazí lokalizovanou chybu (`ErrInvalidTimestamp`).
+  - V `LibreLinkUpClient` již `TryParseLluTimestamp` chybný čas odmítal, chování zůstává zachováno.
+- **Bezpečnější zacházení s chybami přihlášení a potvrzením podmínek účtu**
+  - Při neplatném hesle nebo překročení limitu pokusů přímo při přihlášení (LibreLinkUp status 2 / HTTP 429 při loginu i Dexcom auth / HTTP 429 při loginu) se automatické opakované pokusy pro daný účet pozastaví až do uložení nového hesla, nového připojení nebo restartu aplikace (`LibreLinkUpRateLimitException.IsFromLogin`, `DexcomRateLimitException.IsFromLogin`).
+  - Při čekání na potvrzení podmínek nebo MFA v LibreLinkUp (status 4, `LibreLinkUpAuthException.IsTermsPending`) se účet neblokuje trvale, ale zkouší nejvýše jednou za 15 minut přes `_lluNextPollUtcByAccount`. Síťové chyby i vypršelý token zůstávají beze změny.
+- **Srozumitelná hláška při požadavku služby LibreLinkUp na novější verzi aplikace**
+  - Do `LibreLinkUpClient.ValidateApiStatus` přidána obsluha stavu `920` s lokalizovanou hláškou `Err920`, která uživatele upozorní, že je třeba aktualizovat LibreBar11 na nejnovější verzi (nejedná se o chybu hesla, účet se neblokuje).
+- **Záloha poškozeného souboru nastavení před návratem na výchozí hodnoty**
+  - V `AppConfig.Load()` se při selhání deserializace existující soubor nastavení nejprve zkopíruje do `config.json.bad-RRRRMMDD-HHMMSS` (`LastCorruptedConfigBackupPath`). Po spuštění v `App.OnStartup` aplikace zobrazí lokalizované upozornění (`ConfigCorruptedTitle` / `ConfigCorruptedBody`) s cestou k záloze a teprve poté použije výchozí nastavení.
+- **Bezpečnější aktualizace s přísným ověřením kontrolního součtu a automatickou obnovou předchozí verze**
+  - V `UpdateCheckerService.VerifyExeFileAsync` (přes nový helper `IsValidSha256DigestFormat`) je nyní vyžadován platný kontrolní součet `sha256:` o délce 64 hexadecimálních znaků; při chybějícím nebo neplatném digestu je aktualizace odmítnuta (`UpdateDigestMissingError`).
+  - Předání řízení nové verzi po aktualizaci nově sleduje výsledek `readyEvent.WaitOne` i stav `HasExited` nového procesu. Pokud nový proces skončí bez potvrzení startu, obnoví se původní `.old` EXE, znovu se spustí časovače, aplikace zůstane běžet a zobrazí chybu (`UpdateRollbackError`). Při delším spouštění (např. kontrola Defenderem po 45 s) čeká až 120 s; proces nikdy nezabíjí a po 120 s bez signálu ukončí starou instanci bez smazání `.old`.
+
 ## [1.4.1-beta] - 2026-12-26
 - **Nový motiv OLED pro skutečně černé pozadí bez šedých ploch a stínů**
   - Do `enum TaskbarThemeMode` přidána čtvrtá hodnota `Oled` na konec výčtu kvůli zpětné kompatibilitě starších `config.json`. Režim `Auto` nadále přepíná výhradně mezi `Dark` a `Light`; `Oled` se aktivuje pouze ručním výběrem uživatele (včetně plné podpory Settings Draft Pattern a náhledu v Průvodci).

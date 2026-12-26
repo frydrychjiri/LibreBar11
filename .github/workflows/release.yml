@@ -43,13 +43,13 @@ jobs:
       - name: Install Node dependencies
         run: npm install --no-audit --no-fund --legacy-peer-deps
 
-      - name: Export .NET 8 WPF project
+      - name: Export .NET 10 WPF project
         run: npx --no-install tsx scripts/export-win-project.ts ./win-build
 
-      - name: Setup .NET 8 SDK
+      - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Resolve build version
         id: ver

@@ -62,7 +62,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div className="max-w-2xl">
             <h2 className="text-xl font-semibold text-slate-900">
-              Kompletní Windows 11 projekt (.NET 8 WPF) připravený ke kompilaci LibreBar11.exe
+              Kompletní Windows 11 projekt (.NET 10 WPF) připravený ke kompilaci LibreBar11.exe
             </h2>
             <p className="text-sm text-slate-600 mt-2 leading-relaxed">
               Tento webový nástroj běží v linuxovém cloudu bez kompilátoru Windows, proto vám níže připraví kompletní
@@ -86,9 +86,9 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6 pt-5 border-t border-slate-100">
           <div className="p-4 rounded-lg bg-slate-50 border border-slate-200/80">
             <div className="text-xs font-mono text-cyan-700 font-semibold">KROK 1 · WINDOWS TERMINÁL</div>
-            <div className="text-sm font-medium text-slate-900 mt-1">Nainstalujte .NET 8 SDK</div>
+            <div className="text-sm font-medium text-slate-900 mt-1">Nainstalujte .NET 10 SDK</div>
             <code className="block mt-2 text-xs font-mono bg-white border border-slate-200 rounded px-2.5 py-1.5 text-slate-800 select-all">
-              winget install Microsoft.DotNet.SDK.8
+              winget install Microsoft.DotNet.SDK.10
             </code>
           </div>
 

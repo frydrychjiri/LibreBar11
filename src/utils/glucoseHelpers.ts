@@ -858,9 +858,10 @@ export function generateSimulatedSeries(
   return { points, currentTrend };
 }
 
-export function parseLluTimestamp(ts?: string, isUtc = false): number {
-  if (!ts) return Date.now();
+export function parseLluTimestamp(ts?: string, isUtc = false): number | null {
+  if (!ts) return null;
   const trimmed = ts.trim();
+  if (!trimmed) return null;
 
   // Locale-independent US format: M/d/yyyy h:mm(:ss)? AM/PM (returned by LibreLinkUp)
   const usMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)$/i.exec(trimmed);
@@ -905,7 +906,7 @@ export function parseLluTimestamp(ts?: string, isUtc = false): number {
   const parsed = Date.parse(normalized);
   if (!Number.isNaN(parsed)) return parsed;
   const fallback = new Date(trimmed.replace(' ', 'T')).getTime();
-  return Number.isNaN(fallback) ? Date.now() : fallback;
+  return Number.isNaN(fallback) ? null : fallback;
 }
 
 export function formatReadingAge(

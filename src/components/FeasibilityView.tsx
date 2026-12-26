@@ -188,7 +188,7 @@ export const FeasibilityView: React.FC<FeasibilityViewProps> = ({
 
         <div className="bg-white border border-slate-200 rounded-xl p-6">
           <h3 className="text-base font-semibold text-slate-900 mb-3">
-            Proč volíme nativní C# (.NET 8 WPF) místo Electronu nebo Pythonu
+            Proč volíme nativní C# (.NET 10 WPF) místo Electronu nebo Pythonu
           </h3>
           <ul className="space-y-3 text-sm text-slate-600">
               <li className="flex gap-3">

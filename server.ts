@@ -173,6 +173,12 @@ async function loginToLlu(email: string, password: string, region: string) {
     );
   }
 
+  if (loginData.status === 920) {
+    throw new Error(
+      'Služba LibreLinkUp vyžaduje novější verzi klienta (stav 920). Aktualizujte prosím LibreBar11 na nejnovější verzi.',
+    );
+  }
+
   if (loginData.status !== 0 || !loginData.data?.authTicket?.token || !loginData.data?.user?.id) {
     const serverMsg = loginData.error?.message || loginData.data?.message;
     throw new Error(
@@ -208,6 +214,12 @@ async function fetchPatientGraph(baseUrl: string, token: string, userId: string,
     headers: authHeaders,
   });
 
+  if (connectionsRes.status === 920) {
+    throw new Error(
+      'Služba LibreLinkUp vyžaduje novější verzi klienta (stav 920). Aktualizujte prosím LibreBar11 na nejnovější verzi.',
+    );
+  }
+
   if (connectionsRes.status !== 0) {
     throw new Error(
       connectionsRes.error?.message ||
@@ -235,6 +247,12 @@ async function fetchPatientGraph(baseUrl: string, token: string, userId: string,
     method: 'GET',
     headers: authHeaders,
   });
+
+  if (graphRes.status === 920) {
+    throw new Error(
+      'Služba LibreLinkUp vyžaduje novější verzi klienta (stav 920). Aktualizujte prosím LibreBar11 na nejnovější verzi.',
+    );
+  }
 
   if (graphRes.status !== 0) {
     throw new Error(

@@ -315,6 +315,9 @@ export interface AppStrings {
   whatsNewVersionHeader: (ver: string) => string;
   whatsNewEntries: WhatsNewVersionEntry[];
   whatsNewDismissBtn: string;
+  err920: string;
+  errInvalidTimestamp: string;
+  liveNoDataLabel: string;
   checkUpdatesBtn: string;
   btnDownloadNewVersion: string;
   updateBtnInstall: string;
@@ -1018,6 +1021,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
       },
     ],
     whatsNewDismissBtn: 'Rozumím, zobrazit graf',
+    err920: 'Služba LibreLinkUp vyžaduje novější verzi klienta (stav 920). Aktualizujte prosím LibreBar11 na nejnovější verzi.',
+    errInvalidTimestamp: 'Čas měření ze serveru chybí nebo je nečitelný. Ponechávám poslední platnou hodnotu.',
+    liveNoDataLabel: 'Zatím žádná data ze senzoru',
     checkUpdatesBtn: 'Zkontrolovat aktualizace',
     btnDownloadNewVersion: 'Stáhnout a nainstalovat',
     updateBtnInstall: 'Nainstalovat',
@@ -1721,6 +1727,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
       },
     ],
     whatsNewDismissBtn: 'Rozumiem, zobraziť graf',
+    err920: 'Služba LibreLinkUp vyžaduje novšiu verziu klienta (stav 920). Aktualizujte prosím LibreBar11 na najnovšiu verziu.',
+    errInvalidTimestamp: 'Čas merania zo servera chýba alebo je nečitateľný. Ponechávam poslednú platnú hodnotu.',
+    liveNoDataLabel: 'Zatiaľ žiadne dáta zo senzora',
     checkUpdatesBtn: 'Skontrolovať aktualizácie',
     btnDownloadNewVersion: 'Stiahnuť a nainštalovať',
     updateBtnInstall: 'Nainštalovať',
@@ -2424,6 +2433,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
       },
     ],
     whatsNewDismissBtn: 'Rozumiem, pokaż wykres',
+    err920: 'Usługa LibreLinkUp wymaga nowszej wersji klienta (status 920). Zaktualizuj LibreBar11 do najnowszej wersji.',
+    errInvalidTimestamp: 'Czas pomiaru z serwera jest nieprawidłowy lub go brakuje. Zachowano ostatni poprawny odczyt.',
+    liveNoDataLabel: 'Brak danych z sensora',
     checkUpdatesBtn: 'Sprawdź aktualizacje',
     btnDownloadNewVersion: 'Pobierz i zainstaluj',
     updateBtnInstall: 'Zainstaluj',
@@ -3127,6 +3139,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
       },
     ],
     whatsNewDismissBtn: 'Got it, show chart',
+    err920: 'LibreLinkUp requires a newer client version (status 920). Please update LibreBar11 to the latest version.',
+    errInvalidTimestamp: 'The reading timestamp from the server is missing or unreadable. Keeping the last valid reading.',
+    liveNoDataLabel: 'No sensor data yet',
     checkUpdatesBtn: 'Check for updates',
     btnDownloadNewVersion: 'Download and install',
     updateBtnInstall: 'Install',
@@ -3829,6 +3844,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
       },
     ],
     whatsNewDismissBtn: 'Verstanden, Diagramm zeigen',
+    err920: 'LibreLinkUp erfordert eine neuere Client-Version (Status 920). Bitte aktualisieren Sie LibreBar11 auf die neueste Version.',
+    errInvalidTimestamp: 'Der Zeitstempel der Messung fehlt oder ist unlesbar. Der letzte gültige Wert bleibt erhalten.',
+    liveNoDataLabel: 'Noch keine Sensordaten',
     checkUpdatesBtn: 'Nach Updates suchen',
     btnDownloadNewVersion: 'Herunterladen und installieren',
     updateBtnInstall: 'Installieren',
@@ -4531,6 +4549,9 @@ const STRINGS: Record<ResolvedLanguage, AppStrings> = {
       },
     ],
     whatsNewDismissBtn: 'Entendido, ver gráfico',
+    err920: 'LibreLinkUp requiere una versión más reciente del cliente (estado 920). Actualiza LibreBar11 a la última versión.',
+    errInvalidTimestamp: 'La hora de la lectura falta o no se puede leer. Se conserva el último valor válido.',
+    liveNoDataLabel: 'Sin datos del sensor aún',
     checkUpdatesBtn: 'Buscar actualizaciones',
     btnDownloadNewVersion: 'Descargar e instalar',
     updateBtnInstall: 'Instalar',

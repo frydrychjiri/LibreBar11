@@ -225,21 +225,32 @@ export default function App() {
   }, [liveSession, preset]);
 
   const applyLluPayload = useCallback((data: LluApiPayload, existingSession?: LibreSession) => {
-    const historyPoints: GlucosePoint[] = (data.history || [])
-      .filter((h) => typeof h.ValueInMgPerDl === 'number')
-      .map((h) => ({
-        timestamp: h.FactoryTimestamp
-          ? parseLluTimestamp(h.FactoryTimestamp, true)
-          : parseLluTimestamp(h.Timestamp, false),
+    const historyPoints: GlucosePoint[] = [];
+    for (const h of data.history || []) {
+      if (typeof h.ValueInMgPerDl !== 'number') continue;
+      const ts = h.FactoryTimestamp
+        ? parseLluTimestamp(h.FactoryTimestamp, true)
+        : parseLluTimestamp(h.Timestamp, false);
+      if (ts === null) continue;
+      historyPoints.push({
+        timestamp: ts,
         mgdl: Number(h.ValueInMgPerDl),
-      }));
+      });
+    }
 
     const currentMg = data.current?.ValueInMgPerDl;
-    const currentTs = data.current?.FactoryTimestamp
+    const rawCurrentTs = data.current?.FactoryTimestamp
       ? parseLluTimestamp(data.current.FactoryTimestamp, true)
       : parseLluTimestamp(data.current?.Timestamp, false);
+    const hasValidCurrent = typeof currentMg === 'number' && rawCurrentTs !== null;
+    const currentTs = rawCurrentTs;
 
-    if (typeof currentMg === 'number') {
+    if (typeof currentMg === 'number' && rawCurrentTs === null) {
+      setLiveError(getAppStrings(config.language).errInvalidTimestamp);
+      return;
+    }
+
+    if (hasValidCurrent && currentTs !== null) {
       const lastHist = historyPoints[historyPoints.length - 1];
       if (!lastHist || Math.abs(currentTs - lastHist.timestamp) > 60_000) {
         historyPoints.push({
@@ -252,6 +263,14 @@ export default function App() {
 
     const switchedPatient = Boolean(existingSession?.patientId && existingSession.patientId !== data.patientId);
     const shouldReplaceHistory = !existingSession || switchedPatient;
+
+    if (shouldReplaceHistory) {
+      setLiveError(null);
+      setLowAlarmSnoozedUntilNextCross(false);
+      setHighAlarmSnoozedUntilNextCross(false);
+      setSnoozeUntilMs(null);
+      setPredictiveCooldownUntilMs(null);
+    }
 
     if (historyPoints.length > 0) {
       const cutoff24h = Date.now() - 24 * 3600_000;
@@ -283,6 +302,11 @@ export default function App() {
           return Array.from(merged.values()).sort((a, b) => a.timestamp - b.timestamp);
         });
       }
+    } else if (shouldReplaceHistory) {
+      setPoints([]);
+      setLiveError(
+        'Účet je připojen, ale senzor zatím nemá žádné aktivní měření (pravděpodobně probíhá 60min zahřívání nového senzoru).',
+      );
     } else {
       setPoints([]);
       setLiveError(
@@ -290,7 +314,7 @@ export default function App() {
       );
     }
 
-    const nextTrend = (data.current?.TrendArrow as TrendCode) || 3;
+    const nextTrend = hasValidCurrent && data.current?.TrendArrow ? (data.current.TrendArrow as TrendCode) : 3;
     setTrendCode(nextTrend);
 
     const activationTimeMs = data.sensor?.a ? data.sensor.a * 1000 : undefined;
@@ -301,20 +325,13 @@ export default function App() {
     }
 
     setSensorMeta({
-      serial: data.sensor?.sn || 'LIBRE2-LLU',
+      serial: data.sensor?.sn || (shouldReplaceHistory ? '' : 'LIBRE2-LLU'),
       daysActive,
       daysTotal: config.sensorDurationDays,
       activationTimeMs,
-      lastUpdatedAt: currentTs,
+      lastUpdatedAt: currentTs ?? 0,
       sourceLabel: `LibreLinkUp · ${data.patientName}`,
     });
-
-    if (shouldReplaceHistory) {
-      setLowAlarmSnoozedUntilNextCross(false);
-      setHighAlarmSnoozedUntilNextCross(false);
-      setSnoozeUntilMs(null);
-      setPredictiveCooldownUntilMs(null);
-    }
 
     if (data.session) {
       setLiveSession({
@@ -331,7 +348,7 @@ export default function App() {
         connections: data.connections,
       });
     }
-  }, [config.sensorDurationDays]);
+  }, [config.sensorDurationDays, config.language]);
 
   const handleConnectLlu = useCallback(
     async (email: string, password: string, region: string) => {
@@ -433,27 +450,32 @@ export default function App() {
   }, [liveSession, handleRefreshLlu, config.pollIntervalSec]);
 
   const currentPoint = points[points.length - 1];
-  const currentMgDl = currentPoint ? currentPoint.mgdl : 104;
-  const deltaInfo = computeLatestDeltaMgDl(
-    currentMgDl,
-    currentPoint ? currentPoint.timestamp : sensorMeta.lastUpdatedAt,
-    points,
-  );
+  const hasNoReading = Boolean(liveSession && !currentPoint);
+  const currentMgDl = currentPoint ? currentPoint.mgdl : 0;
+  const deltaInfo = hasNoReading
+    ? { deltaMgDl: 0, hasDelta: false }
+    : computeLatestDeltaMgDl(
+        currentMgDl,
+        currentPoint ? currentPoint.timestamp : sensorMeta.lastUpdatedAt,
+        points,
+      );
   const deltaMgDl = deltaInfo.deltaMgDl;
 
-  const rawActiveAlarm = getAlarmDirection(
-    currentMgDl,
-    config.lowThresholdMgDl,
-    config.highThresholdMgDl,
-  );
-  const activeAlarm: AlarmDirection = config.blinkOnAlarm ? rawActiveAlarm : 'none';
+  const rawActiveAlarm: AlarmDirection = hasNoReading
+    ? 'none'
+    : getAlarmDirection(
+        currentMgDl,
+        config.lowThresholdMgDl,
+        config.highThresholdMgDl,
+      );
+  const activeAlarm: AlarmDirection = !hasNoReading && config.blinkOnAlarm ? rawActiveAlarm : 'none';
   const isLowAlarm = (dir: AlarmDirection) => dir === 'low' || dir === 'critical_low';
 
   const glycemia = classifyGlycemia(currentMgDl, config.targetLowMgDl, config.targetHighMgDl);
   const age = formatReadingAge(sensorMeta.lastUpdatedAt, nowMs, config.ageDisplayMode);
-  const isStale = config.enableStaleGrayout && age.minutes >= config.staleMinutes;
+  const isStale = hasNoReading || age.minutes >= config.staleMinutes;
   const sensorExpired = isSensorExpired(sensorMeta.activationTimeMs, config.sensorDurationDays, nowMs);
-  const suppressVisualAlarm = isStale || sensorExpired;
+  const suppressVisualAlarm = hasNoReading || (isStale && (config.enableStaleGrayout || sensorExpired));
   const effectiveKpiAccentHex = suppressVisualAlarm
     ? '#64748B'
     : activeAlarm !== 'none'
@@ -649,9 +671,11 @@ export default function App() {
     readingDate.getFullYear() === todayDate.getFullYear() &&
     readingDate.getMonth() === todayDate.getMonth() &&
     readingDate.getDate() === todayDate.getDate();
-  const lastTimeFormatted = isReadingToday
-    ? readingDate.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })
-    : `${String(readingDate.getDate()).padStart(2, '0')}.${String(readingDate.getMonth() + 1).padStart(2, '0')}.${readingDate.getFullYear()} ${readingDate.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}`;
+  const lastTimeFormatted = hasNoReading || sensorMeta.lastUpdatedAt <= 0
+    ? '--'
+    : isReadingToday
+      ? readingDate.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })
+      : `${String(readingDate.getDate()).padStart(2, '0')}.${String(readingDate.getMonth() + 1).padStart(2, '0')}.${readingDate.getFullYear()} ${readingDate.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}`;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
@@ -734,7 +758,7 @@ export default function App() {
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">
-                  Poslední odečet {lastTimeFormatted} ({age.long})
+                  {hasNoReading ? s.liveNoDataLabel : `Poslední odečet ${lastTimeFormatted} (${age.long})`}
                 </span>
                 {liveSession && liveSession.connections.length > 1 && (
                   <>
@@ -913,28 +937,35 @@ export default function App() {
                     className="text-4xl font-bold font-mono tabular-nums tracking-tight"
                     style={{ color: effectiveKpiAccentHex }}
                   >
-                    {formatGlucoseValue(currentMgDl, config.unit)}
+                    {hasNoReading ? '--' : formatGlucoseValue(currentMgDl, config.unit)}
                   </span>
-                  <span className="text-xs font-mono text-slate-400">{unitLabel(config.unit)}</span>
-                  <span
-                    className="text-2xl font-bold ml-1"
-                    style={{ color: effectiveKpiAccentHex }}
-                    aria-label={trend.label}
-                  >
-                    {trend.arrow}
-                  </span>
+                  {!hasNoReading && (
+                    <>
+                      <span className="text-xs font-mono text-slate-400">{unitLabel(config.unit)}</span>
+                      <span
+                        className="text-2xl font-bold ml-1"
+                        style={{ color: effectiveKpiAccentHex }}
+                        aria-label={trend.label}
+                      >
+                        {trend.arrow}
+                      </span>
+                    </>
+                  )}
                 </div>
                 <div className={`mt-2 text-xs font-semibold ${effectiveKpiTextClass}`}>
-                  {glycemia.status === 'in_range' ? '' : glycemia.status.includes('low') ? '▼ ' : '▲ '}
-                  {glycemia.label}
+                  {hasNoReading
+                    ? s.liveNoDataLabel
+                    : `${glycemia.status === 'in_range' ? '' : glycemia.status.includes('low') ? '▼ ' : '▲ '}${glycemia.label}`}
                 </div>
               </div>
 
               <div className="p-6">
                 <div className="text-xs font-medium text-slate-500">Trend a změna</div>
-                <div className="mt-2 text-2xl font-semibold text-slate-900">{trend.label}</div>
+                <div className="mt-2 text-2xl font-semibold text-slate-900">
+                  {hasNoReading ? '--' : trend.label}
+                </div>
                 <div className="mt-2 text-xs font-mono tabular-nums text-slate-500">
-                  Delta: {formatDeltaValue(deltaMgDl, config.unit)}
+                  {hasNoReading ? '--' : `Delta: ${formatDeltaValue(deltaMgDl, config.unit)}`}
                 </div>
               </div>
 
@@ -961,9 +992,9 @@ export default function App() {
                     suppressVisualAlarm ? 'text-slate-500' : 'text-slate-900'
                   }`}
                 >
-                  {age.noPrefixLong}
+                  {hasNoReading ? '--' : age.noPrefixLong}
                 </div>
-                {isStale && (
+                {!hasNoReading && suppressVisualAlarm && (
                   <div className="mt-2 text-xs text-slate-500">
                     Hodnota je starší než {config.staleMinutes} min
                   </div>
@@ -1037,7 +1068,7 @@ export default function App() {
                     Stáhnout a sestavit LibreBar11.exe
                   </h3>
                   <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-                    Získejte aktualizovaný balíček C# .NET 8 s okny ve stylu Windows 11 a skriptem <span className="font-mono">build-exe.bat</span>.
+                    Získejte aktualizovaný balíček C# .NET 10 s okny ve stylu Windows 11 a skriptem <span className="font-mono">build-exe.bat</span>.
                   </p>
                 </div>
                 <button
@@ -1056,6 +1087,7 @@ export default function App() {
         {activeTab === 'simulator' && (
           <Win11TaskbarSimulator
             currentMgDl={currentMgDl}
+            hasNoReading={hasNoReading}
             trendCode={trendCode}
             deltaMgDl={deltaMgDl}
             hasDelta={deltaInfo.hasDelta}
