@@ -3366,7 +3366,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                               !(
                                 simUpdateAvailable &&
                                 !simUpdateSnoozedThisOpen &&
-                                simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.33' : '1.4.3')
+                                simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.33' : '1.4.4')
                               ) && (
                                 <svg
                                   className="absolute top-0 left-0 w-24 h-12"
@@ -3392,10 +3392,10 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                         )}
                         {simUpdateAvailable &&
                         !simUpdateSnoozedThisOpen &&
-                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.33' : '1.4.3') ? (
+                        simSkippedUpdateVersion !== (config.includeBetaUpdates ? '1.3.33' : '1.4.4') ? (
                           <div className={`p-2 space-y-2 ${fs.control}`}>
                             <div className={`${fs.wizTitle} font-bold`}>
-                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.33' : '1.4.3')}
+                              {s.updatePanelHeadline(config.includeBetaUpdates ? '1.3.33' : '1.4.4')}
                             </div>
                             <div className={`${fs.body} ${isDarkTaskbar ? 'text-slate-400' : 'text-slate-600'}`}>
                               {s.updatePanelChangesIntro}
@@ -3436,7 +3436,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   type="button"
                                   disabled={simUpdateStage !== 'idle'}
                                   onClick={() => {
-                                    const targetVer = config.includeBetaUpdates ? '1.3.33' : '1.4.3';
+                                    const targetVer = config.includeBetaUpdates ? '1.3.33' : '1.4.4';
                                     setSimSkippedUpdateVersion(targetVer);
                                     setSimShowSkippedUpdateHint(true);
                                     setSimUpdateSnoozedThisOpen(false);
@@ -5592,7 +5592,7 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                         ? s.updateStatusVerifying
                                         : simUpdateStage === 'restarting'
                                           ? s.updateStatusRestarting
-                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.33' : 'v1.4.3')}
+                                          : s.updateAvailable(config.includeBetaUpdates ? 'v1.3.33' : 'v1.4.4')}
                                   </div>
                                   <button
                                     type="button"

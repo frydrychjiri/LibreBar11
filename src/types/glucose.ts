@@ -32,7 +32,7 @@ export type WidgetBorderWidthMode = 'thin' | 'standard';
 
 export type AppFontSizeMode = 'minimalist' | 'larger' | 'largest';
 
-export type AppLanguage = 'auto' | 'cs' | 'sk' | 'pl' | 'en' | 'de' | 'es';
+export type AppLanguage = 'auto' | 'cs' | 'sk' | 'pl' | 'en' | 'de' | 'es' | 'uk';
 
 export interface GlucosePoint {
   timestamp: number;

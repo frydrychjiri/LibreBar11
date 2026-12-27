@@ -412,7 +412,7 @@ export function validateLocalizationDictionaries(filePath: string, src: string):
     keysByLang.set(lang, keys);
   }
 
-  const expectedLangs = ['cs', 'sk', 'pl', 'en', 'de', 'es'];
+  const expectedLangs = ['cs', 'sk', 'pl', 'en', 'de', 'es', 'uk'];
   for (const lang of expectedLangs) {
     if (!keysByLang.has(lang)) {
       errors.push(`${filePath}: Missing localization dictionary for language "${lang}".`);
@@ -1587,12 +1587,12 @@ function validateWhatsNewCoverage(files: ReturnType<typeof generateWindowsProjec
   // Every release version (stable and beta/prerelease) MUST have a matching WhatsNewVersionIndex entry
   if (!seenVersions.has(projectBase)) {
     errors.push(
-      `${loc.path}: Version '${projectVersion}' is missing from WhatsNewVersionIndex (add '${projectBase}' with localized bullets across all 6 languages so updating users see What's New).`,
+      `${loc.path}: Version '${projectVersion}' is missing from WhatsNewVersionIndex (add '${projectBase}' with localized bullets across all 7 languages so updating users see What's New).`,
     );
   }
 
-  // Verify every WhatsNewVersionIndex key exists and is non-empty in all 6 languages
-  const requiredLangs = ['cs', 'sk', 'pl', 'en', 'de', 'es'];
+  // Verify every WhatsNewVersionIndex key exists and is non-empty in all 7 languages
+  const requiredLangs = ['cs', 'sk', 'pl', 'en', 'de', 'es', 'uk'];
   const dictValuesByLang = new Map<string, Map<string, string>>();
   const dictRegex = /\["([a-z]{2})"\]\s*=\s*new(?:\s+Dictionary<string,\s*string>\([^)]*\)|\(\))\s*\{/g;
   let dm: RegExpExecArray | null;

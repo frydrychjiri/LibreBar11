@@ -4,6 +4,13 @@
 
 ---
 
+## [1.4.4] - 2026-12-27
+- **Aplikace nyní mluví také ukrajinsky**
+  - Přidán 7. podporovaný jazyk `uk` (`Українська`) do `enum AppLanguage`, `Services/LocalizationService.cs` (`ResolveLanguageCode` včetně autodetekce z `CultureInfo.CurrentUICulture` / `InstalledUICulture`, `ParseLanguageCode`, `SelectLanguage`, `GetDetectedNativeName`, `PopulateLanguageCombo` a `SelectPluralKey` se slovanským skloňováním `1` / `2–4` mimo `12–14` / `5+`).
+  - Přidána ostrá vektorová vlajka Ukrajiny (`#0057B7` / `#FFD700`) do `LocalizationService.CreateFlagIcon`.
+  - V Průvodci prvním spuštěním je `Українська` zařazena na konec sekce *Další jazyky* (`WizMoreLanguagesPanel`, pod `Deutsch`, `Español` a `Polski`); v *Nastavení* je uvedena standardně mezi ostatními jazyky bez oddělené podsekce.
+  - Doplněny všechny lokalizační klíče, kontextové nápovědy `?`, chybové hlášky, alarmy, nabídky i právní upozornění do ukrajinštiny (včetně správné cyrilické terminologie `одиницю виміру`) a aktualizovány všechny zmínky o počtu a výčtu podporovaných jazyků (6 → 7) v `HelpGenLanguage`, `WhatsNew_1_4_4` a dokumentaci.
+
 ## [1.4.3] - 2026-12-26
 - **Aplikace pro Windows 11 nyní běží na modernější platformě .NET 10**
   - Změněn cílový framework v `LibreBar11.csproj` z `net8.0-windows` na `net10.0-windows` a upraveny návody ke kompilaci (`build-exe.bat`, `README.txt`) na `.NET 10 SDK` (`Microsoft.DotNet.SDK.10`).

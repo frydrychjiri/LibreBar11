@@ -486,7 +486,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Jazyk aplikace (6 jazyků)</label>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Jazyk aplikace (7 jazyků)</label>
             <div className="flex items-center gap-2">
               <div className="w-10 h-10 border border-slate-200 rounded-lg bg-slate-50 flex items-center justify-center shrink-0">
                 <CountryFlagIcon code={config.language} className="w-5 h-3.5" />

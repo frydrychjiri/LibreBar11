@@ -45,7 +45,9 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
               ? 'De'
               : config.language === 'es'
                 ? 'Es'
-                : 'Auto';
+                : config.language === 'uk'
+                  ? 'Uk'
+                  : 'Auto';
   const fontSizeEnum =
     config.fontSize === 'larger' ? 'Larger' : config.fontSize === 'largest' ? 'Largest' : 'Minimalist';
   const trendArrowModeEnum = config.trendArrowMode === 'extended' ? 'Extended' : 'Official';
@@ -86,7 +88,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre (LibreLinkUp) and Dexcom (Share)</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.4.3</Version>
+    <Version>1.4.4</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -98,7 +100,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.4.3.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.4.4.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -122,7 +124,7 @@ namespace LibreBar11.Models
     public enum TaskbarThemeMode { Auto, Dark, Light, Oled }
     public enum ResolvedThemeKind { Light, Dark, Oled }
     public enum AgeDisplayMode { Minutes, Seconds }
-    public enum AppLanguage { Auto, Cs, Sk, Pl, En, De, Es }
+    public enum AppLanguage { Auto, Cs, Sk, Pl, En, De, Es, Uk }
     public enum AppFontSize { Minimalist, Larger, Largest }
     public enum TrendArrowMode { Official, Extended }
     public enum AlarmVisualMode { Blink = 0, Solid = 1 }
@@ -2499,7 +2501,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.3");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.4");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -2507,7 +2509,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateDownloadHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.3");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.4");
             return client;
         }
 
@@ -7300,7 +7302,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="{DynamicResource BadgeBgBrush}" BorderBrush="{DynamicResource BadgeBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.4.3" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.4.4" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -7953,7 +7955,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.4.3" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.4.4" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -8798,7 +8800,7 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.4.3";
+        public const string AppVersionLabel = "v1.4.4";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion, string? lastSeenFullVersion = null)
@@ -12202,7 +12204,7 @@ namespace LibreBar11.Views
             try
             {
                 UpdateWizardLanguageButtonsState();
-                WizMoreLanguagesExpander.IsExpanded = _config.Language is AppLanguage.De or AppLanguage.Es or AppLanguage.Pl;
+                WizMoreLanguagesExpander.IsExpanded = _config.Language is AppLanguage.De or AppLanguage.Es or AppLanguage.Pl or AppLanguage.Uk;
                 WizThemeCombo.SelectedIndex = _config.Theme switch
                 {
                     TaskbarThemeMode.Auto => 0,
@@ -12534,7 +12536,8 @@ namespace LibreBar11.Views
             {
                 ("de", "de", "Deutsch"),
                 ("es", "es", "Español"),
-                ("pl", "pl", "Polski")
+                ("pl", "pl", "Polski"),
+                ("uk", "uk", "Українська")
             };
 
             var btnStyle = (Style)Resources["Win11Button"];
@@ -12579,6 +12582,7 @@ namespace LibreBar11.Views
                 AppLanguage.Es => "es",
                 AppLanguage.Pl => "pl",
                 AppLanguage.Sk => "sk",
+                AppLanguage.Uk => "uk",
                 _ => "auto"
             };
 
@@ -20753,7 +20757,7 @@ pause
    - Stabilnější widget na hlavním panelu bez problikávání při běžném přepínání oken, spolehlivější alarmy a jména napříč všemi připojenými účty, srozumitelnější HTTP chyby serveru, bezpečnější přihlašování bez možnosti přepnout službu během odesílání, ochrana proti souběžnému dvojitému přihlášení, sjednocené minimum zešednutí pro Dexcom (11 min) a jednotná desetinná tečka i v nápovědě k trendovým šipkám.
    - Rychlá oprava vykreslení grafu a predikce po startu/aktualizaci (plynulé napojení predikční čáry přímo na poslední skutečný bod bez odtržené vodorovné čárky, bezpečné skrytí predikce při nedostatku souvislých dat a přesnější umístění hodinových popisků osy X), spolehlivé načítání a okamžitá synchronizace jména osoby ze serveru LibreLinkUp (místo e-mailu nebo „Ze serveru (Osoba)“) a skrytí nápovědy o pozdější aktualizaci během probíhajícího stahování a instalace nové verze.
    - Přehlednější vstupní formuláře a přidávání dalších účtů v Průvodci (nápovědný text zmizí ihned po kliknutí do pole, klávesa Enter potvrzuje pouze přihlášení uvnitř formuláře, konkrétní chybová hláška podle vybrané služby a automatické smazání při přepnutí, sjednocené odpojené upozornění v patičce, okamžité skrytí štítku #2 po odebrání druhého účtu, oddělený formulář pro další účet pod seznamem připojených účtů, uložení dodatečného vlastního názvu Dexcom bez ukládání nápovědného textu, zobrazení všech připojených profilů v kroku 3 Průvodce, výchozí čas zešednutí 10 min pro LibreLinkUp a 11 min pro Dexcom Share, přepracované rozložení přepínače 2/3/4 osob na kartě Data, jednořádkový popisek „Čas v rozmezí (12 h)“ a tlumené popisky „+30 m“ a „+1 h“ v grafu).
-   - Stabilizovaná šířka všech dynamických CTA tlačítek napříč 6 jazyky (tlačítka při změně textu, např. „Zkontrolovat aktualizace“ → „Kontroluji“, „Kopírovat“ → „✓ Zkopírováno“, „Uložit“ → „✓ Uloženo“, „Přihlásit se“ → „Připojuji se…“ či odložení alarmu, již neposkakují a neřezají text), bezpečné uložení obnovovacího tokenu a regionálního serveru LibreLinkUp přes Windows DPAPI (rychlý start a přechod po aktualizaci bez zbytečného opakovaného přihlašování) a automatické rychlé opakování úvodního dotazu po startu (5 s / 10 s) místo dlouhého čekání na plný interval.
+   - Stabilizovaná šířka všech dynamických CTA tlačítek napříč 7 jazyky (tlačítka při změně textu, např. „Zkontrolovat aktualizace“ → „Kontroluji“, „Kopírovat“ → „✓ Zkopírováno“, „Uložit“ → „✓ Uloženo“, „Přihlásit se“ → „Připojuji se…“ či odložení alarmu, již neposkakují a neřezají text), bezpečné uložení obnovovacího tokenu a regionálního serveru LibreLinkUp přes Windows DPAPI (rychlý start a přechod po aktualizaci bez zbytečného opakovaného přihlašování) a automatické rychlé opakování úvodního dotazu po startu (5 s / 10 s) místo dlouhého čekání na plný interval.
    - Opravy a vylepšení chování oken, widgetů a oznamovací oblasti (okno se na hlavním panelu vlevo otevírá vždy zcela vlevo na monitoru, přepínání mezi widgety jediným kliknutím bez zavření, opravené chování volby „Zavírat okno pouze křížkem“, atomické udržování všech widgetů nad lištou po otevření Startu/tray/šipky skrytých ikon, zobrazení jen zasaženého widgetu nad fullscreen aplikací při alarmu, minimální doba zobrazení úvodní obrazovky ~1,35 s, barevný kruh v tray bez čísla při 2+ účtech s víceřádkovým tooltipem, nabídkou osob v kontextovém menu a prioritním řazením červená → modrá → oranžová → zelená), přepracovaná správa účtů a sledovaných osob v Nastavení i Průvodci (seskupení pod účtem, podmíněné tlačítko „Odebrat účet“ vs „Odhlásit se“, volba zobrazení jména ve widgetu samostatně u každé osoby, změna pořadí osob tlačítky ▲/▼, přísný Settings Draft Pattern bez okamžitého zápisu na disk a přenos rozpracovaných údajů do Průvodce), zvětšený přepínač osob na kartě Data, jednotný formát patičky „Aktualizováno HH:mm | Stáří hodnoty: před X min“, sjednocená šířka párových tlačítek v dialozích, přerušení čáry grafu při výpadku senzoru delším než 20 minut a konzervativnější tlumená predikce glykémie.
    - Plná podpora účtů Dexcom (G6, G7, ONE+) přes Dexcom Share (dvoukrokové přihlášení, servery Mimo USA / USA, adaptivní 5minutové dotazování, nativní 7stupňové šipky včetně ⇈ / ⇊, automatické skrytí řádku stáří senzoru, minimum zešednutí 10 min a upozornění při chybějících datech ze Share).
    - Plná podpora více sledovaných osob a více přihlašovacích účtů (jeden účet LibreLinkUp s více navázanými pacienty i kombinace samostatných účtů) s architektonickým základem pro budoucí přidání Dexcomu („V přípravě“): samostatné widgety na hlavním panelu s přesnou 2px mezerou, přepínač osob na kartě Data se stavovými tečkami a přesunem stáří hodnoty do patičky, izolované alarmy i potvrzení na úrovni každé osoby, paralelní dotazování účtů na pozadí (1 volání /llu/connections na účet) a přepracovaná sekce „Připojené účty a sledované osoby“ v Nastavení i Průvodci včetně úpravy zobrazovaných jmen a upozornění na sdílené prahy.
@@ -20791,7 +20795,7 @@ pause
    - Automatické sbalení a resetování údajů dobrovolné podpory po zavření nebo minimalizaci okna aplikace a rychlé tlačítko „Otevřít e-mailový klient“ v sekci Kontakt a zpětná vazba.
    - Návrat na naposledy prohlíženou záložku a pozici při návratu po kliknutí na externí odkaz nebo e-mail.
    - Okamžité skrytí widgetu při přepnutí videa či aplikace na celou obrazovku bez prodlevy, odstranění pravidelného 1,5s dotazování pro nulovou zátěž CPU v klidu, čistý start widgetu přímo na liště bez probliknutí v levém horním rohu a zpřesněná kontrola stáří senzoru.
-   - Spolehlivé udržení widgetu nad hlavní lištou Windows 11, živý náhled úprav v Nastavení, tlačítko „Zahodit změny“, potvrzení před ukončením aplikace, 24h cache historie, volitelné okraje widgetu (1,0 / 1,5 px) a 6 jazyků ve světlém i tmavém režimu Windows 11.
+   - Spolehlivé udržení widgetu nad hlavní lištou Windows 11, živý náhled úprav v Nastavení, tlačítko „Zahodit změny“, potvrzení před ukončením aplikace, 24h cache historie, volitelné okraje widgetu (1,0 / 1,5 px) a 7 jazyků ve světlém i tmavém režimu Windows 11.
 `;
 
   const iconBytes = getAppIconBytes();
@@ -20853,7 +20857,7 @@ pause
     {
       path: 'Services/LocalizationService.cs',
       language: 'csharp',
-      description: '6jazyčný slovník (cs, sk, pl, en, de, es), autodetekce Windows UI jazyka a vektorové vlaječky států',
+      description: '7jazyčný slovník (cs, sk, pl, en, de, es, uk), autodetekce Windows UI jazyka a vektorové vlaječky států',
       content: localizationServiceCs,
     },
     {
@@ -20937,7 +20941,7 @@ pause
     {
       path: 'Views/StartupSplashWindow.xaml.cs',
       language: 'csharp',
-      description: 'Kód na pozadí úvodního štítku s podporou 6 jazyků i světlého/tmavého motivu',
+      description: 'Kód na pozadí úvodního štítku s podporou 7 jazyků i světlého/tmavého motivu',
       content: startupSplashCs,
     },
     {

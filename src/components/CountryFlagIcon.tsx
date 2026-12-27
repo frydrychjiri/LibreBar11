@@ -62,6 +62,13 @@ export const CountryFlagIcon: React.FC<CountryFlagIconProps> = ({ code, classNam
           <rect x="5" y="5.5" width="3" height="5" rx="0.6" fill="#AA151B" />
         </svg>
       );
+    case 'uk':
+      return (
+        <svg viewBox="0 0 24 16" className={`${className} rounded-[2px] border border-black/15 shrink-0`} aria-hidden="true">
+          <rect width="24" height="8" fill="#0057B7" />
+          <rect y="8" width="24" height="8" fill="#FFD700" />
+        </svg>
+      );
     default:
       return (
         <svg viewBox="0 0 24 16" className={`${className} rounded-[2px] border border-slate-400/30 shrink-0`} aria-hidden="true">

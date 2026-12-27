@@ -70,9 +70,9 @@ Chcete zkoušet nové funkce dříve než ostatní? V sekci **Obecné, motiv a j
 
 Aplikace automaticky jednou denně (ve 14:00 lokálního času zařízení) i kdykoliv na vyžádání na kartě *O aplikaci* kontroluje nová vydání přímo na GitHubu. Pokud používáte stabilní kanál, dostáváte jen ověřené verze; zapnutím beta kanálu uvidíte i předběžná (pre-release) vydání.
 
-### 6. Šest jazyků a 100% soukromí bez instalace
+### 6. Sedm jazyků a 100% soukromí bez instalace
 
-* **6 jazyků s automatickou detekcí:** Čeština, Deutsch, English, Español, Polski a Slovenčina.
+* **7 jazyků s automatickou detekcí:** Čeština, Deutsch, English, Español, Polski, Slovenčina a Українська.
 * **Jediný `.exe` soubor:** Žádný instalátor, žádné služby na pozadí. Stačí spustit `LibreBar11.exe` a volitelně si zapnout spouštění po startu Windows 11.
 * **Vaše data zůstávají jen u vás:** Aplikace nemá žádné vlastní servery ani telemetrii. Přihlašovací údaje k účtům LibreLinkUp a Dexcom Share jsou na vašem disku šifrovány a komunikace probíhá výhradně přímo mezi vaším počítačem a oficiálními servery příslušné služby.
 
@@ -194,9 +194,9 @@ Want to try upcoming improvements before general release? Just tick **Include pr
 
 LibreBar11 checks GitHub Releases silently once a day at 14:00 local time (and manually anytime from the *About* tab). Stable users only see tested stable releases, while opt-in beta testers get pre-releases right away.
 
-### 6. Six Languages & 100% Local Privacy
+### 6. Seven Languages & 100% Local Privacy
 
-* **6 Languages + Auto-Detection:** Čeština, Deutsch, English, Español, Polski, and Slovenčina.
+* **7 Languages + Auto-Detection:** Čeština, Deutsch, English, Español, Polski, Slovenčina, and Українська.
 * **Single Portable `.exe`:** Zero installer, zero background bloat. Just run portable `LibreBar11.exe` from any folder and optionally toggle automatic startup with Windows 11.
 * **Your Health Data Stays Yours:** No telemetry, no analytics, and no middleman servers. Credentials for LibreLinkUp and Dexcom Share are encrypted locally on your PC, and the app communicates exclusively with the official servers of the selected service.
 
