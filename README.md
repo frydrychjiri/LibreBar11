@@ -1,12 +1,12 @@
+<p align="center">
+  <img src="docs/images/banner.jpg" alt="LibreBar11 Banner" />
+</p>
+
 <div align="center">
 
 **🇨🇿 Čeština** &nbsp;|&nbsp; **🇬🇧 [English below](#english-version)**
 
 </div>
-
-<p align="center">
-  <img src="docs/images/banner.jpg" alt="LibreBar11 Banner" />
-</p>
 
 <h1 align="center">LibreBar11</h1>
 
@@ -76,7 +76,7 @@ Aplikace automaticky jednou denně (ve 14:00 lokálního času zařízení) i kd
 * **Jediný `.exe` soubor:** Žádný instalátor, žádné služby na pozadí. Stačí spustit `LibreBar11.exe` a volitelně si zapnout spouštění po startu Windows 11.
 * **Vaše data zůstávají jen u vás:** Aplikace nemá žádné vlastní servery ani telemetrii. Přihlašovací údaje k účtům LibreLinkUp a Dexcom Share jsou na vašem disku šifrovány a komunikace probíhá výhradně přímo mezi vaším počítačem a oficiálními servery příslušné služby.
 
-### 7. Co se chystá dál (Roadmap)
+### 7. Co se chystá dál (Roadmapa)
 
 * Dlouhodobé dolaďování stability, rychlosti a nových drobností podle zpětné vazby komunity.
 * Spousta dalších funkcí a vylepšení, ale o tom potom :)
@@ -87,7 +87,10 @@ Aplikace automaticky jednou denně (ve 14:00 lokálního času zařízení) i kd
 
 ## Stažení aplikace a návod ke spuštění
 
-Nejnovější verzi si vždy stáhnete přímo na stránce **[Releases na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases)** (pokud chcete dostávat více aktualizací s dřívějším doručením postupných změn, v aplikaci si následně zapněte beta kanál v nastavení).
+Nejnovější verzi si vždy stáhnete přímo na stránce **[Releases na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases)** (pokud chcete dostávat více aktualizací s dřívějším doručením postupných změn, stáhněte si verzi označenou jako _-beta_ a v aplikaci si následně zapněte beta kanál v Nastavení). Verzi si stáhnete klikem na _.exe_ soubor:
+<p align="center">
+  <img src="docs/images/exe_soubor.jpg" alt="Stažení exe souboru" />
+</p>
 
 1. **Připravte si účet pro čtení dat:** LibreBar11 čte data přes **LibreLinkUp** nebo **Dexcom Share**. *(Obecné doporučení je použít samostatný/sekundární e-mail v případě sledování svých hodnot nebo účet odlišný od hlavního účtu senzoru — u obou služeb jde o doporučení z praxe a použití shodného e-mailu nebylo při vývoji LibreBar11 testováno.)*
 2. **Zprovoznění zdroje dat:**
@@ -211,7 +214,10 @@ LibreBar11 checks GitHub Releases silently once a day at 14:00 local time (and m
 
 ## Download & Quick Start
 
-Grab the latest build directly from the **[GitHub Releases page](https://github.com/frydrychjiri/LibreBar11/releases)** (you can also enable the beta channel in app settings for `-beta` builds if you want).
+Grab the latest build directly from the **[GitHub Releases page](https://github.com/frydrychjiri/LibreBar11/releases)** (If you would like to receive more updates with earlier access to incremental changes, download the version marked as _-beta_ and then enable the beta channel in the app’s Settings.). You can download the version by clicking on the _.exe_ file:
+<p align="center">
+  <img src="docs/images/exe_soubor.jpg" alt="Download this .exe file" />
+</p>
 
 1. **Prepare a Data Account:** LibreBar11 reads data via **LibreLinkUp** or **Dexcom Share**. *(As a general rule, using a separate/secondary email or account distinct from the primary sensor account is recommended; using the same email address has not been tested during LibreBar11 development.)*
 2. **Setting Up Your Source:**
