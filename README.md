@@ -15,7 +15,7 @@
 </p>
 
 
-> **Rychlé odkazy:** [Releases na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases) · [Postup instalace](#stažení-aplikace-a-návod-ke-spuštění) · [Web projektu](https://librebar11.fun/) · [Facebooková skupina pro uživatele](https://www.facebook.com/groups/librebar11) · [Právní a zdravotní upozornění](#právní-a-zdravotní-upozornění)
+> **Rychlé odkazy:** [Stáhnout poslední verzi](https://github.com/frydrychjiri/LibreBar11/releases/latest) · [Postup instalace](#stažení-aplikace-a-návod-ke-spuštění) · [Web projektu](https://librebar11.fun/) · [Facebooková skupina pro uživatele](https://www.facebook.com/groups/librebar11) · [Právní a zdravotní upozornění](#právní-a-zdravotní-upozornění)
 
 
 ---
@@ -140,7 +140,7 @@ Copyright © 2026 Jiří Frydrych
   A lightweight, portable Windows 11 taskbar glucose widget connected to LibreLinkUp and Dexcom Share.
 </p>
 
-> **Quick links:** [GitHub Releases](https://github.com/frydrychjiri/LibreBar11/releases) · [Installation steps](#download--quick-start) · [Project website](https://librebar11.fun/) · [Facebook group](https://www.facebook.com/groups/librebar11) · [Legal & medical disclaimer](#legal--medical-disclaimer)
+> **Quick links:** [Download latest version](https://github.com/frydrychjiri/LibreBar11/releases/latest) · [Installation steps](#download--quick-start) · [Project website](https://librebar11.fun/) · [Facebook group](https://www.facebook.com/groups/librebar11) · [Legal & medical disclaimer](#legal--medical-disclaimer)
 
 ---
 
