@@ -11,6 +11,10 @@
   - Sestavovací proces nově podepisuje `LibreBar11.exe` soukromým klíčem `UPDATE_SIGNING_KEY` (předávaným výhradně přes `env:`), vytváří a ihned ověřuje `LibreBar11.exe.sig` proti veřejnému klíči ze zdrojového kódu a přikládá podpis k vydání. GitHub Actions jsou připnuty na konkrétní SHA commity a nepoužívají `--legacy-peer-deps`.
 - **U betaverzí se v celé aplikaci vždy zobrazuje přípona -beta**
   - Verze povýšena a sjednocena na `v1.4.5-beta` (`LibreBar11.csproj`: `1.4.5-beta`, `app.manifest`: `1.4.5.0`, `FlyoutWindow.xaml`: `WhatsNewBadgeText` a `VersionLinkBtn`, `FlyoutWindow.xaml.cs`: `AppVersionLabel = "v1.4.5-beta"`, obě hlavičky `User-Agent` v `UpdateCheckerService`: `LibreBar11-Updater/1.4.5-beta`).
+- **Přidány vybrané nápovědní textace**
+  - Doplněna sekce _Připojené účty a sledované osoby_
+- **Opraveny drobné chyby**
+  - Např. nečitelný text ve výběrovníku "Jazyk" ve světlém režimu aplikace
 
 ## [1.4.4] - 2026-12-27
 - **Aplikace nyní mluví také ukrajinsky**
