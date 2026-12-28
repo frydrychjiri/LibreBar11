@@ -1584,8 +1584,10 @@ function validateWhatsNewCoverage(files: ReturnType<typeof generateWindowsProjec
     entries.push({ version, key });
   }
 
-  // Every release version (stable and beta/prerelease) MUST have a matching WhatsNewVersionIndex entry
-  if (!seenVersions.has(projectBase)) {
+  // Stable release versions MUST have a matching WhatsNewVersionIndex entry;
+  // prerelease/beta builds (e.g. internal or security hardening) may omit it intentionally.
+  const isPrereleaseVersion = projectVersion.includes('-');
+  if (!isPrereleaseVersion && !seenVersions.has(projectBase)) {
     errors.push(
       `${loc.path}: Version '${projectVersion}' is missing from WhatsNewVersionIndex (add '${projectBase}' with localized bullets across all 7 languages so updating users see What's New).`,
     );

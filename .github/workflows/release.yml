@@ -31,23 +31,29 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: '22'
 
       - name: Install Node dependencies
-        run: npm install --no-audit --no-fund --legacy-peer-deps
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath "package-lock.json") {
+            npm ci --no-audit --no-fund
+          } else {
+            npm install --no-audit --no-fund
+          }
 
       - name: Export .NET 10 WPF project
         run: npx --no-install tsx scripts/export-win-project.ts ./win-build
 
       - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
         with:
           dotnet-version: '10.0.x'
 
@@ -93,12 +99,89 @@ jobs:
           -o ./dist-exe
 
       - name: Upload LibreBar11.exe workflow artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: LibreBar11-win-x64-${{ steps.ver.outputs.semver }}
           path: ./dist-exe/LibreBar11.exe
           if-no-files-found: error
           retention-days: 1
+
+      - name: Sign update
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release)
+        shell: pwsh
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:UPDATE_SIGNING_KEY)) {
+            throw "Missing required secret UPDATE_SIGNING_KEY."
+          }
+
+          $exePath = "./dist-exe/LibreBar11.exe"
+          $sigPath = "./dist-exe/LibreBar11.exe.sig"
+          $updaterCsPath = "./win-build/Services/UpdateCheckerService.cs"
+
+          if (-not (Test-Path -LiteralPath $exePath)) {
+            throw "Executable not found at $exePath"
+          }
+          if (-not (Test-Path -LiteralPath $updaterCsPath)) {
+            throw "UpdateCheckerService.cs not found at $updaterCsPath"
+          }
+
+          $privBytes = [System.Convert]::FromBase64String($env:UPDATE_SIGNING_KEY.Trim())
+          $ecdsa = [System.Security.Cryptography.ECDsa]::Create()
+          $signStream = $null
+          try {
+            $bytesRead = 0
+            $ecdsa.ImportPkcs8PrivateKey($privBytes, [ref]$bytesRead)
+            $signStream = [System.IO.File]::OpenRead($exePath)
+            $sigBytes = $ecdsa.SignData(
+              $signStream,
+              [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+              [System.Security.Cryptography.DSASignatureFormat]::IeeeP1363FixedFieldConcatenation)
+          } finally {
+            if ($null -ne $signStream) { $signStream.Dispose() }
+            $ecdsa.Dispose()
+            [Array]::Clear($privBytes, 0, $privBytes.Length)
+          }
+
+          if ($sigBytes.Length -ne 64) {
+            throw "Unexpected ECDSA P-256 signature length: $($sigBytes.Length) bytes (expected 64)."
+          }
+
+          $sigBase64 = [System.Convert]::ToBase64String($sigBytes)
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+          [System.IO.File]::WriteAllText($sigPath, $sigBase64, $utf8NoBom)
+
+          # Verify signature immediately against UpdateSigningPublicKeyBase64 in UpdateCheckerService.cs
+          $csText = [System.IO.File]::ReadAllText($updaterCsPath, $utf8NoBom)
+          $match = [regex]::Match($csText, 'UpdateSigningPublicKeyBase64\s*=\s*"([^"]+)"')
+          if (-not $match.Success) {
+            throw "Could not extract UpdateSigningPublicKeyBase64 from UpdateCheckerService.cs."
+          }
+
+          $pubBytes = [System.Convert]::FromBase64String($match.Groups[1].Value.Trim())
+          $writtenSig = [System.Convert]::FromBase64String([System.IO.File]::ReadAllText($sigPath, $utf8NoBom))
+          $verifyEcdsa = [System.Security.Cryptography.ECDsa]::Create()
+          $verifyStream = $null
+          try {
+            $pubBytesRead = 0
+            $verifyEcdsa.ImportSubjectPublicKeyInfo($pubBytes, [ref]$pubBytesRead)
+            $verifyStream = [System.IO.File]::OpenRead($exePath)
+            $valid = $verifyEcdsa.VerifyData(
+              $verifyStream,
+              $writtenSig,
+              [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+              [System.Security.Cryptography.DSASignatureFormat]::IeeeP1363FixedFieldConcatenation)
+          } finally {
+            if ($null -ne $verifyStream) { $verifyStream.Dispose() }
+            $verifyEcdsa.Dispose()
+          }
+
+          if (-not $valid) {
+            throw "Signature verification failed against UpdateSigningPublicKeyBase64."
+          }
+          Write-Host "Successfully signed and verified LibreBar11.exe.sig (64-byte IEEE P1363 ECDSA P-256 / SHA-256)."
 
       - name: Prepare release notes
         id: notes
@@ -202,11 +285,13 @@ jobs:
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release)
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5  # v3.1.1
         with:
           tag_name: ${{ steps.ver.outputs.tag_name }}
           name: LibreBar11 ${{ steps.ver.outputs.tag_name }}
-          files: ./dist-exe/LibreBar11.exe
+          files: |
+            ./dist-exe/LibreBar11.exe
+            ./dist-exe/LibreBar11.exe.sig
           prerelease: ${{ steps.ver.outputs.is_prerelease }}
           body_path: ./release-notes.md
 

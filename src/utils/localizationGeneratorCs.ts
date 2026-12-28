@@ -1,8 +1,10 @@
 export const localizationServiceCs = `using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using LibreBar11.Models;
@@ -387,8 +389,62 @@ namespace LibreBar11.Services
             _ => AppLanguage.Auto
         };
 
+        public sealed class LanguageComboOption : INotifyPropertyChanged
+        {
+            private string _label = string.Empty;
+            public string Code { get; set; } = string.Empty;
+            public string FlagCode { get; set; } = string.Empty;
+            public string Label
+            {
+                get => _label;
+                set
+                {
+                    if (_label == value) return;
+                    _label = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Label)));
+                }
+            }
+            public event PropertyChangedEventHandler? PropertyChanged;
+            public override string ToString() => _label;
+        }
+
+        private sealed class LanguageFlagConverter : IValueConverter
+        {
+            public static readonly LanguageFlagConverter Instance = new();
+            public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+                => CreateFlagIcon(value as string ?? "en");
+            public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+                => throw new NotSupportedException();
+        }
+
         public static void PopulateLanguageCombo(ComboBox combo)
         {
+            if (combo.ItemTemplate == null)
+            {
+                var spFactory = new FrameworkElementFactory(typeof(StackPanel));
+                spFactory.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+                spFactory.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+                var flagFactory = new FrameworkElementFactory(typeof(ContentPresenter));
+                flagFactory.SetBinding(ContentPresenter.ContentProperty, new Binding(nameof(LanguageComboOption.FlagCode))
+                {
+                    Converter = LanguageFlagConverter.Instance
+                });
+                flagFactory.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+                var textFactory = new FrameworkElementFactory(typeof(TextBlock));
+                textFactory.SetBinding(TextBlock.TextProperty, new Binding(nameof(LanguageComboOption.Label)));
+                textFactory.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
+                textFactory.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+                spFactory.AppendChild(flagFactory);
+                spFactory.AppendChild(textFactory);
+
+                var template = new DataTemplate(typeof(LanguageComboOption)) { VisualTree = spFactory };
+                template.Seal();
+                combo.ItemTemplate = template;
+            }
+
             combo.Items.Clear();
             string detectedCode = ResolveLanguageCode(AppLanguage.Auto);
             string autoLabel = F("LangAutoOption", GetDetectedNativeName(detectedCode));
@@ -407,20 +463,21 @@ namespace LibreBar11.Services
 
             foreach (var (code, flagCode, label) in items)
             {
-                combo.Items.Add(new ComboBoxItem
+                combo.Items.Add(new LanguageComboOption
                 {
-                    Tag = code,
-                    Content = CreateLanguageChipContent(flagCode, label)
+                    Code = code,
+                    FlagCode = flagCode,
+                    Label = label
                 });
             }
         }
 
         public static AppLanguage GetSelectedLanguage(ComboBox combo)
         {
+            if (combo.SelectedItem is LanguageComboOption opt)
+                return ParseLanguageCode(opt.Code);
             if (combo.SelectedItem is ComboBoxItem item && item.Tag is string tag)
-            {
                 return ParseLanguageCode(tag);
-            }
             return AppLanguage.Auto;
         }
 
@@ -439,6 +496,11 @@ namespace LibreBar11.Services
             };
             for (int i = 0; i < combo.Items.Count; i++)
             {
+                if (combo.Items[i] is LanguageComboOption opt && string.Equals(opt.Code, target, StringComparison.Ordinal))
+                {
+                    combo.SelectedIndex = i;
+                    return;
+                }
                 if (combo.Items[i] is ComboBoxItem item && string.Equals(item.Tag as string, target, StringComparison.Ordinal))
                 {
                     combo.SelectedIndex = i;
@@ -609,6 +671,14 @@ namespace LibreBar11.Services
                 ["HelpConnectionTitle"] = "Připojené účty a sledované osoby",
                 ["HelpConnectionLead"] = "Více účtů, osob a zabezpečení hesla",
                 ["HelpConnectionBody"] = "FreeStyle Libre (LibreLinkUp): Zadejte přihlašovací údaje účtu sledujícího (LibreLinkUp). Jeden účet sledujícího může zobrazovat i více sledovaných osob najednou.\\n\\nDexcom (G6, G7, ONE+): Zadejte údaje hlavního účtu Dexcom (přihlašovací jméno, e-mail nebo telefon) se zapnutou funkcí Share a alespoň jedním pozvaným sledujícím ve Follow.\\n\\nVšechna hesla jsou bezpečně šifrována lokálně přímo ve Windows (DPAPI) a aplikace je odesílá pouze přímo na oficiální servery dané služby.",
+                ["HelpConnectionOptionsLead"] = "Možnosti zobrazení, pořadí a správy účtu",
+                ["HelpConnectionB1"] = "Zobrazovat widget na hlavním panelu – zapíná nebo vypíná zobrazení glykémie dané sledované osoby přímo na hlavním panelu Windows (alespoň jedna osoba musí zůstat zobrazená).",
+                ["HelpConnectionB2"] = "Zobrazovat jméno osoby ve widgetu – zobrazí krátké jméno či vlastní přezdívku přímo vedle hodnoty glykémie na liště, což usnadňuje orientaci zejména při více připojených osobách.",
+                ["HelpConnectionB3"] = "Pořadí osob (▲ / ▼) – šipky (viditelné při více sledovaných osobách) umožňují měnit pořadí osob v seznamu i zleva doprava na hlavním panelu.",
+                ["HelpConnectionB4"] = "Zobrazovat jméno v horním panelu – přidá jméno aktuálně zobrazené osoby do horní lišty otevřeného okna aplikace.",
+                ["HelpConnectionB5"] = "Odhlásit se – odstraní uložené přihlašovací údaje z tohoto počítače, ale zachová vaše nastavení vzhledu, widgetu a alarmů. Poté vás přesměruje zpět na přihlášení.",
+                ["HelpConnectionB6"] = "Vymazat data aplikace – kompletně smaže uložené přihlašovací údaje, všechna nastavení i historii měření a zruší automatické spouštění s Windows. Samotný soubor LibreBar11.exe zůstane na disku (v dialogu můžete otevřít jeho složku pro ruční smazání).",
+                ["HelpConnectionB7"] = "Spustit průvodce prvním spuštěním – tlačítko (viditelné, pokud není připojen žádný účet) znovu spustí úvodního průvodce pro krok za krokem nastavení jazyka, vzhledu, připojení i alarmů.",
                 ["DataFooterUpdatedWithAge"] = "Aktualizováno {0} | Stáří hodnoty: {1}",
                 ["SettingsAccountsTitle"] = "Připojené účty",
                 ["SettingsProfilesTitle"] = "Sledované osoby",
@@ -785,7 +855,7 @@ namespace LibreBar11.Services
                 ["HelpBetaLead"] = "Testovací (beta) verze: ",
                 ["HelpBetaBody"] = "Zaškrtnutím v sekci Obecné se zapojíte do testování chystaných funkcí před finálním vydáním. Beta verze mohou obsahovat nedodělané prvky nebo drobné chyby, vždy je ale i tato verze vyvíjena s cílem maximální možné funkčnosti. Předem děkuji za případné hlášení těchto nedostatků a zpětnou vazbu na GitHubu nebo e-mailem.",
                 ["HelpUpdatesLead"] = "Kontrola aktualizací: ",
-                ["HelpUpdatesBody"] = "Aplikace jednou denně ve 14:00 lokálního času ověří nová vydání na GitHubu. O nic se tak nemusíte starat a nová verze vám neunikne. Kdykoliv je ale možné zjistit dostupnost aktualizací ručně tlačítkem nahoře.",
+                ["HelpUpdatesBody"] = "Aplikace jednou denně ve 14:00 lokálního času ověří nová vydání na GitHubu. O nic se tak nemusíte starat a nová verze vám neunikne. Kdykoliv je ale možné ověřit aktualizaci ručně v záložce \\"O aplikaci\\".",
                 ["HelpFeaturesTitle"] = "Chytré funkce LibreBar11",
                 ["HelpFeaturesBody"] = "• Stálý přehled přímo na hlavním panelu Windows 11 – aktuální glykémie, směr trendu i barevný stav máte neustále na očích bez nutnosti otevírat prohlížeč nebo telefon.\\n• Predikce vývoje glykémie – výpočet budoucí křivky z aktuálního trendu a včasné upozornění ještě před překročením nastavené hranice.\\n• Vizuální alarmy i přes celou obrazovku – možnost zobrazit blikající upozornění i při sledování videa nebo hraní her ve fullscreenu.\\n• Chytré odložení alarmů – ztišení alarmu buď na zvolený počet minut, nebo automaticky až do návratu glykémie zpět mezi prahy.\\n• Ochrana proti zastaralým datům – automatické zešednutí hodnoty při výpadku přenosu ze serveru, abyste se nikdy nespoléhali na starý údaj.\\n• Maximální soukromí bez sledování – přihlašovací údaje jsou šifrovány přímo ve Windows a aplikace neodesílá žádnou analytiku ani telemetrii.",
                 ["HelpGeneralUpdatesTitle"] = "Obecné, motiv a jazyk",
@@ -796,9 +866,9 @@ namespace LibreBar11.Services
                 ["HelpGenSeasonal"] = "Sezónní motivy aplikace: Během vybraných dní v roce přidává jemné sváteční detaily do grafu a bannerů (např. Vánoce nebo Silvestr). Widget na liště i ikona u hodin zůstávají beze změny.",
                 ["HelpGenAppLead"] = "Jazyk, senzor a chování",
                 ["HelpGenLanguage"] = "Jazyk aplikace: Vyberte jeden ze 7 jazyků (Čeština, Slovenština, Polština, Angličtina, Němčina, Španělština, Ukrajinština) nebo automatickou detekci podle jazyka systému Windows (s angličtinou jako zálohou).",
-                ["HelpGenSensorDuration"] = "Životnost senzoru: Určuje délku životnosti senzoru (15 dní pro Libre 2+/3+ nebo 14 dní pro Libre 2/3) pro přesný odpočet zbývající doby v patičce karty Data.",
+                ["HelpGenSensorDuration"] = "Životnost senzoru: Určuje délku životnosti senzoru (15 dní pro Libre 2+/3+, 14 dní pro Libre 2/3) pro přesný odpočet zbývající doby v patičce karty Data. Pro senzory Dexcom (10 dní) služba Dexcom Share údaje o stáří senzoru neposkytuje, proto se odpočet u těchto účtů nezobrazuje.",
                 ["HelpGenAutoStart"] = "Spouštět automaticky po startu Windows 11: Automaticky spustí LibreBar11 po přihlášení do systému, abyste měli glykémii hned na očích.",
-                ["HelpGenCloseOnlyX"] = "Zavírat hlavní okno pouze křížkem: Pokud je zapnuto, okno se nezavře samo při kliknutí mimo něj, ale zůstane otevřené, dokud nekliknete na ×.",
+                ["HelpGenCloseOnlyX"] = "Zavírat hlavní okno pouze křížkem: Pokud je zapnuto, okno se nezavře samo při kliknutí mimo něj, ale zůstane otevřené, dokud nekliknete na ×. Otevřené okno s aplikací tak zůstane vždy viditelné na ploše, ale nikdy nepřekrývá běžící aplikace či okna.",
                 ["HelpGenOledShift"] = "Ochrana OLED displeje (posun widgetu): Funguje nezávisle na zvoleném motivu. Každé 4 minuty nepatrně posune widget na hlavním panelu v mřížce 3×3 (-2 / 0 / +2 px), aby se snížilo riziko vypálení OLED obrazovky. Po vypnutí se vrátí do výchozí polohy.",
                 ["HelpGenUpdatesLead"] = "Aktualizace a novinky",
                 ["HelpGenWhatsNew"] = "Přehled novinek po aktualizaci: Po nainstalování nové verze zobrazí stručné shrnutí provedených změn přímo na kartě Data.",
@@ -964,7 +1034,7 @@ namespace LibreBar11.Services
                 ["HelpPollMaxBody"] = "Delší prodleva než 5 minut by mohla výrazně zpozdit upozornění na rychlou změnu glykémie a zhoršit přesnost výpočtu rozšířených trendových šipek ↑↑ / ↓↓.",
                 ["HelpStaleTitle"] = "Zešednutí starých dat po (min)",
                 ["HelpStaleRuleLead"] = "Proč je minimum vždy o 1 minutu vyšší než interval obnovy",
-                ["HelpStaleRuleBody"] = "Pokud je interval obnovy nastaven například na 5 minut, další měření může dorazit až po 5 minutách. Kdyby zešednutí nastalo dříve, hodnota by zbytečně šedla ještě před další běžnou aktualizací. Minimální limit je proto vždy Interval obnovy + 1 minuta (např. při 1 min je minimum 2 min, při 5 min je minimum 6 min).",
+                ["HelpStaleRuleBody"] = "Pokud je interval obnovy dat v sekci níže nastaven například na 5 minut, další příchozí hodnota je očekávána po 5 minutách. Kdyby zešednutí nastalo dříve, hodnota by zbytečně šedla ještě před další běžnou aktualizací hodnoty glykémie. Minimální doba zašednutí je proto vždy Interval obnovy + 1 minuta (např. při intervalu obnovy 1 min je minimum pro zašednutí 2 min, při 5min intervalu je minimum pro zašednutí 6 min atd.).",
                 ["HelpStaleEffectLead"] = "Co se stane po překročení limitu",
                 ["HelpStaleEffectBody"] = "Jakmile je poslední známé měření starší než nastavený limit, hodnota na liště, u hodin i v hlavním okně zešedne a případné vizuální alarmy i blikání se pozastaví až do příchodu čerstvého údaje ze senzoru.",
                 ["HelpAlarmsTitle"] = "Alarmy a způsoby odložení",
@@ -992,13 +1062,13 @@ namespace LibreBar11.Services
                 ["HelpWidgetTitle"] = "Vlastnosti widgetu",
                 ["HelpWidgetDisplayLead"] = "Umístění a vzhled na hlavním panelu",
                 ["HelpWidgetB1"] = "Zobrazení widgetu a obrazovka – určuje, zda se glykémie zobrazuje na hlavním panelu, v oznamovací oblasti u hodin, nebo na obou místech současně, a na kterém monitoru.",
-                ["HelpWidgetB2"] = "Zarovnání a odsazení – připne widget k levému okraji lišty nebo těsně nalevo od oznamovací oblasti s jemným posunem v pixelech.",
-                ["HelpWidgetB3"] = "Velikost a okraje – volí standardní či kompaktní výšku pilulky a tloušťku jejího ohraničení.",
+                ["HelpWidgetB2"] = "Zarovnání a odsazení – připne widget k levému okraji lišty nebo napravo, kdy je widget těsně nalevo od oznamovací oblasti s možností posunout si widget o několik pixelů dle vlastních preferencí.",
+                ["HelpWidgetB3"] = "Velikost a okraje – volí standardní či kompaktní výšku widgetu na liště a tloušťku jeho ohraničení.",
                 ["HelpWidgetContentLead"] = "Zobrazované údaje ve widgetu",
                 ["HelpWidgetB4"] = "Zobrazovat jednotku – přidá vedle hodnoty glykémie štítek jednotky (mmol/l nebo mg/dl).",
                 ["HelpWidgetB5"] = "Zobrazovat deltu (změnu glykémie) – zobrazí ve widgetu na hlavním panelu číselný rozdíl oproti předchozímu měření (např. +0,2 nebo −0,3).",
                 ["HelpWidgetB6"] = "Zobrazovat stáří hodnoty a formát – ukáže za trendovou šipkou dobu od posledního měření po minutách nebo po vteřinách.",
-                ["HelpWidgetB7"] = "Zešednout text při staré hodnotě – při výpadku nových měření po zvoleném limitu widget zašedí a dočasně potlačí alarmy.",
+                ["HelpWidgetB7"] = "Zešednout text při staré hodnotě – při výpadku nových měření po zvoleném limitu widget zašedne a případné vizuální alarmy i blikání se pozastaví až do příchodu čerstvého údaje ze senzoru.",
                 ["AgeCompactSec"] = "{0} s",
                 ["AgeLongSec"] = "před {0} s",
                 ["AgeNoPrefixSec"] = "{0} s",
@@ -1021,6 +1091,7 @@ namespace LibreBar11.Services
                 ["ConfigCorruptedBody"] = "Soubor nastavení nebylo možné načíst. Jeho kopie byla uložena do:\\n{0}\\n\\nAplikace nyní použije výchozí nastavení.",
                 ["UpdateRollbackError"] = "Novou verzi se nepodařilo spustit bez chyby. Předchozí verze byla obnovena a běží dál.",
                 ["UpdateDigestMissingError"] = "Stažená aktualizace nemá platný kontrolní součet SHA-256 a byla z bezpečnostních důvodů odmítnuta.",
+                ["UpdateSignatureInvalidError"] = "Aktualizace nebyla ověřena — neplatný nebo chybějící podpis. Zůstává stávající verze.",
                 ["ErrNoConn"] = "Na účtu LibreLinkUp není sdílen žádný senzor.",
                 ["ErrWarmup"] = "Senzor zatím neposílá aktivní měření (zahřívání senzoru).",
                 ["ErrMissingCreds"] = "Vyplňte e-mail a heslo k účtu LibreLinkUp.",
@@ -1130,6 +1201,14 @@ namespace LibreBar11.Services
                 ["HelpConnectionTitle"] = "Pripojené účty a sledované osoby",
                 ["HelpConnectionLead"] = "Viac účtov, osôb a zabezpečenie hesla",
                 ["HelpConnectionBody"] = "FreeStyle Libre (LibreLinkUp): Zadajte prihlasovacie údaje účtu sledujúceho (LibreLinkUp). Jeden účet sledujúceho môže zobrazovať aj viac sledovaných osôb naraz.\\n\\nDexcom (G6, G7, ONE+): Zadajte údaje hlavného účtu Dexcom (používateľské meno, e-mail alebo telefón) so zapnutou funkciou Share a aspoň jedným pozvaným sledujúcim vo Follow.\\n\\nVšetky heslá sú bezpečne šifrované lokálne priamo vo Windows (DPAPI) a aplikácia ich odosiela iba priamo na oficiálne servery danej služby.",
+                ["HelpConnectionOptionsLead"] = "Možnosti zobrazenia, poradia a správy účtu",
+                ["HelpConnectionB1"] = "Zobrazovať widget na hlavnom paneli – zapína alebo vypína zobrazenie glykémie danej sledovanej osoby priamo na hlavnom paneli Windows (aspoň jedna osoba musí zostať zobrazená).",
+                ["HelpConnectionB2"] = "Zobrazovať meno osoby vo widgete – zobrazí krátke meno či vlastnú prezývku priamo vedľa hodnoty glykémie na lište, čo uľahčuje orientáciu najmä pri viacerých pripojených osobách.",
+                ["HelpConnectionB3"] = "Poradie osôb (▲ / ▼) – šípky (viditeľné pri viacerých sledovaných osobách) umožňujú meniť poradie osôb v zozname aj zľava doprava na hlavnom paneli.",
+                ["HelpConnectionB4"] = "Zobrazovať meno v hornom paneli – pridá meno aktuálne zobrazenej osoby do hornej lišty otvoreného okna aplikácie.",
+                ["HelpConnectionB5"] = "Odhlásiť sa – odstráni uložené prihlasovacie údaje z tohto počítača, ale zachová vaše nastavenie vzhľadu, widgetu a alarmov. Potom vás presmeruje späť na prihlásenie.",
+                ["HelpConnectionB6"] = "Vymazať dáta aplikácie – kompletne zmaže uložené prihlasovacie údaje, všetky nastavenia aj históriu meraní a zruší automatické spúšťanie s Windows. Samotný súbor LibreBar11.exe zostane na disku (v dialógu môžete otvoriť jeho priečinok na ručné zmazanie).",
+                ["HelpConnectionB7"] = "Spustiť sprievodcu prvým spustením – tlačidlo (viditeľné, ak nie je pripojený žiadny účet) znova spustí úvodného sprievodcu pre nastavenie jazyka, vzhľadu, pripojenia aj alarmov krok za krokom.",
                 ["DataFooterUpdatedWithAge"] = "Aktualizované {0} | Vek hodnoty: {1}",
                 ["SettingsAccountsTitle"] = "Pripojené účty",
                 ["SettingsProfilesTitle"] = "Sledované osoby",
@@ -1306,7 +1385,7 @@ namespace LibreBar11.Services
                 ["HelpBetaLead"] = "Testovacie (beta) verzie: ",
                 ["HelpBetaBody"] = "Zaškrtnutím v sekcii Všeobecné sa zapojíte do testovania pripravovaných funkcií pred finálnym vydaním. Beta verzie môžu obsahovať nedokončené prvky alebo drobné chyby, vždy je však aj táto verzia vyvíjaná s cieľom maximálnej možnej funkčnosti. Vopred ďakujem za prípadné hlásenie týchto nedostatkov a spätnú väzbu na GitHube alebo e-mailom.",
                 ["HelpUpdatesLead"] = "Kontrola aktualizácií: ",
-                ["HelpUpdatesBody"] = "Aplikácia raz denne o 14:00 lokálneho času overí nové vydania na GitHube. O nič sa tak nemusíte starať a nová verzia vám neunikne. Kedykoľvek je však možné zistiť dostupnosť aktualizácií ručne tlačidlom hore.",
+                ["HelpUpdatesBody"] = "Aplikácia raz denne o 14:00 lokálneho času overí nové vydania na GitHube. O nič sa tak nemusíte starať a nová verzia vám neunikne. Kedykoľvek je však možné overiť aktualizáciu ručne v záložke \\"O aplikácii\\".",
                 ["HelpFeaturesTitle"] = "Šikovné funkcie LibreBar11",
                 ["HelpFeaturesBody"] = "• Stály prehľad priamo na hlavnom paneli Windows 11 – aktuálnu glykémiu, smer trendu aj farebný stav máte neustále na očiach bez nutnosti otvárať prehliadač alebo telefón.\\n• Predikcia vývoja glykémie – výpočet budúcej krivky z aktuálneho trendu a včasné upozornenie ešte pred prekročením nastavenej hranice.\\n• Vizuálne alarmy aj cez celú obrazovku – možnosť zobraziť blikajúce upozornenie aj pri sledovaní videa alebo hraní hier vo fullscreenu.\\n• Šikovné odloženie alarmov – stíšenie alarmu buď na zvolený počet minút, alebo automaticky až do návratu glykémie späť medzi prahy.\\n• Ochrana proti zastaraným dátam – automatické zošednutie hodnoty pri výpadku prenosu zo servera, aby ste sa nikdy nespoliehali na starý údaj.\\n• Maximálne súkromie bez sledovania – prihlasovacie údaje sú šifrované priamo vo Windows a aplikácia neodosiela žiadnu analytiku ani telemetriu.",
                 ["HelpGeneralUpdatesTitle"] = "Všeobecné, motív a jazyk",
@@ -1317,9 +1396,9 @@ namespace LibreBar11.Services
                 ["HelpGenSeasonal"] = "Sezónne motívy aplikácie: Počas vybraných dní v roku pridáva jemné sviatočné detaily do grafu a bannerov (napr. Vianoce alebo Silvester). Widget na lište ani ikona pri hodinách sa nemenia.",
                 ["HelpGenAppLead"] = "Jazyk, senzor a správanie",
                 ["HelpGenLanguage"] = "Jazyk aplikácie: Vyberte jeden zo 7 jazykov (Čeština, Slovenčina, Poľština, Angličtina, Nemčina, Španielčina, Ukrajinčina) alebo automatickú detekciu podľa jazyka systému Windows (s angličtinou ako zálohou).",
-                ["HelpGenSensorDuration"] = "Životnosť senzora: Určuje dĺžku životnosti senzora (15 dní pre Libre 2+/3+ alebo 14 dní pre Libre 2/3) pre presný odpočet zostávajúceho času v pätičke karty Dáta.",
+                ["HelpGenSensorDuration"] = "Životnosť senzora: Určuje dĺžku životnosti senzora (15 dní pre Libre 2+/3+, 14 dní pre Libre 2/3) pre presný odpočet zostávajúceho času v pätičke karty Dáta. Pre senzory Dexcom (10 dní) služba Dexcom Share údaje o veku senzora neposkytuje, preto sa odpočet pri týchto účtoch nezobrazuje.",
                 ["HelpGenAutoStart"] = "Spúšťať automaticky po štarte Windows 11: Automaticky spustí LibreBar11 po prihlásení do systému, aby ste mali glykémiu hneď na očiach.",
-                ["HelpGenCloseOnlyX"] = "Zatvárať hlavné okno iba krížikom: Ak je zapnuté, okno sa nezatvorí samo pri kliknutí mimo neho, ale zostane otvorené, kým nekliknete na ×.",
+                ["HelpGenCloseOnlyX"] = "Zatvárať hlavné okno iba krížikom: Ak je zapnuté, okno sa nezatvorí samo pri kliknutí mimo neho, ale zostane otvorené, kým nekliknete na ×. Otvorené okno s aplikáciou tak zostane vždy viditeľné na ploche, ale nikdy neprekrýva bežiace aplikácie ani okná.",
                 ["HelpGenOledShift"] = "Ochrana OLED displeja (posun widgetu): Funguje nezávisle od zvoleného motívu. Každé 4 minúty nepatrne posunie widget na paneli úloh v mriežke 3×3 (-2 / 0 / +2 px), aby sa znížilo riziko vypálenia OLED obrazovky. Po vypnutí sa vráti do predvolenej polohy.",
                 ["HelpGenUpdatesLead"] = "Aktualizácie a novinky",
                 ["HelpGenWhatsNew"] = "Prehľad noviniek po aktualizácii: Po nainštalovaní novej verzie zobrazí stručné zhrnutie vykonaných zmien priamo na karte Dáta.",
@@ -1485,7 +1564,7 @@ namespace LibreBar11.Services
                 ["HelpPollMaxBody"] = "Dlhšie oneskorenie ako 5 minút by mohlo výrazne oddialiť upozornenie na rýchlu zmenu glykémie a zhoršiť presnosť výpočtu rozšírených trendových šípok ↑↑ / ↓↓.",
                 ["HelpStaleTitle"] = "Zošednutie starých dát po (min)",
                 ["HelpStaleRuleLead"] = "Prečo je minimum vždy o 1 minútu vyššie ako interval obnovy",
-                ["HelpStaleRuleBody"] = "Ak je interval obnovy nastavený napríklad na 5 minút, ďalšie meranie môže doraziť až po 5 minútach. Keby zošednutie nastalo skôr, hodnota by zbytočne šedla ešte pred ďalšou bežnou aktualizáciou. Minimálny limit je preto vždy Interval obnovy + 1 minúta (napr. pri 1 min je minimum 2 min, pri 5 min je minimum 6 min).",
+                ["HelpStaleRuleBody"] = "Ak je interval obnovy dát v sekcii nižšie nastavený napríklad na 5 minút, ďalšia prichádzajúca hodnota sa očakáva po 5 minútach. Keby zošednutie nastalo skôr, hodnota by zbytočne šedla ešte pred ďalšou bežnou aktualizáciou hodnoty glykémie. Minimálna doba zošednutia je preto vždy Interval obnovy + 1 minúta (napr. pri intervale obnovy 1 min je minimum pre zošednutie 2 min, pri 5-minútovom intervale je minimum pre zošednutie 6 min atď.).",
                 ["HelpStaleEffectLead"] = "Čo sa stane po prekročení limitu",
                 ["HelpStaleEffectBody"] = "Len čo je posledné známe meranie staršie ako nastavený limit, hodnota na lište, pri hodinách aj v hlavnom okne zošedne a prípadné vizuálne alarmy aj blikanie sa pozastavia až do príchodu čerstvého údaja zo senzora.",
                 ["HelpAlarmsTitle"] = "Alarmy a spôsoby odloženia",
@@ -1513,13 +1592,13 @@ namespace LibreBar11.Services
                 ["HelpWidgetTitle"] = "Vlastnosti widgetu",
                 ["HelpWidgetDisplayLead"] = "Umiestnenie a vzhľad na hlavnom paneli",
                 ["HelpWidgetB1"] = "Zobrazenie widgetu a obrazovka – určuje, či sa glykémia zobrazuje na hlavnom paneli, v oznamovacej oblasti pri hodinách alebo na oboch miestach súčasne, a na ktorom monitore.",
-                ["HelpWidgetB2"] = "Zarovnanie a odsadenie – pripne widget k ľavému okraju lišty alebo tesne naľavo od oznamovacej oblasti s jemným posunom v pixeloch.",
-                ["HelpWidgetB3"] = "Veľkosť a okraje – volí štandardnú alebo kompaktnú výšku pilulky a hrúbku jej orámovania.",
+                ["HelpWidgetB2"] = "Zarovnanie a odsadenie – pripne widget k ľavému okraju lišty alebo napravo, kde je widget tesne naľavo od oznamovacej oblasti s možnosťou posunúť si widget o niekoľko pixelov podľa vlastných preferencií.",
+                ["HelpWidgetB3"] = "Veľkosť a okraje – volí štandardnú či kompaktnú výšku widgetu na lište a hrúbku jeho orámovania.",
                 ["HelpWidgetContentLead"] = "Zobrazované údaje vo widgete",
                 ["HelpWidgetB4"] = "Zobrazovať jednotku – pridá vedľa hodnoty glykémie štítok jednotky (mmol/l alebo mg/dl).",
                 ["HelpWidgetB5"] = "Zobrazovať deltu (zmenu glykémie) – zobrazí vo widgete na hlavnom paneli číselný rozdiel oproti predchádzajúcemu meraniu (napr. +0,2 alebo −0,3).",
                 ["HelpWidgetB6"] = "Zobrazovať vek hodnoty a formát – ukáže za trendovou šípkou čas od posledného merania po minútach alebo po sekundách.",
-                ["HelpWidgetB7"] = "Zošednúť text pri starej hodnote – pri výpadku nových meraní po zvolenom limite widget zošedne a dočasne potlačí alarmy.",
+                ["HelpWidgetB7"] = "Zošednúť text pri starej hodnote – pri výpadku nových meraní po zvolenom limite widget zošedne a prípadné vizuálne alarmy aj blikanie sa pozastavia až do príchodu čerstvého údaja zo senzora.",
                 ["AgeCompactSec"] = "{0} s",
                 ["AgeLongSec"] = "pred {0} s",
                 ["AgeNoPrefixSec"] = "{0} s",
@@ -1542,6 +1621,7 @@ namespace LibreBar11.Services
                 ["ConfigCorruptedBody"] = "Súbor nastavení nebolo možné načítať. Jeho kópia bola uložená do:\\n{0}\\n\\nAplikácia teraz použije predvolené nastavenia.",
                 ["UpdateRollbackError"] = "Novú verziu sa nepodarilo spustiť bez chyby. Predchádzajúca verzia bola obnovená a beží ďalej.",
                 ["UpdateDigestMissingError"] = "Stiahnutá aktualizácia nemá platný kontrolný súčet SHA-256 a bola z bezpečnostných dôvodov odmietnutá.",
+                ["UpdateSignatureInvalidError"] = "Aktualizácia nebola overená — neplatný alebo chýbajúci podpis. Zostáva súčasná verzia.",
                 ["ErrNoConn"] = "Na účte LibreLinkUp nie je zdieľaný žiadny senzor.",
                 ["ErrWarmup"] = "Senzor zatiaľ neposiela aktívne meranie.",
                 ["ErrMissingCreds"] = "Vyplňte e-mail a heslo k účtu LibreLinkUp.",
@@ -1651,6 +1731,14 @@ namespace LibreBar11.Services
                 ["HelpConnectionTitle"] = "Połączone konta i obserwowane osoby",
                 ["HelpConnectionLead"] = "Wiele kont, osób i bezpieczeństwo hasła",
                 ["HelpConnectionBody"] = "FreeStyle Libre (LibreLinkUp): Wpisz dane logowania konta obserwującego (LibreLinkUp). Jedno konto może wyświetlać wiele obserwowanych osób jednocześnie.\\n\\nDexcom (G6, G7, ONE+): Wpisz dane głównego konta Dexcom (nazwa użytkownika, e-mail lub telefon) z włączoną funkcją Share i co najmniej jednym zaproszonym obserwującym w Follow.\\n\\nWszystkie hasła są bezpiecznie szyfrowane lokalnie w systemie Windows (DPAPI) i wysyłane wyłącznie na oficjalne serwery danej usługi.",
+                ["HelpConnectionOptionsLead"] = "Opcje wyświetlania, kolejności i zarządzania kontem",
+                ["HelpConnectionB1"] = "Wyświetlaj widżet na pasku zadań – włącza lub wyłącza pokazywanie glikemii danej obserwowanej osoby bezpośrednio na pasku zadań Windows (co najmniej jedna osoba musi pozostać widoczna).",
+                ["HelpConnectionB2"] = "Wyświetlaj imię osoby w widżecie – pokazuje krótkie imię lub własny opis tuż obok wartości glikemii na pasku, co ułatwia orientację przy kilku podłączonych osobach.",
+                ["HelpConnectionB3"] = "Kolejność osób (▲ / ▼) – strzałki (widoczne przy większej liczbie obserwowanych osób) pozwalają zmieniać kolejność osób na liście oraz od lewej do prawej na pasku zadań.",
+                ["HelpConnectionB4"] = "Wyświetlaj imię w górnym panelu – dodaje imię aktualnie wybranej osoby w górnym pasku otwartego okna aplikacji.",
+                ["HelpConnectionB5"] = "Wyloguj się – usuwa zapisane dane logowania z tego komputera, zachowując ustawienia wyglądu, widżetu i alarmów, a następnie przekierowuje do ekranu logowania.",
+                ["HelpConnectionB6"] = "Wyczyść dane aplikacji – całkowicie usuwa zapisane dane logowania, wszystkie ustawienia oraz historię pomiarów i wyłącza autostart z systemem Windows. Sam plik LibreBar11.exe pozostaje na dysku (w oknie dialogowym można otworzyć jego folder, aby usunąć go ręcznie).",
+                ["HelpConnectionB7"] = "Uruchom kreator pierwszego uruchomienia – przycisk (widoczny, gdy nie ma podłączonego konta) ponownie otwiera kreatora konfiguracji języka, wyglądu, połączenia i alarmów krok po kroku.",
                 ["DataFooterUpdatedWithAge"] = "Zaktualizowano {0} | Wiek odczytu: {1}",
                 ["SettingsAccountsTitle"] = "Połączone konta",
                 ["SettingsProfilesTitle"] = "Obserwowane osoby",
@@ -1827,7 +1915,7 @@ namespace LibreBar11.Services
                 ["HelpBetaLead"] = "Wersje testowe (beta): ",
                 ["HelpBetaBody"] = "Zaznaczenie opcji w sekcji Ogólne pozwala testować nadchodzące funkcje przed oficjalnym wydaniem. Wersje beta mogą zawierać niedokończone elementy lub drobne błędy, ale zawsze rozwijane są z myślą o maksymalnej możliwej funkcjonalności. Z góry dziękuję za zgłaszanie takich uwag i opinie na GitHubie lub e-mailem.",
                 ["HelpUpdatesLead"] = "Sprawdzanie aktualizacji: ",
-                ["HelpUpdatesBody"] = "Aplikacja raz dziennie o 14:00 czasu lokalnego sprawdza nowe wydania na GitHubie. Nie musisz się więc o nic martwić i nie przegapisz nowej wersji. W każdej chwili możesz jednak sprawdzić dostępność aktualizacji ręcznie przyciskiem powyżej.",
+                ["HelpUpdatesBody"] = "Aplikacja raz dziennie o 14:00 czasu lokalnego sprawdza nowe wydania na GitHubie. Nie musisz się więc o nic martwić i nie przegapisz nowej wersji. W każdej chwili możesz jednak ręcznie sprawdzić aktualizacje w zakładce \\"O aplikacji\\".",
                 ["HelpFeaturesTitle"] = "Inteligentne funkcje LibreBar11",
                 ["HelpFeaturesBody"] = "• Stały podgląd bezpośrednio na pasku zadań Windows 11 – aktualną glikemię, kierunek trendu i kolorowy stan masz stale pod ręką bez otwierania przeglądarki lub telefonu.\\n• Prognozowanie zmian glikemii – wyliczanie przyszłej krzywej z bieżącego trendu i wczesne ostrzeżenie jeszcze przed przekroczeniem ustawionej granicy.\\n• Alarmy wizualne także na pełnym ekranie – możliwość pokazania migającego ostrzeżenia podczas oglądania wideo lub grania w trybie pełnoekranowym.\\n• Inteligentne odkładanie alarmów – wyciszenie alarmu na wybraną liczbę minut albo automatycznie aż do powrotu glikemii między progi.\\n• Ochrona przed nieaktualnymi danymi – automatyczne wyszarzenie wartości przy przerwie w transmisji z serwera, aby nigdy nie polegać na starym odczycie.\\n• Pełna prywatność bez śledzenia – dane logowania są szyfrowane lokalnie w Windows, a aplikacja nie wysyła żadnej analityki ani telemetrii.",
                 ["HelpGeneralUpdatesTitle"] = "Ogólne, motyw i język",
@@ -1838,9 +1926,9 @@ namespace LibreBar11.Services
                 ["HelpGenSeasonal"] = "Motywy sezonowe: W wybrane dni roku dodaje subtelne świąteczne akcenty do wykresu i banerów (np. Boże Narodzenie lub Sylwester). Widżet na pasku zadań i ikona obok zegara nie zmieniają się.",
                 ["HelpGenAppLead"] = "Język, sensor i zachowanie",
                 ["HelpGenLanguage"] = "Język aplikacji: Pozwala wybrać jeden z 7 języków (Czeski, Słowacki, Polski, Angielski, Niemiecki, Hiszpański, Ukraiński) lub automatyczne wykrywanie na podstawie języka Windows (z angielskim jako zapasowym).",
-                ["HelpGenSensorDuration"] = "Czas działania sensora: Określa długość pracy sensora (15 dni dla Libre 2+/3+ lub 14 dni dla Libre 2/3), aby dokładnie odliczać pozostały czas w stopce karty Dane.",
+                ["HelpGenSensorDuration"] = "Czas działania sensora: Określa długość pracy sensora (15 dni dla Libre 2+/3+, 14 dni dla Libre 2/3), aby dokładnie odliczać pozostały czas w stopce karty Dane. Dla sensorów Dexcom (10 dni) usługa Dexcom Share nie udostępnia danych o wieku sensora, więc odliczanie nie jest wyświetlane.",
                 ["HelpGenAutoStart"] = "Uruchamiaj ze startem Windows 11: Automatycznie uruchamia LibreBar11 po zalogowaniu do systemu, aby glikemia była od razu widoczna.",
-                ["HelpGenCloseOnlyX"] = "Zamykaj okno główne tylko krzyżykiem: Gdy jest włączone, okno nie zamyka się po kliknięciu poza nim, lecz pozostaje otwarte do kliknięcia ×.",
+                ["HelpGenCloseOnlyX"] = "Zamykaj okno główne tylko krzyżykiem: Gdy jest włączone, okno nie zamyka się po kliknięciu poza nim, lecz pozostaje otwarte do kliknięcia ×. Otwarte okno aplikacji pozostaje wtedy zawsze widoczne na pulpicie, ale nigdy nie zasłania uruchomionych aplikacji ani okien.",
                 ["HelpGenOledShift"] = "Ochrona ekranu OLED (przesunięcie widżetu): Działa niezależnie od wybranego motywu. Co 4 minuty nieznacznie przesuwa widżet na pasku zadań w siatce 3×3 (-2 / 0 / +2 px), aby zmniejszyć ryzyko wypalenia ekranu OLED. Po wyłączeniu wraca na domyślne miejsce.",
                 ["HelpGenUpdatesLead"] = "Aktualizacje i nowości",
                 ["HelpGenWhatsNew"] = "Podsumowanie nowości po aktualizacji: Po zainstalowaniu nowej wersji wyświetla krótką listę zmian bezpośrednio na karcie Dane.",
@@ -2006,7 +2094,7 @@ namespace LibreBar11.Services
                 ["HelpPollMaxBody"] = "Przerwa dłuższa niż 5 minut mogłaby znacząco opóźnić powiadomienie o szybkiej zmianie glikemii i pogorszyć dokładność wyznaczania rozszerzonych strzałek ↑↑ / ↓↓.",
                 ["HelpStaleTitle"] = "Wyszarz stare dane po (min)",
                 ["HelpStaleRuleLead"] = "Dlaczego minimum jest zawsze o 1 minutę wyższe niż interwał odświeżania",
-                ["HelpStaleRuleBody"] = "Jeśli interwał odświeżania wynosi na przykład 5 minut, kolejny odczyt może dotrzeć dopiero po 5 minutach. Gdyby wyszarzenie następowało wcześniej, wartość szarzałaby przed kolejną zwykłą aktualizacją. Minimalny limit to dlatego zawsze Interwał odświeżania + 1 minuta (np. dla 1 min minimum to 2 min, dla 5 min minimum to 6 min).",
+                ["HelpStaleRuleBody"] = "Jeśli interwał odświeżania danych w sekcji poniżej wynosi na przykład 5 minut, kolejna wartość jest oczekiwana po 5 minutach. Gdyby wyszarzenie następowało wcześniej, odczyt niepotrzebnie szarzałby jeszcze przed kolejną zwykłą aktualizacją glikemii. Minimalny czas wyszarzenia to dlatego zawsze Interwał odświeżania + 1 minuta (np. dla interwału 1 min minimum to 2 min, dla 5 min minimum to 6 min itd.).",
                 ["HelpStaleEffectLead"] = "Co dzieje się po przekroczeniu limitu",
                 ["HelpStaleEffectBody"] = "Gdy tylko ostatni znany odczyt jest starszy niż ustawiony limit, wartość na pasku, w zasobniku i w głównym oknie staje się szara, a wizualne alarmy i miganie zostają wstrzymane do nadejścia świeżego pomiaru z sensora.",
                 ["HelpAlarmsTitle"] = "Alarmy i tryby odłożenia",
@@ -2034,13 +2122,13 @@ namespace LibreBar11.Services
                 ["HelpWidgetTitle"] = "Właściwości widżetu",
                 ["HelpWidgetDisplayLead"] = "Położenie i wygląd na pasku zadań",
                 ["HelpWidgetB1"] = "Wyświetlanie widżetu i ekran – określa, czy glikemia ma być pokazywana na pasku zadań, przy zegarze, czy w obu miejscach jednocześnie, oraz na którym monitorze.",
-                ["HelpWidgetB2"] = "Wyrównanie i przesunięcie – przypina widżet do lewej krawędzi paska lub tuż na lewo od obszaru powiadomień z precyzyjnym odstępem w pikselach.",
-                ["HelpWidgetB3"] = "Rozmiar i obramowanie – wybiera standardową lub kompaktową wysokość kapsułki oraz grubość jej ramki.",
+                ["HelpWidgetB2"] = "Wyrównanie i przesunięcie – przypina widżet do lewej krawędzi paska lub po prawej stronie, tuż na lewo od obszaru powiadomień, z możliwością przesunięcia widżetu o kilka pikseli według własnych preferencji.",
+                ["HelpWidgetB3"] = "Rozmiar i obramowanie – wybiera standardową lub kompaktową wysokość widżetu na pasku oraz grubość jego ramki.",
                 ["HelpWidgetContentLead"] = "Dane wyświetlane w widżecie",
                 ["HelpWidgetB4"] = "Pokaż jednostkę – dodaje obok wartości glikemii etykietę jednostki (mmol/l lub mg/dl).",
                 ["HelpWidgetB5"] = "Pokazuj deltę (zmianę glikemii) – wyświetla w widżecie na pasku zadań liczbową różnicę względem poprzedniego pomiaru (np. +0,2 lub −0,3).",
                 ["HelpWidgetB6"] = "Pokaż wiek odczytu i format – pokazuje za strzałką trendu czas od ostatniego pomiaru w minutach lub sekundach.",
-                ["HelpWidgetB7"] = "Wyszarzaj tekst przy starym odczycie – po przekroczeniu limitu braku nowych danych wyszarza widżet i tymczasowo wycisza alarmy.",
+                ["HelpWidgetB7"] = "Wyszarzaj tekst przy starym odczycie – po przekroczeniu limitu braku nowych danych widżet staje się szary, a ewentualne alarmy wizualne i miganie zostają wstrzymane do nadejścia świeżego odczytu z sensora.",
                 ["AgeCompactSec"] = "{0} s",
                 ["AgeLongSec"] = "{0} s temu",
                 ["AgeNoPrefixSec"] = "{0} s",
@@ -2063,6 +2151,7 @@ namespace LibreBar11.Services
                 ["ConfigCorruptedBody"] = "Nie udało się wczytać pliku ustawień. Kopię zapasową zapisano w:\\n{0}\\n\\nAplikacja użyje teraz ustawień domyślnych.",
                 ["UpdateRollbackError"] = "Nie udało się uruchomić nowej wersji. Przywrócono poprzednią wersję i aplikacja działa dalej.",
                 ["UpdateDigestMissingError"] = "Pobrana aktualizacja nie ma poprawnej sumy kontrolnej SHA-256 i została odrzucona ze względów bezpieczeństwa.",
+                ["UpdateSignatureInvalidError"] = "Aktualizacja nie została zweryfikowana — nieprawidłowy lub brakujący podpis. Pozostaje obecna wersja.",
                 ["ErrNoConn"] = "Na koncie LibreLinkUp nie udostępniono żadnego sensora.",
                 ["ErrWarmup"] = "Sensor nie wysyła jeszcze aktywnych odczytów.",
                 ["ErrMissingCreds"] = "Wpisz e-mail i hasło do konta LibreLinkUp.",
@@ -2172,6 +2261,14 @@ namespace LibreBar11.Services
                 ["HelpConnectionTitle"] = "Connected accounts & profiles",
                 ["HelpConnectionLead"] = "Multiple accounts, profiles & password security",
                 ["HelpConnectionBody"] = "FreeStyle Libre (LibreLinkUp): Enter the login credentials for a follower account (LibreLinkUp). One follower account can monitor multiple people at once.\\n\\nDexcom (G6, G7, ONE+): Enter your primary Dexcom account credentials (username, email, or phone) with Share enabled and at least one Follow subscriber invited.\\n\\nAll passwords are encrypted locally using Windows Data Protection (DPAPI) and sent only directly to the provider's official servers.",
+                ["HelpConnectionOptionsLead"] = "Display, order, and account management",
+                ["HelpConnectionB1"] = "Show widget on taskbar – toggles displaying that person's glucose directly on the Windows taskbar (at least one person must stay visible).",
+                ["HelpConnectionB2"] = "Show person's name in widget – shows a short name or custom nickname right next to the glucose reading on the taskbar, making it easier to tell multiple people apart.",
+                ["HelpConnectionB3"] = "Order of people (▲ / ▼) – arrows (shown when multiple people are connected) let you reorder entries both in the list and left-to-right on the taskbar.",
+                ["HelpConnectionB4"] = "Show name in top bar – displays the currently selected person's name in the header of the open app window.",
+                ["HelpConnectionB5"] = "Sign out – removes saved credentials from this computer while keeping your appearance, widget, and alarm settings, then takes you back to sign in.",
+                ["HelpConnectionB6"] = "Clear app data – completely deletes saved credentials, all settings, and reading history, and disables starting with Windows. The LibreBar11.exe file stays on disk (the dialog lets you open its folder to delete it manually).",
+                ["HelpConnectionB7"] = "Launch first-run wizard – button (visible when no account is connected) restarts the setup wizard to walk through language, theme, connection, and alarms step by step.",
                 ["DataFooterUpdatedWithAge"] = "Updated {0} | Reading age: {1}",
                 ["SettingsAccountsTitle"] = "Connected accounts",
                 ["SettingsProfilesTitle"] = "Monitored people",
@@ -2348,7 +2445,7 @@ namespace LibreBar11.Services
                 ["HelpBetaLead"] = "Beta / testing versions: ",
                 ["HelpBetaBody"] = "Enabling this option in General lets you test upcoming features before the final release. Beta builds may contain unfinished elements or minor bugs, though every release is still developed with maximum reliability in mind. Thank you in advance for reporting any issues and sharing feedback on GitHub or by e-mail.",
                 ["HelpUpdatesLead"] = "Update checks: ",
-                ["HelpUpdatesBody"] = "Once a day at 14:00 local time, the app checks GitHub for new releases. That way you don't have to worry about anything and won't miss a new version. You can also check for updates manually at any time using the button above.",
+                ["HelpUpdatesBody"] = "Once a day at 14:00 local time, the app checks GitHub for new releases. That way you don't have to worry about anything and won't miss a new version. You can also check for updates manually at any time on the \\"About\\" tab.",
                 ["HelpFeaturesTitle"] = "Smart features of LibreBar11",
                 ["HelpFeaturesBody"] = "• Continuous overview right on your Windows 11 taskbar – keep current glucose, trend direction, and color status always visible without opening a browser or phone.\\n• Glucose prediction – calculates an upcoming curve from your current trend and warns early before crossing a configured boundary.\\n• Fullscreen visual alarms – optional flashing alerts visible even while watching fullscreen videos or playing games.\\n• Smart alarm snooze – silence an alarm for a chosen number of minutes or automatically until glucose returns back between alarm thresholds.\\n• Stale-data protection – automatically grays out readings when server updates stop so you never rely on outdated data.\\n• Maximum privacy with zero tracking – credentials are encrypted locally in Windows and the app sends no analytics or telemetry.",
                 ["HelpGeneralUpdatesTitle"] = "General, Theme & Language",
@@ -2359,9 +2456,9 @@ namespace LibreBar11.Services
                 ["HelpGenSeasonal"] = "Seasonal themes: Adds subtle holiday details to the chart and alert banners on selected days of the year (such as Christmas or New Year's Eve). The taskbar widget and tray icon stay unchanged.",
                 ["HelpGenAppLead"] = "Language, sensor & behavior",
                 ["HelpGenLanguage"] = "App language: Choose one of 7 languages (Czech, Slovak, Polish, English, German, Spanish, Ukrainian) or automatic detection based on your Windows language (falling back to English).",
-                ["HelpGenSensorDuration"] = "Sensor lifespan: Sets the sensor duration (15 days for Libre 2+/3+ or 14 days for Libre 2/3) for the remaining-time counter in the Data tab footer.",
+                ["HelpGenSensorDuration"] = "Sensor lifespan: Sets the sensor duration (15 days for Libre 2+/3+, 14 days for Libre 2/3) for the remaining-time counter in the Data tab footer. For Dexcom sensors (10 days), Dexcom Share does not provide sensor age details, so the countdown is not shown for those accounts.",
                 ["HelpGenAutoStart"] = "Start automatically with Windows 11: Launches LibreBar11 automatically when you sign in so your glucose is immediately visible.",
-                ["HelpGenCloseOnlyX"] = "Close main window only with X: When enabled, clicking outside the window will not close it; it stays open until you click the × button.",
+                ["HelpGenCloseOnlyX"] = "Close main window only with X: When enabled, clicking outside the window will not close it; it stays open until you click the × button. The open app window then remains visible on the desktop without ever covering running apps or windows.",
                 ["HelpGenOledShift"] = "OLED burn-in protection (widget shift): Works independently of the selected theme. Every 4 minutes it slightly shifts the taskbar widget across a 3×3 grid (-2 / 0 / +2 px) to reduce OLED burn-in risk. Turning it off resets the position immediately.",
                 ["HelpGenUpdatesLead"] = "Updates & release notes",
                 ["HelpGenWhatsNew"] = "What's New after update: Displays a short summary of changes right on the Data tab after installing a new version.",
@@ -2527,7 +2624,7 @@ namespace LibreBar11.Services
                 ["HelpPollMaxBody"] = "Intervals longer than 5 minutes could noticeably delay alerts for rapid glucose changes and reduce the accuracy of ↑↑ / ↓↓ extended trend arrow detection.",
                 ["HelpStaleTitle"] = "Gray out stale data after (min)",
                 ["HelpStaleRuleLead"] = "Why the minimum is always 1 minute above the refresh interval",
-                ["HelpStaleRuleBody"] = "When the refresh interval is set to 5 minutes, for example, the next reading may not arrive for 5 minutes. If grayout triggered earlier, the value would needlessly turn gray before the next scheduled refresh. Therefore, the minimum is always Refresh interval + 1 minute (e.g., 2 min for 1-min polling, 6 min for 5-min polling).",
+                ["HelpStaleRuleBody"] = "If the data refresh interval in the section below is set to 5 minutes, for example, the next incoming reading is expected after 5 minutes. If grayout triggered earlier, the value would needlessly turn gray before the next regular glucose update. Therefore, the minimum grayout time is always Refresh interval + 1 minute (e.g., 2 min minimum for 1-min polling, 6 min minimum for 5-min polling, etc.).",
                 ["HelpStaleEffectLead"] = "What happens once the limit is reached",
                 ["HelpStaleEffectBody"] = "As soon as the latest known reading exceeds this threshold, the value grays out on the taskbar, in the tray icon, and in the dashboard, and visual alarms and blinking are paused until a fresh sensor reading arrives.",
                 ["HelpAlarmsTitle"] = "Alarms and snooze modes",
@@ -2555,13 +2652,13 @@ namespace LibreBar11.Services
                 ["HelpWidgetTitle"] = "Widget properties",
                 ["HelpWidgetDisplayLead"] = "Taskbar placement and appearance",
                 ["HelpWidgetB1"] = "Widget placement and display – chooses whether glucose appears on the taskbar, in the system tray, or both, and selects the target monitor.",
-                ["HelpWidgetB2"] = "Alignment and offset – anchors the widget to the left edge of the taskbar or immediately to the left of the system tray with pixel-level offset.",
-                ["HelpWidgetB3"] = "Widget size and border – selects standard or compact pill height and border thickness.",
+                ["HelpWidgetB2"] = "Alignment and offset – anchors the widget to the left edge of the taskbar or on the right just to the left of the system tray, letting you nudge it by a few pixels to your preference.",
+                ["HelpWidgetB3"] = "Widget size and border – selects standard or compact taskbar widget height and border thickness.",
                 ["HelpWidgetContentLead"] = "Values shown inside the widget",
                 ["HelpWidgetB4"] = "Show unit – adds the unit label (mmol/l or mg/dl) next to the glucose value.",
                 ["HelpWidgetB5"] = "Show delta (glucose change) – displays the numeric difference from the previous reading directly inside the taskbar widget (e.g. +0,2 or −0,3).",
                 ["HelpWidgetB6"] = "Show reading age and format – shows the time since the last reading after the trend arrow in minutes or seconds.",
-                ["HelpWidgetB7"] = "Gray out stale text – dims the widget into gray and temporarily suppresses alarms once readings exceed the stale age limit.",
+                ["HelpWidgetB7"] = "Gray out stale text – turns the widget gray once readings exceed the stale age limit, pausing visual alarms and blinking until a fresh sensor reading arrives.",
                 ["AgeCompactSec"] = "{0} s",
                 ["AgeLongSec"] = "{0} s ago",
                 ["AgeNoPrefixSec"] = "{0} s",
@@ -2584,6 +2681,7 @@ namespace LibreBar11.Services
                 ["ConfigCorruptedBody"] = "The settings file could not be read. A backup copy was saved to:\\n{0}\\n\\nThe app will now use default settings.",
                 ["UpdateRollbackError"] = "The new version failed to start properly. The previous version has been restored and is still running.",
                 ["UpdateDigestMissingError"] = "The downloaded update is missing a valid SHA-256 checksum and was rejected for safety.",
+                ["UpdateSignatureInvalidError"] = "The update could not be verified — invalid or missing signature. Keeping the current version.",
                 ["ErrNoConn"] = "No sensor is shared with this LibreLinkUp account.",
                 ["ErrWarmup"] = "Sensor has no active readings yet (sensor warm-up).",
                 ["ErrMissingCreds"] = "Enter your LibreLinkUp e-mail and password.",
@@ -2693,6 +2791,14 @@ namespace LibreBar11.Services
                 ["HelpConnectionTitle"] = "Verbundene Konten und Personen",
                 ["HelpConnectionLead"] = "Mehrere Konten, Personen & Passwortsicherheit",
                 ["HelpConnectionBody"] = "FreeStyle Libre (LibreLinkUp): Geben Sie die Zugangsdaten eines Follower-Kontos (LibreLinkUp) ein. Ein Konto kann mehrere überwachte Personen gleichzeitig anzeigen.\\n\\nDexcom (G6, G7, ONE+): Geben Sie die Daten Ihres Haupt-Dexcom-Kontos (Benutzername, E-Mail oder Telefon) mit aktiviertem Share und mindestens einem eingeladenen Follower ein.\\n\\nAlle Passwörter werden lokal in Windows (DPAPI) verschlüsselt und ausschließlich direkt an die offiziellen Server des jeweiligen Dienstes gesendet.",
+                ["HelpConnectionOptionsLead"] = "Anzeige, Reihenfolge und Kontoverwaltung",
+                ["HelpConnectionB1"] = "Widget in der Taskleiste anzeigen – aktiviert oder deaktiviert die Anzeige des Glukosewerts dieser Person direkt in der Windows-Taskleiste (mindestens eine Person muss sichtbar bleiben).",
+                ["HelpConnectionB2"] = "Name der Person im Widget anzeigen – zeigt einen kurzen Namen oder Spitznamen direkt neben dem Glukosewert in der Taskleiste an, ideal bei mehreren verbundenen Personen.",
+                ["HelpConnectionB3"] = "Reihenfolge der Personen (▲ / ▼) – Pfeile (sichtbar bei mehreren Personen) ändern die Reihenfolge sowohl in der Liste als auch von links nach rechts in der Taskleiste.",
+                ["HelpConnectionB4"] = "Name in der oberen Leiste anzeigen – zeigt den Namen der aktuell gewählten Person in der Kopfzeile des geöffneten App-Fensters an.",
+                ["HelpConnectionB5"] = "Abmelden – entfernt gespeicherte Zugangsdaten von diesem Computer, behält jedoch Design-, Widget- und Alarmeinstellungen bei und führt zurück zur Anmeldung.",
+                ["HelpConnectionB6"] = "App-Daten löschen – löscht gespeicherte Zugangsdaten, alle Einstellungen und den Verlauf vollständig und deaktiviert den Windows-Autostart. Die Datei LibreBar11.exe bleibt auf dem Datenträger (im Dialog können Sie deren Ordner zum manuellen Löschen öffnen).",
+                ["HelpConnectionB7"] = "Einrichtungsassistent starten – Schaltfläche (sichtbar, wenn kein Konto verbunden ist) startet den Assistenten erneut für die schrittweise Einrichtung von Sprache, Design, Verbindung und Alarmen.",
                 ["DataFooterUpdatedWithAge"] = "Aktualisiert {0} | Alter: {1}",
                 ["SettingsAccountsTitle"] = "Verbundene Konten",
                 ["SettingsProfilesTitle"] = "Überwachte Personen",
@@ -2869,7 +2975,7 @@ namespace LibreBar11.Services
                 ["HelpBetaLead"] = "Testversionen (Beta): ",
                 ["HelpBetaBody"] = "Durch Aktivieren dieser Option unter Allgemein testen Sie kommende Funktionen vor der finalen Veröffentlichung. Beta-Versionen können unfertige Elemente oder kleinere Fehler enthalten, werden aber stets mit dem Ziel größtmöglicher Funktionalität entwickelt. Vielen Dank im Voraus für Hinweise zu solchen Mängeln und Feedback auf GitHub oder per E-Mail.",
                 ["HelpUpdatesLead"] = "Update-Prüfung: ",
-                ["HelpUpdatesBody"] = "Die Anwendung prüft einmal täglich um 14:00 Uhr Ortszeit auf neue Releases auf GitHub. So müssen Sie sich um nichts kümmern und verpassen keine neue Version. Sie können jedoch jederzeit oben über die Schaltfläche manuell nach Updates suchen.",
+                ["HelpUpdatesBody"] = "Die Anwendung prüft einmal täglich um 14:00 Uhr Ortszeit auf neue Releases auf GitHub. So müssen Sie sich um nichts kümmern und verpassen keine neue Version. Sie können jedoch jederzeit auf der Registerkarte \\"Über\\" manuell nach Updates suchen.",
                 ["HelpFeaturesTitle"] = "Smarte Funktionen von LibreBar11",
                 ["HelpFeaturesBody"] = "• Ständiger Überblick direkt in der Windows-11-Taskleiste – aktuelle Glukose, Trendrichtung und Farbstatus stets im Blick, ohne Browser oder Telefon öffnen zu müssen.\\n• Glukosevorhersage – berechnet aus dem aktuellen Trend eine zukünftige Kurve und warnt rechtzeitig vor dem Überschreiten der gesetzten Grenze.\\n• Visuelle Alarme auch im Vollbildmodus – optionale blinkende Hinweise selbst beim Videoschauen oder Spielen im Vollbild.\\n• Intelligentes Schlummern von Alarmen – schaltet den Alarm für eine gewählte Minutenzahl stumm oder automatisch bis zur Rückkehr zwischen die Alarmschwellen.\\n• Schutz vor veralteten Daten – graut den Wert automatisch aus, wenn die Serverübertragung abreißt, damit Sie sich nie auf alte Daten verlassen.\\n• Maximale Privatsphäre ohne Tracking – Zugangsdaten werden direkt in Windows verschlüsselt und die App sendet weder Analysen noch Telemetrie.",
                 ["HelpGeneralUpdatesTitle"] = "Allgemein, Design & Sprache",
@@ -2880,9 +2986,9 @@ namespace LibreBar11.Services
                 ["HelpGenSeasonal"] = "Saisonale Designs: Zeigt an ausgewählten Tagen im Jahr dezente festliche Details in Diagramm und Bannern (z. B. Weihnachten oder Silvester). Taskleisten-Widget und Infobereich-Symbol bleiben unverändert.",
                 ["HelpGenAppLead"] = "Sprache, Sensor & Verhalten",
                 ["HelpGenLanguage"] = "App-Sprache: Wählen Sie eine von 7 Sprachen (Tschechisch, Slowakisch, Polnisch, Englisch, Deutsch, Spanisch, Ukrainisch) oder die automatische Erkennung anhand der Windows-Sprache (mit Englisch als Fallback).",
-                ["HelpGenSensorDuration"] = "Sensorlaufzeit: Legt die Laufzeit des Sensors fest (15 Tage für Libre 2+/3+ oder 14 Tage für Libre 2/3), damit die Restzeit in der Fußzeile des Tabs Daten stimmt.",
+                ["HelpGenSensorDuration"] = "Sensorlaufzeit: Legt die Laufzeit des Sensors fest (15 Tage für Libre 2+/3+, 14 Tage für Libre 2/3), damit die Restzeit in der Fußzeile des Tabs Daten stimmt. Für Dexcom-Sensoren (10 Tage) liefert Dexcom Share keine Angaben zum Sensoralter, daher wird dort kein Countdown angezeigt.",
                 ["HelpGenAutoStart"] = "Automatisch mit Windows 11 starten: Startet LibreBar11 direkt nach der Anmeldung, damit der Glukosewert sofort sichtbar ist.",
-                ["HelpGenCloseOnlyX"] = "Hauptfenster nur per X schließen: Wenn aktiviert, schließt sich das Fenster nicht beim Klick daneben, sondern erst über die Schaltfläche ×.",
+                ["HelpGenCloseOnlyX"] = "Hauptfenster nur per X schließen: Wenn aktiviert, schließt sich das Fenster nicht beim Klick daneben, sondern erst über die Schaltfläche ×. Das geöffnete App-Fenster bleibt so stets auf dem Desktop sichtbar, überdeckt aber niemals laufende Apps oder Fenster.",
                 ["HelpGenOledShift"] = "OLED-Einbrennschutz (Widget-Verschiebung): Funktioniert unabhängig vom gewählten Design. Verschiebt das Taskleisten-Widget alle 4 Minuten leicht in einem 3×3-Raster (-2 / 0 / +2 px), um das Risiko des Einbrennens auf OLED-Displays zu verringern. Beim Ausschalten springt es sofort zurück.",
                 ["HelpGenUpdatesLead"] = "Updates & Neuigkeiten",
                 ["HelpGenWhatsNew"] = "Neuigkeiten nach Update: Zeigt nach dem Installieren einer neuen Version eine kurze Übersicht der Änderungen direkt im Tab Daten an.",
@@ -3048,7 +3154,7 @@ namespace LibreBar11.Services
                 ["HelpPollMaxBody"] = "Intervalle über 5 Minuten könnten Warnungen bei schnellen Glukoseänderungen deutlich verzögern und die Genauigkeit der erweiterten Trendpfeile ↑↑ / ↓↓ beeinträchtigen.",
                 ["HelpStaleTitle"] = "Ausgrauen nach (Min.)",
                 ["HelpStaleRuleLead"] = "Warum das Minimum immer 1 Minute über dem Abrufintervall liegt",
-                ["HelpStaleRuleBody"] = "Ist das Abrufintervall beispielsweise auf 5 Minuten eingestellt, trifft der nächste Messwert erst nach 5 Minuten ein. Würde vorher ausgegraut, erschiene der Wert noch vor der regulären Aktualisierung unnötig grau. Das Minimum beträgt daher immer Abrufintervall + 1 Minute (z. B. mindestens 2 Min. bei 1 Min., mindestens 6 Min. bei 5 Min.).",
+                ["HelpStaleRuleBody"] = "Ist das Abrufintervall im Abschnitt unten beispielsweise auf 5 Minuten eingestellt, wird der nächste Messwert nach 5 Minuten erwartet. Würde vorher ausgegraut, erschiene der Wert noch vor der regulären Glukoseaktualisierung unnötig grau. Die Mindestdauer fürs Ausgrauen beträgt daher immer Abrufintervall + 1 Minute (z. B. mindestens 2 Min. bei 1 Min., mindestens 6 Min. bei 5 Min. usw.).",
                 ["HelpStaleEffectLead"] = "Was nach Überschreiten des Limits geschieht",
                 ["HelpStaleEffectBody"] = "Sobald der letzte bekannte Messwert älter als das eingestellte Limit ist, wird der Wert in Taskleiste, Infobereich und Übersicht grau dargestellt und visuelle Alarme sowie das Blinken werden bis zum Eintreffen eines neuen Sensorwerts pausiert.",
                 ["HelpAlarmsTitle"] = "Alarme und Schlummermodi",
@@ -3076,13 +3182,13 @@ namespace LibreBar11.Services
                 ["HelpWidgetTitle"] = "Widget-Eigenschaften",
                 ["HelpWidgetDisplayLead"] = "Position und Aussehen in der Taskleiste",
                 ["HelpWidgetB1"] = "Widget-Anzeige und Bildschirm – legt fest, ob der Wert in der Taskleiste, im Infobereich oder an beiden Orten erscheint, und auf welchem Monitor.",
-                ["HelpWidgetB2"] = "Ausrichtung und Abstand – verankert das Widget links in der Taskleiste oder direkt links neben dem Infobereich mit pixelgenauem Abstand.",
-                ["HelpWidgetB3"] = "Größe und Rahmen – wählt zwischen Standard- und Kompakt-Höhe sowie der Rahmenstärke.",
+                ["HelpWidgetB2"] = "Ausrichtung und Abstand – verankert das Widget links in der Taskleiste oder rechts direkt neben dem Infobereich mit der Möglichkeit, es nach Belieben um einige Pixel zu verschieben.",
+                ["HelpWidgetB3"] = "Größe und Rahmen – wählt zwischen Standard- und Kompakt-Höhe des Taskleisten-Widgets sowie der Rahmenstärke.",
                 ["HelpWidgetContentLead"] = "Angezeigte Angaben im Widget",
                 ["HelpWidgetB4"] = "Einheit anzeigen – fügt neben dem Glukosewert die Einheit (mmol/l oder mg/dl) hinzu.",
                 ["HelpWidgetB5"] = "Delta (Glukoseänderung) anzeigen – zeigt im Taskleisten-Widget den Zahlenunterschied zur vorherigen Messung an (z. B. +0,2 oder −0,3).",
                 ["HelpWidgetB6"] = "Alter des Werts und Format – zeigt hinter dem Trendpfeil die Zeit seit dem letzten Messwert in Minuten oder Sekunden an.",
-                ["HelpWidgetB7"] = "Bei veraltetem Wert ausgrauen – färbt das Widget nach dem eingestellten Zeitlimit grau und pausiert vorübergehend Alarme.",
+                ["HelpWidgetB7"] = "Bei veraltetem Wert ausgrauen – färbt das Widget nach dem eingestellten Zeitlimit grau und pausiert visuelle Alarme sowie Blinken, bis ein frischer Sensorwert eintrifft.",
                 ["AgeCompactSec"] = "{0} s",
                 ["AgeLongSec"] = "vor {0} s",
                 ["AgeNoPrefixSec"] = "{0} s",
@@ -3105,6 +3211,7 @@ namespace LibreBar11.Services
                 ["ConfigCorruptedBody"] = "Die Einstellungsdatei konnte nicht gelesen werden. Eine Sicherungskopie wurde gespeichert unter:\\n{0}\\n\\nDie App verwendet nun Standardeinstellungen.",
                 ["UpdateRollbackError"] = "Die neue Version konnte nicht fehlerfrei gestartet werden. Die vorherige Version wurde wiederhergestellt und läuft weiter.",
                 ["UpdateDigestMissingError"] = "Das heruntergeladene Update besitzt keine gültige SHA-256-Prüfsumme und wurde aus Sicherheitsgründen abgelehnt.",
+                ["UpdateSignatureInvalidError"] = "Das Update konnte nicht überprüft werden — ungültige oder fehlende Signatur. Die aktuelle Version bleibt erhalten.",
                 ["ErrNoConn"] = "Kein Sensor für dieses LibreLinkUp-Konto freigegeben.",
                 ["ErrWarmup"] = "Sensor sendet noch keine aktiven Messwerte.",
                 ["ErrMissingCreds"] = "Bitte E-Mail und Passwort für Ihr LibreLinkUp-Konto eingeben.",
@@ -3214,6 +3321,14 @@ namespace LibreBar11.Services
                 ["HelpConnectionTitle"] = "Cuentas conectadas y personas",
                 ["HelpConnectionLead"] = "Varias cuentas, personas y seguridad",
                 ["HelpConnectionBody"] = "FreeStyle Libre (LibreLinkUp): Introduce los datos de una cuenta de seguidor (LibreLinkUp). Una sola cuenta puede mostrar varias personas a la vez.\\n\\nDexcom (G6, G7, ONE+): Introduce los datos de tu cuenta principal de Dexcom (usuario, correo o teléfono) con Share activado y al menos un seguidor invitado en Follow.\\n\\nTodas las contraseñas se cifran localmente en Windows (DPAPI) y solo se envían directamente a los servidores oficiales de cada servicio.",
+                ["HelpConnectionOptionsLead"] = "Visualización, orden y gestión de la cuenta",
+                ["HelpConnectionB1"] = "Mostrar widget en la barra de tareas – activa o desactiva la glucosa de esa persona directamente en la barra de tareas de Windows (al menos una persona debe permanecer visible).",
+                ["HelpConnectionB2"] = "Mostrar nombre de la persona en el widget – añade el nombre corto o apodo personalizado junto al valor en la barra de tareas, útil cuando hay varias personas conectadas.",
+                ["HelpConnectionB3"] = "Orden de personas (▲ / ▼) – las flechas (visibles con varias personas conectadas) permiten cambiar el orden en la lista y de izquierda a derecha en la barra de tareas.",
+                ["HelpConnectionB4"] = "Mostrar nombre en la barra superior – muestra el nombre de la persona seleccionada en la cabecera de la ventana abierta.",
+                ["HelpConnectionB5"] = "Cerrar sesión – elimina las credenciales guardadas en este equipo manteniendo los ajustes de tema, widget y alarmas, y te devuelve al inicio de sesión.",
+                ["HelpConnectionB6"] = "Borrar datos de la aplicación – elimina por completo credenciales, ajustes e historial de mediciones y desactiva el inicio con Windows. El archivo LibreBar11.exe permanece en el disco (el diálogo permite abrir su carpeta para borrarlo manualmente).",
+                ["HelpConnectionB7"] = "Iniciar asistente de configuración – botón (visible cuando no hay ninguna cuenta conectada) que vuelve a abrir el asistente para configurar paso a paso idioma, tema, conexión y alarmas.",
                 ["DataFooterUpdatedWithAge"] = "Actualizado {0} | Antigüedad: {1}",
                 ["SettingsAccountsTitle"] = "Cuentas conectadas",
                 ["SettingsProfilesTitle"] = "Personas monitorizadas",
@@ -3390,7 +3505,7 @@ namespace LibreBar11.Services
                 ["HelpBetaLead"] = "Versiones de prueba (beta): ",
                 ["HelpBetaBody"] = "Al marcar esta opción en General participarás en las pruebas de las próximas funciones antes del lanzamiento final. Las versiones beta pueden contener elementos sin terminar o pequeños fallos, pero siempre se desarrollan con el objetivo de lograr la máxima funcionalidad posible. Muchas gracias de antemano por informar de cualquier fallo y enviar tus comentarios en GitHub o por correo electrónico.",
                 ["HelpUpdatesLead"] = "Comprobación de actualizaciones: ",
-                ["HelpUpdatesBody"] = "La aplicación comprueba una vez al día a las 14:00 (hora local) si hay nuevas versiones en GitHub. Así no tienes que preocuparte por nada y no te perderás ninguna actualización. No obstante, en cualquier momento puedes comprobar manualmente si hay actualizaciones con el botón superior.",
+                ["HelpUpdatesBody"] = "La aplicación comprueba una vez al día a las 14:00 (hora local) si hay nuevas versiones en GitHub. Así no tienes que preocuparte por nada y no te perderás ninguna actualización. No obstante, en cualquier momento puedes comprobar manualmente si hay actualizaciones en la pestaña \\"Acerca de\\".",
                 ["HelpFeaturesTitle"] = "Funciones inteligentes de LibreBar11",
                 ["HelpFeaturesBody"] = "• Vista continua directamente en la barra de tareas de Windows 11: ten siempre a la vista la glucosa actual, la dirección de la tendencia y el estado por color sin abrir el navegador ni el teléfono.\\n• Predicción de glucosa: calcula la curva futura a partir de la tendencia actual y avisa con antelación antes de cruzar el límite configurado.\\n• Alarmas visuales también a pantalla completa: opción de mostrar el aviso parpadeante incluso viendo vídeos o jugando a pantalla completa.\\n• Aplazamiento inteligente de alarmas: silencia la alarma durante unos minutos o automáticamente hasta que la glucosa vuelva entre los umbrales.\\n• Protección frente a datos antiguos: atenúa automáticamente el valor en gris cuando se interrumpe la transmisión del servidor para no fiarse de lecturas antiguas.\\n• Máxima privacidad sin rastreo: las credenciales se cifran localmente en Windows y la aplicación no envía analíticas ni telemetría.",
                 ["HelpGeneralUpdatesTitle"] = "General, tema e idioma",
@@ -3401,9 +3516,9 @@ namespace LibreBar11.Services
                 ["HelpGenSeasonal"] = "Temas estacionales: Añade sutiles detalles festivos en la gráfica y los banners durante días seleccionados del año (por ejemplo, Navidad o Nochevieja). El widget de la barra y el icono junto al reloj no cambian.",
                 ["HelpGenAppLead"] = "Idioma, sensor y comportamiento",
                 ["HelpGenLanguage"] = "Idioma de la aplicación: Elige uno de los 7 idiomas (Checo, Eslovaco, Polaco, Inglés, Alemán, Español, Ucraniano) o la detección automática según el idioma de Windows (con inglés como respaldo).",
-                ["HelpGenSensorDuration"] = "Duración del sensor: Define la vida útil del sensor (15 días para Libre 2+/3+ o 14 días para Libre 2/3) para calcular el tiempo restante en el pie de la pestaña Datos.",
+                ["HelpGenSensorDuration"] = "Duración del sensor: Define la vida útil del sensor (15 días para Libre 2+/3+, 14 días para Libre 2/3) para calcular el tiempo restante en el pie de la pestaña Datos. Para los sensores Dexcom (10 días), Dexcom Share no proporciona datos de edad del sensor, por lo que no se muestra la cuenta atrás.",
                 ["HelpGenAutoStart"] = "Iniciar automáticamente con Windows 11: Abre LibreBar11 automáticamente al iniciar sesión para tener tu glucosa a la vista desde el primer momento.",
-                ["HelpGenCloseOnlyX"] = "Cerrar la ventana principal solo con X: Si está activo, la ventana no se cierra al hacer clic fuera de ella, sino únicamente al pulsar el botón ×.",
+                ["HelpGenCloseOnlyX"] = "Cerrar la ventana principal solo con X: Si está activo, la ventana no se cierra al hacer clic fuera de ella, sino únicamente al pulsar el botón ×. Así, la ventana abierta permanece siempre visible en el escritorio sin tapar nunca otras aplicaciones o ventanas abiertas.",
                 ["HelpGenOledShift"] = "Protección OLED (desplazamiento del widget): Funciona independientemente del tema elegido. Cada 4 minutos desplaza ligeramente el widget de la barra en una cuadrícula 3×3 (-2 / 0 / +2 px) para reducir el riesgo de quemado en pantallas OLED. Al desactivarlo vuelve al instante a su posición.",
                 ["HelpGenUpdatesLead"] = "Actualizaciones y novedades",
                 ["HelpGenWhatsNew"] = "Resumen de novedades tras actualizar: Tras instalar una nueva versión muestra un breve resumen de los cambios directamente en la pestaña Datos.",
@@ -3569,7 +3684,7 @@ namespace LibreBar11.Services
                 ["HelpPollMaxBody"] = "Esperar más de 5 minutos podría retrasar notablemente los avisos ante un cambio rápido de glucosa y reducir la precisión de las flechas ampliadas ↑↑ / ↓↓.",
                 ["HelpStaleTitle"] = "Atenuar datos antiguos tras (min)",
                 ["HelpStaleRuleLead"] = "Por qué el mínimo es siempre 1 minuto superior al intervalo",
-                ["HelpStaleRuleBody"] = "Si el intervalo de actualización está en 5 minutos, por ejemplo, la siguiente lectura puede tardar 5 minutos en llegar. Si se atenuara antes, el valor se volvería gris antes de la actualización prevista. Por ello, el mínimo es siempre Intervalo de actualización + 1 minuto (p. ej., mínimo 2 min para 1 min, mínimo 6 min para 5 min).",
+                ["HelpStaleRuleBody"] = "Si el intervalo de actualización en la sección inferior está en 5 minutos, por ejemplo, la siguiente lectura se espera a los 5 minutos. Si se atenuara antes, el valor se volvería gris innecesariamente antes de la próxima actualización normal de glucosa. Por ello, el tiempo mínimo de atenuación es siempre Intervalo de actualización + 1 minuto (p. ej., mínimo 2 min para 1 min, mínimo 6 min para 5 min, etc.).",
                 ["HelpStaleEffectLead"] = "Qué ocurre al superar el límite",
                 ["HelpStaleEffectBody"] = "En cuanto la última lectura conocida supera este límite, el valor se atenúa en gris en la barra, la bandeja y el panel principal, y las alarmas visuales y el parpadeo se pausan hasta recibir un dato nuevo del sensor.",
                 ["HelpAlarmsTitle"] = "Alarmas y modos de aplazamiento",
@@ -3597,13 +3712,13 @@ namespace LibreBar11.Services
                 ["HelpWidgetTitle"] = "Propiedades del widget",
                 ["HelpWidgetDisplayLead"] = "Ubicación y aspecto en la barra de tareas",
                 ["HelpWidgetB1"] = "Ubicación del widget y pantalla – define si la glucosa se muestra en la barra de tareas, junto al reloj o en ambos sitios, y en qué monitor.",
-                ["HelpWidgetB2"] = "Alineación y margen – fija el widget al borde izquierdo de la barra o justo a la izquierda del área de notificación con ajuste fino en píxeles.",
-                ["HelpWidgetB3"] = "Tamaño y bordes – elige altura estándar o compacta y el grosor del borde.",
+                ["HelpWidgetB2"] = "Alineación y margen – fija el widget al borde izquierdo de la barra o a la derecha justo antes del área de notificación, con la opción de desplazarlo unos píxeles según tus preferencias.",
+                ["HelpWidgetB3"] = "Tamaño y bordes – elige altura estándar o compacta del widget en la barra y el grosor del borde.",
                 ["HelpWidgetContentLead"] = "Datos mostrados en el widget",
                 ["HelpWidgetB4"] = "Mostrar unidad – añade la etiqueta de unidad (mmol/l o mg/dl) junto al valor de glucosa.",
                 ["HelpWidgetB5"] = "Mostrar delta (cambio de glucosa) – muestra en el widget de la barra de tareas la diferencia numérica respecto a la lectura anterior (p. ej., +0,2 o −0,3).",
                 ["HelpWidgetB6"] = "Mostrar antigüedad del valor y formato – indica tras la flecha de tendencia el tiempo desde la última lectura en minutos o segundos.",
-                ["HelpWidgetB7"] = "Atenuar texto cuando el valor sea antiguo – vuelve gris el widget tras el límite configurado y silencia temporalmente las alarmas.",
+                ["HelpWidgetB7"] = "Atenuar texto cuando el valor sea antiguo – vuelve gris el widget tras el límite configurado y pausa las alarmas visuales y el parpadeo hasta recibir una lectura reciente del sensor.",
                 ["AgeCompactSec"] = "{0} s",
                 ["AgeLongSec"] = "hace {0} s",
                 ["AgeNoPrefixSec"] = "{0} s",
@@ -3626,6 +3741,7 @@ namespace LibreBar11.Services
                 ["ConfigCorruptedBody"] = "No se pudo leer el archivo de ajustes. Se guardó una copia en:\\n{0}\\n\\nLa aplicación usará ahora los ajustes predeterminados.",
                 ["UpdateRollbackError"] = "La nueva versión no pudo iniciarse correctamente. Se restauró la versión anterior y sigue ejecutándose.",
                 ["UpdateDigestMissingError"] = "La actualización descargada no tiene una suma SHA-256 válida y fue rechazada por seguridad.",
+                ["UpdateSignatureInvalidError"] = "No se pudo verificar la actualización — firma no válida o ausente. Se mantiene la versión actual.",
                 ["ErrNoConn"] = "No hay ningún sensor compartido en esta cuenta de LibreLinkUp.",
                 ["ErrWarmup"] = "El sensor aún no envía lecturas activas.",
                 ["ErrMissingCreds"] = "Introduce el correo y la contraseña de tu cuenta LibreLinkUp.",
@@ -3735,6 +3851,14 @@ namespace LibreBar11.Services
                 ["HelpConnectionTitle"] = "Підключені облікові записи та особи",
                 ["HelpConnectionLead"] = "Кілька облікових записів, осіб і захист пароля",
                 ["HelpConnectionBody"] = "FreeStyle Libre (LibreLinkUp): введіть облікові дані акаунта спостерігача (LibreLinkUp). Один такий обліковий запис може відображати кілька осіб одночасно.\\n\\nDexcom (G6, G7, ONE+): введіть дані основного облікового запису Dexcom (логін, електронна пошта або телефон) з увімкненою функцією Share і щонайменше одним запрошеним спостерігачем у Follow.\\n\\nУсі паролі безпечно шифруються локально безпосередньо у Windows (DPAPI) та надсилаються лише на офіційні сервери відповідної служби.",
+                ["HelpConnectionOptionsLead"] = "Відображення, порядок і керування обліковим записом",
+                ["HelpConnectionB1"] = "Показувати віджет на панелі завдань — вмикає або вимикає показ глікемії цієї людини безпосередньо на панелі завдань Windows (щонайменше одна особа має залишатися видимою).",
+                ["HelpConnectionB2"] = "Показувати ім’я людини у віджеті — додає коротке ім’я чи власну назву поруч із показником на панелі завдань, що зручно за кількох підключених осіб.",
+                ["HelpConnectionB3"] = "Порядок осіб (▲ / ▼) — стрілки (видні за кількох осіб) дають змогу змінювати порядок у списку та зліва направо на панелі завдань.",
+                ["HelpConnectionB4"] = "Показувати ім’я у верхній панелі — додає ім’я поточної особи до заголовка відкритого вікна застосунку.",
+                ["HelpConnectionB5"] = "Вийти — видаляє збережені облікові дані з цього комп’ютера, але зберігає налаштування теми, віджета й сповіщень, після чого повертає до входу.",
+                ["HelpConnectionB6"] = "Очистити дані застосунку — повністю видаляє облікові дані, усі налаштування та історію вимірювань і вимикає автозапуск Windows. Файл LibreBar11.exe залишається на диску (у вікні можна відкрити теку для ручного видалення).",
+                ["HelpConnectionB7"] = "Запустити майстер першого запуску — кнопка (видима, коли жоден обліковий запис не підключено) знову відкриває майстер покрокового налаштування мови, теми, підключення та сповіщень.",
                 ["DataFooterUpdatedWithAge"] = "Оновлено {0} | Давність показника: {1}",
                 ["SettingsAccountsTitle"] = "Підключені облікові записи",
                 ["SettingsProfilesTitle"] = "Особи під наглядом",
@@ -3911,7 +4035,7 @@ namespace LibreBar11.Services
                 ["HelpBetaLead"] = "Тестові (бета) версії: ",
                 ["HelpBetaBody"] = "Позначивши цей пункт у розділі Загальні, ви отримуватимете нові функції раніше за офіційний випуск. Бета-версії можуть містити незначні помилки, але розробляються з акцентом на стабільність. Дякуємо за відгуки та повідомлення про помилки на GitHub або електронною поштою.",
                 ["HelpUpdatesLead"] = "Перевірка оновлень: ",
-                ["HelpUpdatesBody"] = "Раз на день о 14:00 за місцевим часом застосунок перевіряє нові випуски на GitHub, щоб ви не пропустили важливих оновлень. Ви також можете запустити перевірку вручну кнопкою вгорі.",
+                ["HelpUpdatesBody"] = "Раз на день о 14:00 за місцевим часом застосунок перевіряє нові випуски на GitHub, щоб ви не пропустили важливих оновлень. Ви також можете будь-коли перевірити наявність оновлень вручну на вкладці \\"Про застосунок\\".",
                 ["HelpFeaturesTitle"] = "Розумні можливості LibreBar11",
                 ["HelpFeaturesBody"] = "• Постійний огляд на панелі завдань Windows 11 — поточна глікемія, стрілка тренду та колірний статус завжди перед очима без відкриття браузера чи телефона.\\n• Прогноз зміни глікемії — побудова кривої прогнозу за поточним трендом і завчасне попередження до перетину порога.\\n• Візуальні сповіщення поверх повного екрана — показ віджета зі сповіщенням навіть під час перегляду відео чи ігор.\\n• Розумне відкладення сповіщень — на задану кількість хвилин або автоматично до повернення показника між пороги.\\n• Захист від застарілих даних — автоматичне посіріння показника у разі збою передачі, щоб не орієнтуватися на старе значення.\\n• Максимальна приватність без стеження — облікові дані шифруються локально у Windows, жодної аналітики чи телеметрії.",
                 ["HelpGeneralUpdatesTitle"] = "Загальні, тема та мова",
@@ -3922,9 +4046,9 @@ namespace LibreBar11.Services
                 ["HelpGenSeasonal"] = "Сезонні теми застосунку: у святкові дні додає делікатні декоративні елементи на графік і банери (напр. Різдво або Новий рік). Віджет і значок біля годинника залишаються без змін.",
                 ["HelpGenAppLead"] = "Мова, сенсор і поведінка",
                 ["HelpGenLanguage"] = "Мова застосунку: оберіть одну із 7 мов (Чеська, Словацька, Польська, Англійська, Німецька, Іспанська, Українська) або автоматичне визначення за мовою Windows (з англійською як резервною).",
-                ["HelpGenSensorDuration"] = "Термін роботи сенсора: задає тривалість роботи сенсора (15 днів для Libre 2+/3+ або 14 днів для Libre 2/3) для точного відліку часу внизу вкладки Дані.",
+                ["HelpGenSensorDuration"] = "Термін роботи сенсора: задає тривалість роботи сенсора (15 днів для Libre 2+/3+, 14 днів для Libre 2/3) для точного відліку часу внизу вкладки Дані. Для сенсорів Dexcom (10 днів) сервіс Dexcom Share не передає вік сенсора, тому відлік для них не відображається.",
                 ["HelpGenAutoStart"] = "Запускати автоматично разом із Windows 11: автоматично відкриває LibreBar11 після входу в систему, щоб глікемія одразу була перед очима.",
-                ["HelpGenCloseOnlyX"] = "Закривати головне вікно лише хрестиком: якщо ввімкнено, вікно не закривається після кліку поза його межами, а залишається відкритим, доки ви не натиснете ×.",
+                ["HelpGenCloseOnlyX"] = "Закривати головне вікно лише хрестиком: якщо ввімкнено, вікно не закривається після кліку поза його межами, а залишається відкритим, доки ви не натиснете ×. Відкрите вікно застосунку залишатиметься видимим на робочому столі, але ніколи не перекриватиме запущені застосунки чи вікна.",
                 ["HelpGenOledShift"] = "Захист OLED-дисплея (зсув віджета): працює незалежно від теми. Кожні 4 хвилини непомітно зсуває віджет на панелі в сітці 3×3 (-2 / 0 / +2 px), щоб зменшити ризик вигоряння OLED-матриці.",
                 ["HelpGenUpdatesLead"] = "Оновлення та новинки",
                 ["HelpGenWhatsNew"] = "Огляд змін після оновлення: після встановлення нової версії показує короткий список змін безпосередньо на вкладці Дані.",
@@ -4090,7 +4214,7 @@ namespace LibreBar11.Services
                 ["HelpPollMaxBody"] = "Затримка понад 5 хвилин може суттєво відкласти сповіщення про різку зміну глікемії та знизити точність розширених стрілок ↑↑ / ↓↓.",
                 ["HelpStaleTitle"] = "Робити дані сірими через (хв)",
                 ["HelpStaleRuleLead"] = "Чому мінімум завжди на 1 хвилину більший за інтервал оновлення",
-                ["HelpStaleRuleBody"] = "Якщо інтервал оновлення становить 5 хвилин, наступне вимірювання може надійти лише через 5 хвилин. Тому мінімальна межа завжди дорівнює Інтервал оновлення + 1 хвилина (напр. для 1 хв — мінімум 2 хв, для 5 хв — мінімум 6 хв).",
+                ["HelpStaleRuleBody"] = "Якщо інтервал оновлення даних у розділі нижче встановлено, наприклад, на 5 хвилин, наступне значення очікується через 5 хвилин. Якби посіріння настало раніше, показник без потреби ставав би сірим до наступного звичайного оновлення глікемії. Тому мінімальний час посіріння завжди становить Інтервал оновлення + 1 хвилина (напр. для 1 хв — мінімум 2 хв, для 5 хв — мінімум 6 хв тощо).",
                 ["HelpStaleEffectLead"] = "Що відбувається після перевищення ліміту",
                 ["HelpStaleEffectBody"] = "Щойно останнє вимірювання стає старшим за задану межу, значення на панелі, біля годинника та в головному вікні стає сірим, а сповіщення та блимання призупиняються до отримання свіжих даних.",
                 ["HelpAlarmsTitle"] = "Сповіщення та способи відкладення",
@@ -4118,13 +4242,13 @@ namespace LibreBar11.Services
                 ["HelpWidgetTitle"] = "Властивості віджета",
                 ["HelpWidgetDisplayLead"] = "Розташування та вигляд на панелі завдань",
                 ["HelpWidgetB1"] = "Відображення віджета і монітор — визначає, де показується глікемія (на панелі, біля годинника або всюди) та на якому моніторі.",
-                ["HelpWidgetB2"] = "Вирівнювання і відступ — закріплює віджет ліворуч або поруч з областю сповіщень із точним зміщенням у пікселях.",
-                ["HelpWidgetB3"] = "Розмір і рамка — задає стандартну або компактну висоту віджета та товщину його рамки.",
+                ["HelpWidgetB2"] = "Вирівнювання і відступ — закріплює віджет біля лівого краю панелі або праворуч одразу ліворуч від області сповіщень із можливістю змістити його на кілька пікселів на власний смак.",
+                ["HelpWidgetB3"] = "Розмір і рамка — задає стандартну або компактну висоту віджета на панелі завдань та товщину його рамки.",
                 ["HelpWidgetContentLead"] = "Вміст віджета",
                 ["HelpWidgetB4"] = "Показувати одиницю виміру — додає позначення mmol/l або mg/dl поруч із показником.",
                 ["HelpWidgetB5"] = "Показувати дельту (зміну глікемії) — додає числову різницю з попереднім вимірюванням (напр. +0.2 або −0.3).",
                 ["HelpWidgetB6"] = "Показувати давність показника і формат — виводить час від останнього вимірювання у хвилинах або секундах.",
-                ["HelpWidgetB7"] = "Робити текст сірим для застарілих даних — робить віджет сірим і призупиняє сповіщення після перевищення ліміту.",
+                ["HelpWidgetB7"] = "Робити текст сірим для застарілих даних — у разі відсутності нових даних після заданого ліміту віджет стає сірим, а візуальні сповіщення й блимання призупиняються до надходження свіжого показника із сенсора.",
                 ["AgeCompactSec"] = "{0} с",
                 ["AgeLongSec"] = "{0} с тому",
                 ["AgeNoPrefixSec"] = "{0} с",
@@ -4147,6 +4271,7 @@ namespace LibreBar11.Services
                 ["ConfigCorruptedBody"] = "Не вдалося прочитати файл налаштувань. Його копію збережено до:\\n{0}\\n\\nЗараз застосунок використає типові значення.",
                 ["UpdateRollbackError"] = "Нову версію не вдалося запустити без помилок. Попередню версію відновлено, вона продовжує працювати.",
                 ["UpdateDigestMissingError"] = "Завантажене оновлення не має дійсної контрольної суми SHA-256 і було відхилено з міркувань безпеки.",
+                ["UpdateSignatureInvalidError"] = "Оновлення не вдалося перевірити — недійсний або відсутній підпис. Залишається поточна версія.",
                 ["ErrNoConn"] = "До облікового запису LibreLinkUp не підключено жодного сенсора.",
                 ["ErrWarmup"] = "Сенсор ще не надсилає активні дані (триває розігрів сенсора).",
                 ["ErrMissingCreds"] = "Введіть електронну пошту та пароль LibreLinkUp.",

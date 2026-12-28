@@ -5127,16 +5127,34 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                             </div>
 
                             {settingsHelpTopic === 'connection' ? (
-                              <div
-                                className={`rounded-lg border p-3 space-y-1 ${
-                                  isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
-                                }`}
-                              >
-                                <div className={`${fs.control} font-semibold`}>{s.helpConnectionLead}</div>
-                                <div className={`${fs.body} leading-relaxed whitespace-pre-line ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
-                                  {s.helpConnectionBody}
+                              <>
+                                <div
+                                  className={`rounded-lg border p-3 space-y-1 ${
+                                    isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                  }`}
+                                >
+                                  <div className={`${fs.control} font-semibold`}>{s.helpConnectionLead}</div>
+                                  <div className={`${fs.body} leading-relaxed whitespace-pre-line ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                    {s.helpConnectionBody}
+                                  </div>
                                 </div>
-                              </div>
+                                <div
+                                  className={`rounded-lg border p-3 space-y-1.5 ${
+                                    isDarkTaskbar ? 'bg-[#1E232D] border-white/10' : 'bg-white border-slate-200'
+                                  }`}
+                                >
+                                  <div className={`${fs.control} font-semibold`}>{s.helpConnectionOptionsLead}</div>
+                                  <ul className={`${fs.body} list-disc pl-4 space-y-1 leading-relaxed ${isDarkTaskbar ? 'text-slate-300' : 'text-slate-600'}`}>
+                                    <li>{s.helpConnectionB1}</li>
+                                    <li>{s.helpConnectionB2}</li>
+                                    <li>{s.helpConnectionB3}</li>
+                                    <li>{s.helpConnectionB4}</li>
+                                    <li>{s.helpConnectionB5}</li>
+                                    <li>{s.helpConnectionB6}</li>
+                                    <li>{s.helpConnectionB7}</li>
+                                  </ul>
+                                </div>
+                              </>
                             ) : settingsHelpTopic === 'predictiveAlarms' ? (
                               <>
                                 <div

@@ -88,7 +88,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
     <Company>LibreBar11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre (LibreLinkUp) and Dexcom (Share)</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.4.4</Version>
+    <Version>1.4.5-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
@@ -100,7 +100,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig): Generated
 
   const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="1.4.4.0" name="LibreBar11.app"/>
+  <assemblyIdentity version="1.4.5.0" name="LibreBar11.app"/>
 </assembly>
 `;
 
@@ -2447,10 +2447,12 @@ namespace LibreBar11.Services
 
   const updateCheckerCs = `using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -2479,6 +2481,7 @@ namespace LibreBar11.Services
         public string? ExeAssetUrl { get; init; }
         public long ExeAssetSize { get; init; }
         public string? ExeAssetDigest { get; init; }
+        public string? ExeSignatureUrl { get; init; }
         public List<string> ChangeNotes { get; init; } = new();
         public string? ErrorDetail { get; init; }
     }
@@ -2487,6 +2490,8 @@ namespace LibreBar11.Services
     {
         public const string RepoOwner = "frydrychjiri";
         public const string RepoName = "LibreBar11";
+        public const string UpdateSigningPublicKeyBase64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEyV7ypKe1V6hilvQWjtumY6B/eDmpA7eLuAZFe8IObE1yZ+43pHxTccYHSesrVdkFMPXlZn6uwoE6b4cD9byljQ==";
+        private const int MaxSignatureFileBytes = 1024;
         private const string ReleasesApiUrl = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases?per_page=50";
 
         private readonly record struct ParsedSemVer(int Major, int Minor, int Patch, int Revision, string[] PrereleaseParts);
@@ -2501,7 +2506,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.4");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.5-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -2509,7 +2514,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateDownloadHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.4");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.5-beta");
             return client;
         }
 
@@ -2724,6 +2729,7 @@ namespace LibreBar11.Services
                 string? bestExeUrl = null;
                 long bestExeSize = 0;
                 string? bestExeDigest = null;
+                string? bestExeSigUrl = null;
                 string? bestBody = null;
 
                 ParsedSemVer? bestAnyVer = null;
@@ -2762,24 +2768,37 @@ namespace LibreBar11.Services
                         bestExeUrl = null;
                         bestExeSize = 0;
                         bestExeDigest = null;
+                        bestExeSigUrl = null;
 
                         if (rel.TryGetProperty("assets", out var assetsEl) && assetsEl.ValueKind == JsonValueKind.Array)
                         {
+                            bool foundExactExe = false;
                             foreach (var asset in assetsEl.EnumerateArray())
                             {
                                 string? name = asset.TryGetProperty("name", out var nameEl) ? nameEl.GetString() : null;
                                 string? dl = asset.TryGetProperty("browser_download_url", out var dlEl) ? dlEl.GetString() : null;
-                                if (!string.IsNullOrWhiteSpace(name) &&
-                                    name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
-                                    IsAllowedGitHubUrl(dl))
+                                if (string.IsNullOrWhiteSpace(name) || !IsAllowedGitHubUrl(dl))
+                                    continue;
+
+                                if (string.Equals(name, "LibreBar11.exe.sig", StringComparison.OrdinalIgnoreCase))
                                 {
-                                    bestExeUrl = dl;
-                                    bestExeSize = asset.TryGetProperty("size", out var sizeEl) && sizeEl.TryGetInt64(out long sz) && sz > 0 ? sz : 0;
-                                    bestExeDigest = asset.TryGetProperty("digest", out var digestEl) && digestEl.ValueKind == JsonValueKind.String
-                                        ? digestEl.GetString()
-                                        : null;
-                                    if (string.Equals(name, "LibreBar11.exe", StringComparison.OrdinalIgnoreCase))
-                                        break;
+                                    bestExeSigUrl = dl;
+                                    continue;
+                                }
+
+                                if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    bool isExact = string.Equals(name, "LibreBar11.exe", StringComparison.OrdinalIgnoreCase);
+                                    if (!foundExactExe || isExact)
+                                    {
+                                        bestExeUrl = dl;
+                                        bestExeSize = asset.TryGetProperty("size", out var sizeEl) && sizeEl.TryGetInt64(out long sz) && sz > 0 ? sz : 0;
+                                        bestExeDigest = asset.TryGetProperty("digest", out var digestEl) && digestEl.ValueKind == JsonValueKind.String
+                                            ? digestEl.GetString()
+                                            : null;
+                                        if (isExact)
+                                            foundExactExe = true;
+                                    }
                                 }
                             }
                         }
@@ -2828,6 +2847,7 @@ namespace LibreBar11.Services
                         ExeAssetUrl = safeExeUrl,
                         ExeAssetSize = safeExeUrl != null ? bestExeSize : 0,
                         ExeAssetDigest = safeExeUrl != null ? bestExeDigest : null,
+                        ExeSignatureUrl = (safeExeUrl != null && IsAllowedGitHubUrl(bestExeSigUrl)) ? bestExeSigUrl : null,
                         ChangeNotes = ExtractReleaseChangeBullets(bestBody)
                     };
                 }
@@ -2973,6 +2993,116 @@ namespace LibreBar11.Services
                     return false;
 
                 return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static bool DoesExeFileVersionMatchTag(string exePath, string? expectedVersionTag)
+        {
+            if (string.IsNullOrWhiteSpace(exePath) || string.IsNullOrWhiteSpace(expectedVersionTag))
+                return false;
+
+            try
+            {
+                if (!TryParseSemVer(expectedVersionTag, out var expectedVer, out _))
+                    return false;
+
+                string? fileVersion = FileVersionInfo.GetVersionInfo(exePath).FileVersion;
+                if (string.IsNullOrWhiteSpace(fileVersion))
+                    return false;
+
+                if (!TryParseSemVer(fileVersion, out var actualVer, out _))
+                    return false;
+
+                return actualVer.Major == expectedVer.Major &&
+                       actualVer.Minor == expectedVer.Minor &&
+                       actualVer.Patch == expectedVer.Patch &&
+                       actualVer.Revision == expectedVer.Revision;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static async Task<bool> VerifyExeSignatureAsync(
+            string targetTempPath,
+            string? sigUrl,
+            string? expectedVersionTag,
+            CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(targetTempPath) || !IsAllowedGitHubUrl(sigUrl))
+                return false;
+
+            try
+            {
+                using var response = await DownloadHttp.GetAsync(
+                    sigUrl!,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancellationToken).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                    return false;
+
+                if (response.Content.Headers.ContentLength.HasValue &&
+                    response.Content.Headers.ContentLength.Value > MaxSignatureFileBytes)
+                {
+                    return false;
+                }
+
+                await using var netStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                var sigBuffer = new byte[MaxSignatureFileBytes + 1];
+                int totalBytes = 0;
+                while (true)
+                {
+                    int read = await netStream.ReadAsync(
+                        sigBuffer.AsMemory(totalBytes, sigBuffer.Length - totalBytes),
+                        cancellationToken).ConfigureAwait(false);
+                    if (read == 0)
+                        break;
+                    totalBytes += read;
+                    if (totalBytes > MaxSignatureFileBytes)
+                        return false;
+                }
+
+                if (totalBytes <= 0)
+                    return false;
+
+                string sigText = Encoding.UTF8.GetString(sigBuffer, 0, totalBytes).Trim();
+                if (string.IsNullOrEmpty(sigText))
+                    return false;
+
+                byte[] sigBytes = Convert.FromBase64String(sigText);
+                if (sigBytes.Length != 64)
+                    return false;
+
+                var info = new FileInfo(targetTempPath);
+                if (!info.Exists || info.Length <= 0)
+                    return false;
+
+                byte[] pubKeyBytes = Convert.FromBase64String(UpdateSigningPublicKeyBase64);
+                using var ecdsa = ECDsa.Create();
+                ecdsa.ImportSubjectPublicKeyInfo(pubKeyBytes, out _);
+
+                await using var verifyStream = new FileStream(
+                    targetTempPath,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete,
+                    81920,
+                    useAsync: true);
+
+                bool validSignature = ecdsa.VerifyData(
+                    verifyStream,
+                    sigBytes,
+                    HashAlgorithmName.SHA256,
+                    DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+                if (!validSignature)
+                    return false;
+
+                return DoesExeFileVersionMatchTag(targetTempPath, expectedVersionTag);
             }
             catch
             {
@@ -7041,6 +7171,7 @@ namespace LibreBar11.Views
                             <ContentPresenter IsHitTestVisible="False"
                                               Content="{TemplateBinding SelectionBoxItem}"
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              TextElement.Foreground="{DynamicResource TextPrimaryBrush}"
                                               Margin="10,0,26,0"
                                               VerticalAlignment="Center"
                                               HorizontalAlignment="Left"/>
@@ -7302,7 +7433,7 @@ namespace LibreBar11.Views
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="{DynamicResource BadgeBgBrush}" BorderBrush="{DynamicResource BadgeBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.4.4" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.4.5-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -7955,7 +8086,7 @@ namespace LibreBar11.Views
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.4.4" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.4.5-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -8800,7 +8931,7 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.4.4";
+        public const string AppVersionLabel = "v1.4.5-beta";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion, string? lastSeenFullVersion = null)
@@ -8923,6 +9054,7 @@ namespace LibreBar11.Views
         private bool _isCheckingUpdates;
         private bool _isDownloadingUpdate;
         private string _updateInstallStatusMessage = string.Empty;
+        private string _updateInstallStatusErrorKey = string.Empty;
         private bool _updateInstallStatusIsError;
         private bool _updateProgressVisible;
         private bool _updateProgressIndeterminate;
@@ -10407,7 +10539,7 @@ namespace LibreBar11.Views
                 }
                 WhatsNewDismissBtn.Content = L.T("WhatsNewDismissBtn");
                 if (_updateInstallStatusIsError)
-                    _updateInstallStatusMessage = L.T("UpdateInstallError");
+                    _updateInstallStatusMessage = L.T(!string.IsNullOrEmpty(_updateInstallStatusErrorKey) ? _updateInstallStatusErrorKey : "UpdateInstallError");
                 RenderUpdatePanelTexts();
                 ExitConfirmTitleText.Text = L.T("ExitConfirmTitle");
                 ExitConfirmBodyText.Text = L.T("ExitConfirmBody");
@@ -10590,8 +10722,8 @@ namespace LibreBar11.Views
                 // Repopulate language auto item label while preserving selection
                 string autoText = L.F("LangAutoOption", L.GetDetectedNativeName(L.ResolveLanguageCode(AppLanguage.Auto)));
                 int langIdx = LanguageCombo.SelectedIndex;
-                if (LanguageCombo.Items.Count > 0 && LanguageCombo.Items[0] is ComboBoxItem autoItem && autoItem.Content is StackPanel sp && sp.Children.Count > 1 && sp.Children[1] is TextBlock tb)
-                    tb.Text = autoText;
+                if (LanguageCombo.Items.Count > 0 && LanguageCombo.Items[0] is L.LanguageComboOption autoOpt)
+                    autoOpt.Label = autoText;
                 if (_wizAutoLangButton?.Content is StackPanel wsp && wsp.Children.Count > 1 && wsp.Children[1] is TextBlock wtb)
                     wtb.Text = autoText;
                 if (langIdx >= 0) LanguageCombo.SelectedIndex = langIdx;
@@ -14739,6 +14871,15 @@ namespace LibreBar11.Views
             {
                 titleBlock.Text = L.T("HelpConnectionTitle");
                 bodyHost.Children.Add(MakeInfoCard(L.T("HelpConnectionLead"), L.T("HelpConnectionBody")));
+                bodyHost.Children.Add(MakeBulletCard(
+                    L.T("HelpConnectionOptionsLead"),
+                    L.T("HelpConnectionB1"),
+                    L.T("HelpConnectionB2"),
+                    L.T("HelpConnectionB3"),
+                    L.T("HelpConnectionB4"),
+                    L.T("HelpConnectionB5"),
+                    L.T("HelpConnectionB6"),
+                    L.T("HelpConnectionB7")));
             }
             else if (topic == SettingsHelpTopic.WidgetProps)
             {
@@ -15703,6 +15844,7 @@ namespace LibreBar11.Views
             _isDownloadingUpdate = true;
             int clamped = Math.Clamp(percent, 0, 100);
             _updateInstallStatusMessage = L.F("UpdateStatusDownloading", clamped);
+            _updateInstallStatusErrorKey = string.Empty;
             _updateInstallStatusIsError = false;
             _updateProgressVisible = true;
             _updateProgressIndeterminate = false;
@@ -15715,6 +15857,7 @@ namespace LibreBar11.Views
         {
             _isDownloadingUpdate = true;
             _updateInstallStatusMessage = L.T("UpdateStatusVerifying");
+            _updateInstallStatusErrorKey = string.Empty;
             _updateInstallStatusIsError = false;
             _updateProgressVisible = true;
             _updateProgressIndeterminate = true;
@@ -15727,6 +15870,7 @@ namespace LibreBar11.Views
         {
             _isDownloadingUpdate = true;
             _updateInstallStatusMessage = L.T("UpdateStatusRestarting");
+            _updateInstallStatusErrorKey = string.Empty;
             _updateInstallStatusIsError = false;
             _updateProgressVisible = true;
             _updateProgressIndeterminate = false;
@@ -15738,7 +15882,8 @@ namespace LibreBar11.Views
         public void SetUpdateInstallError()
         {
             _isDownloadingUpdate = false;
-            _updateInstallStatusMessage = L.T("UpdateInstallError");
+            _updateInstallStatusErrorKey = "UpdateInstallError";
+            _updateInstallStatusMessage = L.T(_updateInstallStatusErrorKey);
             _updateInstallStatusIsError = true;
             _updateProgressVisible = false;
             _updateProgressIndeterminate = false;
@@ -15749,7 +15894,20 @@ namespace LibreBar11.Views
         public void SetUpdateDigestError()
         {
             _isDownloadingUpdate = false;
-            _updateInstallStatusMessage = L.T("UpdateDigestMissingError");
+            _updateInstallStatusErrorKey = "UpdateDigestMissingError";
+            _updateInstallStatusMessage = L.T(_updateInstallStatusErrorKey);
+            _updateInstallStatusIsError = true;
+            _updateProgressVisible = false;
+            _updateProgressIndeterminate = false;
+            RenderUpdatePanelTexts();
+            RenderUpdateStatus();
+        }
+
+        public void SetUpdateSignatureError()
+        {
+            _isDownloadingUpdate = false;
+            _updateInstallStatusErrorKey = "UpdateSignatureInvalidError";
+            _updateInstallStatusMessage = L.T(_updateInstallStatusErrorKey);
             _updateInstallStatusIsError = true;
             _updateProgressVisible = false;
             _updateProgressIndeterminate = false;
@@ -15760,7 +15918,8 @@ namespace LibreBar11.Views
         public void SetUpdateRollbackError()
         {
             _isDownloadingUpdate = false;
-            _updateInstallStatusMessage = L.T("UpdateRollbackError");
+            _updateInstallStatusErrorKey = "UpdateRollbackError";
+            _updateInstallStatusMessage = L.T(_updateInstallStatusErrorKey);
             _updateInstallStatusIsError = true;
             _updateProgressVisible = false;
             _updateProgressIndeterminate = false;
@@ -15774,6 +15933,7 @@ namespace LibreBar11.Views
             if (!_isDownloadingUpdate)
             {
                 _updateInstallStatusMessage = string.Empty;
+                _updateInstallStatusErrorKey = string.Empty;
                 _updateInstallStatusIsError = false;
                 _updateProgressVisible = false;
                 _updateProgressIndeterminate = false;
@@ -16231,6 +16391,7 @@ namespace LibreBar11.Views
             {
                 _pendingUpdateDownload = null;
                 _updateInstallStatusMessage = string.Empty;
+                _updateInstallStatusErrorKey = string.Empty;
                 _updateInstallStatusIsError = false;
                 _updateProgressVisible = false;
                 _updateProgressIndeterminate = false;
@@ -16238,6 +16399,7 @@ namespace LibreBar11.Views
             else if (_updateInstallStatusIsError)
             {
                 _updateInstallStatusMessage = string.Empty;
+                _updateInstallStatusErrorKey = string.Empty;
                 _updateInstallStatusIsError = false;
                 _updateProgressVisible = false;
                 _updateProgressIndeterminate = false;
@@ -19927,7 +20089,14 @@ namespace LibreBar11
                         chosen.ExeAssetSize,
                         chosen.ExeAssetDigest).ConfigureAwait(false);
                     if (!verified)
-                        return (Ok: false, RenamedOld: false, Started: false, DigestInvalid: true, ChildProc: (Process?)null);
+                        return (Ok: false, RenamedOld: false, Started: false, DigestInvalid: true, SignatureInvalid: false, ChildProc: (Process?)null);
+
+                    bool signatureVerified = await UpdateCheckerService.VerifyExeSignatureAsync(
+                        newExePath,
+                        chosen.ExeSignatureUrl,
+                        chosen.LatestTag).ConfigureAwait(false);
+                    if (!signatureVerified)
+                        return (Ok: false, RenamedOld: false, Started: false, DigestInvalid: false, SignatureInvalid: true, ChildProc: (Process?)null);
 
                     bool movedOld = false;
                     Process? startedProc = null;
@@ -19963,12 +20132,12 @@ namespace LibreBar11
                         if (startedProc != null)
                             Win32TaskbarHelper.AllowSetForegroundWindowForProcess(startedProc.Id);
 
-                        return (Ok: startedProc != null, RenamedOld: true, Started: startedProc != null, DigestInvalid: false, ChildProc: startedProc);
+                        return (Ok: startedProc != null, RenamedOld: true, Started: startedProc != null, DigestInvalid: false, SignatureInvalid: false, ChildProc: startedProc);
                     }
                     catch
                     {
                         try { startedProc?.Dispose(); } catch { }
-                        return (Ok: false, RenamedOld: movedOld, Started: false, DigestInvalid: false, ChildProc: (Process?)null);
+                        return (Ok: false, RenamedOld: movedOld, Started: false, DigestInvalid: false, SignatureInvalid: false, ChildProc: (Process?)null);
                     }
                 });
 
@@ -19999,6 +20168,8 @@ namespace LibreBar11
                         {
                             if (installOutcome.DigestInvalid)
                                 _flyout.SetUpdateDigestError();
+                            else if (installOutcome.SignatureInvalid)
+                                _flyout.SetUpdateSignatureError();
                             else
                                 _flyout.SetUpdateInstallError();
                         }
