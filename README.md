@@ -89,7 +89,7 @@ Aplikace automaticky jednou denně (ve 14:00 lokálního času zařízení) i kd
 
 Nejnovější verzi si vždy stáhnete přímo na stránce **[Releases na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases)** (pokud chcete dostávat více aktualizací s dřívějším doručením postupných změn, stáhněte si verzi označenou jako _-beta_ a v aplikaci si následně zapněte beta kanál v Nastavení). Verzi si stáhnete klikem na _.exe_ soubor:
 <p align="center">
-  <img src="docs/images/exe_soubor.jpg" alt="Stažení exe souboru" />
+  <img src="docs/images/exe_soubor.jpg" alt="Stažení .exe souboru" />
 </p>
 
 1. **Připravte si účet pro čtení dat:** LibreBar11 čte data přes **LibreLinkUp** nebo **Dexcom Share**. *(Obecné doporučení je použít samostatný/sekundární e-mail v případě sledování svých hodnot nebo účet odlišný od hlavního účtu senzoru — u obou služeb jde o doporučení z praxe a použití shodného e-mailu nebylo při vývoji LibreBar11 testováno.)*
