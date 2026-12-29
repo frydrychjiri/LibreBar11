@@ -87,7 +87,7 @@ Aplikace automaticky jednou denně (ve 14:00 lokálního času zařízení) i kd
 
 ## Stažení aplikace a návod ke spuštění
 
-Nejnovější stabilní verzi si stáhnete **[zde na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases/latest)**, případně si na stránce **[Releases na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases)**, pokud chcete dostávat více aktualizací s dřívějším doručením postupných změn, stáhněte libovolnou novější verzi označenou jako _-beta_ a v aplikaci si následně zapněte beta kanál v Nastavení). Verzi si stáhnete klikem na _.exe_ soubor:
+Nejnovější stabilní verzi si stáhnete **[zde na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases/latest)**, případně si na stránce **[Releases na GitHubu](https://github.com/frydrychjiri/LibreBar11/releases)**, pokud chcete dostávat více aktualizací s dřívějším doručením postupných změn, stáhněte libovolnou novější verzi označenou jako _-beta_ a v aplikaci si následně zapněte beta kanál v Nastavení. Verzi si stáhnete klikem na _.exe_ soubor:
 <p align="center">
   <img src="docs/images/exe_soubor.jpg" alt="Stažení .exe souboru" />
 </p>
@@ -214,7 +214,7 @@ LibreBar11 checks GitHub Releases silently once a day at 14:00 local time (and m
 
 ## Download & Quick Start
 
-You can download the latest stable version **[here on GitHub](https://github.com/frydrychjiri/LibreBar11/releases/latest)**. Alternatively, if you would like to receive more frequent updates with earlier access to new changes, you can download any newer version marked as _-beta_ from the **[Releases page on GitHub](https://github.com/frydrychjiri/LibreBar11/releases)** (and then enable the beta channel in the application's Settings). To download a version, simply click on the _.exe_ file:
+You can download the latest stable version **[here on GitHub](https://github.com/frydrychjiri/LibreBar11/releases/latest)**. Alternatively, if you would like to receive more frequent updates with earlier access to new changes, you can download any newer version marked as _-beta_ from the **[Releases page on GitHub](https://github.com/frydrychjiri/LibreBar11/releases)** (and then enable the beta channel in the application's Settings. To download a version, simply click on the _.exe_ file:
 <p align="center">
   <img src="docs/images/exe_soubor.jpg" alt="Download this .exe file" />
 </p>
