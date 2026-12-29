@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>LibreBar11</AssemblyName>
+    <RootNamespace>LibreBar11</RootNamespace>
+    <Product>LibreBar11</Product>
+    <AssemblyTitle>LibreBar11</AssemblyTitle>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
+    <Authors>Jiří Frydrych</Authors>
+    <Company>LibreBar11</Company>
+    <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre (LibreLinkUp) and Dexcom (Share)</Description>
+    <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
+    <Version>1.4.6-beta</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="app.ico" />
+    <Resource Include="Assets\qr-czk.jpg" />
+    <Resource Include="Assets\qr-revolut.jpg" />
+  </ItemGroup>
+</Project>

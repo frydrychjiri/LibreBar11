@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { generateWindowsProjectFiles } from '../src/utils/windowsProjectGenerator';
+import { loadWindowsSources } from './lib/windowsSources';
 import type { WindowsAppConfig } from '../src/types/glucose';
 
 export const DEFAULT_VERIFICATION_CONFIG: WindowsAppConfig = {
@@ -1584,10 +1585,9 @@ function validateWhatsNewCoverage(files: ReturnType<typeof generateWindowsProjec
     entries.push({ version, key });
   }
 
-  // Stable release versions MUST have a matching WhatsNewVersionIndex entry;
-  // prerelease/beta builds (e.g. internal or security hardening) may omit it intentionally.
-  const isPrereleaseVersion = projectVersion.includes('-');
-  if (!isPrereleaseVersion && !seenVersions.has(projectBase)) {
+  // Every release version, including beta builds, MUST have a matching WhatsNewVersionIndex entry
+  // (otherwise users see no "What's new" panel after updating).
+  if (!seenVersions.has(projectBase)) {
     errors.push(
       `${loc.path}: Version '${projectVersion}' is missing from WhatsNewVersionIndex (add '${projectBase}' with localized bullets across all 7 languages so updating users see What's New).`,
     );
@@ -1670,7 +1670,7 @@ function validateWhatsNewCoverage(files: ReturnType<typeof generateWindowsProjec
 export function verifyGeneratedWindowsProject(
   files?: ReturnType<typeof generateWindowsProjectFiles>,
 ): { fileCount: number; errors: string[] } {
-  const targetFiles = files ?? generateWindowsProjectFiles(DEFAULT_VERIFICATION_CONFIG);
+  const targetFiles = files ?? generateWindowsProjectFiles(DEFAULT_VERIFICATION_CONFIG, loadWindowsSources());
   const errors: string[] = [];
   const csFiles = targetFiles.filter((f) => !f.binaryContent && f.path.endsWith('.cs'));
 

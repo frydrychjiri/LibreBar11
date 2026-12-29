@@ -1,0 +1,96 @@
+<Window x:Class="LibreBar11.Views.AlarmMenuWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="368" SizeToContent="Height"
+        WindowStartupLocation="Manual"
+        Left="-10000"
+        Top="-10000"
+        Opacity="0"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        Topmost="True"
+        ShowInTaskbar="False">
+    <Window.Resources>
+        <SolidColorBrush x:Key="MenuWindowBgBrush" Color="#181C24"/>
+        <SolidColorBrush x:Key="MenuWindowBorderBrush" Color="#33FFFFFF"/>
+        <SolidColorBrush x:Key="MenuItemBgBrush" Color="#252B36"/>
+        <SolidColorBrush x:Key="MenuItemHoverBrush" Color="#303846"/>
+        <SolidColorBrush x:Key="MenuItemBorderBrush" Color="#363E4D"/>
+        <SolidColorBrush x:Key="MenuItemHoverBorderBrush" Color="#363E4D"/>
+        <SolidColorBrush x:Key="MenuPrimaryTextBrush" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="MenuSecondaryTextBrush" Color="#94A3B8"/>
+
+        <Style x:Key="MenuBtn" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource MenuItemBgBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource MenuPrimaryTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource MenuItemBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MenuItemHoverBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MenuItemHoverBorderBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.86"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid x:Name="ShadowLayers" IsHitTestVisible="False">
+            <Border IsHitTestVisible="False" Margin="10,11,10,9" CornerRadius="14" Background="#06000000"/>
+            <Border IsHitTestVisible="False" Margin="11,12,11,10" CornerRadius="13" Background="#09000000"/>
+            <Border IsHitTestVisible="False" Margin="12,13,12,11" CornerRadius="12" Background="#0D000000"/>
+            <Border IsHitTestVisible="False" Margin="13,14,13,12" CornerRadius="11" Background="#14000000"/>
+        </Grid>
+        <Border Background="{DynamicResource MenuWindowBgBrush}"
+                BorderBrush="{DynamicResource MenuWindowBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Margin="14"
+                Padding="12">
+            <StackPanel>
+                <TextBlock x:Name="HeaderText" Text="Alarm glykémie" FontSize="12.5" FontWeight="SemiBold" Foreground="#F59E0B" Margin="2,0,2,8" TextWrapping="Wrap"/>
+                <TextBlock x:Name="ProfileNameText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" Margin="2,-4,2,8" TextWrapping="Wrap" Visibility="Collapsed"/>
+
+                <Button Click="OnAckUntilNormalClick" Style="{StaticResource MenuBtn}" Margin="0,0,0,6">
+                    <StackPanel>
+                        <TextBlock x:Name="AckTitleText" Text="Odložit do dalšího překročení prahu alarmu" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="AckSubText" Text="Alarm znovu upozorní až po návratu mezi nastavené prahy alarmu a opětovném překročení prahu alarmu" FontSize="10.5" Foreground="{DynamicResource MenuSecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Button>
+
+                <Button Click="OnSnoozeMinutesClick" Style="{StaticResource MenuBtn}" Margin="0,0,0,6">
+                    <StackPanel>
+                        <TextBlock x:Name="SnoozeMinutesTitle" Text="Odložit alarm na 15 min" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="SnoozeMinutesSub" Text="Znovu upozorní, pokud hodnota zůstane za prahem alarmu" FontSize="10.5" Foreground="{DynamicResource MenuSecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Button>
+
+                <Button Click="OnOpenDashboardClick" Style="{StaticResource MenuBtn}">
+                    <TextBlock x:Name="OpenAppTitleText" Text="Otevřít LibreBar11" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
+                </Button>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

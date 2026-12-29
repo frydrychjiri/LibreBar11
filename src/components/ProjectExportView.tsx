@@ -5,6 +5,7 @@ import {
   downloadWindowsProjectZip,
   generateWindowsProjectFiles,
 } from '../utils/windowsProjectGenerator';
+import { windowsSources } from '../utils/windowsSourcesWeb';
 import {
   clampPollMinutes,
   clampPredictiveLeadMinutes,
@@ -28,7 +29,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
   config,
   onConfigChange,
 }) => {
-  const files = useMemo(() => generateWindowsProjectFiles(config), [config]);
+  const files = useMemo(() => generateWindowsProjectFiles(config, windowsSources), [config]);
   const [selectedPath, setSelectedPath] = useState<string>(files[0].path);
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -49,7 +50,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
   const handleDownloadZip = async () => {
     setDownloading(true);
     try {
-      await downloadWindowsProjectZip(config);
+      await downloadWindowsProjectZip(config, windowsSources);
     } finally {
       setDownloading(false);
     }

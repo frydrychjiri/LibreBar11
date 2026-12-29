@@ -4,6 +4,18 @@
 
 ---
 
+## [1.4.6-beta] - 2026-12-28
+- **V aplikaci se po aktualizaci znovu zobrazí Novinky**
+  - Přidán záznam `WhatsNew_1_4_6` ve všech 7 jazycích (shrnuje změny z verze `1.4.5-beta`: aktualizace instalované jen po ověření podpisu, doplněná nápověda u sekce *Připojené účty a sledované osoby*, opravená čitelnost výběru jazyka ve světlém režimu).
+  - Kontrola `scripts/verify-win-project.ts` (`npm run lint`) nově vyžaduje záznam v `WhatsNewVersionIndex` pro každou verzi, včetně betaverzí (dříve ho smělo postrádat betavydání).
+- **Aplikace se chová stejně jako dosud, změnilo se jen uložení zdrojového kódu**
+  - C# kód a překlady aplikace přesunuty z TypeScriptových šablon (`src/utils/windowsProjectGenerator.ts`, `src/utils/localizationGeneratorCs.ts`) do skutečných souborů ve složce `windows/` (24 souborů, např. `windows/App.xaml.cs`, `windows/Services/LocalizationService.cs`).
+  - `windowsProjectGenerator.ts` nyní jen skládá seznam souborů a do `windows/Models/AppConfig.cs` doplňuje výchozí hodnoty ze zástupných znaků `%%CFG_…%%`. Zdroje se načítají přes `src/utils/windowsSourcesWeb.ts` (web) a `scripts/lib/windowsSources.ts` (skripty).
+  - Výstup nového generátoru byl ověřen jako bajt po bajtu shodný s verzí `1.4.5-beta` (4 různé konfigurace, 108 souborů); exportovaný projekt je shodný.
+  - Soubor `src/utils/localizationGeneratorCs.ts` byl odstraněn, překlady aplikace se nyní upravují přímo v `windows/Services/LocalizationService.cs` (a pro web v `src/utils/appTranslations.ts`).
+- **Verze povýšena na `v1.4.6-beta`**
+  - `LibreBar11.csproj` (`1.4.6-beta`), `app.manifest` (`1.4.6.0`), `FlyoutWindow.xaml` (`WhatsNewBadgeText`, `VersionLinkBtn`), `FlyoutWindow.xaml.cs` (`AppVersionLabel`), obě hlavičky `User-Agent` v `UpdateCheckerService.cs`.
+
 ## [1.4.5-beta] - 2026-12-28
 - **Aktualizace se nyní instalují jen po ověření digitálního podpisu**
   - Do `UpdateCheckerService` přidána veřejná konstanta `UpdateSigningPublicKeyBase64` (ECDSA P-256 SPKI v Base64), pole `UpdateCheckResult.ExeSignatureUrl` (hledá asset `LibreBar11.exe.sig` ve stejném vydání přes `IsAllowedGitHubUrl`, odstraněno předčasné `break;` v cyklu přes assety), metoda `VerifyExeSignatureAsync` (stažení `.sig` s limitem 1 KB, ověření 64bajtového podpisu ve formátu `IeeeP1363FixedFieldConcatenation` přes SHA-256) a kontrola `DoesExeFileVersionMatchTag` (shoda číselné části `FileVersion` s verzí vydání proti podstrčení starší verze).
