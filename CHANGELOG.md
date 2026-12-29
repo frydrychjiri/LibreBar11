@@ -4,6 +4,17 @@
 
 ---
 
+## [1.4.7-beta] - 2026-12-29
+- **Posouvání kolečkem myši i touchpadem v rozbalovacích seznamech nyní posouvá jen samotný seznam**
+  - Protože WPF `ComboBox` při `IsDropDownOpen == true` zachytává myš (`Mouse.Captured`), událost `PreviewMouseWheel` procházela vnějším `ScrollViewer`em a zachytil ji `OnScrollViewerPreviewMouseWheel` dříve než seznam uvnitř `PART_Popup`.
+  - V `OnScrollViewerPreviewMouseWheel` se nově přes `FindOpenComboBoxFromElement` (`Mouse.Captured` i `e.OriginalSource` s bezpečným `GetSafeParent` přes `VisualTreeHelper`/`LogicalTreeHelper`) detekuje otevřený `ComboBox` a kolečko plynule (`e.Delta * 0.4`) posouvá pouze `PART_DropDownScrollViewer` bez posunu pozadí (i na horním/dolním okraji či bez posuvníku).
+  - Do stylu `Win11ComboBox` byl přidán `<EventSetter Event="PreviewMouseWheel" Handler="OnComboBoxPreviewMouseWheel"/>`, který ošetřuje i seznamy mimo vnější `ScrollViewer` (např. `AddAccountRegionCombo` v `AddAccountOverlay`), a na `PART_DropDownScrollViewer` přibyl přímý `OnComboBoxPopupPreviewMouseWheel`. Nad poli `TextBox`/`PasswordBox` (`PART_ContentHost`) i zavřenými seznamy se nadále posouvá celá stránka.
+- **Obsah okna i rozbalovacích seznamů lze plynule posouvat prstem na dotykovém displeji**
+  - Na všech 7 vnějších `ScrollViewer`ech (`WhatsNewPanel`, `UpdateAvailablePanel`, `SettingsScrollViewer`, `SettingsHelpScrollViewer`, `AboutPanel`, `WizardPanel`, `WizHelpScrollViewer`) i na vnitřním `PART_DropDownScrollViewer` v `Win11ComboBox` zapnuto `PanningMode="VerticalOnly"` a potlačena zpětná vazba na okraji přes `ManipulationBoundaryFeedback` (`OnScrollViewerManipulationBoundaryFeedback` s `e.Handled = true`).
+- **Rozbalená sekce se automaticky plynule posune tak, aby byla vidět celá**
+  - Na všech 11 `Expander`ech (6 v *Nastavení*, 4 v *O aplikaci*, `WizMoreLanguagesExpander` v *Průvodci*) se po uživatelském rozbalení (mimo `_isInitializing`) po `DispatcherPriority.Loaded` a `sv.UpdateLayout()` spočítá poloha sekce přes `TransformToAncestor(sv)`.
+  - Pokud sekce není celá ve výřezu, provede se plynulé 200 ms doscrollování (kubický ease-out přes krátkodobý 16 ms `DispatcherTimer`, bez zátěže v nečinnosti; při vypnutém `SystemParameters.ClientAreaAnimation` okamžitý skok) s okrajem `8 px` a okamžitým zrušením při ručním posuvu (kolečko, dotyk, manipulace, myš), sbalení či rozbalení jiné sekce, přepnutí záložky, spuštění průvodce nebo skrytí okna (`HandleWindowHideOrMinimizeCleanup`).
+
 ## [1.4.6-beta] - 2026-12-28
 - **V aplikaci se po aktualizaci znovu zobrazí Novinky**
   - Přidán záznam `WhatsNew_1_4_6` ve všech 7 jazycích (shrnuje změny z verze `1.4.5-beta`: aktualizace instalované jen po ověření podpisu, doplněná nápověda u sekce *Připojené účty a sledované osoby*, opravená čitelnost výběru jazyka ve světlém režimu).

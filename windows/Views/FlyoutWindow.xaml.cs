@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -35,7 +36,7 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.4.6-beta";
+        public const string AppVersionLabel = "v1.4.7-beta";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion, string? lastSeenFullVersion = null)
@@ -218,6 +219,15 @@ namespace LibreBar11.Views
         private bool _dismissOnExternalInteraction;
         private DateTime _shownWithoutActivationUtc = DateTime.MinValue;
         private DateTime _keepOpenOnExplorerLaunchUntilUtc = DateTime.MinValue;
+
+        private DispatcherTimer? _autoScrollTimer;
+        private ScrollViewer? _autoScrollViewer;
+        private double _autoScrollFrom;
+        private double _autoScrollTo;
+        private long _autoScrollStartTick;
+        private int _autoScrollSeq;
+        private const double AutoScrollDurationMs = 200.0;
+        private const double AutoScrollMarginPx = 8.0;
 
         public DateTime LastDeactivatedUtc { get; private set; } = DateTime.MinValue;
 
@@ -1029,8 +1039,208 @@ namespace LibreBar11.Views
             SetWhatsNewPending(false);
         }
 
+        private static DependencyObject? GetSafeParent(DependencyObject node)
+        {
+            if (node is Visual || node is System.Windows.Media.Media3D.Visual3D)
+            {
+                DependencyObject? visualParent = VisualTreeHelper.GetParent(node);
+                if (visualParent != null)
+                    return visualParent;
+            }
+            return LogicalTreeHelper.GetParent(node);
+        }
+
+        private static T? FindVisualChild<T>(DependencyObject root) where T : DependencyObject
+        {
+            int count = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(root, i);
+                if (child is T match)
+                    return match;
+                T? nested = FindVisualChild<T>(child);
+                if (nested != null)
+                    return nested;
+            }
+            return null;
+        }
+
+        private static ComboBox? FindOpenComboBoxFromElement(DependencyObject? start)
+        {
+            DependencyObject? current = start;
+            while (current != null)
+            {
+                if (current is ComboBox combo && combo.IsDropDownOpen)
+                    return combo;
+                if (current is Popup popup && popup.PlacementTarget is ComboBox targetCombo && targetCombo.IsDropDownOpen)
+                    return targetCombo;
+                current = GetSafeParent(current);
+            }
+            return null;
+        }
+
+        private static ScrollViewer? GetComboBoxPopupScrollViewer(ComboBox combo)
+        {
+            if (combo.Template?.FindName("PART_DropDownScrollViewer", combo) is ScrollViewer namedSv)
+                return namedSv;
+            if (combo.Template?.FindName("PART_Popup", combo) is Popup popup && popup.Child != null)
+                return FindVisualChild<ScrollViewer>(popup.Child);
+            return null;
+        }
+
+        private static void ScrollPopupSmoothly(ComboBox combo, MouseWheelEventArgs e)
+        {
+            if (e.Delta != 0)
+            {
+                ScrollViewer? popupSv = GetComboBoxPopupScrollViewer(combo);
+                if (popupSv != null && popupSv.ScrollableHeight > 0)
+                {
+                    double nextOffset = Math.Clamp(popupSv.VerticalOffset - (e.Delta * 0.4), 0.0, popupSv.ScrollableHeight);
+                    popupSv.ScrollToVerticalOffset(nextOffset);
+                }
+            }
+            e.Handled = true;
+        }
+
+        private void OnComboBoxPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (sender is ComboBox combo && combo.IsDropDownOpen)
+            {
+                ScrollPopupSmoothly(combo, e);
+            }
+        }
+
+        private void OnComboBoxPopupPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (sender is not ScrollViewer sv)
+                return;
+            if (e.Delta != 0 && sv.ScrollableHeight > 0)
+            {
+                double nextOffset = Math.Clamp(sv.VerticalOffset - (e.Delta * 0.4), 0.0, sv.ScrollableHeight);
+                sv.ScrollToVerticalOffset(nextOffset);
+            }
+            e.Handled = true;
+        }
+
+        private void OnScrollViewerManipulationBoundaryFeedback(object sender, ManipulationBoundaryFeedbackEventArgs e)
+        {
+            e.Handled = true;
+        }
+
+        private void OnScrollViewerPreviewTouchDown(object? sender, TouchEventArgs e)
+        {
+            CancelExpanderAutoScroll();
+        }
+
+        private void OnScrollViewerPreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            CancelExpanderAutoScroll();
+        }
+
+        private void OnScrollViewerManipulationStarting(object? sender, ManipulationStartingEventArgs e)
+        {
+            CancelExpanderAutoScroll();
+        }
+
+        private void CancelExpanderAutoScroll()
+        {
+            _autoScrollSeq++;
+            _autoScrollTimer?.Stop();
+            _autoScrollViewer = null;
+        }
+
+        private void ScheduleExpanderAutoScroll(Expander exp, ScrollViewer sv)
+        {
+            CancelExpanderAutoScroll();
+            if (_isInitializing || !IsLoaded || !exp.IsExpanded)
+                return;
+
+            int seq = _autoScrollSeq;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (seq != _autoScrollSeq || !IsLoaded || !IsVisible || _isInitializing || !exp.IsExpanded || !sv.IsVisible || !exp.IsVisible)
+                    return;
+
+                sv.UpdateLayout();
+                double viewport = sv.ViewportHeight;
+                if (viewport <= 0 || sv.ScrollableHeight <= 0)
+                    return;
+
+                Point topLeft;
+                try
+                {
+                    topLeft = exp.TransformToAncestor(sv).Transform(new Point(0, 0));
+                }
+                catch (InvalidOperationException)
+                {
+                    return;
+                }
+
+                double top = topLeft.Y;
+                double bottom = top + exp.ActualHeight;
+                if (top >= 0 && bottom <= viewport)
+                    return;
+
+                double targetOffset;
+                if (exp.ActualHeight > viewport || top < 0)
+                    targetOffset = sv.VerticalOffset + top - AutoScrollMarginPx;
+                else
+                    targetOffset = sv.VerticalOffset + (bottom - viewport) + AutoScrollMarginPx;
+
+                targetOffset = Math.Clamp(targetOffset, 0.0, sv.ScrollableHeight);
+                if (Math.Abs(targetOffset - sv.VerticalOffset) < 1.0)
+                    return;
+
+                if (!SystemParameters.ClientAreaAnimation)
+                {
+                    sv.ScrollToVerticalOffset(targetOffset);
+                    return;
+                }
+
+                _autoScrollViewer = sv;
+                _autoScrollFrom = sv.VerticalOffset;
+                _autoScrollTo = targetOffset;
+                _autoScrollStartTick = Environment.TickCount64;
+                if (_autoScrollTimer == null)
+                {
+                    _autoScrollTimer = new DispatcherTimer(DispatcherPriority.Render)
+                    {
+                        Interval = TimeSpan.FromMilliseconds(16)
+                    };
+                    _autoScrollTimer.Tick += OnAutoScrollTimerTick;
+                }
+                _autoScrollTimer.Start();
+            }));
+        }
+
+        private void OnAutoScrollTimerTick(object? sender, EventArgs e)
+        {
+            if (_autoScrollViewer == null || !IsVisible)
+            {
+                CancelExpanderAutoScroll();
+                return;
+            }
+
+            double elapsed = Environment.TickCount64 - _autoScrollStartTick;
+            double t = Math.Clamp(elapsed / AutoScrollDurationMs, 0.0, 1.0);
+            double eased = 1.0 - Math.Pow(1.0 - t, 3.0);
+            double current = Math.Clamp(_autoScrollFrom + ((_autoScrollTo - _autoScrollFrom) * eased), 0.0, _autoScrollViewer.ScrollableHeight);
+            _autoScrollViewer.ScrollToVerticalOffset(current);
+            if (t >= 1.0)
+                CancelExpanderAutoScroll();
+        }
+
         private void OnScrollViewerPreviewMouseWheel(object sender, MouseWheelEventArgs e)
         {
+            ComboBox? openCombo = FindOpenComboBoxFromElement(Mouse.Captured as DependencyObject)
+                                  ?? FindOpenComboBoxFromElement(e.OriginalSource as DependencyObject);
+            if (openCombo != null)
+            {
+                ScrollPopupSmoothly(openCombo, e);
+                return;
+            }
+
+            CancelExpanderAutoScroll();
             if (sender is not ScrollViewer sv || sv.ScrollableHeight <= 0 || e.Delta == 0)
                 return;
 
@@ -1055,6 +1265,10 @@ namespace LibreBar11.Views
             _savedSnapshot.ExpandPredictiveAlarmsSection = _config.ExpandPredictiveAlarmsSection;
             _savedSnapshot.ExpandGeneralSection = _config.ExpandGeneralSection;
             _savedSnapshot.Save();
+            if (IsLoaded && sender is Expander exp && exp.IsExpanded)
+                ScheduleExpanderAutoScroll(exp, SettingsScrollViewer);
+            else
+                CancelExpanderAutoScroll();
         }
 
         private void OnAboutCommunityExpanderChanged(object sender, RoutedEventArgs e)
@@ -1063,6 +1277,10 @@ namespace LibreBar11.Views
             _config.ExpandAboutCommunitySection = AboutCommunityExpander.IsExpanded;
             _savedSnapshot.ExpandAboutCommunitySection = _config.ExpandAboutCommunitySection;
             _savedSnapshot.Save();
+            if (IsLoaded && sender is Expander exp && exp.IsExpanded)
+                ScheduleExpanderAutoScroll(exp, AboutPanel);
+            else
+                CancelExpanderAutoScroll();
         }
 
         private void OnAboutHelpExpanderChanged(object sender, RoutedEventArgs e)
@@ -1071,6 +1289,10 @@ namespace LibreBar11.Views
             _config.ExpandAboutHelpSection = AboutHelpExpander.IsExpanded;
             _savedSnapshot.ExpandAboutHelpSection = _config.ExpandAboutHelpSection;
             _savedSnapshot.Save();
+            if (IsLoaded && sender is Expander exp && exp.IsExpanded)
+                ScheduleExpanderAutoScroll(exp, AboutPanel);
+            else
+                CancelExpanderAutoScroll();
         }
 
         private void OnAboutContactExpanderChanged(object sender, RoutedEventArgs e)
@@ -1079,6 +1301,10 @@ namespace LibreBar11.Views
             _config.ExpandAboutContactSection = AboutContactExpander.IsExpanded;
             _savedSnapshot.ExpandAboutContactSection = _config.ExpandAboutContactSection;
             _savedSnapshot.Save();
+            if (IsLoaded && sender is Expander exp && exp.IsExpanded)
+                ScheduleExpanderAutoScroll(exp, AboutPanel);
+            else
+                CancelExpanderAutoScroll();
         }
 
         private void OnAboutLinksExpanderChanged(object sender, RoutedEventArgs e)
@@ -1087,6 +1313,23 @@ namespace LibreBar11.Views
             _config.ExpandAboutLinksSection = AboutLinksExpander.IsExpanded;
             _savedSnapshot.ExpandAboutLinksSection = _config.ExpandAboutLinksSection;
             _savedSnapshot.Save();
+            if (IsLoaded && sender is Expander exp && exp.IsExpanded)
+                ScheduleExpanderAutoScroll(exp, AboutPanel);
+            else
+                CancelExpanderAutoScroll();
+        }
+
+        private void OnWizMoreLanguagesExpanded(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializing) return;
+            if (IsLoaded && sender is Expander exp && exp.IsExpanded)
+                ScheduleExpanderAutoScroll(exp, WizardPanel);
+        }
+
+        private void OnWizMoreLanguagesCollapsed(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializing) return;
+            CancelExpanderAutoScroll();
         }
 
         private void HookSettingsDirtyTracking()
@@ -2302,6 +2545,7 @@ namespace LibreBar11.Views
 
         public void ShowDataTab()
         {
+            CancelExpanderAutoScroll();
             CloseSettingsHelp();
             CloseWizHelp();
             _resumeLastViewOnNextOpen = false;
@@ -2324,6 +2568,7 @@ namespace LibreBar11.Views
 
         public void ShowSettingsTab()
         {
+            CancelExpanderAutoScroll();
             CloseWizHelp();
             _resumeLastViewOnNextOpen = false;
             SetWizardActive(false);
@@ -2344,6 +2589,7 @@ namespace LibreBar11.Views
 
         public void ShowAboutTab()
         {
+            CancelExpanderAutoScroll();
             CloseSettingsHelp();
             CloseWizHelp();
             _resumeLastViewOnNextOpen = false;
@@ -2371,6 +2617,7 @@ namespace LibreBar11.Views
             string? prefillRegion = null,
             string? prefillCustomName = null)
         {
+            CancelExpanderAutoScroll();
             CloseSettingsHelp();
             CloseWizHelp();
             SetWizardActive(true);
@@ -6052,6 +6299,7 @@ namespace LibreBar11.Views
 
         private void HandleWindowHideOrMinimizeCleanup()
         {
+            CancelExpanderAutoScroll();
             _seasonalAnimTimer.Stop();
             WizardAlarmDemoStopped?.Invoke();
             CloseSettingsHelp();

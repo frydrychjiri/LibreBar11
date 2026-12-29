@@ -144,9 +144,9 @@ namespace LibreBar11
         private string _lastTooltip = string.Empty;
         private bool _lastVisualSuppressed;
 
-        private static void LogLocalError(string source, Exception? ex)
+        private static void LogLocalMessage(string source, string message)
         {
-            if (ex == null) return;
+            if (string.IsNullOrWhiteSpace(message)) return;
             try
             {
                 string dir = Path.Combine(
@@ -154,7 +154,7 @@ namespace LibreBar11
                     "LibreBar11");
                 Directory.CreateDirectory(dir);
                 string logPath = Path.Combine(dir, "last-error.log");
-                string entry = $"[{DateTimeOffset.UtcNow:O}] {source}{Environment.NewLine}{ex}{Environment.NewLine}---{Environment.NewLine}";
+                string entry = $"[{DateTimeOffset.UtcNow:O}] {source}{Environment.NewLine}{message}{Environment.NewLine}---{Environment.NewLine}";
                 if (File.Exists(logPath) && new FileInfo(logPath).Length > 32 * 1024)
                 {
                     File.WriteAllText(logPath, entry, Encoding.UTF8);
@@ -168,6 +168,12 @@ namespace LibreBar11
             {
                 // Ignore local diagnostic log write failures
             }
+        }
+
+        private static void LogLocalError(string source, Exception? ex)
+        {
+            if (ex == null) return;
+            LogLocalMessage(source, ex.ToString());
         }
 
         private static bool IsLowAlarmKind(AlarmKind kind) => kind is AlarmKind.Low or AlarmKind.CriticalLow;
@@ -3155,6 +3161,7 @@ namespace LibreBar11
                 !File.Exists(currentExePath) ||
                 !currentExePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             {
+                LogLocalMessage("Update.Precheck", $"Invalid currentExePath: '{currentExePath ?? "(null)"}'.");
                 _flyout.SetUpdateInstallError();
                 _updateInstallInFlight = false;
                 return;
@@ -3191,6 +3198,7 @@ namespace LibreBar11
                     string.IsNullOrWhiteSpace(exeAssetUrl) ||
                     !UpdateCheckerService.IsAllowedGitHubUrl(exeAssetUrl))
                 {
+                    LogLocalMessage("Update.Precheck", $"No valid release/asset (live={liveResult.Status}, chosen={chosen?.Status}, tag='{chosen?.LatestTag ?? "(null)"}').");
                     _flyout.SetUpdateInstallError();
                     return;
                 }
@@ -3212,7 +3220,8 @@ namespace LibreBar11
                             if (!_isShuttingDown && Volatile.Read(ref downloadDoneFlag) == 0)
                                 _flyout.SetUpdateDownloadProgress(pct);
                         });
-                    }));
+                    },
+                    onDiagnostic: msg => LogLocalMessage("Update.Download", msg)));
                 Volatile.Write(ref downloadDoneFlag, 1);
 
                 if (!downloaded || _isShuttingDown)
@@ -3246,9 +3255,11 @@ namespace LibreBar11
                 string versionToDismiss = !string.IsNullOrWhiteSpace(chosen.LatestVersionDisplay)
                     ? chosen.LatestVersionDisplay
                     : UpdateCheckerService.CleanVersionDisplay(chosen.LatestTag);
+                string previousDismissedVersion = _config.DismissedUpdateVersion ?? string.Empty;
 
                 if (!UpdateCheckerService.IsValidSha256DigestFormat(chosen.ExeAssetDigest))
                 {
+                    LogLocalMessage("Update.Digest", $"Invalid SHA-256 digest format for tag '{chosen.LatestTag ?? "(null)"}': '{chosen.ExeAssetDigest ?? "(null)"}'.");
                     try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
                     try { readyEvent?.Dispose(); } catch { }
                     if (ReferenceEquals(_updateHandoffWaitEvent, readyEvent))
@@ -3262,14 +3273,16 @@ namespace LibreBar11
                     bool verified = await UpdateCheckerService.VerifyExeFileAsync(
                         newExePath,
                         chosen.ExeAssetSize,
-                        chosen.ExeAssetDigest).ConfigureAwait(false);
+                        chosen.ExeAssetDigest,
+                        onDiagnostic: msg => LogLocalMessage("Update.Digest", msg)).ConfigureAwait(false);
                     if (!verified)
                         return (Ok: false, RenamedOld: false, Started: false, DigestInvalid: true, SignatureInvalid: false, ChildProc: (Process?)null);
 
                     bool signatureVerified = await UpdateCheckerService.VerifyExeSignatureAsync(
                         newExePath,
                         chosen.ExeSignatureUrl,
-                        chosen.LatestTag).ConfigureAwait(false);
+                        chosen.LatestTag,
+                        onDiagnostic: msg => LogLocalMessage("Update.Signature", msg)).ConfigureAwait(false);
                     if (!signatureVerified)
                         return (Ok: false, RenamedOld: false, Started: false, DigestInvalid: false, SignatureInvalid: true, ChildProc: (Process?)null);
 
@@ -3285,6 +3298,22 @@ namespace LibreBar11
 
                         await RetryFileOperationAsync(() => File.Move(newExePath, currentExePath)).ConfigureAwait(false);
 
+                        var psi = new ProcessStartInfo
+                        {
+                            FileName = currentExePath,
+                            Arguments = "--after-update",
+                            WorkingDirectory = Path.GetDirectoryName(currentExePath) ?? string.Empty,
+                            UseShellExecute = false
+                        };
+                        startedProc = Process.Start(psi);
+                        if (startedProc == null)
+                        {
+                            LogLocalMessage("Update.Launch", "Process.Start returned null.");
+                            return (Ok: false, RenamedOld: true, Started: false, DigestInvalid: false, SignatureInvalid: false, ChildProc: (Process?)null);
+                        }
+
+                        Win32TaskbarHelper.AllowSetForegroundWindowForProcess(startedProc.Id);
+
                         if (!string.IsNullOrWhiteSpace(versionToDismiss))
                         {
                             try
@@ -3296,21 +3325,11 @@ namespace LibreBar11
                             catch { }
                         }
 
-                        var psi = new ProcessStartInfo
-                        {
-                            FileName = currentExePath,
-                            Arguments = "--after-update",
-                            WorkingDirectory = Path.GetDirectoryName(currentExePath) ?? string.Empty,
-                            UseShellExecute = false
-                        };
-                        startedProc = Process.Start(psi);
-                        if (startedProc != null)
-                            Win32TaskbarHelper.AllowSetForegroundWindowForProcess(startedProc.Id);
-
-                        return (Ok: startedProc != null, RenamedOld: true, Started: startedProc != null, DigestInvalid: false, SignatureInvalid: false, ChildProc: startedProc);
+                        return (Ok: true, RenamedOld: true, Started: true, DigestInvalid: false, SignatureInvalid: false, ChildProc: startedProc);
                     }
-                    catch
+                    catch (Exception ex)
                     {
+                        LogLocalError("Update.Install", ex);
                         try { startedProc?.Dispose(); } catch { }
                         return (Ok: false, RenamedOld: movedOld, Started: false, DigestInvalid: false, SignatureInvalid: false, ChildProc: (Process?)null);
                     }
@@ -3416,6 +3435,7 @@ namespace LibreBar11
 
                         if (childExitedWithoutSignal)
                         {
+                            LogLocalMessage("Update.Rollback", $"New process exited without signaling readyEvent for tag '{chosen.LatestTag ?? "(null)"}'. Restoring previous executable.");
                             try
                             {
                                 if (File.Exists(oldExePath))
@@ -3428,6 +3448,17 @@ namespace LibreBar11
                                     }).ConfigureAwait(false);
                                 }
                             }
+                            catch (Exception ex)
+                            {
+                                LogLocalError("Update.Rollback.RestoreExe", ex);
+                            }
+
+                            try
+                            {
+                                var diskCfg = AppConfig.Load();
+                                diskCfg.DismissedUpdateVersion = previousDismissedVersion;
+                                diskCfg.Save();
+                            }
                             catch { }
 
                             try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
@@ -3437,6 +3468,7 @@ namespace LibreBar11
                                 await Dispatcher.BeginInvoke(() =>
                                 {
                                     if (_isShuttingDown) return;
+                                    _flyout.UpdateSavedDismissedUpdateVersion(previousDismissedVersion);
                                     _pollTimer?.Start();
                                     RearmDexcomPollTimer();
                                     _ageTimer?.Start();
@@ -3470,8 +3502,9 @@ namespace LibreBar11
                     ShutdownApp();
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                LogLocalError("Update.Unhandled", ex);
                 if (!startedNewProcess)
                 {
                     try

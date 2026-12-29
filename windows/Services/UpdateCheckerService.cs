@@ -59,7 +59,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.6-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.7-beta");
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
             return client;
         }
@@ -67,7 +67,7 @@ namespace LibreBar11.Services
         private static HttpClient CreateDownloadHttpClient()
         {
             var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.6-beta");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "LibreBar11-Updater/1.4.7-beta");
             return client;
         }
 
@@ -430,10 +430,14 @@ namespace LibreBar11.Services
             string targetTempPath,
             long expectedSize,
             Action<int>? onProgressPercent,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            Action<string>? onDiagnostic = null)
         {
             if (!IsAllowedGitHubUrl(exeUrl) || string.IsNullOrWhiteSpace(targetTempPath))
+            {
+                onDiagnostic?.Invoke("Invalid or disallowed exeUrl/targetTempPath.");
                 return false;
+            }
 
             try
             {
@@ -441,11 +445,17 @@ namespace LibreBar11.Services
                 using var request = new HttpRequestMessage(HttpMethod.Get, exeUrl);
                 using var response = await DownloadHttp.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
+                {
+                    onDiagnostic?.Invoke($"Download HTTP {(int)response.StatusCode}.");
                     return false;
+                }
 
                 var finalUri = response.RequestMessage?.RequestUri;
                 if (finalUri != null && !string.Equals(finalUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                {
+                    onDiagnostic?.Invoke("Download redirected to non-HTTPS scheme.");
                     return false;
+                }
 
                 long totalBytes = (response.Content.Headers.ContentLength is long cl && cl > 0)
                     ? cl
@@ -477,8 +487,9 @@ namespace LibreBar11.Services
 
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                onDiagnostic?.Invoke($"Download exception: {ex.GetType().Name}: {ex.Message}");
                 return false;
             }
         }
@@ -508,22 +519,35 @@ namespace LibreBar11.Services
             string targetTempPath,
             long expectedSize,
             string? expectedDigest,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            Action<string>? onDiagnostic = null)
         {
             if (string.IsNullOrWhiteSpace(targetTempPath))
+            {
+                onDiagnostic?.Invoke("Empty targetTempPath.");
                 return false;
+            }
 
             if (!IsValidSha256DigestFormat(expectedDigest))
+            {
+                onDiagnostic?.Invoke($"Invalid SHA-256 digest format: '{expectedDigest ?? "(null)"}'.");
                 return false;
+            }
 
             try
             {
                 var info = new FileInfo(targetTempPath);
                 if (!info.Exists || info.Length <= 0)
+                {
+                    onDiagnostic?.Invoke($"Downloaded file missing or empty (exists={info.Exists}).");
                     return false;
+                }
 
                 if (expectedSize > 0 && info.Length != expectedSize)
+                {
+                    onDiagnostic?.Invoke($"Size mismatch: actual={info.Length}, expected={expectedSize}.");
                     return false;
+                }
 
                 await using var verifyStream = new FileStream(
                     targetTempPath,
@@ -536,19 +560,26 @@ namespace LibreBar11.Services
                 int b0 = verifyStream.ReadByte();
                 int b1 = verifyStream.ReadByte();
                 if (b0 != 0x4D || b1 != 0x5A)
+                {
+                    onDiagnostic?.Invoke($"Invalid PE header: {b0:X2} {b1:X2}.");
                     return false;
+                }
 
                 string expectedHex = expectedDigest!.Trim().Substring("sha256:".Length).Trim();
                 verifyStream.Position = 0;
                 byte[] hash = await SHA256.HashDataAsync(verifyStream, cancellationToken);
                 string actualHex = Convert.ToHexString(hash);
                 if (!string.Equals(actualHex, expectedHex, StringComparison.OrdinalIgnoreCase))
+                {
+                    onDiagnostic?.Invoke("SHA-256 digest mismatch.");
                     return false;
+                }
 
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                onDiagnostic?.Invoke($"VerifyExeFileAsync exception: {ex.GetType().Name}: {ex.Message}");
                 return false;
             }
         }
@@ -585,10 +616,20 @@ namespace LibreBar11.Services
             string targetTempPath,
             string? sigUrl,
             string? expectedVersionTag,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            Action<string>? onDiagnostic = null)
         {
-            if (string.IsNullOrWhiteSpace(targetTempPath) || !IsAllowedGitHubUrl(sigUrl))
+            if (string.IsNullOrWhiteSpace(targetTempPath))
+            {
+                onDiagnostic?.Invoke("Empty targetTempPath.");
                 return false;
+            }
+
+            if (!IsAllowedGitHubUrl(sigUrl))
+            {
+                onDiagnostic?.Invoke($"Missing or disallowed sigUrl: '{sigUrl ?? "(null)"}'.");
+                return false;
+            }
 
             try
             {
@@ -597,11 +638,15 @@ namespace LibreBar11.Services
                     HttpCompletionOption.ResponseHeadersRead,
                     cancellationToken).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
+                {
+                    onDiagnostic?.Invoke($"Signature download HTTP {(int)response.StatusCode}.");
                     return false;
+                }
 
                 if (response.Content.Headers.ContentLength.HasValue &&
                     response.Content.Headers.ContentLength.Value > MaxSignatureFileBytes)
                 {
+                    onDiagnostic?.Invoke($"Signature Content-Length too large: {response.Content.Headers.ContentLength.Value}.");
                     return false;
                 }
 
@@ -617,35 +662,50 @@ namespace LibreBar11.Services
                         break;
                     totalBytes += read;
                     if (totalBytes > MaxSignatureFileBytes)
+                    {
+                        onDiagnostic?.Invoke("Signature file exceeded 1 KB limit.");
                         return false;
+                    }
                 }
 
                 if (totalBytes <= 0)
+                {
+                    onDiagnostic?.Invoke("Signature file is empty.");
                     return false;
+                }
 
-                string sigText = Encoding.UTF8.GetString(sigBuffer, 0, totalBytes).Trim();
+                string sigText = Encoding.UTF8.GetString(sigBuffer, 0, totalBytes).Trim().TrimStart('\uFEFF').Trim();
                 if (string.IsNullOrEmpty(sigText))
+                {
+                    onDiagnostic?.Invoke("Signature text empty after trim.");
                     return false;
+                }
 
                 byte[] sigBytes = Convert.FromBase64String(sigText);
                 if (sigBytes.Length != 64)
+                {
+                    onDiagnostic?.Invoke($"Signature decoded length invalid: {sigBytes.Length} bytes.");
                     return false;
+                }
 
                 var info = new FileInfo(targetTempPath);
                 if (!info.Exists || info.Length <= 0)
+                {
+                    onDiagnostic?.Invoke("Target exe missing or empty during signature check.");
                     return false;
+                }
 
                 byte[] pubKeyBytes = Convert.FromBase64String(UpdateSigningPublicKeyBase64);
                 using var ecdsa = ECDsa.Create();
                 ecdsa.ImportSubjectPublicKeyInfo(pubKeyBytes, out _);
 
-                await using var verifyStream = new FileStream(
+                using var verifyStream = new FileStream(
                     targetTempPath,
                     FileMode.Open,
                     FileAccess.Read,
                     FileShare.ReadWrite | FileShare.Delete,
                     81920,
-                    useAsync: true);
+                    useAsync: false);
 
                 bool validSignature = ecdsa.VerifyData(
                     verifyStream,
@@ -653,12 +713,25 @@ namespace LibreBar11.Services
                     HashAlgorithmName.SHA256,
                     DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
                 if (!validSignature)
+                {
+                    onDiagnostic?.Invoke("ECDSA signature verification failed.");
                     return false;
+                }
 
-                return DoesExeFileVersionMatchTag(targetTempPath, expectedVersionTag);
+                bool versionOk = DoesExeFileVersionMatchTag(targetTempPath, expectedVersionTag);
+                if (!versionOk)
+                {
+                    string actualFv = string.Empty;
+                    try { actualFv = FileVersionInfo.GetVersionInfo(targetTempPath).FileVersion ?? "(null)"; } catch { }
+                    onDiagnostic?.Invoke($"FileVersion mismatch: actual='{actualFv}', tag='{expectedVersionTag ?? "(null)"}'.");
+                    return false;
+                }
+
+                return true;
             }
-            catch
+            catch (Exception ex)
             {
+                onDiagnostic?.Invoke($"VerifyExeSignatureAsync exception: {ex.GetType().Name}: {ex.Message}");
                 return false;
             }
         }

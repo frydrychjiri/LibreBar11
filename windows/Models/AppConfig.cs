@@ -648,6 +648,9 @@ namespace LibreBar11.Models
                     string tmpPath = ConfigPath + ".tmp";
                     if (File.Exists(tmpPath))
                         File.Delete(tmpPath);
+                    string logPath = Path.Combine(ConfigDir, "last-error.log");
+                    if (File.Exists(logPath))
+                        File.Delete(logPath);
                 }
                 catch
                 {
