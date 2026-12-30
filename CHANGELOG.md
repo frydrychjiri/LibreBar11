@@ -14,6 +14,8 @@
 - **Rozbalená sekce se automaticky plynule posune tak, aby byla vidět celá**
   - Na všech 11 `Expander`ech (6 v *Nastavení*, 4 v *O aplikaci*, `WizMoreLanguagesExpander` v *Průvodci*) se po uživatelském rozbalení (mimo `_isInitializing`) po `DispatcherPriority.Loaded` a `sv.UpdateLayout()` spočítá poloha sekce přes `TransformToAncestor(sv)`.
   - Pokud sekce není celá ve výřezu, provede se plynulé 200 ms doscrollování (kubický ease-out přes krátkodobý 16 ms `DispatcherTimer`, bez zátěže v nečinnosti; při vypnutém `SystemParameters.ClientAreaAnimation` okamžitý skok) s okrajem `8 px` a okamžitým zrušením při ručním posuvu (kolečko, dotyk, manipulace, myš), sbalení či rozbalení jiné sekce, přepnutí záložky, spuštění průvodce nebo skrytí okna (`HandleWindowHideOrMinimizeCleanup`).
+- **Když se aktualizace nepovede, aplikace si zapíše důvod a verzi nepovažuje za odbytou**
+  - Chyby stahování, ověření a instalace se zapisují do `last-error.log`; `DismissedUpdateVersion` se ukládá až po spuštění nové verze a při návratu ke staré se obnoví. Ověření podpisu toleruje BOM a `last-error.log` se maže spolu s konfigurací.
 
 ## [1.4.6-beta] - 2026-12-28
 - **V aplikaci se po aktualizaci znovu zobrazí Novinky**
