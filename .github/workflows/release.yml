@@ -215,6 +215,11 @@ jobs:
             $outLines.Add("**Full Changelog**: https://github.com/$repo/commits/$tag")
           }
 
+          if ($ver -match '-beta(\.\d+)?$') {
+            $outLines.Add("")
+            $outLines.Add("Jde o zkušební verzi -beta! Pokud nechcete experimentovat, poslední odladěnou (stabilní) verzi si můžete stáhnout zde: https://github.com/frydrychjiri/LibreBar11/releases/latest")
+          }
+
           $workDir = (Get-Location).Path
           $changelogPath = Join-Path $workDir "CHANGELOG.md"
           $notesPath = Join-Path $workDir "release-notes.md"
@@ -305,20 +310,27 @@ jobs:
           $repo = "${{ github.repository }}"
           $runId = "${{ github.run_id }}"
 
-          # 1. Delete temporary artifacts from the current workflow run
-          $runArtifactIds = @(gh api --paginate "repos/$repo/actions/runs/$runId/artifacts" --jq '.artifacts[].id' 2>$null | Where-Object { $_ -match '^\d+$' })
-          foreach ($artifactId in $runArtifactIds) {
-            Write-Host "Deleting current run artifact $artifactId..."
-            gh api -X DELETE "repos/$repo/actions/artifacts/$artifactId" --silent 2>$null
-            $global:LASTEXITCODE = 0
-          }
+          # 1-2. Delete temporary artifacts only when publishing a release (tag push or manual create_release = true).
+          # On manual test builds (create_release = false), keep the artifact for retention-days (1 day) for download.
+          $isReleaseRun = ("${{ github.ref }}".StartsWith("refs/tags/v")) -or ("${{ github.event_name }}" -eq "workflow_dispatch" -and "${{ inputs.create_release }}" -eq "true")
+          if ($isReleaseRun) {
+            # 1. Delete temporary artifacts from the current workflow run
+            $runArtifactIds = @(gh api --paginate "repos/$repo/actions/runs/$runId/artifacts" --jq '.artifacts[].id' 2>$null | Where-Object { $_ -match '^\d+$' })
+            foreach ($artifactId in $runArtifactIds) {
+              Write-Host "Deleting current run artifact $artifactId..."
+              gh api -X DELETE "repos/$repo/actions/artifacts/$artifactId" --silent 2>$null
+              $global:LASTEXITCODE = 0
+            }
 
-          # 2. Delete any remaining old artifacts across the repository
-          $allArtifactIds = @(gh api --paginate "repos/$repo/actions/artifacts" --jq '.artifacts[].id' 2>$null | Where-Object { $_ -match '^\d+$' })
-          foreach ($artifactId in $allArtifactIds) {
-            Write-Host "Deleting repository artifact $artifactId..."
-            gh api -X DELETE "repos/$repo/actions/artifacts/$artifactId" --silent 2>$null
-            $global:LASTEXITCODE = 0
+            # 2. Delete any remaining old artifacts across the repository
+            $allArtifactIds = @(gh api --paginate "repos/$repo/actions/artifacts" --jq '.artifacts[].id' 2>$null | Where-Object { $_ -match '^\d+$' })
+            foreach ($artifactId in $allArtifactIds) {
+              Write-Host "Deleting repository artifact $artifactId..."
+              gh api -X DELETE "repos/$repo/actions/artifacts/$artifactId" --silent 2>$null
+              $global:LASTEXITCODE = 0
+            }
+          } else {
+            Write-Host "Keeping workflow artifact for 1 day (non-release test build)."
           }
 
           # 3. Delete old failed/cancelled workflow runs older than the latest 5 runs (preserves GitHub Releases)
