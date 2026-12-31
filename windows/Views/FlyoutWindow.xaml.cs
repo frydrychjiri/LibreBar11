@@ -6738,12 +6738,12 @@ namespace LibreBar11.Views
         {
             bool suppressVisual = _lastReading == null ||
                                   _lastIsFetchError ||
-                                  AlarmEngine.IsVisualSuppressed(_lastRenderedStale, _lastRenderedExpired, _config.EnableStaleGrayout);
+                                  LibreBar11.Core.AlarmEngine.IsVisualSuppressed(_lastRenderedStale, _lastRenderedExpired, _config.EnableStaleGrayout);
             if (suppressVisual || _lastReading == null)
                 return SeasonalGlycemicTone.Neutral;
 
             int mgdl = _lastReading.ValueMgDl;
-            bool isAlarmLow = _lastHasActiveAlarm && (mgdl < AlarmEngine.CriticalLowThresholdMgDl || mgdl <= _config.LowThresholdMgDl);
+            bool isAlarmLow = _lastHasActiveAlarm && (mgdl < LibreBar11.Core.AlarmEngine.CriticalLowThresholdMgDl || mgdl <= _config.LowThresholdMgDl);
             bool isAlarmHigh = _lastHasActiveAlarm && !isAlarmLow && mgdl >= _config.HighThresholdMgDl;
             bool showLow = isAlarmLow || (!isAlarmHigh && mgdl < _config.TargetLowMgDl);
             bool showHigh = !isAlarmLow && (isAlarmHigh || mgdl > _config.TargetHighMgDl);

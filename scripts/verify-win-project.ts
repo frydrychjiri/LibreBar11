@@ -1697,6 +1697,7 @@ export function verifyGeneratedWindowsProject(
   errors.push(...validateXamlCodeBehindNames(targetFiles));
   errors.push(...validateDuplicateDeclarations(targetFiles));
   errors.push(...validateMissingLinqUsing(csFiles));
+  errors.push(...validateCoreNamespaceUsings(csFiles));
   errors.push(...validateCSharpRegexLiterals(csFiles));
   errors.push(...validateLocalVariableShadowing(csFiles));
   errors.push(...validateUndeclaredCollectionKeyVars(csFiles));
@@ -1705,6 +1706,29 @@ export function verifyGeneratedWindowsProject(
   errors.push(...validateWhatsNewCoverage(targetFiles));
 
   return { fileCount: targetFiles.length, errors };
+}
+
+function validateCoreNamespaceUsings(csFiles: Array<{ path: string; content: string }>): string[] {
+  const errors: string[] = [];
+  const coreSymbols = ['AlarmEngine', 'AlarmKind', 'AlarmSettings', 'AlarmState', 'ReadingSnapshot', 'SensorLifetime', 'PollIntervalCalculator', 'UpdateVersioning', 'ParsedSemVer'];
+  const coreSymbolRe = new RegExp(`(?<!\\.)\\b(${coreSymbols.join('|')})\\b`, 'g');
+  for (const file of csFiles) {
+    if (file.path.startsWith('Core/')) continue;
+    if (/^\s*using\s+LibreBar11\.Core\s*;/m.test(file.content)) continue;
+    const stripped = file.content
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/[^\n]*/g, '')
+      .replace(/"(?:\\.|[^"\\])*"/g, '""');
+    const seen = new Set<string>();
+    let match: RegExpExecArray | null;
+    while ((match = coreSymbolRe.exec(stripped)) !== null) {
+      const sym = match[1];
+      if (seen.has(sym)) continue;
+      seen.add(sym);
+      errors.push(`${file.path}: Unqualified LibreBar11.Core symbol '${sym}' used without 'using LibreBar11.Core;' (CS0103).`);
+    }
+  }
+  return errors;
 }
 
 const isDirectRun =
