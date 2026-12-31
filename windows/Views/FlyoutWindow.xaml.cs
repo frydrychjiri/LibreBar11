@@ -2829,9 +2829,10 @@ namespace LibreBar11.Views
                     _anchorTaskbarHwnd,
                     _anchorAlignment,
                     _anchorTrayOnly);
-                InvalidateVisual();
 
-                Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
+                // Wait until Render (MediaContext) has finished committing the updated AllowsTransparency bitmap
+                // before flipping Opacity to 1, preventing both stale-tab flashes and full-window blink.
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
                 {
                     if (seq != _showSequence || !IsVisible)
                         return;
