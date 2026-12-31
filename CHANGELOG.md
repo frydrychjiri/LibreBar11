@@ -4,6 +4,24 @@
 
 ---
 
+## [1.5.0] - 2026-12-31
+- **Stabilní vydání sjednocuje všechny změny z beta verzí od verze 1.4.4 a přidává řadu drobných odladění**
+  - Sloučení testovací řady `1.4.5-beta` až `1.4.10-beta` do jednoho stabilního vydání `1.5.0` a sjednocení položek přehledu novinek (`WhatsNew_1_5_0`) ve všech 7 jazycích bez duplicit.
+- **Přepínač osob a účtů na kartě Data má zaoblené rohy a čitelné zvýraznění ve všech režimech vzhledu**
+  - Nahrazen výchozí systémový vzhled tlačítek (`Aero2` s ostrými rohy a světle modrým hover pozadím nečitelným v tmavém režimu) vlastními styly `Win11ProfileSwitchButton` a `Win11ProfileSwitchActiveButton` (`CornerRadius="6"` uvnitř kontejneru `CornerRadius="8"`, `Padding="3"`).
+  - Přidány tematické štětce `ProfileSwitchActive*` a `ProfileSwitchInactiveHover*` do `ApplyTheme` pro režimy `Dark`, `Light` i `OLED`, včetně dědění barvy textu pro hladkou změnu kontrastu při najetí myší.
+  - Jednotné rozvržení pro 2 připojené účty, 2 osoby v jednom účtu LibreLinkUp i větší počet profilů; poslední lichý profil při `3+` osobách (`3, 5, 7…`) vždy vyplní celou šířku řádku.
+- **Aktualizace se instalují jen po ověření digitálního podpisu**
+  - Ověřování ECDSA P-256 / SHA-256 podpisu (`LibreBar11.exe.sig`) a shody `FileVersion` s verzí vydání před spuštěním aktualizace (`UpdateCheckerService.VerifyExeSignatureAsync`).
+- **Pohodlnější posouvání myší, touchpadem i prstem a automatické zobrazení rozbalených sekcí**
+  - Otevřené rozbalovací seznamy posouvají výhradně svůj obsah (`Win11ComboBox`), zapnuté dotykové posouvání (`PanningMode="VerticalOnly"`) a plynulé doscrollování rozbalené sekce do výřezu.
+- **Přesnější odkládání alarmů podle směru**
+  - Oddělené 30minutové odložení prediktivního alarmu pro nízkou a vysokou hodnotu zachované i během reálného alarmu a směrové časované odložení běžného alarmu (`AlarmState.TimedSnoozeDirection`).
+- **Zprávy od autora, vylepšený silvestrovský motiv a plynulejší znovuotevření okna**
+  - Podpora jednorázových zpráv od autora (`authorinformationXX`), které při čtení neruší kontrola aktualizací ani nově spuštěný alarm, jemné silvestrovské prskavky a občasné rakety v barvě aktuálního glykemického stavu a atomické znovuotevření okna bez krátkého probliknutí předchozí karty nebo grafu.
+- **Několik drobných oprav, vylepšení nápovědy a vyšší celková spolehlivost**
+  - Doplněná nápověda u sekce *Připojené účty a sledované osoby*, opravená čitelnost výběru jazyka ve světlém režimu, interní testy jádra pravidel (`windows/Core/`) a další drobná vizuální i provozní odladění.
+
 ## [1.4.10-beta] - 2026-12-31
 - **Silvestrovský motiv má jemné prskavky a občasné rakety v barvě vaší glykémie**
   - V `FlyoutWindow.xaml.cs` přidány jemné blikající 4cípé prskavky podél okrajů `SeasonalParticleCanvas` (`IsHitTestVisible="False"`, nízká průhlednost, bez zásahu do grafu a bannerů) a občasné rakety s krátkým rozprsknutím (10 jisker + 4 tenké paprsky) po stranách okna.

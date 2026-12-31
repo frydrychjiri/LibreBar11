@@ -37,7 +37,7 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.4.10-beta";
+        public const string AppVersionLabel = "v1.5.0";
         public const string ActiveAuthorMessageId = "authorinformation01";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
@@ -645,6 +645,13 @@ namespace LibreBar11.Views
                 Resources["ScrollThumbHoverBrush"] = Freeze(Color.FromRgb(74, 74, 74));     // #4A4A4A
                 Resources["ReadingBadgeBgBrush"] = black;
                 Resources["ReadingBadgeBorderBrush"] = OledGreenAccent;
+                Resources["ProfileSwitchActiveBgBrush"] = black;
+                Resources["ProfileSwitchActiveBorderBrush"] = Freeze(Color.FromRgb(74, 74, 74));   // #4A4A4A
+                Resources["ProfileSwitchActiveHoverBgBrush"] = Freeze(Color.FromRgb(13, 13, 13)); // #0D0D0D
+                Resources["ProfileSwitchActiveHoverBorderBrush"] = Freeze(Color.FromRgb(94, 94, 94));
+                Resources["ProfileSwitchInactiveHoverBgBrush"] = Freeze(Color.FromRgb(13, 13, 13));
+                Resources["ProfileSwitchInactiveHoverBorderBrush"] = Freeze(Color.FromRgb(46, 46, 46));
+                Resources["ProfileSwitchInactiveHoverFgBrush"] = Freeze(Color.FromRgb(212, 212, 212)); // #D4D4D4
             }
             else if (theme == ResolvedThemeKind.Dark)
             {
@@ -690,6 +697,13 @@ namespace LibreBar11.Views
                 Resources["ScrollThumbHoverBrush"] = Freeze(Color.FromRgb(85, 98, 122));
                 Resources["ReadingBadgeBgBrush"] = ReadingBadgeBgBrush;
                 Resources["ReadingBadgeBorderBrush"] = ReadingBadgeBorderBrush;
+                Resources["ProfileSwitchActiveBgBrush"] = Freeze(Color.FromRgb(42, 49, 61));        // #2A313D
+                Resources["ProfileSwitchActiveBorderBrush"] = Freeze(Color.FromRgb(60, 69, 86));    // #3C4556
+                Resources["ProfileSwitchActiveHoverBgBrush"] = Freeze(Color.FromRgb(49, 57, 71));   // #313947
+                Resources["ProfileSwitchActiveHoverBorderBrush"] = Freeze(Color.FromRgb(71, 82, 102));
+                Resources["ProfileSwitchInactiveHoverBgBrush"] = Freeze(Color.FromRgb(30, 36, 48)); // #1E2430
+                Resources["ProfileSwitchInactiveHoverBorderBrush"] = Freeze(Color.FromRgb(42, 50, 66));
+                Resources["ProfileSwitchInactiveHoverFgBrush"] = Freeze(Color.FromRgb(226, 232, 240)); // #E2E8F0
             }
             else
             {
@@ -735,6 +749,13 @@ namespace LibreBar11.Views
                 Resources["ScrollThumbHoverBrush"] = Freeze(Color.FromRgb(148, 163, 184));
                 Resources["ReadingBadgeBgBrush"] = ReadingBadgeBgBrush;
                 Resources["ReadingBadgeBorderBrush"] = ReadingBadgeBorderBrush;
+                Resources["ProfileSwitchActiveBgBrush"] = Freeze(Color.FromRgb(255, 255, 255));   // #FFFFFF
+                Resources["ProfileSwitchActiveBorderBrush"] = Freeze(Color.FromRgb(203, 213, 225)); // #CBD5E1
+                Resources["ProfileSwitchActiveHoverBgBrush"] = Freeze(Color.FromRgb(255, 255, 255));
+                Resources["ProfileSwitchActiveHoverBorderBrush"] = Freeze(Color.FromRgb(148, 163, 184));
+                Resources["ProfileSwitchInactiveHoverBgBrush"] = Freeze(Color.FromRgb(226, 232, 240)); // #E2E8F0
+                Resources["ProfileSwitchInactiveHoverBorderBrush"] = Freeze(Color.FromRgb(203, 213, 225));
+                Resources["ProfileSwitchInactiveHoverFgBrush"] = Freeze(Color.FromRgb(15, 23, 42));    // #0F172A
             }
             UpdateTabButtons();
             UpdateWizardLanguageButtonsState();
@@ -3428,18 +3449,11 @@ namespace LibreBar11.Views
 
                 var btn = new Button
                 {
-                    Cursor = Cursors.Hand,
-                    Margin = new Thickness(2),
-                    Padding = count <= 2 ? new Thickness(8, 6, 8, 6) : new Thickness(6, 5, 6, 5),
-                    BorderThickness = new Thickness(1),
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Style = (Style)FindResource(isActive ? "Win11ProfileSwitchActiveButton" : "Win11ProfileSwitchButton"),
+                    Margin = new Thickness(1.5),
+                    Padding = count <= 2 ? new Thickness(8, 5, 8, 5) : new Thickness(6, 4, 6, 4),
                     ToolTip = sum != null && !string.IsNullOrEmpty(sum.ValueText) ? $"{label} · {sum.ValueText}" : label
                 };
-                btn.SetResourceReference(Button.BackgroundProperty, isActive ? "TabActiveBgBrush" : "TransparentBrush");
-                btn.SetResourceReference(Button.BorderBrushProperty, isActive ? "BorderSubtleBrush" : "TransparentBrush");
-                if (!isActive)
-                    btn.Background = TransparentBrush;
 
                 var row = new Grid();
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -3449,8 +3463,8 @@ namespace LibreBar11.Views
                 try { dotColor = (Color)ColorConverter.ConvertFromString(dotHex); } catch { }
                 var dot = new Ellipse
                 {
-                    Width = count <= 2 ? 8 : 7,
-                    Height = count <= 2 ? 8 : 7,
+                    Width = count <= 2 ? 7 : 6,
+                    Height = count <= 2 ? 7 : 6,
                     Fill = Freeze(dotColor),
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0, 0, count <= 2 ? 6 : 5, 0)
@@ -3461,12 +3475,11 @@ namespace LibreBar11.Views
                 var txt = new TextBlock
                 {
                     Text = label,
-                    FontSize = count <= 2 ? 12.5 : 11.5,
+                    FontSize = count <= 2 ? 12 : 11,
                     FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                txt.SetResourceReference(TextBlock.ForegroundProperty, isActive ? "TextPrimaryBrush" : "TextSecondaryBrush");
                 Grid.SetColumn(txt, 1);
                 row.Children.Add(txt);
 
@@ -3484,9 +3497,9 @@ namespace LibreBar11.Views
                     Grid.SetRow(btn, idx);
                     Grid.SetColumn(btn, 0);
                 }
-                else if (count == 3 && idx == 2)
+                else if (count >= 3 && count % 2 == 1 && idx == count - 1)
                 {
-                    Grid.SetRow(btn, 1);
+                    Grid.SetRow(btn, idx / 2);
                     Grid.SetColumn(btn, 0);
                     Grid.SetColumnSpan(btn, 2);
                 }
