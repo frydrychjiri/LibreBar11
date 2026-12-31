@@ -196,6 +196,8 @@ namespace LibreBar11.Views
         private bool _externalBlockingAlarmActive;
         private bool _preferAuthorMessageAfterUpdateLater;
         private bool _deferUpdateBannerUntilNextOpen;
+        private bool _overlaySyncNeededOnNextOpen;
+        private EventHandler? _pendingRevealHandler;
         private DispatcherTimer? _supportHighlightTimer;
         private long _supportHighlightStartTick;
         private const double SupportHighlightHoldMs = 1200.0;
@@ -490,9 +492,19 @@ namespace LibreBar11.Views
             }
         }
 
+        private void DetachPendingRevealHandler()
+        {
+            if (_pendingRevealHandler != null)
+            {
+                CompositionTarget.Rendering -= _pendingRevealHandler;
+                _pendingRevealHandler = null;
+            }
+        }
+
         private void PrepareOffscreenHide()
         {
             SetExternalDismissWatch(false);
+            DetachPendingRevealHandler();
             _showSequence++;
             Opacity = 0;
             Left = -10000;
@@ -2754,6 +2766,7 @@ namespace LibreBar11.Views
             _anchorTrayOnly = anchorToTray;
             _hasAnchorTarget = true;
 
+            int prevTabIndex = _activeTabIndex;
             if (!_isWizardActive)
             {
                 if (!string.IsNullOrEmpty(targetTab))
@@ -2779,6 +2792,7 @@ namespace LibreBar11.Views
                     ShowDefaultOrResumedTab();
                 }
             }
+            bool visualStateChanged = prevTabIndex != _activeTabIndex;
 
             if (IsVisible && Opacity >= 0.99 && Left > -5000 && Top > -5000)
             {
@@ -2803,10 +2817,18 @@ namespace LibreBar11.Views
                 return;
             }
 
-            if (!_isWizardActive && _activeTabIndex == 0)
+            if (!_isWizardActive && _activeTabIndex == 0 && _overlaySyncNeededOnNextOpen)
+            {
+                _overlaySyncNeededOnNextOpen = false;
                 SyncDataOverlayVisibility();
+                visualStateChanged = true;
+            }
+            bool authorShown = _isAuthorMessageVisible;
             TryEvaluateAuthorMessageForWindowOpen();
+            if (_isAuthorMessageVisible != authorShown)
+                visualStateChanged = true;
 
+            DetachPendingRevealHandler();
             int seq = ++_showSequence;
             SyncWindowTopmost();
             Opacity = 0;
@@ -2816,7 +2838,7 @@ namespace LibreBar11.Views
                 Show();
             UpdateLayout();
 
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            void RevealAtomically()
             {
                 if (seq != _showSequence || !IsVisible)
                     return;
@@ -2830,16 +2852,52 @@ namespace LibreBar11.Views
                     _anchorAlignment,
                     _anchorTrayOnly);
 
-                // Wait until Render (MediaContext) has finished committing the updated AllowsTransparency bitmap
-                // before flipping Opacity to 1, preventing both stale-tab flashes and full-window blink.
-                Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+                if (seq != _showSequence || !IsVisible)
+                    return;
+
+                Opacity = 1;
+                BringToForeground();
+            }
+
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (seq != _showSequence || !IsVisible)
+                    return;
+
+                if (!visualStateChanged)
+                {
+                    RevealAtomically();
+                    return;
+                }
+
+                // Keep the window off-screen at Opacity=0 while MediaContext commits the newly switched tab's
+                // layered bitmap, then move on-screen, show, and focus atomically in one turn.
+                int remainingFrames = 2;
+                EventHandler? handler = null;
+                handler = (_, _) =>
                 {
                     if (seq != _showSequence || !IsVisible)
+                    {
+                        if (handler != null)
+                        {
+                            CompositionTarget.Rendering -= handler;
+                            if (_pendingRevealHandler == handler) _pendingRevealHandler = null;
+                        }
                         return;
-
-                    Opacity = 1;
-                    BringToForeground();
-                });
+                    }
+                    remainingFrames--;
+                    if (remainingFrames <= 0)
+                    {
+                        if (handler != null)
+                        {
+                            CompositionTarget.Rendering -= handler;
+                            if (_pendingRevealHandler == handler) _pendingRevealHandler = null;
+                        }
+                        RevealAtomically();
+                    }
+                };
+                _pendingRevealHandler = handler;
+                CompositionTarget.Rendering += handler;
             });
         }
 
@@ -6633,6 +6691,7 @@ namespace LibreBar11.Views
         {
             CancelExpanderAutoScroll();
             CancelSupportHighlight();
+            DetachPendingRevealHandler();
             _seasonalAnimTimer.Stop();
             ClearTransientNewYearEffects();
             WizardAlarmDemoStopped?.Invoke();
@@ -6641,16 +6700,25 @@ namespace LibreBar11.Views
             ResetSupportSectionState();
             ResetAboutUpdateStatusState();
             _authorMessageHandledThisOpen = false;
-            _deferUpdateBannerUntilNextOpen = false;
+            bool needOverlaySync = false;
+            if (_deferUpdateBannerUntilNextOpen)
+            {
+                _deferUpdateBannerUntilNextOpen = false;
+                needOverlaySync = true;
+            }
             if (_isAuthorMessageVisible)
             {
                 _isAuthorMessageVisible = false;
                 AuthorMessagePanel.Visibility = Visibility.Collapsed;
+                needOverlaySync = true;
             }
             if (_snoozedUpdateBannerForCurrentOpen)
             {
                 _snoozedUpdateBannerForCurrentOpen = false;
+                needOverlaySync = true;
             }
+            if (needOverlaySync)
+                _overlaySyncNeededOnNextOpen = true;
             DiscardUnsavedSettings(onlyIfDirty: true);
         }
 
