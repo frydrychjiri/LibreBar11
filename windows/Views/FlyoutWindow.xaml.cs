@@ -37,7 +37,8 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.4.8-beta";
+        public const string AppVersionLabel = "v1.4.9-beta";
+        public const string ActiveAuthorMessageId = "authorinformation01";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion, string? lastSeenFullVersion = null)
@@ -153,6 +154,13 @@ namespace LibreBar11.Views
         private bool _isWhatsNewPending;
         private string _whatsNewSinceVersion = string.Empty;
         private string _whatsNewSinceFullVersion = string.Empty;
+        private bool _isAuthorMessageVisible;
+        private bool _authorMessageHandledThisOpen;
+        private bool _externalBlockingAlarmActive;
+        private DispatcherTimer? _supportHighlightTimer;
+        private long _supportHighlightStartTick;
+        private const double SupportHighlightHoldMs = 1200.0;
+        private const double SupportHighlightFadeMs = 1000.0;
         private bool _isUpdateBannerPending;
         private bool _snoozedUpdateBannerForCurrentOpen;
         private bool _isWizardActive;
@@ -876,6 +884,7 @@ namespace LibreBar11.Views
         {
             e.Cancel = true;
             CollapseConfirmOverlays();
+            DeferAuthorMessageIfWhatsNewClosedViaX();
             HandleWindowHideOrMinimizeCleanup();
             if (_config.HasCompletedOnboarding)
                 SetWizardActive(false);
@@ -973,18 +982,30 @@ namespace LibreBar11.Views
             {
                 WhatsNewPanel.Visibility = Visibility.Collapsed;
                 UpdateAvailablePanel.Visibility = Visibility.Visible;
+                AuthorMessagePanel.Visibility = Visibility.Collapsed;
                 TrendCanvas.Visibility = Visibility.Collapsed;
             }
             else if (_isWhatsNewPending)
             {
                 WhatsNewPanel.Visibility = Visibility.Visible;
                 UpdateAvailablePanel.Visibility = Visibility.Collapsed;
+                AuthorMessagePanel.Visibility = Visibility.Collapsed;
+                TrendCanvas.Visibility = Visibility.Collapsed;
+            }
+            else if (_isAuthorMessageVisible && !HasBlockingAlarmForAuthorMessage() && !_config.IsAuthorMessageDismissed(ActiveAuthorMessageId))
+            {
+                WhatsNewPanel.Visibility = Visibility.Collapsed;
+                UpdateAvailablePanel.Visibility = Visibility.Collapsed;
+                AuthorMessagePanel.Visibility = Visibility.Visible;
                 TrendCanvas.Visibility = Visibility.Collapsed;
             }
             else
             {
+                if (_isAuthorMessageVisible && (HasBlockingAlarmForAuthorMessage() || _config.IsAuthorMessageDismissed(ActiveAuthorMessageId)))
+                    _isAuthorMessageVisible = false;
                 WhatsNewPanel.Visibility = Visibility.Collapsed;
                 UpdateAvailablePanel.Visibility = Visibility.Collapsed;
+                AuthorMessagePanel.Visibility = Visibility.Collapsed;
                 TrendCanvas.Visibility = Visibility.Visible;
                 if (_lastChartHistory != null)
                 {
@@ -1037,7 +1058,246 @@ namespace LibreBar11.Views
             diskCfg.LastSeenWhatsNewVersion = baseVer;
             diskCfg.LastSeenChangelogVersion = AppVersionLabel;
             diskCfg.Save();
+            _authorMessageHandledThisOpen = true;
             SetWhatsNewPending(false);
+        }
+
+        private bool HasBlockingAlarmForAuthorMessage() =>
+            _externalBlockingAlarmActive || _lastHasActiveAlarm || _lastPredictiveDirection != 0;
+
+        public void SetActiveAlarmGuardState(bool isBlockingAlarmActive)
+        {
+            _externalBlockingAlarmActive = isBlockingAlarmActive;
+            if (isBlockingAlarmActive && _isAuthorMessageVisible)
+            {
+                _isAuthorMessageVisible = false;
+                _authorMessageHandledThisOpen = true;
+                SyncDataOverlayVisibility();
+            }
+        }
+
+        private void PersistAuthorMessageDismissed(string messageId)
+        {
+            if (string.IsNullOrWhiteSpace(messageId)) return;
+            string cleanId = messageId.Trim();
+            static void AddUnique(List<string> list, string id)
+            {
+                if (!list.Any(existing => string.Equals(existing, id, StringComparison.OrdinalIgnoreCase)))
+                    list.Add(id);
+            }
+            AddUnique(_config.DismissedAuthorMessageIds, cleanId);
+            AddUnique(_savedSnapshot.DismissedAuthorMessageIds, cleanId);
+            _config.AuthorMessageSkipNextOpens = 0;
+            _savedSnapshot.AuthorMessageSkipNextOpens = 0;
+            try
+            {
+                var diskCfg = AppConfig.Load();
+                AddUnique(diskCfg.DismissedAuthorMessageIds, cleanId);
+                diskCfg.AuthorMessageSkipNextOpens = 0;
+                diskCfg.Save();
+            }
+            catch
+            {
+                // Ignore transient disk write failures
+            }
+        }
+
+        private void PersistAuthorMessageSkipNextOpens(int count)
+        {
+            int clamped = Math.Max(0, count);
+            _config.AuthorMessageSkipNextOpens = clamped;
+            _savedSnapshot.AuthorMessageSkipNextOpens = clamped;
+            try
+            {
+                var diskCfg = AppConfig.Load();
+                diskCfg.AuthorMessageSkipNextOpens = clamped;
+                diskCfg.Save();
+            }
+            catch
+            {
+                // Ignore transient disk write failures
+            }
+        }
+
+        private void DeferAuthorMessageIfWhatsNewClosedViaX()
+        {
+            if (!_isWhatsNewPending || _isWizardActive || !_config.HasCompletedOnboarding)
+                return;
+            if (_config.IsAuthorMessageDismissed(ActiveAuthorMessageId))
+                return;
+            if (_isUpdateBannerPending && !_snoozedUpdateBannerForCurrentOpen && _pendingUpdateDownload != null)
+                return;
+            PersistAuthorMessageSkipNextOpens(1);
+        }
+
+        private void PopulateAuthorMessageContent()
+        {
+            if (AuthorMsgTitleText == null) return;
+            AuthorMsgTitleText.Text = L.T("AuthorMsgTitle");
+            string body = L.T("AuthorMsg_01_Body");
+            var paragraphs = body.Replace("\r\n", "\n")
+                .Split(new[] { "\n\n" }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(p => p.Trim())
+                .Where(p => p.Length > 0)
+                .ToList();
+            AuthorMsgParagraphsList.ItemsSource = paragraphs;
+            AuthorMsgSupportBtn.Content = L.T("AuthorMsgBtnSupport");
+            AuthorMsgCloseBtn.Content = L.T("AuthorMsgBtnClose");
+        }
+
+        private void TryEvaluateAuthorMessageForWindowOpen()
+        {
+            if (_authorMessageHandledThisOpen)
+                return;
+            if (_isWizardActive || !_config.HasCompletedOnboarding || _activeTabIndex != 0)
+                return;
+            if (_config.IsAuthorMessageDismissed(ActiveAuthorMessageId))
+                return;
+            if (_isUpdateBannerPending && !_snoozedUpdateBannerForCurrentOpen && _pendingUpdateDownload != null)
+                return;
+            if (_isWhatsNewPending)
+                return;
+            if (HasBlockingAlarmForAuthorMessage())
+                return;
+
+            if (_config.AuthorMessageSkipNextOpens > 0)
+            {
+                PersistAuthorMessageSkipNextOpens(_config.AuthorMessageSkipNextOpens - 1);
+                _authorMessageHandledThisOpen = true;
+                return;
+            }
+
+            _authorMessageHandledThisOpen = true;
+            _isAuthorMessageVisible = true;
+            PopulateAuthorMessageContent();
+            AuthorMsgScrollViewer?.ScrollToHome();
+            SyncDataOverlayVisibility();
+        }
+
+        private void OnAuthorMsgCloseClick(object sender, RoutedEventArgs e)
+        {
+            PersistAuthorMessageDismissed(ActiveAuthorMessageId);
+            _isAuthorMessageVisible = false;
+            _authorMessageHandledThisOpen = true;
+            SyncDataOverlayVisibility();
+        }
+
+        private void OnAuthorMsgSupportClick(object sender, RoutedEventArgs e)
+        {
+            PersistAuthorMessageDismissed(ActiveAuthorMessageId);
+            _isAuthorMessageVisible = false;
+            _authorMessageHandledThisOpen = true;
+            SyncDataOverlayVisibility();
+            ShowAboutTab();
+
+            bool prevInit = _isInitializing;
+            _isInitializing = true;
+            try
+            {
+                AboutLinksExpander.IsExpanded = true;
+            }
+            finally
+            {
+                _isInitializing = prevInit;
+            }
+            ScrollToAndHighlightAboutSupportSection();
+        }
+
+        private void CancelSupportHighlight()
+        {
+            _supportHighlightTimer?.Stop();
+            if (AboutLinksHighlightOverlay != null)
+                AboutLinksHighlightOverlay.Opacity = 0;
+        }
+
+        private void ScrollToAndHighlightAboutSupportSection()
+        {
+            CancelSupportHighlight();
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (!IsLoaded || !IsVisible || _activeTabIndex != 2 || _isWizardActive)
+                    return;
+
+                AboutPanel.UpdateLayout();
+                double viewport = AboutPanel.ViewportHeight;
+                if (viewport > 0 && AboutPanel.ScrollableHeight > 0)
+                {
+                    try
+                    {
+                        Point topLeft = AboutLinksExpander.TransformToAncestor(AboutPanel).Transform(new Point(0, 0));
+                        double top = topLeft.Y;
+                        double bottom = top + AboutLinksExpander.ActualHeight;
+                        double targetOffset = AboutLinksExpander.ActualHeight > viewport || top < 0
+                            ? AboutPanel.VerticalOffset + top - AutoScrollMarginPx
+                            : AboutPanel.VerticalOffset + (bottom - viewport) + AutoScrollMarginPx;
+                        targetOffset = Math.Clamp(targetOffset, 0.0, AboutPanel.ScrollableHeight);
+                        if (Math.Abs(targetOffset - AboutPanel.VerticalOffset) >= 1.0)
+                        {
+                            if (!SystemParameters.ClientAreaAnimation)
+                            {
+                                AboutPanel.ScrollToVerticalOffset(targetOffset);
+                            }
+                            else
+                            {
+                                _autoScrollViewer = AboutPanel;
+                                _autoScrollFrom = AboutPanel.VerticalOffset;
+                                _autoScrollTo = targetOffset;
+                                _autoScrollStartTick = Environment.TickCount64;
+                                if (_autoScrollTimer == null)
+                                {
+                                    _autoScrollTimer = new DispatcherTimer(DispatcherPriority.Render)
+                                    {
+                                        Interval = TimeSpan.FromMilliseconds(16)
+                                    };
+                                    _autoScrollTimer.Tick += OnAutoScrollTimerTick;
+                                }
+                                _autoScrollTimer.Start();
+                            }
+                        }
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // Visual tree not ready
+                    }
+                }
+
+                AboutLinksHighlightOverlay.Opacity = 1.0;
+                _supportHighlightStartTick = Environment.TickCount64;
+                if (_supportHighlightTimer == null)
+                {
+                    _supportHighlightTimer = new DispatcherTimer(DispatcherPriority.Render)
+                    {
+                        Interval = TimeSpan.FromMilliseconds(32)
+                    };
+                    _supportHighlightTimer.Tick += OnSupportHighlightTimerTick;
+                }
+                _supportHighlightTimer.Start();
+            }));
+        }
+
+        private void OnSupportHighlightTimerTick(object? sender, EventArgs e)
+        {
+            if (!IsVisible || _activeTabIndex != 2 || _isWizardActive)
+            {
+                CancelSupportHighlight();
+                return;
+            }
+            double elapsed = Environment.TickCount64 - _supportHighlightStartTick;
+            if (!SystemParameters.ClientAreaAnimation)
+            {
+                if (elapsed >= SupportHighlightHoldMs + 600.0)
+                    CancelSupportHighlight();
+                return;
+            }
+            if (elapsed <= SupportHighlightHoldMs)
+            {
+                AboutLinksHighlightOverlay.Opacity = 1.0;
+                return;
+            }
+            double fadeT = Math.Clamp((elapsed - SupportHighlightHoldMs) / SupportHighlightFadeMs, 0.0, 1.0);
+            AboutLinksHighlightOverlay.Opacity = 1.0 - fadeT;
+            if (fadeT >= 1.0)
+                CancelSupportHighlight();
         }
 
         private static DependencyObject? GetSafeParent(DependencyObject node)
@@ -1886,6 +2146,7 @@ namespace LibreBar11.Views
                     WhatsNewBodyList.ItemsSource = L.GetWhatsNewEntriesSince(effectiveSince, AppVersionLabel, includeCurrent);
                 }
                 WhatsNewDismissBtn.Content = L.T("WhatsNewDismissBtn");
+                PopulateAuthorMessageContent();
                 if (_updateInstallStatusIsError)
                     _updateInstallStatusMessage = L.T(!string.IsNullOrEmpty(_updateInstallStatusErrorKey) ? _updateInstallStatusErrorKey : "UpdateInstallError");
                 RenderUpdatePanelTexts();
@@ -2492,6 +2753,8 @@ namespace LibreBar11.Views
                 return;
             }
 
+            TryEvaluateAuthorMessageForWindowOpen();
+
             int seq = ++_showSequence;
             SyncWindowTopmost();
             Opacity = 0;
@@ -2547,6 +2810,7 @@ namespace LibreBar11.Views
         public void ShowDataTab()
         {
             CancelExpanderAutoScroll();
+            CancelSupportHighlight();
             CloseSettingsHelp();
             CloseWizHelp();
             _resumeLastViewOnNextOpen = false;
@@ -2570,6 +2834,7 @@ namespace LibreBar11.Views
         public void ShowSettingsTab()
         {
             CancelExpanderAutoScroll();
+            CancelSupportHighlight();
             CloseWizHelp();
             _resumeLastViewOnNextOpen = false;
             SetWizardActive(false);
@@ -2619,6 +2884,7 @@ namespace LibreBar11.Views
             string? prefillCustomName = null)
         {
             CancelExpanderAutoScroll();
+            CancelSupportHighlight();
             CloseSettingsHelp();
             CloseWizHelp();
             SetWizardActive(true);
@@ -2626,6 +2892,7 @@ namespace LibreBar11.Views
             _isWizardConnecting = false;
             _wizardAddAccountMode = false;
             _wizardHasPendingNameEdit = false;
+            _isAuthorMessageVisible = false;
             SetWhatsNewPending(false);
             HeaderTabsBorder.Visibility = Visibility.Collapsed;
             WizardHeaderBadge.Visibility = Visibility.Visible;
@@ -4530,6 +4797,13 @@ namespace LibreBar11.Views
             _lastIsFetchError = isFetchError;
             _lastIsShareDataMissing = isShareDataMissing;
 
+            if (_isAuthorMessageVisible && HasBlockingAlarmForAuthorMessage())
+            {
+                _isAuthorMessageVisible = false;
+                _authorMessageHandledThisOpen = true;
+                SyncDataOverlayVisibility();
+            }
+
             ApplyTheme(ResolveThemeKind());
             bool multiProfile = _config.Profiles != null && _config.Profiles.Count >= 2;
             if (isShareDataMissing)
@@ -6301,17 +6575,27 @@ namespace LibreBar11.Views
         private void HandleWindowHideOrMinimizeCleanup()
         {
             CancelExpanderAutoScroll();
+            CancelSupportHighlight();
             _seasonalAnimTimer.Stop();
             WizardAlarmDemoStopped?.Invoke();
             CloseSettingsHelp();
             CloseWizHelp();
             ResetSupportSectionState();
             ResetAboutUpdateStatusState();
+            _authorMessageHandledThisOpen = false;
+            bool needOverlaySync = false;
+            if (_isAuthorMessageVisible)
+            {
+                _isAuthorMessageVisible = false;
+                needOverlaySync = true;
+            }
             if (_snoozedUpdateBannerForCurrentOpen)
             {
                 _snoozedUpdateBannerForCurrentOpen = false;
-                SyncDataOverlayVisibility();
+                needOverlaySync = true;
             }
+            if (needOverlaySync)
+                SyncDataOverlayVisibility();
             DiscardUnsavedSettings(onlyIfDirty: true);
         }
 
@@ -7764,6 +8048,7 @@ namespace LibreBar11.Views
         private void OnHideClick(object sender, RoutedEventArgs e)
         {
             CollapseConfirmOverlays();
+            DeferAuthorMessageIfWhatsNewClosedViaX();
             HandleWindowHideOrMinimizeCleanup();
             if (_config.HasCompletedOnboarding)
                 SetWizardActive(false);

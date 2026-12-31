@@ -633,7 +633,7 @@
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="{DynamicResource BadgeBgBrush}" BorderBrush="{DynamicResource BadgeBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.4.8-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.4.9-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -700,6 +700,29 @@
                                 <TextBlock x:Name="UpdatePanelInstallStatusText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}" Margin="0,6,0,0" Visibility="Collapsed"/>
                                 <ProgressBar x:Name="UpdatePanelProgressBar" Height="4" Minimum="0" Maximum="100" Value="0" BorderThickness="0" Foreground="{DynamicResource PrimaryBtnBgBrush}" Background="{DynamicResource BorderSubtleBrush}" Margin="0,6,0,0" Visibility="Collapsed"/>
                             </StackPanel>
+                        </Grid>
+                        <Grid x:Name="AuthorMessagePanel" Visibility="Collapsed" Margin="8,6,8,6">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0" Margin="0,0,0,8">
+                                <TextBlock x:Name="AuthorMsgTitleText" Text="Slovo autora" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ScrollViewer x:Name="AuthorMsgScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,6,0" PanningMode="VerticalOnly" PreviewMouseWheel="OnScrollViewerPreviewMouseWheel" ManipulationBoundaryFeedback="OnScrollViewerManipulationBoundaryFeedback">
+                                <ItemsControl x:Name="AuthorMsgParagraphsList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextCheckBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}" Margin="0,0,0,9"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <WrapPanel Grid.Row="2" Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button x:Name="AuthorMsgSupportBtn" Content="Jak podpořit" Click="OnAuthorMsgSupportClick" Style="{StaticResource Win11PrimaryButton}" Padding="14,7" Margin="0,0,8,4"/>
+                                <Button x:Name="AuthorMsgCloseBtn" Content="Zavřít zprávu" Click="OnAuthorMsgCloseClick" Style="{StaticResource Win11Button}" Background="Transparent" BorderBrush="Transparent" Foreground="{DynamicResource TextSecondaryBrush}" Padding="10,7" Margin="0,0,0,4"/>
+                            </WrapPanel>
                         </Grid>
                         <Canvas x:Name="SeasonalParticleCanvas" Panel.ZIndex="10" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ClipToBounds="True" IsHitTestVisible="False" SizeChanged="OnSeasonalOverlaySizeChanged"/>
                         <Canvas x:Name="SeasonalCornerCanvas" Panel.ZIndex="11" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ClipToBounds="True" IsHitTestVisible="False"/>
@@ -1286,7 +1309,7 @@
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.4.8-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.4.9-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -1356,7 +1379,8 @@
                         </StackPanel>
                     </Expander>
 
-                    <Expander x:Name="AboutLinksExpander" Style="{StaticResource Win11Expander}" IsExpanded="True" Expanded="OnAboutLinksExpanderChanged" Collapsed="OnAboutLinksExpanderChanged" Margin="0,0,0,12">
+                    <Grid Margin="0,0,0,12">
+                        <Expander x:Name="AboutLinksExpander" Style="{StaticResource Win11Expander}" IsExpanded="True" Expanded="OnAboutLinksExpanderChanged" Collapsed="OnAboutLinksExpanderChanged" Margin="0">
                         <Expander.Header>
                             <TextBlock x:Name="AboutLinksTitleText" Text="Odkazy a podpora dalšího vývoje" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"/>
                         </Expander.Header>
@@ -1415,7 +1439,9 @@
                                 <TextBlock x:Name="SupportOperatorInfoText" Text="" FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
                             </Border>
                         </StackPanel>
-                    </Expander>
+                        </Expander>
+                        <Border x:Name="AboutLinksHighlightOverlay" IsHitTestVisible="False" CornerRadius="8" BorderThickness="2" BorderBrush="{DynamicResource PrimaryBtnBorderBrush}" Opacity="0"/>
+                    </Grid>
 
                     <Border Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="16,14">
                         <StackPanel>

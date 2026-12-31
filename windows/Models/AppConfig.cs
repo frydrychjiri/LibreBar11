@@ -215,6 +215,8 @@ namespace LibreBar11.Models
         public string LastAutoUpdateCheckDate { get; set; } = string.Empty;
         public string DismissedUpdateVersion { get; set; } = string.Empty;
         public string SkippedUpdateVersion { get; set; } = string.Empty;
+        public List<string> DismissedAuthorMessageIds { get; set; } = new();
+        public int AuthorMessageSkipNextOpens { get; set; } = 0;
         public bool HasCompletedOnboarding { get; set; } = false;
         [System.Text.Json.Serialization.JsonPropertyName("disclaimerAccepted")]
         public bool DisclaimerAccepted { get; set; } = false;
@@ -306,6 +308,10 @@ namespace LibreBar11.Models
             LastAutoUpdateCheckDate = src.LastAutoUpdateCheckDate;
             DismissedUpdateVersion = src.DismissedUpdateVersion;
             SkippedUpdateVersion = (src.SkippedUpdateVersion ?? string.Empty).Trim();
+            DismissedAuthorMessageIds = src.DismissedAuthorMessageIds != null
+                ? src.DismissedAuthorMessageIds.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                : new List<string>();
+            AuthorMessageSkipNextOpens = Math.Max(0, src.AuthorMessageSkipNextOpens);
             HasCompletedOnboarding = src.HasCompletedOnboarding;
             DisclaimerAccepted = src.DisclaimerAccepted;
             DisclaimerVersion = src.DisclaimerVersion;
@@ -498,6 +504,11 @@ namespace LibreBar11.Models
             return !string.IsNullOrWhiteSpace(Email) && !string.IsNullOrWhiteSpace(EncryptedPasswordBase64);
         }
 
+        public bool IsAuthorMessageDismissed(string messageId) =>
+            !string.IsNullOrWhiteSpace(messageId) &&
+            DismissedAuthorMessageIds != null &&
+            DismissedAuthorMessageIds.Any(id => string.Equals(id, messageId, StringComparison.OrdinalIgnoreCase));
+
         public bool HasLibreLinkUpAccounts() => Accounts != null && Accounts.Any(a => a.ProviderType == GlucoseProviderType.LibreLinkUp);
         public bool HasDexcomAccounts() => Accounts != null && Accounts.Any(a => a.ProviderType == GlucoseProviderType.DexcomShare);
 
@@ -552,6 +563,11 @@ namespace LibreBar11.Models
             TargetHighMgDl = Math.Clamp(TargetHighMgDl, Math.Max(TargetLowMgDl + 9, 18), 270);
             LowThresholdMgDl = Math.Clamp(LowThresholdMgDl, 18, 261);
             HighThresholdMgDl = Math.Clamp(HighThresholdMgDl, Math.Max(LowThresholdMgDl + 9, 18), 270);
+            if (DismissedAuthorMessageIds == null)
+                DismissedAuthorMessageIds = new List<string>();
+            else
+                DismissedAuthorMessageIds = DismissedAuthorMessageIds.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            AuthorMessageSkipNextOpens = Math.Max(0, AuthorMessageSkipNextOpens);
         }
 
         public static string? LastCorruptedConfigBackupPath { get; private set; }

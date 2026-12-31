@@ -2850,6 +2850,7 @@ namespace LibreBar11
                 bool isAck = hasAlarm && IsCurrentAlarmSnoozedUntilNextCross();
                 int predDir = IsPredictiveAlarmActive ? (int)_activePredictiveDirection : 0;
                 int predEta = IsPredictiveAlarmActive ? _activePredictiveMinutesToCross : 0;
+                _flyout.SetActiveAlarmGuardState(HasAnyBlockingAlarmForAuthorMessage());
                 _flyout.RenderReading(_latestReading, _lastStatusNote, hasAlarm, isAck, _snoozeUntilUtc, predDir, _activePredictiveMgDl, predEta, isFetchError: _lastFetchFailed, isAuthError: _lastFetchAuthError, isShareDataMissing: _lastShareDataMissing);
                 if (!_flyout.IsWizardActive)
                 {
@@ -3626,8 +3627,19 @@ namespace LibreBar11
             int predDir = IsPredictiveAlarmActive ? (int)_activePredictiveDirection : 0;
             int predEta = IsPredictiveAlarmActive ? _activePredictiveMinutesToCross : 0;
             _flyout.UpdateProfilesUi(BuildProfileSummaries());
+            _flyout.SetActiveAlarmGuardState(HasAnyBlockingAlarmForAuthorMessage());
             _flyout.RenderReading(_latestReading, _lastStatusNote, _config.BlinkOnAlarm && _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed, _config.BlinkOnAlarm && _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed && IsCurrentAlarmSnoozedUntilNextCross(), _snoozeUntilUtc, predDir, _activePredictiveMgDl, predEta, isFetchError: _lastFetchFailed, isAuthError: _lastFetchAuthError, isShareDataMissing: _lastShareDataMissing);
             RenderTaskbarAndTrayOnly();
+        }
+
+        private bool HasAnyBlockingAlarmForAuthorMessage()
+        {
+            foreach (var st in _profileStates.Values)
+            {
+                if (st.ActiveAlarmKind != AlarmKind.None || st.ActivePredictiveDirection != PredictiveDirection.None)
+                    return true;
+            }
+            return false;
         }
 
         private void RenderTaskbarAndTrayOnly()

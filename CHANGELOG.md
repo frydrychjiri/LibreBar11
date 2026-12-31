@@ -4,6 +4,19 @@
 
 ---
 
+## [1.4.9-beta] - 2026-12-30
+- **Informace a důležitá sdělení přímo v aplikaci**
+  - Zprávy od autora: Aplikace nově umožňuje zobrazovat samostatná sdělení autora, která mohou přinášet důležité informace, novinky nebo další sdělení související s LibreBar11.
+  - Přidáno jednorázové oznámení řady `authorinformation01` (`Slovo autora`) se všemi 7 jazykovými mutacemi (`cs`, `sk`, `pl`, `en`, `de`, `es`, `uk`) a tlačítky `Jak podpořit` (primární) a `Zavřít zprávu` (vedlejší).
+  - Kliknutí na `Jak podpořit` uloží `authorinformation01` jako uzavřené, přepne na kartu *O aplikaci*, plynule odscrolluje k sekci podpory (`AboutLinksExpander`) a krátce ji zvýrazní překryvným rámečkem bez rozbalení platebních možností (`CZK`, `EUR`, `Revolut`).
+  - Zobrazení oznámení je nezávislé na přepínači `ShowWhatsNewAfterUpdate`, nikdy se nezobrazuje současně s panelem *Novinky* (`WhatsNewPanel`) ani při aktivním alarmu nízké, vysoké či prediktivní glykémie (při nástupu alarmu se okamžitě skryje a odloží).
+  - Při zavření panelu *Novinky* křížkem se uloží jednorázový odklad (`AuthorMessageSkipNextOpens = 1`), takže oznámení přeskočí nejbližší otevření okna a zobrazí se až při dalším otevření po uzavření *Novinek*.
+  - Do `config.json` přidány klíče `DismissedAuthorMessageIds` a `AuthorMessageSkipNextOpens` (zpětně kompatibilní výchozí hodnoty, mimo koncept *Settings Draft Pattern*).
+- **V aplikaci se po aktualizaci zobrazí Novinky**
+  - Přidán záznam `WhatsNew_1_4_9` ve všech 7 jazycích.
+- **Verze povýšena na `v1.4.9-beta`**
+  - `LibreBar11.csproj` (`1.4.9-beta`), `app.manifest` (`1.4.9.0`), `FlyoutWindow.xaml` (`WhatsNewBadgeText`, `VersionLinkBtn`), `FlyoutWindow.xaml.cs` (`AppVersionLabel`), obě hlavičky `User-Agent` v `UpdateCheckerService.cs`.
+
 ## [1.4.8-beta] - 2026-12-30
 - **Opraveno sestavení aplikace (název `PlacementMode` byl nejednoznačný)**
   - Ve `FlyoutWindow.xaml.cs` se po přidání `using System.Windows.Controls.Primitives;` ve verzi `1.4.7-beta` střetával název `PlacementMode` z `LibreBar11.Models` s názvem ze systému (chyba `CS0104`, sestavení spadlo). Doplněn alias `using PlacementMode = LibreBar11.Models.PlacementMode;`.

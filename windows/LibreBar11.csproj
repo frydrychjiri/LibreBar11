@@ -23,7 +23,7 @@
     <Company>LibreBar11</Company>
     <Description>Windows 11 taskbar glucose monitor for FreeStyle Libre (LibreLinkUp) and Dexcom (Share)</Description>
     <Copyright>Copyright © 2026 Jiří Frydrych</Copyright>
-    <Version>1.4.8-beta</Version>
+    <Version>1.4.9-beta</Version>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="app.ico" />
