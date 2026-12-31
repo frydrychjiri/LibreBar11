@@ -14,6 +14,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using LibreBar11.Core;
 using LibreBar11.Models;
 using LibreBar11.Services;
 using PlacementMode = LibreBar11.Models.PlacementMode;
@@ -37,7 +38,7 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.5.0";
+        public const string AppVersionLabel = "v1.5.1-beta";
         public const string ActiveAuthorMessageId = "authorinformation01";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
@@ -200,12 +201,29 @@ namespace LibreBar11.Views
         private EventHandler? _pendingRevealHandler;
         private DispatcherTimer? _supportHighlightTimer;
         private long _supportHighlightStartTick;
+        private DispatcherTimer? _alertsHighlightTimer;
+        private long _alertsHighlightStartTick;
         private const double SupportHighlightHoldMs = 1200.0;
         private const double SupportHighlightFadeMs = 1000.0;
         private bool _isUpdateBannerPending;
         private bool _snoozedUpdateBannerForCurrentOpen;
         private bool _isWizardActive;
         private bool _isWizardConnecting;
+        private bool _isPreviewPlaying;
+        private AlertSoundChannel _previewChannel = AlertSoundChannel.None;
+        private readonly Dictionary<AlertSoundChannel, string> _settingsSoundKeys = new();
+        private readonly Dictionary<AlertSoundChannel, string?> _settingsPendingCustomPaths = new();
+        private readonly Dictionary<AlertSoundChannel, string?> _settingsPendingCustomNames = new();
+        private readonly Dictionary<AlertSoundChannel, TimeSpan?> _settingsPendingCustomDurations = new();
+        private readonly Dictionary<AlertSoundChannel, int> _settingsJokeIndices = new();
+        private readonly Dictionary<AlertSoundChannel, bool> _settingsFallbackWarnings = new();
+        private readonly Dictionary<AlertSoundChannel, string> _wizSoundKeys = new();
+        private readonly Dictionary<AlertSoundChannel, string?> _wizPendingCustomPaths = new();
+        private readonly Dictionary<AlertSoundChannel, string?> _wizPendingCustomNames = new();
+        private readonly Dictionary<AlertSoundChannel, TimeSpan?> _wizPendingCustomDurations = new();
+        private readonly Dictionary<AlertSoundChannel, int> _wizJokeIndices = new();
+        private readonly Dictionary<AlertSoundChannel, bool> _wizFallbackWarnings = new();
+        private static readonly Random _jokeRng = new();
         private bool _isCheckingUpdates;
         private bool _isDownloadingUpdate;
         private string _updateInstallStatusMessage = string.Empty;
@@ -305,6 +323,10 @@ namespace LibreBar11.Views
         public event Action? WizardLivePreviewRequested;
         public event Action<AlarmVisualMode>? WizardAlarmDemoRequested;
         public event Action? WizardAlarmDemoStopped;
+        public event Action<AlertSoundChannel, string, string?>? SoundPreviewRequested;
+        public event Action? SoundPreviewStopRequested;
+        public event Action<bool>? WizardTestToastRequested;
+        public event Action? WizardCancelledOrClosed;
         public event Action<string>? ActiveProfileSelected;
         public event Action<GlucoseProviderType, string, string, string, string>? AddAccountRequested;
         public event Action<string>? RemoveAccountRequested;
@@ -1120,7 +1142,7 @@ namespace LibreBar11.Views
             SyncDataOverlayVisibility();
         }
 
-        private void OnWhatsNewDismissClick(object sender, RoutedEventArgs e)
+        private void PersistWhatsNewDismissed()
         {
             string baseVer = CurrentBaseVersionString;
             _config.LastSeenWhatsNewVersion = baseVer;
@@ -1133,6 +1155,32 @@ namespace LibreBar11.Views
             diskCfg.Save();
             _authorMessageHandledThisOpen = true;
             SetWhatsNewPending(false);
+        }
+
+        private void OnWhatsNewDismissClick(object sender, RoutedEventArgs e)
+        {
+            PersistWhatsNewDismissed();
+        }
+
+        private void OnWhatsNewBulletActionClick(object sender, RoutedEventArgs e)
+        {
+            string? target = (sender as FrameworkElement)?.Tag as string;
+            PersistWhatsNewDismissed();
+            if (string.Equals(target, "OpenAlarmsSettings", StringComparison.Ordinal))
+            {
+                ShowSettingsTab();
+                bool prevInit = _isInitializing;
+                _isInitializing = true;
+                try
+                {
+                    AlarmsExpander.IsExpanded = true;
+                }
+                finally
+                {
+                    _isInitializing = prevInit;
+                }
+                ScrollToAndHighlightAdvancedAlertsSection();
+            }
         }
 
         private bool HasBlockingAlarmForAuthorMessage() =>
@@ -1284,6 +1332,103 @@ namespace LibreBar11.Views
             _supportHighlightTimer?.Stop();
             if (AboutLinksHighlightOverlay != null)
                 AboutLinksHighlightOverlay.Opacity = 0;
+        }
+
+        private void CancelAlertsHighlight()
+        {
+            _alertsHighlightTimer?.Stop();
+            if (AdvancedAlertsHighlightOverlay != null)
+                AdvancedAlertsHighlightOverlay.Opacity = 0;
+        }
+
+        private void ScrollToAndHighlightAdvancedAlertsSection()
+        {
+            CancelAlertsHighlight();
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (!IsLoaded || !IsVisible || _activeTabIndex != 1 || _isWizardActive)
+                    return;
+
+                SettingsScrollViewer.UpdateLayout();
+                double viewport = SettingsScrollViewer.ViewportHeight;
+                if (viewport > 0 && SettingsScrollViewer.ScrollableHeight > 0)
+                {
+                    try
+                    {
+                        Point topLeft = AdvancedAlertsHighlightContainer.TransformToAncestor(SettingsScrollViewer).Transform(new Point(0, 0));
+                        double top = topLeft.Y;
+                        double bottom = top + AdvancedAlertsHighlightContainer.ActualHeight;
+                        double targetOffset = AdvancedAlertsHighlightContainer.ActualHeight > viewport || top < 0
+                            ? SettingsScrollViewer.VerticalOffset + top - AutoScrollMarginPx
+                            : SettingsScrollViewer.VerticalOffset + (bottom - viewport) + AutoScrollMarginPx;
+                        targetOffset = Math.Clamp(targetOffset, 0.0, SettingsScrollViewer.ScrollableHeight);
+                        if (Math.Abs(targetOffset - SettingsScrollViewer.VerticalOffset) >= 1.0)
+                        {
+                            if (!SystemParameters.ClientAreaAnimation)
+                            {
+                                SettingsScrollViewer.ScrollToVerticalOffset(targetOffset);
+                            }
+                            else
+                            {
+                                _autoScrollViewer = SettingsScrollViewer;
+                                _autoScrollFrom = SettingsScrollViewer.VerticalOffset;
+                                _autoScrollTo = targetOffset;
+                                _autoScrollStartTick = Environment.TickCount64;
+                                if (_autoScrollTimer == null)
+                                {
+                                    _autoScrollTimer = new DispatcherTimer(DispatcherPriority.Render)
+                                    {
+                                        Interval = TimeSpan.FromMilliseconds(16)
+                                    };
+                                    _autoScrollTimer.Tick += OnAutoScrollTimerTick;
+                                }
+                                _autoScrollTimer.Start();
+                            }
+                        }
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // Visual tree not ready
+                    }
+                }
+
+                AdvancedAlertsHighlightOverlay.Opacity = 1.0;
+                _alertsHighlightStartTick = Environment.TickCount64;
+                if (_alertsHighlightTimer == null)
+                {
+                    _alertsHighlightTimer = new DispatcherTimer(DispatcherPriority.Render)
+                    {
+                        Interval = TimeSpan.FromMilliseconds(32)
+                    };
+                    _alertsHighlightTimer.Tick += OnAlertsHighlightTimerTick;
+                }
+                _alertsHighlightTimer.Start();
+            }));
+        }
+
+        private void OnAlertsHighlightTimerTick(object? sender, EventArgs e)
+        {
+            if (!IsVisible || _activeTabIndex != 1 || _isWizardActive)
+            {
+                CancelAlertsHighlight();
+                return;
+            }
+            double elapsed = Environment.TickCount64 - _alertsHighlightStartTick;
+            if (!SystemParameters.ClientAreaAnimation)
+            {
+                if (elapsed >= SupportHighlightHoldMs + 600.0)
+                    CancelAlertsHighlight();
+                return;
+            }
+            if (elapsed <= SupportHighlightHoldMs)
+            {
+                AdvancedAlertsHighlightOverlay.Opacity = 1.0;
+                return;
+            }
+            double fadeT = Math.Clamp((elapsed - SupportHighlightHoldMs) / SupportHighlightFadeMs, 0.0, 1.0);
+            AdvancedAlertsHighlightOverlay.Opacity = 1.0 - fadeT;
+            if (fadeT >= 1.0)
+                CancelAlertsHighlight();
         }
 
         private void ScrollToAndHighlightAboutSupportSection()
@@ -1754,6 +1899,18 @@ namespace LibreBar11.Views
             };
             BlinkAlarmCheck.Checked += onBlinkAlarmCheck;
             BlinkAlarmCheck.Unchecked += onBlinkAlarmCheck;
+            VisualAlarmCheck.Checked += onBlinkAlarmCheck;
+            VisualAlarmCheck.Unchecked += onBlinkAlarmCheck;
+            AdvancedAlertsCheck.Checked += onBlinkAlarmCheck;
+            AdvancedAlertsCheck.Unchecked += onBlinkAlarmCheck;
+            AdvModeSoundOnlyRadio.Checked += onBlinkAlarmCheck;
+            AdvModeSoundAndToastRadio.Checked += onBlinkAlarmCheck;
+            ShowNameInToastCheck.Checked += onNonVisualCheck;
+            ShowNameInToastCheck.Unchecked += onNonVisualCheck;
+            NotifyOnUpdateToastCheck.Checked += onNonVisualCheck;
+            NotifyOnUpdateToastCheck.Unchecked += onNonVisualCheck;
+            LowRepeatCombo.SelectionChanged += (_, _) => OnSettingsInputEdited(affectsVisuals: false);
+            HighRepeatCombo.SelectionChanged += (_, _) => OnSettingsInputEdited(affectsVisuals: false);
             RoutedEventHandler onAlarmVisualModeRadio = (_, _) =>
             {
                 UpdateAlarmThresholdControlsEnabled();
@@ -1966,9 +2123,23 @@ namespace LibreBar11.Views
             if (ThresholdBoxDiffers(LowAlarmBox, ClampThresholdLowMg(_savedSnapshot.LowThresholdMgDl), useMmol)) return true;
             if (ThresholdBoxDiffers(HighAlarmBox, ClampThresholdHighMg(_savedSnapshot.HighThresholdMgDl, _savedSnapshot.LowThresholdMgDl), useMmol)) return true;
             if (!TryParseFlexibleInt(SnoozeMinutesBox.Text, out int sn) || Math.Clamp(sn, 1, 240) != _savedSnapshot.SnoozeMinutes) return true;
-            if ((BlinkAlarmCheck.IsChecked == true) != _savedSnapshot.BlinkOnAlarm) return true;
+            if ((BlinkAlarmCheck.IsChecked == true) != _savedSnapshot.EnableAlarms) return true;
+            if ((VisualAlarmCheck.IsChecked == true) != _savedSnapshot.EnableVisualAlarm) return true;
             var selAlarmVisualMode = AlarmModeSolidRadio.IsChecked == true ? AlarmVisualMode.Solid : AlarmVisualMode.Blink;
             if (selAlarmVisualMode != _savedSnapshot.AlarmVisualMode) return true;
+            if ((AdvancedAlertsCheck.IsChecked == true) != _savedSnapshot.EnableAdvancedAlerts) return true;
+            var selAdvMode = AdvModeSoundOnlyRadio.IsChecked == true ? AdvancedAlertMode.SoundOnly : AdvancedAlertMode.SoundAndToast;
+            if (selAdvMode != _savedSnapshot.AdvancedAlertMode) return true;
+            bool savedShowNameInToast = _savedSnapshot.ResolveShowNameInToast(_savedSnapshot.Profiles?.Count ?? 0);
+            if ((ShowNameInToastCheck.IsChecked == true) != savedShowNameInToast) return true;
+            if (GetSoundKeyFromDict(_settingsSoundKeys, AlertSoundChannel.Low, _savedSnapshot.LowAlarmSound) != ToastProtocolSecurity.NormalizeSoundKey(_savedSnapshot.LowAlarmSound, AlertSoundChannel.Low)) return true;
+            if (GetSoundKeyFromDict(_settingsSoundKeys, AlertSoundChannel.High, _savedSnapshot.HighAlarmSound) != ToastProtocolSecurity.NormalizeSoundKey(_savedSnapshot.HighAlarmSound, AlertSoundChannel.High)) return true;
+            if (GetSoundKeyFromDict(_settingsSoundKeys, AlertSoundChannel.Predictive, _savedSnapshot.PredictiveAlarmSound) != ToastProtocolSecurity.NormalizeSoundKey(_savedSnapshot.PredictiveAlarmSound, AlertSoundChannel.Predictive)) return true;
+            if (!string.IsNullOrEmpty(GetDictOrNull(_settingsPendingCustomPaths, AlertSoundChannel.Low))) return true;
+            if (!string.IsNullOrEmpty(GetDictOrNull(_settingsPendingCustomPaths, AlertSoundChannel.High))) return true;
+            if (!string.IsNullOrEmpty(GetDictOrNull(_settingsPendingCustomPaths, AlertSoundChannel.Predictive))) return true;
+            if (LowRepeatIndexToMinutes(LowRepeatCombo.SelectedIndex) != AlertPolicy.ClampLowRepeatMinutes(_savedSnapshot.LowAlarmRepeatMinutes)) return true;
+            if (HighRepeatIndexToMinutes(HighRepeatCombo.SelectedIndex) != AlertPolicy.ClampHighRepeatMinutes(_savedSnapshot.HighAlarmRepeatMinutes)) return true;
             if ((PredictiveAlarmsCheck.IsChecked == true) != _savedSnapshot.EnablePredictiveAlarms) return true;
             var selPredSource = PredictiveThresholdSourceCombo.SelectedIndex == 1
                 ? PredictiveThresholdSource.TargetRange
@@ -1998,6 +2169,7 @@ namespace LibreBar11.Views
             if (selSensorDays != (_savedSnapshot.SensorDurationDays == 14 ? 14 : 15)) return true;
             if ((AutoStartCheck.IsChecked == true) != _savedSnapshot.StartWithWindows) return true;
             if ((IncludeBetaUpdatesCheck.IsChecked == true) != _savedSnapshot.IncludeBetaUpdates) return true;
+            if ((NotifyOnUpdateToastCheck.IsChecked == true) != _savedSnapshot.NotifyOnUpdateToast) return true;
             if ((ShowWhatsNewCheck.IsChecked == true) != _savedSnapshot.ShowWhatsNewAfterUpdate) return true;
             if ((CloseWindowOnlyWithXCheck.IsChecked == true) != _savedSnapshot.CloseWindowOnlyWithX) return true;
             if ((EnableSeasonalThemesCheck.IsChecked == true) != _savedSnapshot.EnableSeasonalThemes) return true;
@@ -2166,9 +2338,26 @@ namespace LibreBar11.Views
                 SecAlarmsText.Text = L.T("SecAlarms");
                 SecPredictiveAlarmsText.Text = L.T("SecPredictiveAlarms");
                 LblSnoozeMinText.Text = L.T("LblSnoozeMin");
-                BlinkAlarmCheck.Content = L.T("ChkBlinkAlarm");
+                BlinkAlarmCheck.Content = L.T("ChkEnableAlarms");
+                VisualAlarmCheck.Content = L.T("ChkVisualAlarm");
                 AlarmModeBlinkRadio.Content = L.T("RadAlarmModeBlink");
                 AlarmModeSolidRadio.Content = L.T("RadAlarmModeSolid");
+                AdvancedAlertsCheck.Content = L.T("ChkAdvancedAlerts");
+                AdvModeSoundOnlyRadio.Content = L.T("RadAdvModeSoundOnly");
+                AdvModeSoundAndToastRadio.Content = L.T("RadAdvModeSoundAndToast");
+                ShowNameInToastCheck.Content = L.T("ChkShowNameInToast");
+                LblLowSoundText.Text = L.T("LblLowSound");
+                LblHighSoundText.Text = L.T("LblHighSound");
+                LblPredSoundText.Text = L.T("LblPredSound");
+                LblLowRepeatText.Text = L.T("LblLowRepeat");
+                LblHighRepeatText.Text = L.T("LblHighRepeat");
+                PopulateSoundCombo(LowSoundCombo, AlertSoundChannel.Low, _settingsSoundKeys, _settingsPendingCustomNames, isWizard: false);
+                PopulateSoundCombo(HighSoundCombo, AlertSoundChannel.High, _settingsSoundKeys, _settingsPendingCustomNames, isWizard: false);
+                PopulateSoundCombo(PredSoundCombo, AlertSoundChannel.Predictive, _settingsSoundKeys, _settingsPendingCustomNames, isWizard: false);
+                PopulateRepeatCombo(LowRepeatCombo, AlertSoundChannel.Low, LowRepeatIndexToMinutes(LowRepeatCombo.SelectedIndex));
+                PopulateRepeatCombo(HighRepeatCombo, AlertSoundChannel.High, HighRepeatIndexToMinutes(HighRepeatCombo.SelectedIndex));
+                RefreshSoundHintLabels(isWizard: false);
+                UpdatePreviewButtonTexts();
                 PredictiveAlarmsCheck.Content = L.T("ChkPredictiveAlarms");
                 LblPredictiveThresholdSourceText.Text = L.T("LblPredictiveThresholdSource");
                 SetComboItemText(PredictiveThresholdSourceCombo, 0, L.T("PredSourceAlarms"));
@@ -2196,6 +2385,7 @@ namespace LibreBar11.Views
                 SetComboItemText(SensorDurationCombo, 1, L.T("SensorDuration14"));
                 AutoStartCheck.Content = L.T("ChkAutoStart");
                 IncludeBetaUpdatesCheck.Content = L.T("ChkIncludeBeta");
+                NotifyOnUpdateToastCheck.Content = L.T("ChkNotifyOnUpdateToast");
                 ShowWhatsNewCheck.Content = L.T("ChkShowWhatsNew");
                 CloseWindowOnlyWithXCheck.Content = L.T("ChkCloseWindowOnlyWithX");
                 CloseWindowOnlyWithXCheck.ToolTip = L.T("ChkCloseWindowOnlyWithXTip");
@@ -2363,9 +2553,27 @@ namespace LibreBar11.Views
 
                 WizStep5TitleText.Text = L.T("WizStep5Title");
                 WizStep5SubText.Text = L.T("WizStep5Sub");
-                WizBlinkAlarmCheck.Content = L.T("ChkBlinkAlarm");
+                WizBlinkAlarmCheck.Content = L.T("ChkEnableAlarms");
+                WizVisualAlarmCheck.Content = L.T("ChkVisualAlarm");
                 WizAlarmModeBlinkRadio.Content = L.T("RadAlarmModeBlink");
                 WizAlarmModeSolidRadio.Content = L.T("RadAlarmModeSolid");
+                WizAdvancedAlertsCheck.Content = L.T("ChkAdvancedAlerts");
+                WizAdvModeSoundOnlyRadio.Content = L.T("RadAdvModeSoundOnly");
+                WizAdvModeSoundAndToastRadio.Content = L.T("RadAdvModeSoundAndToast");
+                WizShowNameInToastCheck.Content = L.T("ChkShowNameInToast");
+                WizLblLowSoundText.Text = L.T("LblLowSound");
+                WizLblHighSoundText.Text = L.T("LblHighSound");
+                WizLblPredSoundText.Text = L.T("LblPredSound");
+                WizLblLowRepeatText.Text = L.T("LblLowRepeat");
+                WizLblHighRepeatText.Text = L.T("LblHighRepeat");
+                PopulateSoundCombo(WizLowSoundCombo, AlertSoundChannel.Low, _wizSoundKeys, _wizPendingCustomNames, isWizard: true);
+                PopulateSoundCombo(WizHighSoundCombo, AlertSoundChannel.High, _wizSoundKeys, _wizPendingCustomNames, isWizard: true);
+                PopulateSoundCombo(WizPredSoundCombo, AlertSoundChannel.Predictive, _wizSoundKeys, _wizPendingCustomNames, isWizard: true);
+                PopulateRepeatCombo(WizLowRepeatCombo, AlertSoundChannel.Low, LowRepeatIndexToMinutes(WizLowRepeatCombo.SelectedIndex));
+                PopulateRepeatCombo(WizHighRepeatCombo, AlertSoundChannel.High, HighRepeatIndexToMinutes(WizHighRepeatCombo.SelectedIndex));
+                RefreshSoundHintLabels(isWizard: true);
+                WizAudioStopNoteText.Text = L.T("HelpAudioStopBody");
+                UpdatePreviewButtonTexts();
                 WizBack5Btn.Content = L.T("WizBack");
                 WizNext5Btn.Content = L.T("WizNext");
 
@@ -2947,6 +3155,7 @@ namespace LibreBar11.Views
         {
             CancelExpanderAutoScroll();
             CancelSupportHighlight();
+            CancelAlertsHighlight();
             CloseSettingsHelp();
             CloseWizHelp();
             _resumeLastViewOnNextOpen = false;
@@ -2992,6 +3201,7 @@ namespace LibreBar11.Views
         public void ShowAboutTab()
         {
             CancelExpanderAutoScroll();
+            CancelAlertsHighlight();
             CloseSettingsHelp();
             CloseWizHelp();
             _resumeLastViewOnNextOpen = false;
@@ -3021,6 +3231,7 @@ namespace LibreBar11.Views
         {
             CancelExpanderAutoScroll();
             CancelSupportHighlight();
+            CancelAlertsHighlight();
             CloseSettingsHelp();
             CloseWizHelp();
             SetWizardActive(true);
@@ -3104,10 +3315,12 @@ namespace LibreBar11.Views
             if (_wizardStep == 5 || _wizardStep == 6)
                 UpdateWizardDisclaimers();
             WizardPanel.ScrollToTop();
-            if (_wizardStep == 5 && WizBlinkAlarmCheck.IsChecked == true)
+            if (_wizardStep == 5 && WizBlinkAlarmCheck.IsChecked == true && WizVisualAlarmCheck.IsChecked == true)
                 WizardAlarmDemoRequested?.Invoke(GetSelectedWizAlarmVisualMode());
             else
                 WizardAlarmDemoStopped?.Invoke();
+            if (_wizardStep != 5)
+                SoundPreviewStopRequested?.Invoke();
         }
 
         private void PopulateWizardStep3Readings()
@@ -4037,9 +4250,28 @@ namespace LibreBar11.Views
                 L.SelectLanguage(LanguageCombo, _config.Language);
                 OffsetBox.Text = Math.Clamp(_config.LeftOffsetPx, 0, 7680).ToString(CultureInfo.InvariantCulture);
                 RightOffsetBox.Text = Math.Clamp(_config.RightOffsetPx, 0, 7680).ToString(CultureInfo.InvariantCulture);
-                BlinkAlarmCheck.IsChecked = _config.BlinkOnAlarm;
+                BlinkAlarmCheck.IsChecked = _config.EnableAlarms;
+                VisualAlarmCheck.IsChecked = _config.EnableVisualAlarm;
                 AlarmModeBlinkRadio.IsChecked = _config.AlarmVisualMode != AlarmVisualMode.Solid;
                 AlarmModeSolidRadio.IsChecked = _config.AlarmVisualMode == AlarmVisualMode.Solid;
+                AdvancedAlertsCheck.IsChecked = _config.EnableAdvancedAlerts;
+                AdvModeSoundOnlyRadio.IsChecked = _config.AdvancedAlertMode == AdvancedAlertMode.SoundOnly;
+                AdvModeSoundAndToastRadio.IsChecked = _config.AdvancedAlertMode != AdvancedAlertMode.SoundOnly;
+                ShowNameInToastCheck.IsChecked = _config.ResolveShowNameInToast(_config.Profiles?.Count ?? 0);
+                _settingsSoundKeys[AlertSoundChannel.Low] = ToastProtocolSecurity.NormalizeSoundKey(_config.LowAlarmSound, AlertSoundChannel.Low);
+                _settingsSoundKeys[AlertSoundChannel.High] = ToastProtocolSecurity.NormalizeSoundKey(_config.HighAlarmSound, AlertSoundChannel.High);
+                _settingsSoundKeys[AlertSoundChannel.Predictive] = ToastProtocolSecurity.NormalizeSoundKey(_config.PredictiveAlarmSound, AlertSoundChannel.Predictive);
+                _settingsPendingCustomPaths.Clear();
+                _settingsPendingCustomNames.Clear();
+                _settingsPendingCustomDurations.Clear();
+                PopulateSoundCombo(LowSoundCombo, AlertSoundChannel.Low, _settingsSoundKeys, _settingsPendingCustomNames, isWizard: false);
+                PopulateSoundCombo(HighSoundCombo, AlertSoundChannel.High, _settingsSoundKeys, _settingsPendingCustomNames, isWizard: false);
+                PopulateSoundCombo(PredSoundCombo, AlertSoundChannel.Predictive, _settingsSoundKeys, _settingsPendingCustomNames, isWizard: false);
+                PopulateRepeatCombo(LowRepeatCombo, AlertSoundChannel.Low, _config.LowAlarmRepeatMinutes);
+                PopulateRepeatCombo(HighRepeatCombo, AlertSoundChannel.High, _config.HighAlarmRepeatMinutes);
+                CustomSoundCopyErrorText.Visibility = Visibility.Collapsed;
+                RefreshSoundHintLabels(isWizard: false);
+                UpdatePreviewButtonTexts();
                 PredictiveAlarmsCheck.IsChecked = _config.EnablePredictiveAlarms;
                 PredictiveThresholdSourceCombo.SelectedIndex = _config.PredictiveThresholdSource == PredictiveThresholdSource.TargetRange ? 1 : 0;
                 PredictiveLeadCombo.SelectedIndex = LeadMinutesToIndex(_config.PredictiveLeadMinutes);
@@ -4052,6 +4284,7 @@ namespace LibreBar11.Views
                 ShowAgeCheck.IsChecked = _config.ShowAgeInTaskbar;
                 AutoStartCheck.IsChecked = _config.StartWithWindows;
                 IncludeBetaUpdatesCheck.IsChecked = _config.IncludeBetaUpdates;
+                NotifyOnUpdateToastCheck.IsChecked = _config.NotifyOnUpdateToast;
                 ShowWhatsNewCheck.IsChecked = _config.ShowWhatsNewAfterUpdate;
                 CloseWindowOnlyWithXCheck.IsChecked = _config.CloseWindowOnlyWithX;
                 EnableSeasonalThemesCheck.IsChecked = _config.EnableSeasonalThemes;
@@ -4128,9 +4361,29 @@ namespace LibreBar11.Views
 
                 bool useMmol = _config.Unit == GlucoseUnit.MmolL;
                 RefreshWizardThresholdInputs(useMmol);
-                WizBlinkAlarmCheck.IsChecked = _config.BlinkOnAlarm;
+                WizBlinkAlarmCheck.IsChecked = _config.EnableAlarms;
+                WizVisualAlarmCheck.IsChecked = _config.EnableVisualAlarm;
                 WizAlarmModeBlinkRadio.IsChecked = _config.AlarmVisualMode != AlarmVisualMode.Solid;
                 WizAlarmModeSolidRadio.IsChecked = _config.AlarmVisualMode == AlarmVisualMode.Solid;
+                WizAdvancedAlertsCheck.IsChecked = _config.EnableAdvancedAlerts;
+                WizAdvModeSoundOnlyRadio.IsChecked = _config.AdvancedAlertMode == AdvancedAlertMode.SoundOnly;
+                WizAdvModeSoundAndToastRadio.IsChecked = _config.AdvancedAlertMode != AdvancedAlertMode.SoundOnly;
+                WizShowNameInToastCheck.IsChecked = _config.ResolveShowNameInToast(_config.Profiles?.Count ?? 0);
+                _wizSoundKeys[AlertSoundChannel.Low] = ToastProtocolSecurity.NormalizeSoundKey(_config.LowAlarmSound, AlertSoundChannel.Low);
+                _wizSoundKeys[AlertSoundChannel.High] = ToastProtocolSecurity.NormalizeSoundKey(_config.HighAlarmSound, AlertSoundChannel.High);
+                _wizSoundKeys[AlertSoundChannel.Predictive] = ToastProtocolSecurity.NormalizeSoundKey(_config.PredictiveAlarmSound, AlertSoundChannel.Predictive);
+                _wizPendingCustomPaths.Clear();
+                _wizPendingCustomNames.Clear();
+                _wizPendingCustomDurations.Clear();
+                _wizFallbackWarnings.Clear();
+                PopulateSoundCombo(WizLowSoundCombo, AlertSoundChannel.Low, _wizSoundKeys, _wizPendingCustomNames, isWizard: true);
+                PopulateSoundCombo(WizHighSoundCombo, AlertSoundChannel.High, _wizSoundKeys, _wizPendingCustomNames, isWizard: true);
+                PopulateSoundCombo(WizPredSoundCombo, AlertSoundChannel.Predictive, _wizSoundKeys, _wizPendingCustomNames, isWizard: true);
+                PopulateRepeatCombo(WizLowRepeatCombo, AlertSoundChannel.Low, _config.LowAlarmRepeatMinutes);
+                PopulateRepeatCombo(WizHighRepeatCombo, AlertSoundChannel.High, _config.HighAlarmRepeatMinutes);
+                RefreshSoundHintLabels(isWizard: true);
+                WizAudioStopNoteText.Text = L.T("HelpAudioStopBody");
+                UpdatePreviewButtonTexts();
                 SyncWizardAlarmControls();
 
                 WizPredictiveAlarmsCheck.IsChecked = _config.EnablePredictiveAlarms;
@@ -4318,8 +4571,18 @@ namespace LibreBar11.Views
         private void SyncWizardAlarmControls()
         {
             bool alarmsEnabled = WizBlinkAlarmCheck.IsChecked == true;
-            WizAlarmModePanel.IsEnabled = alarmsEnabled;
-            WizAlarmModePanel.Opacity = alarmsEnabled ? 1.0 : 0.45;
+            bool visualEnabled = alarmsEnabled && WizVisualAlarmCheck.IsChecked == true;
+            bool advEnabled = alarmsEnabled && WizAdvancedAlertsCheck.IsChecked == true;
+            bool toastEnabled = advEnabled && WizAdvModeSoundAndToastRadio.IsChecked == true;
+
+            WizAlarmSectionControlsPanel.IsEnabled = alarmsEnabled;
+            WizAlarmSectionControlsPanel.Opacity = alarmsEnabled ? 1.0 : 0.45;
+            WizAlarmModePanel.IsEnabled = visualEnabled;
+            WizAlarmModePanel.Opacity = visualEnabled ? 1.0 : 0.45;
+            WizAdvancedAlertsPanel.IsEnabled = advEnabled;
+            WizAdvancedAlertsPanel.Opacity = advEnabled ? 1.0 : 0.45;
+            WizShowNameInToastCheck.IsEnabled = toastEnabled;
+            WizShowNameInToastCheck.Opacity = toastEnabled ? 1.0 : 0.45;
         }
 
         private void SyncWizardPredictiveControls()
@@ -4340,11 +4603,20 @@ namespace LibreBar11.Views
         private void UpdateAlarmThresholdControlsEnabled()
         {
             bool alarmsEnabled = BlinkAlarmCheck.IsChecked == true;
+            bool visualEnabled = alarmsEnabled && VisualAlarmCheck.IsChecked == true;
             bool solidMode = AlarmModeSolidRadio.IsChecked == true;
+            bool advEnabled = alarmsEnabled && AdvancedAlertsCheck.IsChecked == true;
+            bool toastEnabled = advEnabled && AdvModeSoundAndToastRadio.IsChecked == true;
             bool predEnabled = PredictiveAlarmsCheck.IsChecked == true;
 
             AlarmSectionControlsPanel.IsEnabled = alarmsEnabled;
             AlarmSectionControlsPanel.Opacity = alarmsEnabled ? 1.0 : 0.45;
+            BlinkAlarmOptionsPanel.IsEnabled = visualEnabled;
+            BlinkAlarmOptionsPanel.Opacity = visualEnabled ? 1.0 : 0.45;
+            AdvancedAlertsOptionsPanel.IsEnabled = advEnabled;
+            AdvancedAlertsOptionsPanel.Opacity = advEnabled ? 1.0 : 0.45;
+            ShowNameInToastCheck.IsEnabled = toastEnabled;
+            ShowNameInToastCheck.Opacity = toastEnabled ? 1.0 : 0.45;
             ShowOverFullscreenOnAlarmCheck.Content = L.T(solidMode ? "ChkShowOverFullscreenOnAlarmSolid" : "ChkShowOverFullscreenOnAlarm");
 
             PredictiveOptionsPanel.IsEnabled = predEnabled;
@@ -4784,8 +5056,20 @@ namespace LibreBar11.Views
                 int highMg = useMmol ? (int)Math.Round(highVal * 18.0182) : (int)Math.Round(highVal);
                 _config.HighThresholdMgDl = ClampThresholdHighMg(highMg, _config.LowThresholdMgDl);
             }
-            _config.BlinkOnAlarm = WizBlinkAlarmCheck.IsChecked == true;
+            _config.EnableAlarms = WizBlinkAlarmCheck.IsChecked == true;
+            _config.EnableVisualAlarm = WizVisualAlarmCheck.IsChecked == true;
+            _config.BlinkOnAlarm = _config.EnableAlarms && _config.EnableVisualAlarm;
             _config.AlarmVisualMode = GetSelectedWizAlarmVisualMode();
+            _config.EnableAdvancedAlerts = WizAdvancedAlertsCheck.IsChecked == true;
+            _config.AdvancedAlertMode = WizAdvModeSoundOnlyRadio.IsChecked == true
+                ? AdvancedAlertMode.SoundOnly
+                : AdvancedAlertMode.SoundAndToast;
+            _config.ShowNameInToast = WizShowNameInToastCheck.IsChecked == true;
+            _config.LowAlarmSound = GetSoundKeyFromDict(_wizSoundKeys, AlertSoundChannel.Low, _config.LowAlarmSound);
+            _config.HighAlarmSound = GetSoundKeyFromDict(_wizSoundKeys, AlertSoundChannel.High, _config.HighAlarmSound);
+            _config.PredictiveAlarmSound = GetSoundKeyFromDict(_wizSoundKeys, AlertSoundChannel.Predictive, _config.PredictiveAlarmSound);
+            _config.LowAlarmRepeatMinutes = LowRepeatIndexToMinutes(WizLowRepeatCombo.SelectedIndex);
+            _config.HighAlarmRepeatMinutes = HighRepeatIndexToMinutes(WizHighRepeatCombo.SelectedIndex);
         }
 
         private AlarmVisualMode GetSelectedWizAlarmVisualMode() =>
@@ -4797,10 +5081,58 @@ namespace LibreBar11.Views
             if (_isInitializing || _wizardStep != 5) return;
             ApplyWizStep5ToConfig();
             WizardLivePreviewRequested?.Invoke();
-            if (WizBlinkAlarmCheck.IsChecked == true)
+            if (WizBlinkAlarmCheck.IsChecked == true && WizVisualAlarmCheck.IsChecked == true)
                 WizardAlarmDemoRequested?.Invoke(GetSelectedWizAlarmVisualMode());
             else
                 WizardAlarmDemoStopped?.Invoke();
+            if (WizBlinkAlarmCheck.IsChecked != true || WizAdvancedAlertsCheck.IsChecked != true)
+                SoundPreviewStopRequested?.Invoke();
+        }
+
+        private void OnWizVisualAlarmCheckChanged(object sender, RoutedEventArgs e)
+        {
+            SyncWizardAlarmControls();
+            if (_isInitializing || _wizardStep != 5) return;
+            ApplyWizStep5ToConfig();
+            WizardLivePreviewRequested?.Invoke();
+            if (WizBlinkAlarmCheck.IsChecked == true && WizVisualAlarmCheck.IsChecked == true)
+                WizardAlarmDemoRequested?.Invoke(GetSelectedWizAlarmVisualMode());
+            else
+                WizardAlarmDemoStopped?.Invoke();
+        }
+
+        private void OnWizAdvancedAlertsCheckChanged(object sender, RoutedEventArgs e)
+        {
+            SyncWizardAlarmControls();
+            if (_isInitializing || _wizardStep != 5) return;
+            ApplyWizStep5ToConfig();
+            if (WizAdvancedAlertsCheck.IsChecked != true)
+                SoundPreviewStopRequested?.Invoke();
+        }
+
+        private void OnWizAdvModeRadioChanged(object sender, RoutedEventArgs e)
+        {
+            SyncWizardAlarmControls();
+            if (_isInitializing || _wizardStep != 5) return;
+            ApplyWizStep5ToConfig();
+        }
+
+        private void OnWizShowNameInToastChanged(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializing || _wizardStep != 5) return;
+            ApplyWizStep5ToConfig();
+            if (WizBlinkAlarmCheck.IsChecked == true &&
+                WizAdvancedAlertsCheck.IsChecked == true &&
+                WizAdvModeSoundAndToastRadio.IsChecked == true)
+            {
+                WizardTestToastRequested?.Invoke(WizShowNameInToastCheck.IsChecked == true);
+            }
+        }
+
+        private void OnWizRepeatComboSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isInitializing || _wizardStep != 5) return;
+            ApplyWizStep5ToConfig();
         }
 
         private void OnWizAlarmModeRadioChanged(object sender, RoutedEventArgs e)
@@ -4808,7 +5140,7 @@ namespace LibreBar11.Views
             if (_isInitializing || _wizardStep != 5) return;
             ApplyWizStep5ToConfig();
             WizardLivePreviewRequested?.Invoke();
-            if (WizBlinkAlarmCheck.IsChecked == true)
+            if (WizBlinkAlarmCheck.IsChecked == true && WizVisualAlarmCheck.IsChecked == true)
                 WizardAlarmDemoRequested?.Invoke(GetSelectedWizAlarmVisualMode());
         }
 
@@ -4891,6 +5223,12 @@ namespace LibreBar11.Views
             _config.HasCompletedOnboarding = true;
             _config.LastSeenWhatsNewVersion = CurrentBaseVersionString;
             _config.LastSeenChangelogVersion = AppVersionLabel;
+
+            CommitPendingCustomSounds(_wizPendingCustomPaths, _wizSoundKeys);
+            _wizPendingCustomPaths.Clear();
+            _wizPendingCustomNames.Clear();
+            _wizPendingCustomDurations.Clear();
+            SoundPreviewStopRequested?.Invoke();
 
             Win32TaskbarHelper.SetAutoStart(_config.StartWithWindows);
             _config.Save();
@@ -5122,7 +5460,9 @@ namespace LibreBar11.Views
                 else
                 {
                     Grid.SetColumnSpan(AlarmBannerTextPanel, 2);
-                    AlarmBannerSub.Text = L.T(_config.AlarmVisualMode == AlarmVisualMode.Solid ? "AlarmBannerSolidSub" : "AlarmBannerBlinkingSub");
+                    AlarmBannerSub.Text = !_config.EnableVisualAlarm
+                        ? L.T("AlarmBannerNoVisualSub")
+                        : L.T(_config.AlarmVisualMode == AlarmVisualMode.Solid ? "AlarmBannerSolidSub" : "AlarmBannerBlinkingSub");
                     SnoozeMinBtn.Content = L.F("BtnSnoozeMinutesShort", _config.SnoozeMinutes);
                     SnoozeMinBtn.Visibility = Visibility.Visible;
                     AckAlarmBtn.Visibility = Visibility.Visible;
@@ -6222,6 +6562,12 @@ namespace LibreBar11.Views
                 return;
 
             bool prevUiBeta = IncludeBetaUpdatesCheck.IsChecked == true;
+            SoundPreviewStopRequested?.Invoke();
+            _settingsPendingCustomPaths.Clear();
+            _settingsPendingCustomNames.Clear();
+            _settingsPendingCustomDurations.Clear();
+            _settingsFallbackWarnings.Clear();
+            CustomSoundCopyErrorText.Visibility = Visibility.Collapsed;
             _config.CopyFrom(_savedSnapshot);
             L.SetLanguage(_config.Language);
             _saveFeedbackTimer.Stop();
@@ -6668,6 +7014,12 @@ namespace LibreBar11.Views
                     L.T("HelpAlarmsChecksB1"),
                     L.T("HelpAlarmsChecksB2"),
                     L.T("HelpAlarmsChecksB3")));
+                bodyHost.Children.Add(MakeInfoCard(
+                    L.T("HelpAudioRepeatTitle"),
+                    L.T("HelpAudioRepeatBody")));
+                bodyHost.Children.Add(MakeInfoCard(
+                    L.T("HelpAudioStopTitle"),
+                    L.T("HelpAudioStopBody")));
             }
             else if (topic == SettingsHelpTopic.PredictiveAlarms)
             {
@@ -6704,10 +7056,12 @@ namespace LibreBar11.Views
         {
             CancelExpanderAutoScroll();
             CancelSupportHighlight();
+            CancelAlertsHighlight();
             DetachPendingRevealHandler();
             _seasonalAnimTimer.Stop();
             ClearTransientNewYearEffects();
             WizardAlarmDemoStopped?.Invoke();
+            SoundPreviewStopRequested?.Invoke();
             CloseSettingsHelp();
             CloseWizHelp();
             ResetSupportSectionState();
@@ -7815,8 +8169,27 @@ namespace LibreBar11.Views
             _config.Language = L.GetSelectedLanguage(LanguageCombo);
             L.SetLanguage(_config.Language);
 
-            _config.BlinkOnAlarm = BlinkAlarmCheck.IsChecked == true;
+            _config.EnableAlarms = BlinkAlarmCheck.IsChecked == true;
+            _config.EnableVisualAlarm = VisualAlarmCheck.IsChecked == true;
+            _config.BlinkOnAlarm = _config.EnableAlarms && _config.EnableVisualAlarm;
             _config.AlarmVisualMode = AlarmModeSolidRadio.IsChecked == true ? AlarmVisualMode.Solid : AlarmVisualMode.Blink;
+            _config.EnableAdvancedAlerts = AdvancedAlertsCheck.IsChecked == true;
+            _config.AdvancedAlertMode = AdvModeSoundOnlyRadio.IsChecked == true
+                ? AdvancedAlertMode.SoundOnly
+                : AdvancedAlertMode.SoundAndToast;
+            _config.ShowNameInToast = ShowNameInToastCheck.IsChecked == true;
+            _config.LowAlarmSound = GetSoundKeyFromDict(_settingsSoundKeys, AlertSoundChannel.Low, _config.LowAlarmSound);
+            _config.HighAlarmSound = GetSoundKeyFromDict(_settingsSoundKeys, AlertSoundChannel.High, _config.HighAlarmSound);
+            _config.PredictiveAlarmSound = GetSoundKeyFromDict(_settingsSoundKeys, AlertSoundChannel.Predictive, _config.PredictiveAlarmSound);
+            _config.LowAlarmRepeatMinutes = LowRepeatIndexToMinutes(LowRepeatCombo.SelectedIndex);
+            _config.HighAlarmRepeatMinutes = HighRepeatIndexToMinutes(HighRepeatCombo.SelectedIndex);
+            bool soundCopyOk = CommitPendingCustomSounds(_settingsPendingCustomPaths, _settingsSoundKeys);
+            _settingsPendingCustomPaths.Clear();
+            _settingsPendingCustomNames.Clear();
+            _settingsPendingCustomDurations.Clear();
+            _settingsFallbackWarnings.Clear();
+            CustomSoundCopyErrorText.Text = L.T("CustomSoundCopyError");
+            CustomSoundCopyErrorText.Visibility = soundCopyOk ? Visibility.Collapsed : Visibility.Visible;
             _config.EnablePredictiveAlarms = PredictiveAlarmsCheck.IsChecked == true;
             _config.ShowOverFullscreenOnAlarm = ShowOverFullscreenOnAlarmCheck.IsChecked == true;
             _config.KeepBorderOnTimedSnooze = KeepBorderOnTimedSnoozeCheck.IsChecked == true;
@@ -7836,6 +8209,7 @@ namespace LibreBar11.Views
             _config.ShowAgeInTaskbar = ShowAgeCheck.IsChecked == true;
             _config.StartWithWindows = AutoStartCheck.IsChecked == true;
             _config.IncludeBetaUpdates = IncludeBetaUpdatesCheck.IsChecked == true;
+            _config.NotifyOnUpdateToast = NotifyOnUpdateToastCheck.IsChecked == true;
             _config.ShowWhatsNewAfterUpdate = ShowWhatsNewCheck.IsChecked == true;
             _config.CloseWindowOnlyWithX = CloseWindowOnlyWithXCheck.IsChecked == true;
             _config.EnableSeasonalThemes = EnableSeasonalThemesCheck.IsChecked == true;
@@ -8110,7 +8484,7 @@ namespace LibreBar11.Views
             {
                 UpdatePanelTitleText.Text = string.Empty;
                 UpdatePanelSubText.Text = string.Empty;
-                UpdatePanelChangesList.ItemsSource = null;
+                UpdatePanelGitHubLinkBtn.Visibility = Visibility.Collapsed;
                 return;
             }
 
@@ -8119,11 +8493,16 @@ namespace LibreBar11.Views
                 : UpdateCheckerService.CleanVersionDisplay(_pendingUpdateDownload.LatestTag ?? AppVersionLabel);
             UpdatePanelTitleText.Text = L.F("UpdatePanelHeadline", verDisplay);
             UpdatePanelSubText.Text = L.T("UpdatePanelChangesIntro");
+            UpdatePanelGitHubLinkBtn.Content = L.T("UpdatePanelViewChangesLink");
+            UpdatePanelGitHubLinkBtn.Visibility = UpdateCheckerService.IsAllowedGitHubUrl(_pendingUpdateDownload.ReleaseUrl)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
 
-            var notes = _pendingUpdateDownload.ChangeNotes != null && _pendingUpdateDownload.ChangeNotes.Count > 0
-                ? _pendingUpdateDownload.ChangeNotes
-                : new List<string> { L.T("UpdatePanelFallbackNote") };
-            UpdatePanelChangesList.ItemsSource = notes;
+        private void OnUpdatePanelGitHubLinkClick(object sender, RoutedEventArgs e)
+        {
+            if (_pendingUpdateDownload != null && UpdateCheckerService.IsAllowedGitHubUrl(_pendingUpdateDownload.ReleaseUrl))
+                OpenUrlSafely(_pendingUpdateDownload.ReleaseUrl!);
         }
 
         private void RenderUpdateStatus()
@@ -8512,11 +8891,14 @@ namespace LibreBar11.Views
 
         private void OnHideClick(object sender, RoutedEventArgs e)
         {
+            bool wasWizard = _isWizardActive;
             CollapseConfirmOverlays();
             DeferAuthorMessageIfWhatsNewClosedViaX();
             HandleWindowHideOrMinimizeCleanup();
             if (_config.HasCompletedOnboarding)
                 SetWizardActive(false);
+            if (wasWizard)
+                WizardCancelledOrClosed?.Invoke();
             PrepareOffscreenHide();
             Hide();
             Win32TaskbarHelper.RefreshForegroundLocationHook();
@@ -8526,10 +8908,13 @@ namespace LibreBar11.Views
         public void HideForDisplayChange()
         {
             if (!IsVisible) return;
+            bool wasWizard = _isWizardActive;
             CollapseConfirmOverlays();
             HandleWindowHideOrMinimizeCleanup();
             if (_config.HasCompletedOnboarding)
                 SetWizardActive(false);
+            if (wasWizard)
+                WizardCancelledOrClosed?.Invoke();
             LastDeactivatedUtc = DateTime.UtcNow;
             PrepareOffscreenHide();
             Hide();
@@ -8857,6 +9242,413 @@ namespace LibreBar11.Views
         {
             ClearDataConfirmOverlay.Visibility = Visibility.Collapsed;
         }
+
+        private static string GetSoundKeyFromDict(Dictionary<AlertSoundChannel, string> dict, AlertSoundChannel channel, string? fallback)
+        {
+            return dict.TryGetValue(channel, out string? k) && !string.IsNullOrEmpty(k)
+                ? ToastProtocolSecurity.NormalizeSoundKey(k, channel)
+                : ToastProtocolSecurity.NormalizeSoundKey(fallback, channel);
+        }
+
+        private static string? GetDictOrNull(Dictionary<AlertSoundChannel, string?> dict, AlertSoundChannel channel) =>
+            dict.TryGetValue(channel, out string? v) ? v : null;
+
+        private string? GetSavedCustomDisplayName(AlertSoundChannel channel) => channel switch
+        {
+            AlertSoundChannel.Low => _config.LowAlarmCustomSoundDisplayName,
+            AlertSoundChannel.High => _config.HighAlarmCustomSoundDisplayName,
+            AlertSoundChannel.Predictive => _config.PredictiveAlarmCustomSoundDisplayName,
+            _ => null
+        };
+
+        private string? GetSavedCustomFileName(AlertSoundChannel channel) => channel switch
+        {
+            AlertSoundChannel.Low => _config.LowAlarmCustomSoundFile,
+            AlertSoundChannel.High => _config.HighAlarmCustomSoundFile,
+            AlertSoundChannel.Predictive => _config.PredictiveAlarmCustomSoundFile,
+            _ => null
+        };
+
+        private static int LowRepeatIndexToMinutes(int index) => index switch
+        {
+            0 => 5,
+            1 => 10,
+            2 => 15,
+            3 => 30,
+            _ => 0
+        };
+
+        private static int LowRepeatMinutesToIndex(int minutes) => AlertPolicy.ClampLowRepeatMinutes(minutes) switch
+        {
+            5 => 0,
+            10 => 1,
+            15 => 2,
+            30 => 3,
+            _ => 4
+        };
+
+        private static int HighRepeatIndexToMinutes(int index) => index switch
+        {
+            0 => 5,
+            1 => 10,
+            2 => 15,
+            3 => 30,
+            4 => 60,
+            _ => 0
+        };
+
+        private static int HighRepeatMinutesToIndex(int minutes) => AlertPolicy.ClampHighRepeatMinutes(minutes) switch
+        {
+            5 => 0,
+            10 => 1,
+            15 => 2,
+            30 => 3,
+            60 => 4,
+            _ => 5
+        };
+
+        private void PopulateRepeatCombo(ComboBox combo, AlertSoundChannel channel, int selectedMinutes)
+        {
+            bool prev = _isInitializing;
+            _isInitializing = true;
+            try
+            {
+                combo.Items.Clear();
+                int[] options = channel == AlertSoundChannel.Low
+                    ? new[] { 5, 10, 15, 30 }
+                    : new[] { 5, 10, 15, 30, 60 };
+                foreach (int m in options)
+                    combo.Items.Add(new ComboBoxItem { Tag = m, Content = L.F("RepeatMinutesOptionFmt", m) });
+                combo.Items.Add(new ComboBoxItem { Tag = 0, Content = L.T("RepeatNeverOption") });
+                combo.SelectedIndex = channel == AlertSoundChannel.Low
+                    ? LowRepeatMinutesToIndex(selectedMinutes)
+                    : HighRepeatMinutesToIndex(selectedMinutes);
+            }
+            finally
+            {
+                _isInitializing = prev;
+            }
+        }
+
+        private void PopulateSoundCombo(
+            ComboBox combo,
+            AlertSoundChannel channel,
+            Dictionary<AlertSoundChannel, string> soundKeys,
+            Dictionary<AlertSoundChannel, string?> pendingNames,
+            bool isWizard)
+        {
+            bool prev = _isInitializing;
+            _isInitializing = true;
+            try
+            {
+                combo.Items.Clear();
+                string prefix = channel switch
+                {
+                    AlertSoundChannel.Low => "nizka_",
+                    AlertSoundChannel.High => "vysoka_",
+                    AlertSoundChannel.Predictive => "predikce_",
+                    _ => "nizka_"
+                };
+                string labelFmtKey = channel switch
+                {
+                    AlertSoundChannel.Low => "SoundOptionLowFmt",
+                    AlertSoundChannel.High => "SoundOptionHighFmt",
+                    AlertSoundChannel.Predictive => "SoundOptionPredFmt",
+                    _ => "SoundOptionLowFmt"
+                };
+                int count = channel == AlertSoundChannel.Predictive ? 3 : 6;
+                for (int i = 1; i <= count; i++)
+                {
+                    combo.Items.Add(new ComboBoxItem
+                    {
+                        Tag = $"{prefix}{i}",
+                        Content = L.F(labelFmtKey, i)
+                    });
+                }
+
+                string? customName = GetDictOrNull(pendingNames, channel);
+                if (string.IsNullOrWhiteSpace(customName))
+                    customName = GetSavedCustomDisplayName(channel);
+                string currentKey = GetSoundKeyFromDict(soundKeys, channel, ToastProtocolSecurity.DefaultSoundKey(channel));
+                bool hasExistingCustom = !string.IsNullOrWhiteSpace(customName) &&
+                                         (currentKey == "custom" || !string.IsNullOrWhiteSpace(GetSavedCustomFileName(channel)));
+                if (hasExistingCustom)
+                {
+                    combo.Items.Add(new ComboBoxItem
+                    {
+                        Tag = "custom",
+                        Content = L.F("SoundOptionCustomFmt", customName!)
+                    });
+                }
+
+                combo.Items.Add(new ComboBoxItem
+                {
+                    Tag = "__pick_custom__",
+                    Content = L.T("SoundOptionCustom")
+                });
+
+                int selIdx = 0;
+                for (int i = 0; i < combo.Items.Count; i++)
+                {
+                    if (combo.Items[i] is ComboBoxItem cbi &&
+                        string.Equals(cbi.Tag as string, currentKey, StringComparison.OrdinalIgnoreCase))
+                    {
+                        selIdx = i;
+                        break;
+                    }
+                }
+                combo.SelectedIndex = selIdx;
+            }
+            finally
+            {
+                _isInitializing = prev;
+            }
+            _ = isWizard;
+        }
+
+        private bool CommitPendingCustomSounds(
+            Dictionary<AlertSoundChannel, string?> pendingPaths,
+            Dictionary<AlertSoundChannel, string> soundKeys)
+        {
+            bool allOk = true;
+            foreach (var channel in new[] { AlertSoundChannel.Low, AlertSoundChannel.High, AlertSoundChannel.Predictive })
+            {
+                string key = GetSoundKeyFromDict(soundKeys, channel, ToastProtocolSecurity.DefaultSoundKey(channel));
+                string? pendingSrc = GetDictOrNull(pendingPaths, channel);
+                if (key == "custom" && !string.IsNullOrWhiteSpace(pendingSrc))
+                {
+                    var copied = AlarmAudioService.CopyCustomSoundToAppData(pendingSrc, channel);
+                    if (copied.Ok)
+                    {
+                        SetConfigCustomSound(channel, copied.RelativeFileName, copied.DisplayName);
+                    }
+                    else
+                    {
+                        allOk = false;
+                        // Fall back to default built-in if copy fails
+                        SetConfigSoundKey(channel, ToastProtocolSecurity.DefaultSoundKey(channel));
+                    }
+                }
+                else if (key != "custom")
+                {
+                    // Built-in selected; keep or ignore old custom file safely
+                }
+            }
+            return allOk;
+        }
+
+        private void SetConfigSoundKey(AlertSoundChannel channel, string key)
+        {
+            switch (channel)
+            {
+                case AlertSoundChannel.Low: _config.LowAlarmSound = key; break;
+                case AlertSoundChannel.High: _config.HighAlarmSound = key; break;
+                case AlertSoundChannel.Predictive: _config.PredictiveAlarmSound = key; break;
+            }
+        }
+
+        private void SetConfigCustomSound(AlertSoundChannel channel, string relFile, string displayName)
+        {
+            switch (channel)
+            {
+                case AlertSoundChannel.Low:
+                    _config.LowAlarmCustomSoundFile = relFile;
+                    _config.LowAlarmCustomSoundDisplayName = displayName;
+                    break;
+                case AlertSoundChannel.High:
+                    _config.HighAlarmCustomSoundFile = relFile;
+                    _config.HighAlarmCustomSoundDisplayName = displayName;
+                    break;
+                case AlertSoundChannel.Predictive:
+                    _config.PredictiveAlarmCustomSoundFile = relFile;
+                    _config.PredictiveAlarmCustomSoundDisplayName = displayName;
+                    break;
+            }
+        }
+
+        public void SetSoundPreviewState(bool playing, AlertSoundChannel channel)
+        {
+            _isPreviewPlaying = playing;
+            _previewChannel = playing ? channel : AlertSoundChannel.None;
+            UpdatePreviewButtonTexts();
+        }
+
+        public void ShowSoundFallbackWarning(AlertSoundChannel channel)
+        {
+            if (_isWizardActive)
+                _wizFallbackWarnings[channel] = true;
+            else
+                _settingsFallbackWarnings[channel] = true;
+            RefreshSoundHintLabels(_isWizardActive);
+        }
+
+        private void UpdatePreviewButtonTexts()
+        {
+            string playText = L.T("BtnPlayPreview");
+            string stopText = L.T("BtnStopPreview");
+            LowSoundPreviewBtn.Content = (_isPreviewPlaying && _previewChannel == AlertSoundChannel.Low) ? stopText : playText;
+            HighSoundPreviewBtn.Content = (_isPreviewPlaying && _previewChannel == AlertSoundChannel.High) ? stopText : playText;
+            PredSoundPreviewBtn.Content = (_isPreviewPlaying && _previewChannel == AlertSoundChannel.Predictive) ? stopText : playText;
+            WizLowSoundPreviewBtn.Content = (_isPreviewPlaying && _previewChannel == AlertSoundChannel.Low) ? stopText : playText;
+            WizHighSoundPreviewBtn.Content = (_isPreviewPlaying && _previewChannel == AlertSoundChannel.High) ? stopText : playText;
+            WizPredSoundPreviewBtn.Content = (_isPreviewPlaying && _previewChannel == AlertSoundChannel.Predictive) ? stopText : playText;
+        }
+
+        private void RefreshSoundHintLabels(bool isWizard)
+        {
+            var durations = isWizard ? _wizPendingCustomDurations : _settingsPendingCustomDurations;
+            var jokes = isWizard ? _wizJokeIndices : _settingsJokeIndices;
+            var fallbacks = isWizard ? _wizFallbackWarnings : _settingsFallbackWarnings;
+            var keys = isWizard ? _wizSoundKeys : _settingsSoundKeys;
+
+            UpdateSingleSoundHint(isWizard ? WizLowSoundHintText : LowSoundHintText, AlertSoundChannel.Low, keys, durations, jokes, fallbacks);
+            UpdateSingleSoundHint(isWizard ? WizHighSoundHintText : HighSoundHintText, AlertSoundChannel.High, keys, durations, jokes, fallbacks);
+            UpdateSingleSoundHint(isWizard ? WizPredSoundHintText : PredSoundHintText, AlertSoundChannel.Predictive, keys, durations, jokes, fallbacks);
+        }
+
+        private static void UpdateSingleSoundHint(
+            TextBlock hintBlock,
+            AlertSoundChannel channel,
+            Dictionary<AlertSoundChannel, string> keys,
+            Dictionary<AlertSoundChannel, TimeSpan?> durations,
+            Dictionary<AlertSoundChannel, int> jokes,
+            Dictionary<AlertSoundChannel, bool> fallbacks)
+        {
+            if (fallbacks.TryGetValue(channel, out bool hasFallback) && hasFallback)
+            {
+                hintBlock.Text = L.T("SoundFallbackWarning");
+                hintBlock.SetResourceReference(TextBlock.ForegroundProperty, "AlarmLowTextBrush");
+                hintBlock.Visibility = Visibility.Visible;
+                return;
+            }
+
+            if (string.Equals(GetSoundKeyFromDict(keys, channel, null), "custom", StringComparison.OrdinalIgnoreCase) &&
+                durations.TryGetValue(channel, out TimeSpan? dur) &&
+                dur.HasValue &&
+                dur.Value.TotalSeconds > 60.0)
+            {
+                int jokeIdx = jokes.TryGetValue(channel, out int j) ? Math.Clamp(j, 1, 5) : 1;
+                hintBlock.Text = L.F($"SoundLongJoke{jokeIdx}", AlertPolicy.FormatDuration(dur.Value));
+                hintBlock.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+                hintBlock.Visibility = Visibility.Visible;
+                return;
+            }
+
+            hintBlock.Text = string.Empty;
+            hintBlock.Visibility = Visibility.Collapsed;
+        }
+
+        private async void HandleSoundComboSelectionChanged(ComboBox combo, AlertSoundChannel channel, bool isWizard)
+        {
+            if (_isInitializing) return;
+            if (combo.SelectedItem is not ComboBoxItem item || item.Tag is not string tag) return;
+
+            var soundKeys = isWizard ? _wizSoundKeys : _settingsSoundKeys;
+            var pendingPaths = isWizard ? _wizPendingCustomPaths : _settingsPendingCustomPaths;
+            var pendingNames = isWizard ? _wizPendingCustomNames : _settingsPendingCustomNames;
+            var pendingDurations = isWizard ? _wizPendingCustomDurations : _settingsPendingCustomDurations;
+            var jokes = isWizard ? _wizJokeIndices : _settingsJokeIndices;
+            var fallbacks = isWizard ? _wizFallbackWarnings : _settingsFallbackWarnings;
+
+            if (string.Equals(tag, "__pick_custom__", StringComparison.Ordinal))
+            {
+                var dlg = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = L.T("SoundFileDialogTitle"),
+                    Filter = "Audio (*.wav;*.mp3)|*.wav;*.mp3",
+                    CheckFileExists = true,
+                    Multiselect = false
+                };
+                bool? ok = dlg.ShowDialog(this);
+                if (ok == true && !string.IsNullOrWhiteSpace(dlg.FileName))
+                {
+                    string pickedPath = dlg.FileName;
+                    soundKeys[channel] = "custom";
+                    pendingPaths[channel] = pickedPath;
+                    pendingNames[channel] = System.IO.Path.GetFileName(pickedPath);
+                    pendingDurations.Remove(channel);
+                    fallbacks[channel] = false;
+                    PopulateSoundCombo(combo, channel, soundKeys, pendingNames, isWizard);
+                    RefreshSoundHintLabels(isWizard);
+                    if (isWizard)
+                        ApplyWizStep5ToConfig();
+                    else
+                        OnSettingsInputEdited(affectsVisuals: false);
+
+                    TimeSpan? dur = await AlarmAudioService.ProbeAudioDurationAsync(pickedPath);
+                    if (dur.HasValue && string.Equals(GetDictOrNull(pendingPaths, channel), pickedPath, StringComparison.Ordinal))
+                    {
+                        pendingDurations[channel] = dur.Value;
+                        if (dur.Value.TotalSeconds > 60.0)
+                            jokes[channel] = _jokeRng.Next(1, 6);
+                        RefreshSoundHintLabels(isWizard);
+                    }
+                }
+                else
+                {
+                    // Restore previous selection cleanly
+                    PopulateSoundCombo(combo, channel, soundKeys, pendingNames, isWizard);
+                }
+                return;
+            }
+
+            soundKeys[channel] = ToastProtocolSecurity.NormalizeSoundKey(tag, channel);
+            if (!string.Equals(tag, "custom", StringComparison.OrdinalIgnoreCase))
+            {
+                pendingPaths.Remove(channel);
+                pendingNames.Remove(channel);
+                pendingDurations.Remove(channel);
+            }
+            fallbacks[channel] = false;
+            RefreshSoundHintLabels(isWizard);
+            if (isWizard)
+                ApplyWizStep5ToConfig();
+            else
+                OnSettingsInputEdited(affectsVisuals: false);
+        }
+
+        private void HandleSoundPreviewClick(AlertSoundChannel channel, bool isWizard)
+        {
+            var soundKeys = isWizard ? _wizSoundKeys : _settingsSoundKeys;
+            var pendingPaths = isWizard ? _wizPendingCustomPaths : _settingsPendingCustomPaths;
+            var fallbacks = isWizard ? _wizFallbackWarnings : _settingsFallbackWarnings;
+            fallbacks[channel] = false;
+            RefreshSoundHintLabels(isWizard);
+
+            string key = GetSoundKeyFromDict(soundKeys, channel, ToastProtocolSecurity.DefaultSoundKey(channel));
+            string? customPathOrRel = key == "custom"
+                ? (GetDictOrNull(pendingPaths, channel) ?? GetSavedCustomFileName(channel))
+                : null;
+            SoundPreviewRequested?.Invoke(channel, key, customPathOrRel);
+        }
+
+        private void OnLowSoundComboSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+            HandleSoundComboSelectionChanged(LowSoundCombo, AlertSoundChannel.Low, isWizard: false);
+        private void OnHighSoundComboSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+            HandleSoundComboSelectionChanged(HighSoundCombo, AlertSoundChannel.High, isWizard: false);
+        private void OnPredSoundComboSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+            HandleSoundComboSelectionChanged(PredSoundCombo, AlertSoundChannel.Predictive, isWizard: false);
+
+        private void OnWizLowSoundComboSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+            HandleSoundComboSelectionChanged(WizLowSoundCombo, AlertSoundChannel.Low, isWizard: true);
+        private void OnWizHighSoundComboSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+            HandleSoundComboSelectionChanged(WizHighSoundCombo, AlertSoundChannel.High, isWizard: true);
+        private void OnWizPredSoundComboSelectionChanged(object sender, SelectionChangedEventArgs e) =>
+            HandleSoundComboSelectionChanged(WizPredSoundCombo, AlertSoundChannel.Predictive, isWizard: true);
+
+        private void OnLowSoundPreviewClick(object sender, RoutedEventArgs e) =>
+            HandleSoundPreviewClick(AlertSoundChannel.Low, isWizard: false);
+        private void OnHighSoundPreviewClick(object sender, RoutedEventArgs e) =>
+            HandleSoundPreviewClick(AlertSoundChannel.High, isWizard: false);
+        private void OnPredSoundPreviewClick(object sender, RoutedEventArgs e) =>
+            HandleSoundPreviewClick(AlertSoundChannel.Predictive, isWizard: false);
+
+        private void OnWizLowSoundPreviewClick(object sender, RoutedEventArgs e) =>
+            HandleSoundPreviewClick(AlertSoundChannel.Low, isWizard: true);
+        private void OnWizHighSoundPreviewClick(object sender, RoutedEventArgs e) =>
+            HandleSoundPreviewClick(AlertSoundChannel.High, isWizard: true);
+        private void OnWizPredSoundPreviewClick(object sender, RoutedEventArgs e) =>
+            HandleSoundPreviewClick(AlertSoundChannel.Predictive, isWizard: true);
 
         private void OnAcknowledgeAlarmClick(object sender, RoutedEventArgs e) => AcknowledgeAlarmRequested?.Invoke();
         private void OnAcknowledgePredictiveClick(object sender, RoutedEventArgs e) => AcknowledgePredictiveRequested?.Invoke();

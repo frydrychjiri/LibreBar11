@@ -56,6 +56,8 @@ namespace LibreBar11
             public bool ShareDataMissing { get; set; }
             public int ConsecutiveFetchFailures { get; set; }
             public bool LastVisualSuppressed { get; set; }
+            public AlarmKind LastToastedAlarmKind { get; set; } = AlarmKind.None;
+            public PredictiveDirection LastToastedPredictiveDirection { get; set; } = PredictiveDirection.None;
         }
 
         private sealed class DexcomAccountSchedule
@@ -89,6 +91,8 @@ namespace LibreBar11
         private FlyoutWindow _flyout = null!;
         private AlarmMenuWindow _alarmMenu = null!;
         private Forms.NotifyIcon _trayIcon = null!;
+        private AlarmAudioService _audioService = null!;
+        private ToastNotificationService _toastService = null!;
         private DispatcherTimer _pollTimer = null!;
         private DispatcherTimer _dexcomPollTimer = null!;
         private DispatcherTimer _ageTimer = null!;
@@ -253,9 +257,10 @@ namespace LibreBar11
             }
         }
 
-        private void AcknowledgePredictiveAlarm()
+        private void AcknowledgePredictiveAlarm() => AcknowledgePredictiveForProfile(GetActiveProfileState());
+
+        private void AcknowledgePredictiveForProfile(ProfileRuntimeState? st)
         {
-            var st = GetActiveProfileState();
             if (st == null || st.LatestReading == null || IsAlarmSuppressed(st.LatestReading) || st.ActiveAlarmKind != AlarmKind.None || !IsProfilePredictiveAlarmActive(st))
                 return;
 
@@ -263,6 +268,10 @@ namespace LibreBar11
             st.ActivePredictiveDirection = PredictiveDirection.None;
             st.ActivePredictiveMgDl = 0;
             st.ActivePredictiveMinutesToCross = 0;
+            st.LastToastedPredictiveDirection = PredictiveDirection.None;
+            _toastService?.RemovePredictiveToast(st.ProfileId);
+            if (_audioService != null && _audioService.IsPlaying && !_audioService.IsPreviewPlaying && _audioService.ActiveChannel == AlertSoundChannel.Predictive)
+                _audioService.StartFadeOut(TimeSpan.FromSeconds(1));
 
             SyncActiveStateToLegacyFields();
             _lastWidgetSignature = string.Empty;
@@ -271,7 +280,7 @@ namespace LibreBar11
         }
 
         private AlarmSettings BuildAlarmSettings() => new(
-            _config.BlinkOnAlarm, _config.LowThresholdMgDl, _config.HighThresholdMgDl, _config.StaleMinutes, _config.EnableStaleGrayout);
+            _config.EnableAlarms, _config.LowThresholdMgDl, _config.HighThresholdMgDl, _config.StaleMinutes, _config.EnableStaleGrayout);
 
         private ReadingSnapshot? ToReadingSnapshot(GlucoseReading? reading)
         {
@@ -450,7 +459,7 @@ namespace LibreBar11
             AlarmEngine.IsSnoozedUntilNextCross(ToAlarmState(st));
 
         private bool IsProfileAlarmVisualAlertActive(ProfileRuntimeState st) =>
-            AlarmEngine.IsVisualAlertActive(ToAlarmState(st), IsAlarmSuppressed(st.LatestReading), _config.BlinkOnAlarm, DateTimeOffset.UtcNow);
+            AlarmEngine.IsVisualAlertActive(ToAlarmState(st), IsAlarmSuppressed(st.LatestReading), _config.EnableAlarms && _config.EnableVisualAlarm, DateTimeOffset.UtcNow);
 
         private bool IsProfilePredictiveAlarmActive(ProfileRuntimeState st) =>
             !IsAlarmSuppressed(st.LatestReading) &&
@@ -461,7 +470,7 @@ namespace LibreBar11
 
         private bool IsAnyVisibleProfileAlarmVisualAlertActive()
         {
-            if (!_config.BlinkOnAlarm) return false;
+            if (!_config.EnableAlarms || !_config.EnableVisualAlarm) return false;
             foreach (var p in _config.GetVisibleTaskbarProfiles())
             {
                 if (_profileStates.TryGetValue(p.ProfileId, out var st) && IsProfileAlarmVisualAlertActive(st))
@@ -573,7 +582,7 @@ namespace LibreBar11
                 bool isExpired = r != null && r.ProviderType != GlucoseProviderType.DexcomShare && r.IsSensorExpired(_config.SensorDurationDays);
                 bool isStale = r != null && r.AgeMinutes >= _config.StaleMinutes;
                 bool suppressed = r == null || AlarmEngine.IsVisualSuppressed(isStale, isExpired, _config.EnableStaleGrayout);
-                bool hasAlarm = !suppressed && _config.BlinkOnAlarm && st.ActiveAlarmKind != AlarmKind.None;
+                bool hasAlarm = !suppressed && _config.EnableAlarms && st.ActiveAlarmKind != AlarmKind.None;
                 bool isLowAlarm = hasAlarm && IsLowAlarmKind(st.ActiveAlarmKind);
                 bool isHighAlarm = hasAlarm && st.ActiveAlarmKind == AlarmKind.High;
                 bool showLow = isLowAlarm || (!isHighAlarm && r != null && r.ValueMgDl < _config.TargetLowMgDl);
@@ -609,7 +618,7 @@ namespace LibreBar11
             _activeAlarmKind != AlarmKind.None &&
             !IsCurrentAlarmSnoozedUntilNextCross() &&
             (!_snoozeUntilUtc.HasValue || DateTimeOffset.UtcNow >= _snoozeUntilUtc.Value) &&
-            _config.BlinkOnAlarm;
+            _config.EnableAlarms && _config.EnableVisualAlarm;
 
         private bool ShouldBlinkTimerRun =>
             (_wizardDemoActive && _wizardDemoMode == AlarmVisualMode.Blink) ||
@@ -962,7 +971,7 @@ namespace LibreBar11
             bool pVisualAlert = st != null ? IsProfileAlarmVisualAlertActive(st) : IsAlarmVisualAlertActive;
             bool pPred = st != null ? IsProfilePredictiveAlarmActive(st) : IsPredictiveAlarmActive;
 
-            bool hasExceedingAlarm = !isGrayed && _config.BlinkOnAlarm && pAlarm != AlarmKind.None;
+            bool hasExceedingAlarm = !isGrayed && _config.EnableAlarms && pAlarm != AlarmKind.None;
             bool hasUnackAlarm = hasExceedingAlarm && !pSnoozed;
             bool isAlarmLow = hasExceedingAlarm && IsLowAlarmKind(pAlarm);
             bool isAlarmHigh = hasExceedingAlarm && pAlarm == AlarmKind.High;
@@ -1174,6 +1183,7 @@ namespace LibreBar11
             if (_trayIcon != null)
                 _trayIcon.Visible = true;
             RegisterActivateInstanceEvent();
+            _toastService?.StartIpcServer();
             TryCleanupOldExecutable(true);
             return true;
         }
@@ -1238,17 +1248,25 @@ namespace LibreBar11
                 {
                     if (!afterUpdate)
                     {
-                        try
+                        string? protocolArg = e.Args?.FirstOrDefault(a =>
+                            !string.IsNullOrWhiteSpace(a) &&
+                            a.Trim().StartsWith("librebar11:", StringComparison.OrdinalIgnoreCase));
+                        string ipcPayload = !string.IsNullOrWhiteSpace(protocolArg) ? protocolArg.Trim() : "OPEN";
+                        bool sentViaPipe = ToastNotificationService.TrySendToRunningInstance(ipcPayload);
+                        if (!sentViaPipe)
                         {
-                            if (EventWaitHandle.TryOpenExisting(ActivateInstanceEventName, out var existingEvt))
+                            try
                             {
-                                using (existingEvt)
+                                if (EventWaitHandle.TryOpenExisting(ActivateInstanceEventName, out var existingEvt))
                                 {
-                                    existingEvt.Set();
+                                    using (existingEvt)
+                                    {
+                                        existingEvt.Set();
+                                    }
                                 }
                             }
+                            catch { }
                         }
-                        catch { }
                     }
                     _singleInstanceMutex.Dispose();
                     _singleInstanceMutex = null;
@@ -1260,6 +1278,12 @@ namespace LibreBar11
                 TryCleanupOldExecutable(afterUpdate);
                 RegisterActivateInstanceEvent();
             }
+
+            _audioService = new AlarmAudioService();
+            _toastService = new ToastNotificationService(msg => LogLocalError("ToastNotification", new InvalidOperationException(msg)));
+            _toastService.ProtocolCommandReceived += HandleToastProtocolCommand;
+            if (_ownsSingleInstanceMutex)
+                _toastService.StartIpcServer();
 
             _config = AppConfig.Load();
             L.SetLanguage(_config.Language);
@@ -1276,6 +1300,7 @@ namespace LibreBar11
                 catch { }
             }
             Win32TaskbarHelper.MigrateLegacyMonitorTarget(_config);
+            _toastService.SyncRegistrationForConfig(_config);
 
             if (!afterUpdate)
             {
@@ -1382,6 +1407,9 @@ namespace LibreBar11
                 _lastTraySignature = string.Empty;
                 UpdateAgeTimerInterval();
                 SyncPixelShiftTimerState();
+                _toastService.RemoveTestToast();
+                _toastService.SyncRegistrationForConfig(_config);
+                SyncAlarmAudioAndToasts();
                 RenderVisualState();
                 UpdateTaskbarPosition(forceAnchor: true);
                 if (shouldReconnect)
@@ -1417,6 +1445,29 @@ namespace LibreBar11
             };
             _flyout.WizardAlarmDemoRequested += StartWizardAlarmDemo;
             _flyout.WizardAlarmDemoStopped += StopWizardAlarmDemo;
+            _audioService.PreviewStateChanged += (playing, channel) =>
+                Dispatcher.BeginInvoke(() => _flyout.SetSoundPreviewState(playing, channel));
+            _audioService.CustomSoundFallbackOccurred += channel =>
+                Dispatcher.BeginInvoke(() => _flyout.ShowSoundFallbackWarning(channel));
+            _flyout.SoundPreviewRequested += (channel, key, customPath) =>
+                _audioService.PlayPreview(key, customPath, channel);
+            _flyout.SoundPreviewStopRequested += () =>
+            {
+                if (_audioService.IsPreviewPlaying)
+                    _audioService.StopImmediately();
+            };
+            _flyout.WizardTestToastRequested += includeName =>
+            {
+                string title = includeName
+                    ? L.F("ToastTestTitleWithName", L.T("ToastTestSampleName"))
+                    : L.T("ToastTestTitle");
+                _toastService.ShowWizardTestToast(title, L.T("ToastTestBody"), L.T("ToastTestDismissBtn"));
+            };
+            _flyout.WizardCancelledOrClosed += () =>
+            {
+                _toastService.RemoveTestToast();
+                _toastService.SyncRegistrationForConfig(_config);
+            };
 
             _flyout.WizardConnectRequested += async (providerType, email, password, region, customName) =>
             {
@@ -2099,6 +2150,9 @@ namespace LibreBar11
             _activeAlarmKind = AlarmKind.None;
             ResetAllAlarmSnoozes();
             ResetAllPredictiveAcks(clearCooldown: true);
+            _audioService?.StopImmediately();
+            _audioService?.ClearAllPlaybackHistory();
+            _toastService?.RemoveAllToasts();
             if (_menuAckItem != null) _menuAckItem.Enabled = false;
             _wizardDemoTimer?.Stop();
             _wizardDemoActive = false;
@@ -2145,6 +2199,8 @@ namespace LibreBar11
                 Win32TaskbarHelper.SetAutoStart(false);
             }
             catch { }
+            _audioService?.StopImmediately();
+            _toastService?.UnregisterAndCleanup();
             AppConfig.DeleteAllAppData();
             ShutdownApp();
         }
@@ -2245,7 +2301,7 @@ namespace LibreBar11
         private int GetTrayPriorityRank(ProfileRuntimeState? st, GlucoseReading? r)
         {
             if (r == null || IsAlarmSuppressed(r)) return 4;
-            bool hasAlarm = _config.BlinkOnAlarm && st != null && st.ActiveAlarmKind != AlarmKind.None;
+            bool hasAlarm = _config.EnableAlarms && st != null && st.ActiveAlarmKind != AlarmKind.None;
             bool isLowAlarm = hasAlarm && IsLowAlarmKind(st!.ActiveAlarmKind);
             bool isHighAlarm = hasAlarm && st!.ActiveAlarmKind == AlarmKind.High;
             bool isLow = isLowAlarm || (!isHighAlarm && r.ValueMgDl < _config.TargetLowMgDl);
@@ -2278,7 +2334,7 @@ namespace LibreBar11
 
         private bool IsWidgetAlarmVisualAlertActive(TaskbarWidgetWindow w)
         {
-            if (!_config.BlinkOnAlarm) return false;
+            if (!_config.EnableAlarms || !_config.EnableVisualAlarm) return false;
             if (!string.IsNullOrWhiteSpace(w.ProfileId) && _profileStates.TryGetValue(w.ProfileId, out var st))
                 return IsProfileAlarmVisualAlertActive(st);
             return _config.Profiles.Count <= 1 && IsAlarmVisualAlertActive;
@@ -2399,6 +2455,10 @@ namespace LibreBar11
             if (st == null) return;
             if (!AlarmEngine.TryAcknowledgeUntilNormal(ToAlarmState(st), IsAlarmSuppressed(st.LatestReading), out var acknowledged)) return;
             ApplyAlarmState(st, acknowledged);
+            st.LastToastedAlarmKind = AlarmKind.None;
+            _toastService?.RemoveAlarmToast(st.ProfileId);
+            if (_audioService != null && _audioService.IsPlaying && !_audioService.IsPreviewPlaying)
+                _audioService.StartFadeOut(TimeSpan.FromSeconds(1));
             SyncActiveStateToLegacyFields();
             _blinkPhase = false;
             SyncBlinkTimerState();
@@ -2425,12 +2485,15 @@ namespace LibreBar11
 
         private void AcknowledgeUntilNormal() => AcknowledgeUntilNormalForWidget(null);
 
-        private void SnoozeForConfiguredMinutes()
+        private void SnoozeProfileForMinutes(ProfileRuntimeState? st)
         {
-            var st = GetActiveProfileState();
             if (st == null) return;
             if (!AlarmEngine.TrySnoozeForMinutes(ToAlarmState(st), IsAlarmSuppressed(st.LatestReading), DateTimeOffset.UtcNow, _config.SnoozeMinutes, out var snoozed)) return;
             ApplyAlarmState(st, snoozed);
+            st.LastToastedAlarmKind = AlarmKind.None;
+            _toastService?.RemoveAlarmToast(st.ProfileId);
+            if (_audioService != null && _audioService.IsPlaying && !_audioService.IsPreviewPlaying)
+                _audioService.StartFadeOut(TimeSpan.FromSeconds(1));
             SyncActiveStateToLegacyFields();
             _blinkPhase = false;
             SyncBlinkTimerState();
@@ -2440,6 +2503,8 @@ namespace LibreBar11
             RenderVisualState();
             UpdateTaskbarPosition();
         }
+
+        private void SnoozeForConfiguredMinutes() => SnoozeProfileForMinutes(GetActiveProfileState());
 
         private TimeSpan ComputePollInterval(int baseSeconds, bool isRateLimited) =>
             PollIntervalCalculator.Compute(baseSeconds, _consecutiveFetchFailures, isRateLimited);
@@ -2909,7 +2974,7 @@ namespace LibreBar11
                     ? activeStForErr.LastStatusNote
                     : L.F("DataFooterError", firstErrorMsg ?? fallbackNetErr);
                 _flyout.UpdateProfilesUi(BuildProfileSummaries());
-                bool hasAlarm = _config.BlinkOnAlarm && !IsAlarmSuppressed(_latestReading) && _activeAlarmKind != AlarmKind.None;
+                bool hasAlarm = _config.EnableAlarms && !IsAlarmSuppressed(_latestReading) && _activeAlarmKind != AlarmKind.None;
                 bool isAck = hasAlarm && IsCurrentAlarmSnoozedUntilNextCross();
                 int predDir = IsPredictiveAlarmActive ? (int)_activePredictiveDirection : 0;
                 int predEta = IsPredictiveAlarmActive ? _activePredictiveMinutesToCross : 0;
@@ -3070,6 +3135,17 @@ namespace LibreBar11
                     {
                         _pendingUpdateResult = result;
                         _flyout.ApplyUpdateNotification(result, showDataPanel: true, showStatusLine: false);
+                        if (_config.NotifyOnUpdateToast)
+                        {
+                            string verText = !string.IsNullOrWhiteSpace(result.LatestTag)
+                                ? result.LatestTag!
+                                : (result.LatestVersionDisplay ?? string.Empty);
+                            _toastService?.ShowUpdateToast(
+                                L.F("ToastUpdateTitle", verText),
+                                L.T("ToastUpdateBody"),
+                                L.T("ToastOpenAppBtn"),
+                                L.T("ToastLaterBtn"));
+                        }
                     }
                 }
             }
@@ -3669,6 +3745,7 @@ namespace LibreBar11
             {
                 _flyout.UpdateAgeOnly(_latestReading);
             }
+            SyncAlarmAudioAndToasts();
             UpdateAgeTimerInterval();
             RenderTaskbarAndTrayOnly();
         }
@@ -3696,14 +3773,210 @@ namespace LibreBar11
             }
             SyncActiveStateToLegacyFields();
             SyncBlinkTimerState();
+            SyncAlarmAudioAndToasts();
 
             UpdateAgeTimerInterval();
             int predDir = IsPredictiveAlarmActive ? (int)_activePredictiveDirection : 0;
             int predEta = IsPredictiveAlarmActive ? _activePredictiveMinutesToCross : 0;
             _flyout.UpdateProfilesUi(BuildProfileSummaries());
             _flyout.SetActiveAlarmGuardState(HasAnyBlockingAlarmForAuthorMessage());
-            _flyout.RenderReading(_latestReading, _lastStatusNote, _config.BlinkOnAlarm && _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed, _config.BlinkOnAlarm && _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed && IsCurrentAlarmSnoozedUntilNextCross(), _snoozeUntilUtc, predDir, _activePredictiveMgDl, predEta, isFetchError: _lastFetchFailed, isAuthError: _lastFetchAuthError, isShareDataMissing: _lastShareDataMissing);
+            _flyout.RenderReading(_latestReading, _lastStatusNote, _config.EnableAlarms && _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed, _config.EnableAlarms && _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed && IsCurrentAlarmSnoozedUntilNextCross(), _snoozeUntilUtc, predDir, _activePredictiveMgDl, predEta, isFetchError: _lastFetchFailed, isAuthError: _lastFetchAuthError, isShareDataMissing: _lastShareDataMissing);
             RenderTaskbarAndTrayOnly();
+        }
+
+        private void HandleToastProtocolCommand(ToastProtocolCommand cmd, ToastTokenEntry? tokenEntry)
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                switch (cmd.Action)
+                {
+                    case ToastActionKind.SnoozeTimed:
+                        if (tokenEntry != null && _profileStates.TryGetValue(tokenEntry.ProfileId, out var stTimed))
+                            SnoozeProfileForMinutes(stTimed);
+                        break;
+                    case ToastActionKind.SnoozeUntilNextCross:
+                        if (tokenEntry != null && _profileStates.TryGetValue(tokenEntry.ProfileId, out var stAck))
+                            AcknowledgeProfileAlarm(stAck);
+                        break;
+                    case ToastActionKind.SnoozePredictive:
+                        if (tokenEntry != null && _profileStates.TryGetValue(tokenEntry.ProfileId, out var stPred))
+                            AcknowledgePredictiveForProfile(stPred);
+                        break;
+                    case ToastActionKind.UpdateOpen:
+                        _toastService?.RemoveUpdateToast();
+                        ShowFlyout(sourceWidget: null, targetTab: "data");
+                        break;
+                    case ToastActionKind.UpdateLater:
+                        _toastService?.RemoveUpdateToast();
+                        break;
+                    case ToastActionKind.TestDismiss:
+                        _toastService?.RemoveTestToast();
+                        break;
+                    case ToastActionKind.Open:
+                    default:
+                        ShowFlyout(sourceWidget: null, targetTab: "data");
+                        break;
+                }
+            });
+        }
+
+        private void SyncAlarmAudioAndToasts()
+        {
+            if (_isShuttingDown || _audioService == null || _toastService == null) return;
+
+            bool alarmsEnabled = _config.EnableAlarms;
+            bool advEnabled = alarmsEnabled && _config.EnableAdvancedAlerts;
+            bool toastEnabled = advEnabled && _config.AdvancedAlertMode == AdvancedAlertMode.SoundAndToast;
+            bool showName = _config.ResolveShowNameInToast(_config.Profiles?.Count ?? 0);
+            bool useMmol = _config.Unit == GlucoseUnit.MmolL;
+            string unitStr = useMmol ? "mmol/l" : "mg/dl";
+            DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
+
+            AlertSoundChannel highestSoundChannel = AlertSoundChannel.None;
+            bool anyRealAlarmActive = false;
+            bool anyRealAlarmSnoozed = false;
+
+            foreach (var p in _config.Profiles)
+            {
+                if (!_profileStates.TryGetValue(p.ProfileId, out var st)) continue;
+                bool suppressed = st.LatestReading == null || IsAlarmSuppressed(st.LatestReading);
+                var alarmState = ToAlarmState(st);
+                bool unSnoozedAlarm = !suppressed && AlarmEngine.IsAlertActive(alarmState, suppressed, alarmsEnabled, nowUtc);
+                bool rawAlarm = !suppressed && alarmsEnabled && st.ActiveAlarmKind != AlarmKind.None;
+                bool unSnoozedPred = !suppressed && alarmsEnabled && st.ActiveAlarmKind == AlarmKind.None && IsProfilePredictiveAlarmActive(st);
+
+                if (rawAlarm) anyRealAlarmActive = true;
+                if (rawAlarm && !unSnoozedAlarm) anyRealAlarmSnoozed = true;
+
+                AlertSoundChannel pChannel = AlertPolicy.FromAlarmState(st.ActiveAlarmKind, unSnoozedAlarm, unSnoozedPred);
+                if (AlertPolicy.ChannelPriority(pChannel) > AlertPolicy.ChannelPriority(highestSoundChannel))
+                    highestSoundChannel = pChannel;
+
+                // Toast transitions & Action Center cleanup
+                if (toastEnabled && unSnoozedAlarm && st.LatestReading != null)
+                {
+                    if (st.LastToastedAlarmKind != st.ActiveAlarmKind)
+                    {
+                        var acc = _config.GetAccountForProfile(p);
+                        string name = p.GetDisplayName(acc?.Username);
+                        string title = st.ActiveAlarmKind switch
+                        {
+                            AlarmKind.CriticalLow => showName ? L.F("ToastCriticalLowTitleWithName", name) : L.T("ToastCriticalLowTitle"),
+                            AlarmKind.Low => showName ? L.F("ToastLowTitleWithName", name) : L.T("ToastLowTitle"),
+                            _ => showName ? L.F("ToastHighTitleWithName", name) : L.T("ToastHighTitle")
+                        };
+                        string valStr = st.LatestReading.FormatValue(useMmol);
+                        string arrow = st.LatestReading.FormatTrendSymbol();
+                        string body = L.F("ToastAlarmBody", valStr, unitStr, arrow);
+                        _toastService.ShowAlarmToast(
+                            p.ProfileId,
+                            st.ActiveAlarmKind,
+                            title,
+                            body,
+                            _config.SnoozeMinutes,
+                            L.F("ToastSnoozeTimedBtn", _config.SnoozeMinutes),
+                            L.T("ToastSnoozeBtn"));
+                        st.LastToastedAlarmKind = st.ActiveAlarmKind;
+                    }
+                    if (st.LastToastedPredictiveDirection != PredictiveDirection.None)
+                    {
+                        st.LastToastedPredictiveDirection = PredictiveDirection.None;
+                        _toastService.RemovePredictiveToast(p.ProfileId);
+                    }
+                }
+                else
+                {
+                    if (st.LastToastedAlarmKind != AlarmKind.None)
+                    {
+                        st.LastToastedAlarmKind = AlarmKind.None;
+                        _toastService.RemoveAlarmToast(p.ProfileId);
+                    }
+
+                    if (toastEnabled && unSnoozedPred)
+                    {
+                        if (st.LastToastedPredictiveDirection != st.ActivePredictiveDirection)
+                        {
+                            var acc = _config.GetAccountForProfile(p);
+                            string name = p.GetDisplayName(acc?.Username);
+                            string title = showName ? L.F("ToastPredictiveTitleWithName", name) : L.T("ToastPredictiveTitle");
+                            double dispMg = Math.Max(18.0, st.ActivePredictiveMgDl);
+                            string predVal = useMmol
+                                ? (dispMg / 18.0182).ToString("0.0", CultureInfo.InvariantCulture)
+                                : ((int)Math.Round(dispMg)).ToString(CultureInfo.InvariantCulture);
+                            string dirSym = st.ActivePredictiveDirection == PredictiveDirection.Low ? "▽" : "△";
+                            int eta = st.ActivePredictiveMinutesToCross > 0
+                                ? st.ActivePredictiveMinutesToCross
+                                : AppConfig.ClampPredictiveLeadMinutes(_config.PredictiveLeadMinutes);
+                            string body = L.F("ToastPredictiveBody", eta, predVal, unitStr, dirSym);
+                            _toastService.ShowPredictiveToast(
+                                p.ProfileId,
+                                (int)st.ActivePredictiveDirection,
+                                title,
+                                body,
+                                L.T("ToastSnoozeBtn"));
+                            st.LastToastedPredictiveDirection = st.ActivePredictiveDirection;
+                        }
+                    }
+                    else if (st.LastToastedPredictiveDirection != PredictiveDirection.None)
+                    {
+                        st.LastToastedPredictiveDirection = PredictiveDirection.None;
+                        _toastService.RemovePredictiveToast(p.ProfileId);
+                    }
+                }
+            }
+
+            // Audio playback, priority interrupt, repeat-after-end, and smooth fade-out
+            if (!advEnabled)
+            {
+                if (_audioService.IsPlaying && !_audioService.IsPreviewPlaying)
+                    _audioService.StopImmediately();
+                _audioService.ClearAllPlaybackHistory();
+                return;
+            }
+
+            if (highestSoundChannel == AlertSoundChannel.None)
+            {
+                if (_audioService.IsPlaying && !_audioService.IsPreviewPlaying)
+                {
+                    if (anyRealAlarmActive && anyRealAlarmSnoozed)
+                        _audioService.StartFadeOut(TimeSpan.FromSeconds(1));
+                    else
+                        _audioService.StartFadeOut(TimeSpan.FromSeconds(5));
+                }
+                if (!anyRealAlarmActive)
+                    _audioService.ClearAllPlaybackHistory();
+                return;
+            }
+
+            if (_audioService.IsPlaying && !_audioService.IsPreviewPlaying)
+            {
+                if (_audioService.ActiveChannel == highestSoundChannel)
+                {
+                    if (_audioService.IsFadingOut)
+                        _audioService.CancelFadeOutAndResume();
+                }
+                else if (AlertPolicy.ShouldInterrupt(_audioService.ActiveChannel, highestSoundChannel))
+                {
+                    _audioService.PlayAlert(_config, highestSoundChannel);
+                }
+                return;
+            }
+
+            if (_audioService.IsPreviewPlaying)
+                return;
+
+            var lastEnd = _audioService.GetLastPlaybackEndedUtc(highestSoundChannel);
+            int repeatMin = highestSoundChannel == AlertSoundChannel.Low
+                ? _config.LowAlarmRepeatMinutes
+                : (highestSoundChannel == AlertSoundChannel.High ? _config.HighAlarmRepeatMinutes : 0);
+            if (!lastEnd.HasValue)
+            {
+                _audioService.PlayAlert(_config, highestSoundChannel);
+            }
+            else if (AlertPolicy.ShouldRepeatAfterPlaybackEnd(highestSoundChannel, repeatMin, lastEnd, nowUtc))
+            {
+                _audioService.PlayAlert(_config, highestSoundChannel);
+            }
         }
 
         private bool HasAnyBlockingAlarmForAuthorMessage()
@@ -3790,7 +4063,7 @@ namespace LibreBar11
             string valueStr = trayReading.FormatValue(useMmol);
             var age = trayReading.FormatAge(_config.AgeFormat);
             bool isGrayed = !_wizardDemoActive && IsAlarmSuppressed(trayReading);
-            bool hasExceedingAlarm = !isGrayed && _config.BlinkOnAlarm && (prioState?.ActiveAlarmKind ?? _activeAlarmKind) != AlarmKind.None;
+            bool hasExceedingAlarm = !isGrayed && _config.EnableAlarms && (prioState?.ActiveAlarmKind ?? _activeAlarmKind) != AlarmKind.None;
             bool prioSnoozed = prioState != null ? IsProfileAlarmSnoozedUntilNextCross(prioState) : IsCurrentAlarmSnoozedUntilNextCross();
             bool hasUnackAlarm = hasExceedingAlarm && !prioSnoozed;
             if (_menuAckItem != null) _menuAckItem.Enabled = hasUnackAlarm;
@@ -4118,6 +4391,8 @@ namespace LibreBar11
             }
             _dexcomClientsByAccount.Clear();
             _dexcomSchedules.Clear();
+            _audioService?.Dispose();
+            _toastService?.Dispose();
             _client?.Dispose();
             Shutdown();
         }
@@ -4127,6 +4402,8 @@ namespace LibreBar11
             CloseStartupSplash();
             try { _updateHandoffWaitEvent?.Dispose(); } catch { }
             _updateHandoffWaitEvent = null;
+            _audioService?.Dispose();
+            _toastService?.Dispose();
             ReleaseSingleInstanceResources();
             base.OnExit(e);
         }

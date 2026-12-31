@@ -190,17 +190,41 @@ jobs:
         id: notes
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release)
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "${{ steps.ver.outputs.tag_name }}"
           $ver = "${{ steps.ver.outputs.semver }}"
           $repo = "${{ github.repository }}"
 
           $prevTag = ""
-          $null = git rev-parse --verify "refs/tags/$tag" 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            $described = (git describe --tags --abbrev=0 "$tag^" 2>$null | Out-String).Trim()
-            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($described) -and $described -ne $tag) {
-              $prevTag = $described
+          try {
+            $releasesJson = gh api "repos/$repo/releases?per_page=50" 2>$null
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($releasesJson)) {
+              $releases = $releasesJson | ConvertFrom-Json
+              $published = @($releases | Where-Object {
+                (-not $_.draft) -and
+                (-not [string]::IsNullOrWhiteSpace($_.tag_name)) -and
+                ($_.tag_name -ne $tag) -and
+                (-not [string]::IsNullOrWhiteSpace($_.published_at))
+              } | Sort-Object -Property @{ Expression = { [datetimeoffset]::Parse([string]$_.published_at) }; Descending = $true })
+              if ($published.Count -gt 0) {
+                $prevTag = [string]$published[0].tag_name
+                Write-Host "Resolved previous published GitHub Release: $prevTag"
+              }
+            }
+          } catch {
+            $prevTag = ""
+          }
+          $global:LASTEXITCODE = 0
+
+          if ([string]::IsNullOrWhiteSpace($prevTag)) {
+            $null = git rev-parse --verify "refs/tags/$tag" 2>$null
+            if ($LASTEXITCODE -eq 0) {
+              $described = (git describe --tags --abbrev=0 "$tag^" 2>$null | Out-String).Trim()
+              if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($described) -and $described -ne $tag) {
+                $prevTag = $described
+              }
             }
           }
           if ([string]::IsNullOrWhiteSpace($prevTag)) {

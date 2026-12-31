@@ -7,7 +7,7 @@ public enum AlarmKind { None, Low, CriticalLow, High }
 
 /// <summary>Nastavení, které ovlivňuje vyhodnocení alarmů (bez závislosti na oknech a konfiguraci aplikace).</summary>
 public readonly record struct AlarmSettings(
-    bool BlinkOnAlarm,
+    bool EnableAlarms,
     int LowThresholdMgDl,
     int HighThresholdMgDl,
     int StaleMinutes,
@@ -57,7 +57,7 @@ public static class AlarmEngine
 
     public static AlarmKind Evaluate(int mgdl, AlarmSettings settings)
     {
-        if (!settings.BlinkOnAlarm) return AlarmKind.None;
+        if (!settings.EnableAlarms) return AlarmKind.None;
         if (mgdl < CriticalLowThresholdMgDl) return AlarmKind.CriticalLow;
         if (mgdl <= settings.LowThresholdMgDl) return AlarmKind.Low;
         if (mgdl >= settings.HighThresholdMgDl) return AlarmKind.High;
@@ -103,13 +103,17 @@ public static class AlarmEngine
         return effectiveDir != AlarmKind.None && IsSameDirection(state.Active, effectiveDir);
     }
 
-    /// <summary>Má se právě teď zobrazovat vizuální upozornění (blikání, banner)?</summary>
-    public static bool IsVisualAlertActive(AlarmState state, bool isSuppressed, bool blinkOnAlarm, DateTimeOffset nowUtc) =>
+    /// <summary>Je alarm aktivní a neodložený (pro zvuk, notifikace a banner bez ohledu na vizuální efekt widgetu)?</summary>
+    public static bool IsAlertActive(AlarmState state, bool isSuppressed, bool enableAlarms, DateTimeOffset nowUtc) =>
         !isSuppressed &&
         state.Active != AlarmKind.None &&
         !IsSnoozedUntilNextCross(state) &&
         !IsTimedSnoozeActive(state, nowUtc) &&
-        blinkOnAlarm;
+        enableAlarms;
+
+    /// <summary>Má se právě teď zobrazovat vizuální upozornění widgetu (blikání / rozsvícení)?</summary>
+    public static bool IsVisualAlertActive(AlarmState state, bool isSuppressed, bool enableVisualAlarm, DateTimeOffset nowUtc) =>
+        IsAlertActive(state, isSuppressed, enableVisualAlarm, nowUtc);
 
     /// <summary>Potvrzení alarmu „do návratu do normy“. Vrací false, pokud není co potvrdit.</summary>
     public static bool TryAcknowledgeUntilNormal(AlarmState current, bool isSuppressed, out AlarmState next)

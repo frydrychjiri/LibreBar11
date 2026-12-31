@@ -9,8 +9,8 @@ public class AlarmEngineTests
     private static readonly DateTimeOffset Now = new(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
 
     // Výchozí nastavení v testech: nízká 70, vysoká 180 mg/dl, stará data po 10 minutách, zešednutí zapnuté.
-    private static AlarmSettings Settings(bool blink = true, int low = 70, int high = 180, int stale = 10, bool grayout = true) =>
-        new(blink, low, high, stale, grayout);
+    private static AlarmSettings Settings(bool enableAlarms = true, int low = 70, int high = 180, int stale = 10, bool grayout = true) =>
+        new(enableAlarms, low, high, stale, grayout);
 
     private static ReadingSnapshot Reading(int mgdl, int age = 0, bool expired = false) => new(mgdl, age, expired);
 
@@ -37,7 +37,7 @@ public class AlarmEngineTests
     [InlineData(300)]
     public void Evaluate_ReturnsNone_WhenAlarmsAreDisabled(int mgdl)
     {
-        Assert.Equal(AlarmKind.None, AlarmEngine.Evaluate(mgdl, Settings(blink: false)));
+        Assert.Equal(AlarmKind.None, AlarmEngine.Evaluate(mgdl, Settings(enableAlarms: false)));
     }
 
     [Fact]
@@ -163,7 +163,7 @@ public class AlarmEngineTests
         Assert.False(next.HighSnoozedUntilNextCross);
         Assert.Null(next.SnoozeUntilUtc);
         Assert.Equal(AlarmKind.None, next.TimedSnoozeDirection);
-        Assert.True(AlarmEngine.IsVisualAlertActive(next, isSuppressed: false, blinkOnAlarm: true, Now));
+        Assert.True(AlarmEngine.IsVisualAlertActive(next, isSuppressed: false, enableVisualAlarm: true, Now));
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public class AlarmEngineTests
         Assert.False(next.LowSnoozedUntilNextCross);
         Assert.Null(next.SnoozeUntilUtc);
         Assert.Equal(AlarmKind.None, next.TimedSnoozeDirection);
-        Assert.True(AlarmEngine.IsVisualAlertActive(next, isSuppressed: false, blinkOnAlarm: true, Now));
+        Assert.True(AlarmEngine.IsVisualAlertActive(next, isSuppressed: false, enableVisualAlarm: true, Now));
     }
 
     [Fact]
@@ -188,7 +188,7 @@ public class AlarmEngineTests
         Assert.Equal(AlarmKind.High, next.Active);
         Assert.Equal(until, next.SnoozeUntilUtc);
         Assert.Equal(AlarmKind.High, next.TimedSnoozeDirection);
-        Assert.False(AlarmEngine.IsVisualAlertActive(next, isSuppressed: false, blinkOnAlarm: true, Now));
+        Assert.False(AlarmEngine.IsVisualAlertActive(next, isSuppressed: false, enableVisualAlarm: true, Now));
     }
 
     [Fact]
@@ -210,30 +210,38 @@ public class AlarmEngineTests
         var next = AlarmEngine.Update(state, Reading(50), Settings());
         Assert.Equal(AlarmKind.CriticalLow, next.Active);
         Assert.True(AlarmEngine.IsSnoozedUntilNextCross(next));
-        Assert.False(AlarmEngine.IsVisualAlertActive(next, isSuppressed: false, blinkOnAlarm: true, Now));
+        Assert.False(AlarmEngine.IsVisualAlertActive(next, isSuppressed: false, enableVisualAlarm: true, Now));
     }
 
-    // ---------- viditelné upozornění ----------
+    // ---------- viditelné upozornění a nezávislý stav alarmu ----------
+
+    [Fact]
+    public void IsAlertActive_RemainsTrue_WhenVisualAlarmIsDisabled()
+    {
+        var state = new AlarmState(AlarmKind.Low, false, false, null);
+        Assert.True(AlarmEngine.IsAlertActive(state, isSuppressed: false, enableAlarms: true, Now));
+        Assert.False(AlarmEngine.IsVisualAlertActive(state, isSuppressed: false, enableVisualAlarm: false, Now));
+    }
 
     [Fact]
     public void IsVisualAlertActive_ActiveAlarm_IsTrue()
     {
         var state = new AlarmState(AlarmKind.Low, false, false, null);
-        Assert.True(AlarmEngine.IsVisualAlertActive(state, isSuppressed: false, blinkOnAlarm: true, Now));
+        Assert.True(AlarmEngine.IsVisualAlertActive(state, isSuppressed: false, enableVisualAlarm: true, Now));
     }
 
     [Fact]
     public void IsVisualAlertActive_NoAlarm_IsFalse()
     {
-        Assert.False(AlarmEngine.IsVisualAlertActive(AlarmState.None, isSuppressed: false, blinkOnAlarm: true, Now));
+        Assert.False(AlarmEngine.IsVisualAlertActive(AlarmState.None, isSuppressed: false, enableVisualAlarm: true, Now));
     }
 
     [Fact]
-    public void IsVisualAlertActive_BlinkDisabledOrSuppressed_IsFalse()
+    public void IsVisualAlertActive_VisualDisabledOrSuppressed_IsFalse()
     {
         var state = new AlarmState(AlarmKind.High, false, false, null);
-        Assert.False(AlarmEngine.IsVisualAlertActive(state, isSuppressed: false, blinkOnAlarm: false, Now));
-        Assert.False(AlarmEngine.IsVisualAlertActive(state, isSuppressed: true, blinkOnAlarm: true, Now));
+        Assert.False(AlarmEngine.IsVisualAlertActive(state, isSuppressed: false, enableVisualAlarm: false, Now));
+        Assert.False(AlarmEngine.IsVisualAlertActive(state, isSuppressed: true, enableVisualAlarm: true, Now));
     }
 
     [Fact]

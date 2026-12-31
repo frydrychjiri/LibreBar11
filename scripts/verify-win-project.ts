@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { generateWindowsProjectFiles } from '../src/utils/windowsProjectGenerator';
+import { generateWindowsProjectFiles, REQUIRED_SOUND_FILES } from '../src/utils/windowsProjectGenerator';
 import { loadWindowsSources } from './lib/windowsSources';
 import type { WindowsAppConfig } from '../src/types/glucose';
 
@@ -1060,7 +1060,32 @@ export function validateMethodSignaturesAndCalls(
       const name = m[1];
       if (skipMethods.has(name)) continue;
       const raw = m[2].trim();
-      const params = raw ? raw.split(',').map((p) => p.trim()).filter(Boolean) : [];
+      const params: string[] = [];
+      if (raw) {
+        let pStart = 0;
+        let angle = 0;
+        let paren = 0;
+        let bracket = 0;
+        let brace = 0;
+        for (let i = 0; i < raw.length; i++) {
+          const ch = raw[i];
+          if (ch === '<') angle++;
+          else if (ch === '>' && angle > 0) angle--;
+          else if (ch === '(') paren++;
+          else if (ch === ')' && paren > 0) paren--;
+          else if (ch === '[') bracket++;
+          else if (ch === ']' && bracket > 0) bracket--;
+          else if (ch === '{') brace++;
+          else if (ch === '}' && brace > 0) brace--;
+          else if (ch === ',' && angle === 0 && paren === 0 && bracket === 0 && brace === 0) {
+            const part = raw.slice(pStart, i).trim();
+            if (part) params.push(part);
+            pStart = i + 1;
+          }
+        }
+        const tail = raw.slice(pStart).trim();
+        if (tail) params.push(tail);
+      }
       const maxArgs = params.length;
       const minArgs = params.filter((p) => !p.includes('=') && !p.startsWith('params ')).length;
       const hasParams = params.some((p) => p.startsWith('params '));
@@ -1411,7 +1436,7 @@ function validateUndeclaredCollectionKeyVars(
       if (methodDepth !== -1 && depth > methodDepth) {
         // Track declarations in current scope
         const declRe =
-          /^(?:using\s+)?(?:const\s+)?(?:var|bool|byte|sbyte|short|ushort|int|uint|long|ulong|float|double|decimal|char|string|object|[A-Z][A-Za-z0-9_]*(?:<[^>]+>)?(?:\[\])?\??)\s+([a-z_][A-Za-z0-9_]*)\s*(?:=|;|in\b)/;
+          /^(?:using\s+)?(?:const\s+)?(?:var|bool|byte|sbyte|short|ushort|int|uint|long|ulong|float|double|decimal|char|string|object|[A-Z][A-Za-z0-9_]*(?:<[^>]+>)?)(?:\[\])?\??\s+([a-z_][A-Za-z0-9_]*)\s*(?:=|;|in\b)/;
         const dm = trimmed.match(declRe);
         if (dm && !CS_KEYWORDS.has(dm[1]) && scopeStack.length > 0) {
           scopeStack[scopeStack.length - 1].add(dm[1]);
@@ -1704,13 +1729,39 @@ export function verifyGeneratedWindowsProject(
   errors.push(...validateRestrictedPropertyWrites(csFiles));
   errors.push(...validateMethodSignaturesAndCalls(csFiles));
   errors.push(...validateWhatsNewCoverage(targetFiles));
+  errors.push(...validateSoundAssets(targetFiles));
 
   return { fileCount: targetFiles.length, errors };
 }
 
+function validateSoundAssets(files: ReturnType<typeof generateWindowsProjectFiles>): string[] {
+  const errors: string[] = [];
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  for (const soundPath of REQUIRED_SOUND_FILES) {
+    const file = byPath.get(soundPath);
+    if (!file || !file.binaryContent) {
+      errors.push(`${soundPath}: Missing bundled binary WAV sound asset.`);
+      continue;
+    }
+    const b = file.binaryContent;
+    if (
+      b.byteLength < 44 ||
+      b[0] !== 0x52 || b[1] !== 0x49 || b[2] !== 0x46 || b[3] !== 0x46 || // "RIFF"
+      b[8] !== 0x57 || b[9] !== 0x41 || b[10] !== 0x56 || b[11] !== 0x45   // "WAVE"
+    ) {
+      errors.push(`${soundPath}: Invalid or corrupted WAV header (expected RIFF/WAVE binary bytes).`);
+    }
+  }
+  return errors;
+}
+
 function validateCoreNamespaceUsings(csFiles: Array<{ path: string; content: string }>): string[] {
   const errors: string[] = [];
-  const coreSymbols = ['AlarmEngine', 'AlarmKind', 'AlarmSettings', 'AlarmState', 'ReadingSnapshot', 'SensorLifetime', 'PollIntervalCalculator', 'UpdateVersioning', 'ParsedSemVer'];
+  const coreSymbols = [
+    'AlarmEngine', 'AlarmKind', 'AlarmSettings', 'AlarmState', 'ReadingSnapshot', 'SensorLifetime',
+    'PollIntervalCalculator', 'UpdateVersioning', 'ParsedSemVer',
+    'AlertSoundChannel', 'AlertPolicy', 'ToastActionKind', 'ToastProtocolCommand', 'ToastTokenEntry', 'ToastProtocolSecurity',
+  ];
   const coreSymbolRe = new RegExp(`(?<!\\.)\\b(${coreSymbols.join('|')})\\b`, 'g');
   for (const file of csFiles) {
     if (file.path.startsWith('Core/')) continue;

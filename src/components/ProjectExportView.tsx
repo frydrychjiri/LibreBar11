@@ -5,7 +5,7 @@ import {
   downloadWindowsProjectZip,
   generateWindowsProjectFiles,
 } from '../utils/windowsProjectGenerator';
-import { windowsSources } from '../utils/windowsSourcesWeb';
+import { windowsSoundAssetUrls, windowsSources } from '../utils/windowsSourcesWeb';
 import {
   clampPollMinutes,
   clampPredictiveLeadMinutes,
@@ -50,7 +50,7 @@ export const ProjectExportView: React.FC<ProjectExportViewProps> = ({
   const handleDownloadZip = async () => {
     setDownloading(true);
     try {
-      await downloadWindowsProjectZip(config, windowsSources);
+      await downloadWindowsProjectZip(config, windowsSources, windowsSoundAssetUrls);
     } finally {
       setDownloading(false);
     }

@@ -22,6 +22,7 @@ namespace LibreBar11.Models
     public enum AppFontSize { Minimalist, Larger, Largest }
     public enum TrendArrowMode { Official, Extended }
     public enum AlarmVisualMode { Blink = 0, Solid = 1 }
+    public enum AdvancedAlertMode { SoundOnly = 0, SoundAndToast = 1 }
     public enum PredictiveThresholdSource { AlarmThresholds = 0, TargetRange = 1 }
     public enum GlucoseProviderType { LibreLinkUp = 0, DexcomShare = 1 }
     public enum ProfileNameMode { FromServer = 0, Custom = 1 }
@@ -177,7 +178,24 @@ namespace LibreBar11.Models
         public bool ShowAgeInTaskbar { get; set; } = %%CFG_showAgeInTaskbar%%;
         public bool ShowPatientNameInHeader { get; set; } = %%CFG_showPatientNameInHeader%%;
         public bool BlinkOnAlarm { get; set; } = %%CFG_blinkOnAlarm%%;
+        public bool EnableAlarms { get; set; } = true;
+        public bool EnableVisualAlarm { get; set; } = true;
         public AlarmVisualMode AlarmVisualMode { get; set; } = AlarmVisualMode.%%CFG_alarmVisualModeEnum%%;
+        public bool EnableAdvancedAlerts { get; set; } = false;
+        public AdvancedAlertMode AdvancedAlertMode { get; set; } = AdvancedAlertMode.SoundAndToast;
+        public bool? ShowNameInToast { get; set; } = null;
+        public bool NotifyOnUpdateToast { get; set; } = false;
+        public string LowAlarmSound { get; set; } = "nizka_1";
+        public string HighAlarmSound { get; set; } = "vysoka_1";
+        public string PredictiveAlarmSound { get; set; } = "predikce_1";
+        public string LowAlarmCustomSoundFile { get; set; } = string.Empty;
+        public string HighAlarmCustomSoundFile { get; set; } = string.Empty;
+        public string PredictiveAlarmCustomSoundFile { get; set; } = string.Empty;
+        public string LowAlarmCustomSoundDisplayName { get; set; } = string.Empty;
+        public string HighAlarmCustomSoundDisplayName { get; set; } = string.Empty;
+        public string PredictiveAlarmCustomSoundDisplayName { get; set; } = string.Empty;
+        public int LowAlarmRepeatMinutes { get; set; } = 5;
+        public int HighAlarmRepeatMinutes { get; set; } = 0;
         public bool ShowOverFullscreenOnAlarm { get; set; } = %%CFG_showOverFullscreenOnAlarm%%;
         public bool KeepBorderOnTimedSnooze { get; set; } = %%CFG_keepBorderOnTimedSnooze%%;
         public bool EnablePredictiveAlarms { get; set; } = %%CFG_enablePredictiveAlarms%%;
@@ -289,7 +307,24 @@ namespace LibreBar11.Models
             ShowAgeInTaskbar = src.ShowAgeInTaskbar;
             ShowPatientNameInHeader = src.ShowPatientNameInHeader;
             BlinkOnAlarm = src.BlinkOnAlarm;
+            EnableAlarms = src.EnableAlarms;
+            EnableVisualAlarm = src.EnableVisualAlarm;
             AlarmVisualMode = src.AlarmVisualMode;
+            EnableAdvancedAlerts = src.EnableAdvancedAlerts;
+            AdvancedAlertMode = src.AdvancedAlertMode;
+            ShowNameInToast = src.ShowNameInToast;
+            NotifyOnUpdateToast = src.NotifyOnUpdateToast;
+            LowAlarmSound = src.LowAlarmSound ?? "nizka_1";
+            HighAlarmSound = src.HighAlarmSound ?? "vysoka_1";
+            PredictiveAlarmSound = src.PredictiveAlarmSound ?? "predikce_1";
+            LowAlarmCustomSoundFile = src.LowAlarmCustomSoundFile ?? string.Empty;
+            HighAlarmCustomSoundFile = src.HighAlarmCustomSoundFile ?? string.Empty;
+            PredictiveAlarmCustomSoundFile = src.PredictiveAlarmCustomSoundFile ?? string.Empty;
+            LowAlarmCustomSoundDisplayName = src.LowAlarmCustomSoundDisplayName ?? string.Empty;
+            HighAlarmCustomSoundDisplayName = src.HighAlarmCustomSoundDisplayName ?? string.Empty;
+            PredictiveAlarmCustomSoundDisplayName = src.PredictiveAlarmCustomSoundDisplayName ?? string.Empty;
+            LowAlarmRepeatMinutes = src.LowAlarmRepeatMinutes;
+            HighAlarmRepeatMinutes = src.HighAlarmRepeatMinutes;
             ShowOverFullscreenOnAlarm = src.ShowOverFullscreenOnAlarm;
             KeepBorderOnTimedSnooze = src.KeepBorderOnTimedSnooze;
             EnablePredictiveAlarms = src.EnablePredictiveAlarms;
@@ -509,6 +544,9 @@ namespace LibreBar11.Models
             DismissedAuthorMessageIds != null &&
             DismissedAuthorMessageIds.Any(id => string.Equals(id, messageId, StringComparison.OrdinalIgnoreCase));
 
+        public bool ResolveShowNameInToast(int totalProfileCount) =>
+            ShowNameInToast ?? (totalProfileCount >= 2);
+
         public bool HasLibreLinkUpAccounts() => Accounts != null && Accounts.Any(a => a.ProviderType == GlucoseProviderType.LibreLinkUp);
         public bool HasDexcomAccounts() => Accounts != null && Accounts.Any(a => a.ProviderType == GlucoseProviderType.DexcomShare);
 
@@ -548,8 +586,21 @@ namespace LibreBar11.Models
                 TrendArrowMode = TrendArrowMode.Official;
             if (!Enum.IsDefined(typeof(AlarmVisualMode), AlarmVisualMode))
                 AlarmVisualMode = AlarmVisualMode.Blink;
+            if (!Enum.IsDefined(typeof(AdvancedAlertMode), AdvancedAlertMode))
+                AdvancedAlertMode = AdvancedAlertMode.SoundAndToast;
             if (!Enum.IsDefined(typeof(PredictiveThresholdSource), PredictiveThresholdSource))
                 PredictiveThresholdSource = PredictiveThresholdSource.AlarmThresholds;
+            LowAlarmSound = LibreBar11.Core.ToastProtocolSecurity.NormalizeSoundKey(LowAlarmSound, LibreBar11.Core.AlertSoundChannel.Low);
+            HighAlarmSound = LibreBar11.Core.ToastProtocolSecurity.NormalizeSoundKey(HighAlarmSound, LibreBar11.Core.AlertSoundChannel.High);
+            PredictiveAlarmSound = LibreBar11.Core.ToastProtocolSecurity.NormalizeSoundKey(PredictiveAlarmSound, LibreBar11.Core.AlertSoundChannel.Predictive);
+            LowAlarmCustomSoundFile = Path.GetFileName((LowAlarmCustomSoundFile ?? string.Empty).Trim());
+            HighAlarmCustomSoundFile = Path.GetFileName((HighAlarmCustomSoundFile ?? string.Empty).Trim());
+            PredictiveAlarmCustomSoundFile = Path.GetFileName((PredictiveAlarmCustomSoundFile ?? string.Empty).Trim());
+            LowAlarmCustomSoundDisplayName = (LowAlarmCustomSoundDisplayName ?? string.Empty).Trim();
+            HighAlarmCustomSoundDisplayName = (HighAlarmCustomSoundDisplayName ?? string.Empty).Trim();
+            PredictiveAlarmCustomSoundDisplayName = (PredictiveAlarmCustomSoundDisplayName ?? string.Empty).Trim();
+            LowAlarmRepeatMinutes = LibreBar11.Core.AlertPolicy.ClampLowRepeatMinutes(LowAlarmRepeatMinutes);
+            HighAlarmRepeatMinutes = LibreBar11.Core.AlertPolicy.ClampHighRepeatMinutes(HighAlarmRepeatMinutes);
             ChartHours = Math.Clamp(ChartHours, 1, 24);
             int pollMin = Math.Clamp((int)Math.Round(PollIntervalSeconds / 60.0), 1, 5);
             PollIntervalSeconds = pollMin * 60;
@@ -585,6 +636,24 @@ namespace LibreBar11.Models
                 {
                     string json = File.ReadAllText(sourcePath, Encoding.UTF8);
                     var loaded = JsonSerializer.Deserialize<AppConfig>(json) ?? new AppConfig();
+                    bool hasEnableAlarms = json.Contains("\"EnableAlarms\"", StringComparison.OrdinalIgnoreCase);
+                    bool hasEnableVisualAlarm = json.Contains("\"EnableVisualAlarm\"", StringComparison.OrdinalIgnoreCase);
+                    if (!hasEnableAlarms && !hasEnableVisualAlarm)
+                    {
+                        loaded.EnableAlarms = loaded.BlinkOnAlarm;
+                        loaded.EnableVisualAlarm = loaded.BlinkOnAlarm;
+                    }
+                    else
+                    {
+                        if (!hasEnableAlarms)
+                            loaded.EnableAlarms = loaded.BlinkOnAlarm;
+                        if (!hasEnableVisualAlarm)
+                            loaded.EnableVisualAlarm = loaded.BlinkOnAlarm;
+                    }
+                    if (!json.Contains("\"EnableAdvancedAlerts\"", StringComparison.OrdinalIgnoreCase))
+                        loaded.EnableAdvancedAlerts = false;
+                    if (!json.Contains("\"NotifyOnUpdateToast\"", StringComparison.OrdinalIgnoreCase))
+                        loaded.NotifyOnUpdateToast = false;
                     loaded.EnsureMigrated();
                     loaded.ClampValues();
                     if (string.IsNullOrWhiteSpace(loaded.LastSeenWhatsNewVersion) &&
@@ -630,6 +699,7 @@ namespace LibreBar11.Models
         {
             if (_suppressAllSaves) return;
             SyncLegacyFromPrimaryAccount();
+            BlinkOnAlarm = EnableAlarms && EnableVisualAlarm;
             ClampValues();
             Directory.CreateDirectory(ConfigDir);
             var options = new JsonSerializerOptions { WriteIndented = true };
@@ -646,6 +716,8 @@ namespace LibreBar11.Models
         }
 
         public static string AppDataDirectory => ConfigDir;
+
+        public static string SoundsDirectory => Path.Combine(ConfigDir, "Sounds");
 
         public static void DeleteAllAppData()
         {
@@ -667,6 +739,8 @@ namespace LibreBar11.Models
                     string logPath = Path.Combine(ConfigDir, "last-error.log");
                     if (File.Exists(logPath))
                         File.Delete(logPath);
+                    if (Directory.Exists(SoundsDirectory))
+                        Directory.Delete(SoundsDirectory, recursive: true);
                 }
                 catch
                 {

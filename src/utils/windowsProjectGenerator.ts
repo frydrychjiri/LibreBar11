@@ -11,8 +11,26 @@ export interface GeneratedProjectFile {
   binaryContent?: Uint8Array;
 }
 
-/** Zdrojové soubory Windows aplikace ze složky windows/ (cesta uvnitř projektu -> obsah). */
-export type WindowsSources = Record<string, string>;
+/** Zdrojové soubory Windows aplikace ze složky windows/ (cesta uvnitř projektu -> textový nebo binární obsah). */
+export type WindowsSources = Record<string, string | Uint8Array>;
+
+export const REQUIRED_SOUND_FILES = [
+  'Assets/Sounds/nizka_1.wav',
+  'Assets/Sounds/nizka_2.wav',
+  'Assets/Sounds/nizka_3.wav',
+  'Assets/Sounds/nizka_4.wav',
+  'Assets/Sounds/nizka_5.wav',
+  'Assets/Sounds/nizka_6.wav',
+  'Assets/Sounds/vysoka_1.wav',
+  'Assets/Sounds/vysoka_2.wav',
+  'Assets/Sounds/vysoka_3.wav',
+  'Assets/Sounds/vysoka_4.wav',
+  'Assets/Sounds/vysoka_5.wav',
+  'Assets/Sounds/vysoka_6.wav',
+  'Assets/Sounds/predikce_1.wav',
+  'Assets/Sounds/predikce_2.wav',
+  'Assets/Sounds/predikce_3.wav',
+] as const;
 
 function fillTokens(template: string, values: Record<string, string>): string {
   let result = template;
@@ -30,10 +48,13 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig, sources: W
   const read = (relativePath: string): string => {
     const content = sources[relativePath];
     if (content === undefined) throw new Error(`Chybí zdrojový soubor windows/${relativePath}`);
+    if (typeof content !== 'string') throw new Error(`Zdrojový soubor windows/${relativePath} není textový.`);
     return content;
   };
   const localizationServiceCs = read('Services/LocalizationService.cs');
   const alarmEngineCs = read('Core/AlarmEngine.cs');
+  const alertPolicyCs = read('Core/AlertPolicy.cs');
+  const toastProtocolSecurityCs = read('Core/ToastProtocolSecurity.cs');
   const pollIntervalCs = read('Core/PollIntervalCalculator.cs');
   const updateVersioningCs = read('Core/UpdateVersioning.cs');
   const unitEnum = config.unit === 'mmol' ? 'MmolL' : 'MgDl';
@@ -153,6 +174,10 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig, sources: W
 
   const seasonalThemeServiceCs = read('Services/SeasonalThemeService.cs');
 
+  const alarmAudioServiceCs = read('Services/AlarmAudioService.cs');
+
+  const toastNotificationServiceCs = read('Services/ToastNotificationService.cs');
+
   const trayRendererCs = read('Services/TrayIconRenderer.cs');
 
   const win32HelperCs = read('Services/Win32TaskbarHelper.cs');
@@ -188,6 +213,22 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig, sources: W
   const iconBytes = getAppIconBytes();
   const qrCzkBytes = getQrCzkBytes();
   const qrRevolutBytes = getQrRevolutBytes();
+
+  const soundEntries: GeneratedProjectFile[] = [];
+  for (const soundPath of REQUIRED_SOUND_FILES) {
+    const raw = sources[soundPath];
+    if (raw instanceof Uint8Array) {
+      soundEntries.push({
+        path: soundPath,
+        language: 'binary',
+        description: `Vestavěný zvuk alarmu (${(raw.byteLength / 1024).toFixed(1)} KB)`,
+        content: `[Binární zvukový soubor (.wav) · ${raw.byteLength} bajtů]`,
+        binaryContent: raw,
+      });
+    } else if (typeof raw === 'string') {
+      throw new Error(`Zvukový soubor windows/${soundPath} nesmí být načten jako text.`);
+    }
+  }
 
   return [
     {
@@ -268,8 +309,20 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig, sources: W
     {
       path: 'Core/AlarmEngine.cs',
       language: 'csharp',
-      description: 'Čistá pravidla alarmů (prahy, potlačení při starých datech a vypršeném senzoru, odložení) a životnost senzoru; bez závislosti na oknech, pokrytá automatickými testy',
+      description: 'Čistá pravidla alarmů (hlavní přepínač, prahy, potlačení při starých datech a vypršeném senzoru, odložení) a životnost senzoru; bez závislosti na oknech, pokrytá automatickými testy',
       content: alarmEngineCs,
+    },
+    {
+      path: 'Core/AlertPolicy.cs',
+      language: 'csharp',
+      description: 'Čistá pravidla priority zvuků (Kriticky nízká / Nízká > Vysoká > Predikce), opakování od konce přehrání a formátování délky zvuku',
+      content: alertPolicyCs,
+    },
+    {
+      path: 'Core/ToastProtocolSecurity.cs',
+      language: 'csharp',
+      description: 'Validace URI protokolu librebar11: a kryptografické jednorázové tokeny pro tlačítka Windows notifikací',
+      content: toastProtocolSecurityCs,
     },
     {
       path: 'Core/PollIntervalCalculator.cs',
@@ -284,11 +337,24 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig, sources: W
       content: updateVersioningCs,
     },
     {
+      path: 'Services/AlarmAudioService.cs',
+      language: 'csharp',
+      description: 'Přehrávání 15 vestavěných WAV zvuků a vlastních WAV/MP3 s plynulým ztišením (5 s / 1 s), opakováním a záložním zvukem',
+      content: alarmAudioServiceCs,
+    },
+    {
+      path: 'Services/ToastNotificationService.cs',
+      language: 'csharp',
+      description: 'Nativní Windows 11 toast notifikace přes WinRT API, registrace HKCU/librebar11:, pojmenovaná roura a úklid Centra oznámení',
+      content: toastNotificationServiceCs,
+    },
+    {
       path: 'Services/SeasonalThemeService.cs',
       language: 'csharp',
       description: 'Univerzální kalendářový plánovač sezónních motivů aplikace (vánoční a novoroční režim s podporou ročních i jednorázových pravidel)',
       content: seasonalThemeServiceCs,
     },
+    ...soundEntries,
     {
       path: 'Services/TrayIconRenderer.cs',
       language: 'csharp',
@@ -376,17 +442,35 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig, sources: W
   ];
 }
 
-export async function downloadWindowsProjectZip(config: WindowsAppConfig, sources: WindowsSources): Promise<void> {
+export async function downloadWindowsProjectZip(
+  config: WindowsAppConfig,
+  sources: WindowsSources,
+  soundAssetUrls?: Record<string, string>,
+): Promise<void> {
   const files = generateWindowsProjectFiles(config, sources);
   const zip = new JSZip();
   const folder = zip.folder('LibreBar11-Win11');
   if (!folder) return;
 
+  const includedPaths = new Set<string>();
   for (const file of files) {
+    includedPaths.add(file.path);
     if (file.binaryContent) {
       folder.file(file.path, file.binaryContent);
     } else {
       folder.file(file.path, file.content);
+    }
+  }
+
+  if (soundAssetUrls) {
+    for (const soundPath of REQUIRED_SOUND_FILES) {
+      if (includedPaths.has(soundPath)) continue;
+      const url = soundAssetUrls[soundPath];
+      if (!url) continue;
+      const res = await fetch(url);
+      if (!res.ok) continue;
+      const buf = new Uint8Array(await res.arrayBuffer());
+      folder.file(soundPath, buf);
     }
   }
 

@@ -4,6 +4,28 @@
 
 ---
 
+## [1.5.1-beta] - 2026-12-31
+- **Alarmy lze nově nastavit nezávisle pro widget na liště, zvuk i upozornění Windows 11**
+  - Hlavní přepínač `Používat alarmy` (`AppConfig.EnableAlarms`) nově řídí vyhodnocování alarmů a banner v okně; podřízené `EnableVisualAlarm` řídí pouze vizuální blikání/rozsvícení widgetu a zobrazení nad celoobrazovkovými aplikacemi.
+  - Migrace staršího `config.json` v `AppConfig.Load()`: zapnuté `BlinkOnAlarm` se převede na `EnableAlarms = true` a `EnableVisualAlarm = true` při zachování `AlarmVisualMode`; vypnuté zůstane vypnuté. `EnableAdvancedAlerts` i `NotifyOnUpdateToast` jsou po aktualizaci výchozí `false`. `AppConfig.Save()` zpětně synchronizuje `BlinkOnAlarm`.
+  - Vizuální logika a pravidla priorit jsou vyčleněny do `windows/Core/AlertPolicy.cs` a `windows/Core/AlarmEngine.cs` (`IsAlertActive`, `IsVisualAlertActive`) s novými jednotkovými testy v `tests/LibreBar11.Tests/AlertPolicyAndToastSecurityTests.cs` a rozšířenými testy v `AlarmEngineTests.cs`.
+- **Zvuková upozornění nabízejí 15 vestavěných melodií i vlastní soubory WAV nebo MP3 s ukázkou a opakováním**
+  - Nová služba `AlarmAudioService` (`MediaPlayer`) automaticky rozbaluje 15 vestavěných WAV souborů (`nizka_1–6.wav`, `vysoka_1–6.wav`, `predikce_1–3.wav` jako `EmbeddedResource` v `Assets/Sounds/`).
+  - Vlastní soubory WAV/MP3 se kopírují do `%AppData%\LibreBar11\Sounds` až při uložení (*Settings Draft Pattern*); při zrušení úprav se čekající soubory nekopírují, při vymazání dat se složka odstraní. Nedostupný nebo nečitelný vlastní soubor přejde na výchozí zvuk se zobrazením upozornění.
+  - Přehrávání má jediný kanál s prioritou `nízká / kriticky nízká > vysoká > predikce`, podporuje přepínatelné přehrání ukázky, plynulé ztišení (`5 s` při návratu do rozmezí, `1 s` při odložení, s okamžitým obnovením bez restartu při novém překročení) a opakování měřené od konce přehrání (nízká `5 / 10 / 15 / 30 min / Neopakovat`, výchozí `5 min`; vysoká `5 / 10 / 15 / 30 / 60 min / Neopakovat`, výchozí `Neopakovat`). U souborů delších než `60 s` se zobrazí jedna z 5 lokalizovaných poznámek.
+- **Upozornění Windows 11 přinášejí tlačítka pro odložení i otevření aplikace a samy se po ukončení alarmu vyčistí**
+  - Nová služba `ToastNotificationService` využívá nativní WinRT toast notifikace (`net10.0-windows10.0.17763.0`, bez NuGet balíčků, bez COM serveru a bez záložního `.lnk` souboru).
+  - Interakce tlačítek (`Otevřít aplikaci`, `Odložit`, `Odložit na X min`) běží přes vlastní protokol `librebar11:` v `HKCU` a lokální pojmenovanou rouru (`PipeOptions.CurrentUserOnly`) chráněnou jednorázovými kryptografickými tokeny (`ToastProtocolSecurity.cs`). Po restartu aplikace klik na starou notifikaci bezpečně pouze otevře okno a nic neodkládá.
+  - Volba `Zobrazovat jméno v systémové notifikaci` je výchozí zapnutá u více účtů/osob a volitelná u jednoho. Při skončení nebo odložení alarmu se odpovídající notifikace automaticky odebere z Centra oznámení (`History.Remove`).
+- **O dostupné nové verzi aplikace může nově upozornit i systémová notifikace Windows 11**
+  - V sekci *Obecné, motiv a jazyk* přibyla volba `NotifyOnUpdateToast` (výchozí vypnutá). Při denní kontrole aktualizací pošle informativní toast notifikaci bez přímého tlačítka pro instalaci.
+- **Průvodce prvním spuštěním obsahuje výběr zvuků, živou testovací notifikaci a automatický úklid při zrušení**
+  - Krok `5` Průvodce zrcadlí oddělenou strukturu alarmů, výběr zvuků s ukázkou, intervaly opakování i volbu `Zobrazovat jméno v systémové notifikaci`.
+  - Při režimu `Zvuk + notifikace` odešle změna přepínače jména zřetelně označenou testovací notifikaci (`[TEST]`) se vzorovým jménem nebo bez něj, jejíž tlačítka nic neodkládají.
+  - Pokud uživatel Průvodce zruší nebo dokončí bez aktivní notifikace (`Zvuk + notifikace` / `NotifyOnUpdateToast`), odstraní se testovací notifikace i zápis protokolu a AUMID z `HKCU` (`UnregisterAndCleanup()`).
+- **Aktualizovaná nápověda v nastavení alarmů vysvětluje opakování u nízké i vysoké hodnoty a plynulé ztišení**
+  - Do `SettingsHelpTopic.Alarms` doplněny položky `HelpAudioRepeatTitle/Body` a `HelpAudioStopTitle/Body` ve všech 7 jazycích (`cs`, `sk`, `pl`, `en`, `de`, `es`, `uk`) včetně podpory `RefreshTranslations()`.
+
 ## [1.5.0] - 2026-12-31
 - **Stabilní vydání sjednocuje všechny změny z beta verzí od verze 1.4.4 a přidává řadu drobných odladění**
   - Sloučení testovací řady `1.4.5-beta` až `1.4.10-beta` do jednoho stabilního vydání `1.5.0` a sjednocení položek přehledu novinek (`WhatsNew_1_5_0`) ve všech 7 jazycích bez duplicit.
