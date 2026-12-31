@@ -37,7 +37,13 @@ import {
 } from '../utils/appTranslations';
 import { CountryFlagIcon } from './CountryFlagIcon';
 import { NumericStepperInput } from './NumericStepperInput';
-import { getActiveSeasonalTheme, getUpcomingNewYear } from '../utils/seasonalTheme';
+import {
+  getActiveSeasonalTheme,
+  getUpcomingNewYear,
+  resolveNewYearBurstColor,
+  resolveSeasonalGlycemicTone,
+  type SeasonalThemePreview,
+} from '../utils/seasonalTheme';
 
 interface Win11TaskbarSimulatorProps {
   currentMgDl: number;
@@ -212,6 +218,23 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
   const [supportMethod, setSupportMethod] = useState<'czk' | 'eur' | 'revolut' | null>(null);
   const [copiedKey, setCopiedKey] = useState<'email' | 'row1' | 'row2' | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const [simSeasonalPreview, setSimSeasonalPreview] = useState<SeasonalThemePreview>('auto');
+  const [simFireworks, setSimFireworks] = useState<
+    Array<{
+      id: number;
+      x: number;
+      startY: number;
+      targetY: number;
+      color: string;
+      phase: 'rocket' | 'burst';
+      elapsed: number;
+      rocketDur: number;
+      burstDur: number;
+      baseAngle: number;
+    }>
+  >([]);
+  const fireworkIdRef = useRef(0);
+  const nextAutoRocketRef = useRef(1.8);
   const resumeTabOnNextOpenRef = useRef(false);
   const prevFlyoutOpenRef = useRef(flyoutOpen);
 
@@ -788,24 +811,117 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
 
   const isSettingsDirty = pickSettingsSnapshot(config) !== savedSettingsSnapshot;
 
-  const activeSeasonalTheme = useMemo(
-    () => (config.enableSeasonalThemes !== false ? getActiveSeasonalTheme(new Date(nowMs)) : 'none'),
-    [config.enableSeasonalThemes, nowMs],
-  );
+  const activeSeasonalTheme = useMemo(() => {
+    if (simSeasonalPreview !== 'auto') return simSeasonalPreview;
+    return config.enableSeasonalThemes !== false ? getActiveSeasonalTheme(new Date(nowMs)) : 'none';
+  }, [simSeasonalPreview, config.enableSeasonalThemes, nowMs]);
   const seasonalNewYear = useMemo(() => getUpcomingNewYear(new Date(nowMs)), [nowMs]);
+  const seasonalGlycemicTone = useMemo(
+    () =>
+      resolveSeasonalGlycemicTone({
+        suppressVisual,
+        mgDl: currentMgDl,
+        targetLowMgDl: config.targetLowMgDl,
+        targetHighMgDl: config.targetHighMgDl,
+        lowThresholdMgDl: config.lowThresholdMgDl,
+        highThresholdMgDl: config.highThresholdMgDl,
+        hasActiveAlarm: hasUnackAlarm,
+      }),
+    [
+      suppressVisual,
+      currentMgDl,
+      config.targetLowMgDl,
+      config.targetHighMgDl,
+      config.lowThresholdMgDl,
+      config.highThresholdMgDl,
+      hasUnackAlarm,
+    ],
+  );
+  const newYearBurstColor = useMemo(
+    () =>
+      resolveNewYearBurstColor(
+        seasonalGlycemicTone,
+        isOledTheme ? 'oled' : isDarkTaskbar ? 'dark' : 'light',
+      ),
+    [seasonalGlycemicTone, isOledTheme, isDarkTaskbar],
+  );
+  const newYearBurstColorRef = useRef(newYearBurstColor);
+  newYearBurstColorRef.current = newYearBurstColor;
+
+  const isSeasonalOverlayVisible =
+    activeSeasonalTheme !== 'none' && flyoutOpen && flyoutTab === 'data' && !wizardOpen;
+
+  const spawnSimFirework = useCallback(() => {
+    fireworkIdRef.current += 1;
+    const id = fireworkIdRef.current;
+    const leftSide = id % 2 === 1;
+    const x = leftSide ? 36 + Math.random() * 68 : 316 + Math.random() * 68;
+    const startY = 152 + Math.random() * 14;
+    const targetY = 26 + Math.random() * 34;
+    setSimFireworks((prev) => [
+      ...prev.slice(-3),
+      {
+        id,
+        x,
+        startY,
+        targetY,
+        color: newYearBurstColorRef.current,
+        phase: 'rocket',
+        elapsed: 0,
+        rocketDur: 0.56 + Math.random() * 0.16,
+        burstDur: 0.92 + Math.random() * 0.25,
+        baseAngle: Math.random() * Math.PI * 0.5,
+      },
+    ]);
+  }, []);
+
+  useEffect(() => {
+    if (activeSeasonalTheme !== 'new_year' || !isSeasonalOverlayVisible) {
+      setSimFireworks((prev) => (prev.length === 0 ? prev : []));
+      return;
+    }
+    nextAutoRocketRef.current = 1.6 + Math.random() * 1.2;
+    const dt = 0.04;
+    const timerId = window.setInterval(() => {
+      nextAutoRocketRef.current -= dt;
+      if (nextAutoRocketRef.current <= 0) {
+        spawnSimFirework();
+        nextAutoRocketRef.current = 3.2 + Math.random() * 2.6;
+      }
+      setSimFireworks((prev) => {
+        if (prev.length === 0) return prev;
+        const next: typeof prev = [];
+        for (const fw of prev) {
+          const e = fw.elapsed + dt;
+          if (fw.phase === 'rocket') {
+            if (e >= fw.rocketDur) {
+              next.push({ ...fw, phase: 'burst', elapsed: 0 });
+            } else {
+              next.push({ ...fw, elapsed: e });
+            }
+          } else if (e < fw.burstDur) {
+            next.push({ ...fw, elapsed: e });
+          }
+        }
+        return next;
+      });
+    }, 40);
+    return () => window.clearInterval(timerId);
+  }, [activeSeasonalTheme, isSeasonalOverlayVisible, spawnSimFirework]);
+
   const seasonalParticles = useMemo(
     () =>
-      Array.from({ length: 22 }, (_, i) => {
+      Array.from({ length: activeSeasonalTheme === 'new_year' ? 16 : 22 }, (_, i) => {
         const seed = (i * 37 + 13) % 100;
-        const xPct = (i * 4.55 + (seed % 7) * 0.6) % 98 + 1;
+        const xPct = (i * (activeSeasonalTheme === 'new_year' ? 6.1 : 4.55) + (seed % 7) * 0.6) % 98 + 1;
         const size = activeSeasonalTheme === 'new_year'
-          ? 1.6 + ((i * 7) % 10) * 0.22
+          ? 1.5 + ((i * 7) % 10) * 0.2
           : 4.0 + ((i * 7) % 10) * 0.34;
         const dur = 7.5 + ((i * 11) % 7) * 1.1;
         const delay = -((i * 1.37) % dur);
         const drift = (i % 2 === 0 ? 1 : -1) * (3.2 + (i % 4) * 1.4);
         const opacity = activeSeasonalTheme === 'new_year'
-          ? 0.15 + ((i * 5) % 10) * 0.015
+          ? 0.13 + ((i * 5) % 10) * 0.013
           : 0.24 + ((i * 5) % 10) * 0.02;
         const isGold = i % 3 !== 0;
         const detailed = i % 2 === 0;
@@ -814,6 +930,16 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
         return { id: i, xPct, size, dur, delay, drift, opacity, isGold, detailed, rotDir, rotDur };
       }),
     [activeSeasonalTheme],
+  );
+  const newYearSparklers = useMemo(
+    () => [
+      { id: 0, cx: 34, cy: 26, r: 5.0, dur: 3.1, begin: 0.0 },
+      { id: 1, cx: 64, cy: 76, r: 3.8, dur: 2.6, begin: -0.9 },
+      { id: 2, cx: 382, cy: 30, r: 4.8, dur: 3.4, begin: -1.4 },
+      { id: 3, cx: 352, cy: 66, r: 4.0, dur: 2.8, begin: -0.5 },
+      { id: 4, cx: 390, cy: 118, r: 3.6, dur: 3.2, begin: -2.0 },
+    ],
+    [],
   );
 
   useEffect(() => {
@@ -1241,6 +1367,32 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
               <option value="lastMinutes">Senzor: zbývá 18 min</option>
               <option value="expired">Senzor: skončil</option>
             </select>
+            <select
+              aria-label="Náhled sezónního motivu"
+              value={simSeasonalPreview}
+              onChange={(e) => setSimSeasonalPreview(e.target.value as SeasonalThemePreview)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 cursor-pointer"
+            >
+              <option value="auto">Motiv: Auto</option>
+              <option value="none">Motiv: None</option>
+              <option value="christmas">Motiv: Christmas</option>
+              <option value="new_year">Motiv: NewYear</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => {
+                setWizardOpen(false);
+                setFlyoutTab('data');
+                setFlyoutOpen(true);
+                if (activeSeasonalTheme !== 'new_year') {
+                  setSimSeasonalPreview('new_year');
+                }
+                spawnSimFirework();
+              }}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
+            >
+              Test ohňostroje
+            </button>
 
             <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
               {([
@@ -3339,6 +3491,96 @@ export const Win11TaskbarSimulator: React.FC<Win11TaskbarSimulatorProps> = ({
                                   </g>
                                 );
                               })}
+                              {activeSeasonalTheme === 'new_year' &&
+                                newYearSparklers.map((sp) => {
+                                  const inner = sp.r * 0.24;
+                                  const pts = `${sp.cx},${sp.cy - sp.r} ${sp.cx + inner},${sp.cy - inner} ${sp.cx + sp.r},${sp.cy} ${sp.cx + inner},${sp.cy + inner} ${sp.cx},${sp.cy + sp.r} ${sp.cx - inner},${sp.cy + inner} ${sp.cx - sp.r},${sp.cy} ${sp.cx - inner},${sp.cy - inner}`;
+                                  return (
+                                    <polygon
+                                      key={`spk-${sp.id}`}
+                                      points={pts}
+                                      fill={isDarkTaskbar ? '#FDE047' : '#B4780A'}
+                                      opacity={0}
+                                    >
+                                      <animate
+                                        attributeName="opacity"
+                                        values={`0;0;${isDarkTaskbar ? 0.36 : 0.28};0;0`}
+                                        keyTimes="0;0.35;0.5;0.65;1"
+                                        dur={`${sp.dur}s`}
+                                        begin={`${sp.begin}s`}
+                                        repeatCount="indefinite"
+                                      />
+                                    </polygon>
+                                  );
+                                })}
+                              {activeSeasonalTheme === 'new_year' &&
+                                simFireworks.map((fw) => {
+                                  if (fw.phase === 'rocket') {
+                                    const t = Math.min(1, fw.elapsed / fw.rocketDur);
+                                    const eased = 1 - Math.pow(1 - t, 2);
+                                    const y = fw.startY + (fw.targetY - fw.startY) * eased;
+                                    return (
+                                      <g key={`fw-${fw.id}`}>
+                                        <line
+                                          x1={fw.x}
+                                          x2={fw.x}
+                                          y1={y}
+                                          y2={y + 15 * (1 - t * 0.45)}
+                                          stroke={fw.color}
+                                          strokeWidth={1.1}
+                                          strokeLinecap="round"
+                                          opacity={isDarkTaskbar ? 0.38 : 0.30}
+                                        />
+                                        <circle
+                                          cx={fw.x}
+                                          cy={y}
+                                          r={1.7}
+                                          fill={fw.color}
+                                          opacity={isDarkTaskbar ? 0.58 : 0.45}
+                                        />
+                                      </g>
+                                    );
+                                  }
+                                  const t = Math.min(1, fw.elapsed / fw.burstDur);
+                                  const peak = isOledTheme ? 0.42 : isDarkTaskbar ? 0.50 : 0.36;
+                                  const op = peak * Math.pow(1 - t, 1.55);
+                                  const spread = 24 * (1 - Math.pow(1 - t, 2));
+                                  const drop = 11 * t * t;
+                                  return (
+                                    <g key={`fw-${fw.id}`} opacity={op}>
+                                      {Array.from({ length: 10 }, (_, k) => {
+                                        const ang = (k * Math.PI * 2) / 10 + fw.baseAngle;
+                                        const dist = spread * (0.78 + (k % 3) * 0.14);
+                                        return (
+                                          <circle
+                                            key={k}
+                                            cx={fw.x + Math.cos(ang) * dist}
+                                            cy={fw.targetY + Math.sin(ang) * dist + drop}
+                                            r={1.25 + (k % 2) * 0.45}
+                                            fill={fw.color}
+                                          />
+                                        );
+                                      })}
+                                      {Array.from({ length: 4 }, (_, k) => {
+                                        const ang = fw.baseAngle + k * (Math.PI / 2);
+                                        const r0 = spread * 0.35;
+                                        const r1 = r0 + 7.5 * (1 - t * 0.35);
+                                        return (
+                                          <line
+                                            key={`ray-${k}`}
+                                            x1={fw.x + Math.cos(ang) * r0}
+                                            y1={fw.targetY + Math.sin(ang) * r0 + drop * 0.35}
+                                            x2={fw.x + Math.cos(ang) * r1}
+                                            y2={fw.targetY + Math.sin(ang) * r1 + drop * 0.35}
+                                            stroke={fw.color}
+                                            strokeWidth={0.95}
+                                            strokeLinecap="round"
+                                          />
+                                        );
+                                      })}
+                                    </g>
+                                  );
+                                })}
                             </svg>
                             <svg
                               className="absolute top-0 right-0 w-24 h-12"

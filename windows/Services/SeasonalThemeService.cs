@@ -10,6 +10,14 @@ namespace LibreBar11.Services
         NewYear
     }
 
+    public enum SeasonalGlycemicTone
+    {
+        Neutral,
+        Low,
+        InRange,
+        High
+    }
+
     public sealed record SeasonalThemeRule(
         SeasonalThemeId Id,
         int StartMonth,

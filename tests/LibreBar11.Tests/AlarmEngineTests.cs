@@ -154,15 +154,52 @@ public class AlarmEngineTests
     }
 
     [Fact]
-    public void Update_HighToLow_ClearsHighFlagButKeepsTimedSnooze()
+    public void Update_HighToLow_ClearsHighFlagAndTimedSnooze()
     {
-        // Zachycuje současné chování: časové odložení se při přímém přechodu z vysoké na nízkou neruší.
+        var until = Now.AddMinutes(30);
+        var state = new AlarmState(AlarmKind.High, false, true, until, AlarmKind.High);
+        var next = AlarmEngine.Update(state, Reading(60), Settings());
+        Assert.Equal(AlarmKind.Low, next.Active);
+        Assert.False(next.HighSnoozedUntilNextCross);
+        Assert.Null(next.SnoozeUntilUtc);
+        Assert.Equal(AlarmKind.None, next.TimedSnoozeDirection);
+        Assert.True(AlarmEngine.IsVisualAlertActive(next, isSuppressed: false, blinkOnAlarm: true, Now));
+    }
+
+    [Fact]
+    public void Update_LowToHigh_ClearsLowFlagAndTimedSnooze()
+    {
+        var until = Now.AddMinutes(30);
+        var state = new AlarmState(AlarmKind.Low, true, false, until, AlarmKind.Low);
+        var next = AlarmEngine.Update(state, Reading(200), Settings());
+        Assert.Equal(AlarmKind.High, next.Active);
+        Assert.False(next.LowSnoozedUntilNextCross);
+        Assert.Null(next.SnoozeUntilUtc);
+        Assert.Equal(AlarmKind.None, next.TimedSnoozeDirection);
+        Assert.True(AlarmEngine.IsVisualAlertActive(next, isSuppressed: false, blinkOnAlarm: true, Now));
+    }
+
+    [Fact]
+    public void Update_StillHigh_KeepsDirectionalTimedSnooze()
+    {
+        var until = Now.AddMinutes(30);
+        var state = new AlarmState(AlarmKind.High, false, false, until, AlarmKind.High);
+        var next = AlarmEngine.Update(state, Reading(210), Settings());
+        Assert.Equal(AlarmKind.High, next.Active);
+        Assert.Equal(until, next.SnoozeUntilUtc);
+        Assert.Equal(AlarmKind.High, next.TimedSnoozeDirection);
+        Assert.False(AlarmEngine.IsVisualAlertActive(next, isSuppressed: false, blinkOnAlarm: true, Now));
+    }
+
+    [Fact]
+    public void Update_HighToLow_WithLegacyFourArgState_ClearsTimedSnooze()
+    {
         var until = Now.AddMinutes(30);
         var state = new AlarmState(AlarmKind.High, false, true, until);
         var next = AlarmEngine.Update(state, Reading(60), Settings());
         Assert.Equal(AlarmKind.Low, next.Active);
-        Assert.False(next.HighSnoozedUntilNextCross);
-        Assert.Equal(until, next.SnoozeUntilUtc);
+        Assert.Null(next.SnoozeUntilUtc);
+        Assert.Equal(AlarmKind.None, next.TimedSnoozeDirection);
     }
 
     [Fact]

@@ -45,10 +45,12 @@ namespace LibreBar11
             public bool IsLowAlarmSnoozedUntilNextCross { get; set; }
             public bool IsHighAlarmSnoozedUntilNextCross { get; set; }
             public DateTimeOffset? SnoozeUntilUtc { get; set; }
+            public AlarmKind TimedSnoozeDirection { get; set; } = AlarmKind.None;
             public PredictiveDirection ActivePredictiveDirection { get; set; } = PredictiveDirection.None;
             public double ActivePredictiveMgDl { get; set; }
             public int ActivePredictiveMinutesToCross { get; set; }
-            public DateTimeOffset? PredictiveCooldownUntilUtc { get; set; }
+            public DateTimeOffset? PredictiveLowCooldownUntilUtc { get; set; }
+            public DateTimeOffset? PredictiveHighCooldownUntilUtc { get; set; }
             public bool LastFetchFailed { get; set; }
             public bool LastFetchAuthError { get; set; }
             public bool ShareDataMissing { get; set; }
@@ -113,10 +115,12 @@ namespace LibreBar11
         private bool _isLowAlarmSnoozedUntilNextCross;
         private bool _isHighAlarmSnoozedUntilNextCross;
         private DateTimeOffset? _snoozeUntilUtc;
+        private AlarmKind _timedSnoozeDirection = AlarmKind.None;
         private PredictiveDirection _activePredictiveDirection = PredictiveDirection.None;
         private double _activePredictiveMgDl;
         private int _activePredictiveMinutesToCross;
-        private DateTimeOffset? _predictiveCooldownUntilUtc;
+        private DateTimeOffset? _predictiveLowCooldownUntilUtc;
+        private DateTimeOffset? _predictiveHighCooldownUntilUtc;
         private bool _blinkPhase;
         private bool _lastFetchFailed;
         private bool _lastFetchAuthError;
@@ -190,6 +194,7 @@ namespace LibreBar11
             _isLowAlarmSnoozedUntilNextCross = false;
             _isHighAlarmSnoozedUntilNextCross = false;
             _snoozeUntilUtc = null;
+            _timedSnoozeDirection = AlarmKind.None;
         }
 
         private void ResetAllPredictiveAcks(bool clearCooldown = false)
@@ -198,15 +203,55 @@ namespace LibreBar11
             _activePredictiveMgDl = 0;
             _activePredictiveMinutesToCross = 0;
             if (clearCooldown)
-                _predictiveCooldownUntilUtc = null;
+            {
+                _predictiveLowCooldownUntilUtc = null;
+                _predictiveHighCooldownUntilUtc = null;
+            }
         }
 
-        private bool IsPredictiveAlarmActive =>
-            !IsAlarmSuppressed(_latestReading) &&
-            _activeAlarmKind == AlarmKind.None &&
-            _config.EnablePredictiveAlarms &&
-            (!_predictiveCooldownUntilUtc.HasValue || DateTimeOffset.UtcNow >= _predictiveCooldownUntilUtc.Value) &&
-            _activePredictiveDirection != PredictiveDirection.None;
+        private static DateTimeOffset? GetPredictiveCooldown(ProfileRuntimeState st, PredictiveDirection dir) => dir switch
+        {
+            PredictiveDirection.Low => st.PredictiveLowCooldownUntilUtc,
+            PredictiveDirection.High => st.PredictiveHighCooldownUntilUtc,
+            _ => null
+        };
+
+        private static void SetPredictiveCooldown(ProfileRuntimeState st, PredictiveDirection dir, DateTimeOffset? untilUtc)
+        {
+            if (dir == PredictiveDirection.Low)
+                st.PredictiveLowCooldownUntilUtc = untilUtc;
+            else if (dir == PredictiveDirection.High)
+                st.PredictiveHighCooldownUntilUtc = untilUtc;
+        }
+
+        private static void ClearPredictiveCooldowns(ProfileRuntimeState st)
+        {
+            st.PredictiveLowCooldownUntilUtc = null;
+            st.PredictiveHighCooldownUntilUtc = null;
+        }
+
+        private static bool IsPredictiveDirectionOnCooldown(ProfileRuntimeState st, PredictiveDirection dir, DateTimeOffset nowUtc)
+        {
+            var until = GetPredictiveCooldown(st, dir);
+            return until.HasValue && nowUtc < until.Value;
+        }
+
+        private bool IsPredictiveAlarmActive
+        {
+            get
+            {
+                if (IsAlarmSuppressed(_latestReading) ||
+                    _activeAlarmKind != AlarmKind.None ||
+                    !_config.EnablePredictiveAlarms ||
+                    _activePredictiveDirection == PredictiveDirection.None)
+                    return false;
+
+                var until = _activePredictiveDirection == PredictiveDirection.Low
+                    ? _predictiveLowCooldownUntilUtc
+                    : _predictiveHighCooldownUntilUtc;
+                return !until.HasValue || DateTimeOffset.UtcNow >= until.Value;
+            }
+        }
 
         private void AcknowledgePredictiveAlarm()
         {
@@ -214,7 +259,7 @@ namespace LibreBar11
             if (st == null || st.LatestReading == null || IsAlarmSuppressed(st.LatestReading) || st.ActiveAlarmKind != AlarmKind.None || !IsProfilePredictiveAlarmActive(st))
                 return;
 
-            st.PredictiveCooldownUntilUtc = DateTimeOffset.UtcNow.AddMinutes(30);
+            SetPredictiveCooldown(st, st.ActivePredictiveDirection, DateTimeOffset.UtcNow.AddMinutes(30));
             st.ActivePredictiveDirection = PredictiveDirection.None;
             st.ActivePredictiveMgDl = 0;
             st.ActivePredictiveMinutesToCross = 0;
@@ -236,7 +281,7 @@ namespace LibreBar11
         }
 
         private static AlarmState ToAlarmState(ProfileRuntimeState st) => new(
-            st.ActiveAlarmKind, st.IsLowAlarmSnoozedUntilNextCross, st.IsHighAlarmSnoozedUntilNextCross, st.SnoozeUntilUtc);
+            st.ActiveAlarmKind, st.IsLowAlarmSnoozedUntilNextCross, st.IsHighAlarmSnoozedUntilNextCross, st.SnoozeUntilUtc, st.TimedSnoozeDirection);
 
         private static void ApplyAlarmState(ProfileRuntimeState st, AlarmState state)
         {
@@ -244,6 +289,7 @@ namespace LibreBar11
             st.IsLowAlarmSnoozedUntilNextCross = state.LowSnoozedUntilNextCross;
             st.IsHighAlarmSnoozedUntilNextCross = state.HighSnoozedUntilNextCross;
             st.SnoozeUntilUtc = state.SnoozeUntilUtc;
+            st.TimedSnoozeDirection = state.TimedSnoozeDirection;
         }
 
         private bool IsAlarmSuppressed(GlucoseReading? reading) =>
@@ -370,10 +416,12 @@ namespace LibreBar11
                 _isLowAlarmSnoozedUntilNextCross = false;
                 _isHighAlarmSnoozedUntilNextCross = false;
                 _snoozeUntilUtc = null;
+                _timedSnoozeDirection = AlarmKind.None;
                 _activePredictiveDirection = PredictiveDirection.None;
                 _activePredictiveMgDl = 0;
                 _activePredictiveMinutesToCross = 0;
-                _predictiveCooldownUntilUtc = null;
+                _predictiveLowCooldownUntilUtc = null;
+                _predictiveHighCooldownUntilUtc = null;
                 _lastFetchFailed = false;
                 _lastFetchAuthError = false;
                 _lastShareDataMissing = false;
@@ -386,10 +434,12 @@ namespace LibreBar11
             _isLowAlarmSnoozedUntilNextCross = st.IsLowAlarmSnoozedUntilNextCross;
             _isHighAlarmSnoozedUntilNextCross = st.IsHighAlarmSnoozedUntilNextCross;
             _snoozeUntilUtc = st.SnoozeUntilUtc;
+            _timedSnoozeDirection = st.TimedSnoozeDirection;
             _activePredictiveDirection = st.ActivePredictiveDirection;
             _activePredictiveMgDl = st.ActivePredictiveMgDl;
             _activePredictiveMinutesToCross = st.ActivePredictiveMinutesToCross;
-            _predictiveCooldownUntilUtc = st.PredictiveCooldownUntilUtc;
+            _predictiveLowCooldownUntilUtc = st.PredictiveLowCooldownUntilUtc;
+            _predictiveHighCooldownUntilUtc = st.PredictiveHighCooldownUntilUtc;
             _lastFetchFailed = st.LastFetchFailed;
             _lastFetchAuthError = st.LastFetchAuthError;
             _lastShareDataMissing = st.ShareDataMissing;
@@ -406,8 +456,8 @@ namespace LibreBar11
             !IsAlarmSuppressed(st.LatestReading) &&
             st.ActiveAlarmKind == AlarmKind.None &&
             _config.EnablePredictiveAlarms &&
-            (!st.PredictiveCooldownUntilUtc.HasValue || DateTimeOffset.UtcNow >= st.PredictiveCooldownUntilUtc.Value) &&
-            st.ActivePredictiveDirection != PredictiveDirection.None;
+            st.ActivePredictiveDirection != PredictiveDirection.None &&
+            !IsPredictiveDirectionOnCooldown(st, st.ActivePredictiveDirection, DateTimeOffset.UtcNow);
 
         private bool IsAnyVisibleProfileAlarmVisualAlertActive()
         {
@@ -431,26 +481,30 @@ namespace LibreBar11
         {
             if (st.LatestReading == null ||
                 IsAlarmSuppressed(st.LatestReading) ||
-                st.ActiveAlarmKind != AlarmKind.None ||
                 !_config.EnablePredictiveAlarms)
             {
                 st.ActivePredictiveDirection = PredictiveDirection.None;
                 st.ActivePredictiveMgDl = 0;
                 st.ActivePredictiveMinutesToCross = 0;
-                st.PredictiveCooldownUntilUtc = null;
+                ClearPredictiveCooldowns(st);
                 return;
             }
-            if (st.PredictiveCooldownUntilUtc.HasValue)
+
+            var nowUtc = DateTimeOffset.UtcNow;
+            if (st.PredictiveLowCooldownUntilUtc.HasValue && nowUtc >= st.PredictiveLowCooldownUntilUtc.Value)
+                st.PredictiveLowCooldownUntilUtc = null;
+            if (st.PredictiveHighCooldownUntilUtc.HasValue && nowUtc >= st.PredictiveHighCooldownUntilUtc.Value)
+                st.PredictiveHighCooldownUntilUtc = null;
+
+            // Active real alarm hides the predictive banner without wiping the 30-min predictive cooldown(s).
+            if (st.ActiveAlarmKind != AlarmKind.None)
             {
-                if (DateTimeOffset.UtcNow < st.PredictiveCooldownUntilUtc.Value)
-                {
-                    st.ActivePredictiveDirection = PredictiveDirection.None;
-                    st.ActivePredictiveMgDl = 0;
-                    st.ActivePredictiveMinutesToCross = 0;
-                    return;
-                }
-                st.PredictiveCooldownUntilUtc = null;
+                st.ActivePredictiveDirection = PredictiveDirection.None;
+                st.ActivePredictiveMgDl = 0;
+                st.ActivePredictiveMinutesToCross = 0;
+                return;
             }
+
             if (st.LatestReading.TryEvaluatePredictiveAlert(
                     _config.PredictiveThresholdSource,
                     _config.PredictiveLeadMinutes,
@@ -462,7 +516,15 @@ namespace LibreBar11
                     out int minutesToCross,
                     out double predictedMgDl))
             {
-                st.ActivePredictiveDirection = direction < 0 ? PredictiveDirection.Low : PredictiveDirection.High;
+                PredictiveDirection predDir = direction < 0 ? PredictiveDirection.Low : PredictiveDirection.High;
+                if (IsPredictiveDirectionOnCooldown(st, predDir, nowUtc))
+                {
+                    st.ActivePredictiveDirection = PredictiveDirection.None;
+                    st.ActivePredictiveMgDl = 0;
+                    st.ActivePredictiveMinutesToCross = 0;
+                    return;
+                }
+                st.ActivePredictiveDirection = predDir;
                 st.ActivePredictiveMgDl = predictedMgDl;
                 st.ActivePredictiveMinutesToCross = minutesToCross;
             }
@@ -2665,6 +2727,7 @@ namespace LibreBar11
                             st.IsLowAlarmSnoozedUntilNextCross = false;
                             st.IsHighAlarmSnoozedUntilNextCross = false;
                             st.SnoozeUntilUtc = null;
+                            st.TimedSnoozeDirection = AlarmKind.None;
                             st.ActiveAlarmKind = AlarmKind.None;
                         }
                     }
@@ -3517,14 +3580,23 @@ namespace LibreBar11
                 if (st.SnoozeUntilUtc.HasValue && nowUtc >= st.SnoozeUntilUtc.Value)
                 {
                     st.SnoozeUntilUtc = null;
+                    st.TimedSnoozeDirection = AlarmKind.None;
                     timerExpired = true;
                     stateChanged = true;
                     if (isActive) activeProfileChanged = true;
                 }
 
-                if (st.PredictiveCooldownUntilUtc.HasValue && nowUtc >= st.PredictiveCooldownUntilUtc.Value)
+                if (st.PredictiveLowCooldownUntilUtc.HasValue && nowUtc >= st.PredictiveLowCooldownUntilUtc.Value)
                 {
-                    st.PredictiveCooldownUntilUtc = null;
+                    st.PredictiveLowCooldownUntilUtc = null;
+                    timerExpired = true;
+                    stateChanged = true;
+                    if (isActive) activeProfileChanged = true;
+                }
+
+                if (st.PredictiveHighCooldownUntilUtc.HasValue && nowUtc >= st.PredictiveHighCooldownUntilUtc.Value)
+                {
+                    st.PredictiveHighCooldownUntilUtc = null;
                     timerExpired = true;
                     stateChanged = true;
                     if (isActive) activeProfileChanged = true;
@@ -3539,11 +3611,12 @@ namespace LibreBar11
                     st.IsLowAlarmSnoozedUntilNextCross = false;
                     st.IsHighAlarmSnoozedUntilNextCross = false;
                     st.SnoozeUntilUtc = null;
+                    st.TimedSnoozeDirection = AlarmKind.None;
                     st.ActiveAlarmKind = AlarmKind.None;
                     st.ActivePredictiveDirection = PredictiveDirection.None;
                     st.ActivePredictiveMgDl = 0;
                     st.ActivePredictiveMinutesToCross = 0;
-                    st.PredictiveCooldownUntilUtc = null;
+                    ClearPredictiveCooldowns(st);
                 }
 
                 int prevTrend = st.LatestReading.EffectiveTrendCode;
@@ -3611,11 +3684,12 @@ namespace LibreBar11
                     st.IsLowAlarmSnoozedUntilNextCross = false;
                     st.IsHighAlarmSnoozedUntilNextCross = false;
                     st.SnoozeUntilUtc = null;
+                    st.TimedSnoozeDirection = AlarmKind.None;
                     st.ActiveAlarmKind = AlarmKind.None;
                     st.ActivePredictiveDirection = PredictiveDirection.None;
                     st.ActivePredictiveMgDl = 0;
                     st.ActivePredictiveMinutesToCross = 0;
-                    st.PredictiveCooldownUntilUtc = null;
+                    ClearPredictiveCooldowns(st);
                 }
                 UpdateAlarmStateForProfile(st);
                 UpdatePredictiveStateForProfile(st);

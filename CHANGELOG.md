@@ -4,6 +4,25 @@
 
 ---
 
+## [1.4.10-beta] - 2026-12-31
+- **Silvestrovský motiv má jemné prskavky a občasné rakety v barvě vaší glykémie**
+  - V `FlyoutWindow.xaml.cs` přidány jemné blikající 4cípé prskavky podél okrajů `SeasonalParticleCanvas` (`IsHitTestVisible="False"`, nízká průhlednost, bez zásahu do grafu a bannerů) a občasné rakety s krátkým rozprsknutím (10 jisker + 4 tenké paprsky) po stranách okna.
+  - Barva rozprsknutí se řídí aktuálním glykemickým stavem (`SeasonalGlycemicTone` v `SeasonalThemeService.cs`): nízká = červená, v cíli = zelená, vysoká = oranžová, zastaralá/chybějící data nebo chyba = neutrální tón.
+  - Celá animace běží uvnitř stávajícího `_seasonalAnimTimer` bez dalších časovačů a okamžitě se zastaví a vyčistí při vypnutých sezónních motivech, skrytém/minimalizovaném okně, mimo kartu *Data* nebo v *Průvodci*. Widget na liště ani tray ikona se nemění.
+- **Odložení prediktivního i běžného alarmu se už navzájem neruší**
+  - V `App.xaml.cs` rozděleno 30minutové odložení predikce podle směru (`PredictiveLowCooldownUntilUtc` a `PredictiveHighCooldownUntilUtc`) a zachováno i během aktivního reálného alarmu (maže se jen při vypnuté predikci, chybějícím měření nebo potlačení/zešednutí starých dat).
+  - V `AlarmEngine.cs` přidáno `TimedSnoozeDirection` (výchozí `AlarmKind.None` pro zpětnou kompatibilitu konstruktoru `AlarmState`), aby odložení nízkého alarmu neutlumilo přímý skok do vysokého (a naopak) bez průchodu normou. Doplněny jednotkové testy v `tests/LibreBar11.Tests/AlarmEngineTests.cs`.
+- **Plynulejší znovuotevření okna bez probliknutí minulé karty nebo grafu**
+  - V `FlyoutWindow.xaml.cs` nastaveno `Opacity = 1` v `ShowPositioned` až ve vnořeném `Dispatcher.BeginInvoke(DispatcherPriority.Render, ...)` po `UpdateLayout()`, napozicování a `InvalidateVisual()`.
+  - V `HandleWindowHideOrMinimizeCleanup` odstraněno zbytečné překreslování skrytého grafu a při `targetTab == null` (mimo *Průvodce*) směrováno přes `ShowDefaultOrResumedTab()`.
+- **Šetrnější zobrazování zpráv od autora vůči aktualizacím a alarmům**
+  - Po kliknutí na *Později* u nabídky aktualizace má při dalším otevření přednost *Slovo autora* (`_preferAuthorMessageAfterUpdateLater`, nová neodložená verze má nadále přednost).
+  - Již otevřené *Slovo autora* není přebito kontrolou aktualizací ve 14:00 (aktualizace se zobrazí až při dalším otevření okna) ani nově spuštěným alarmem během čtení (při samotném otevření okna alarm nadále *Slovo autora* zcela blokuje).
+- **V aplikaci se po aktualizaci zobrazí Novinky**
+  - Přidán záznam `WhatsNew_1_4_10` ve všech 7 jazycích.
+- **Verze povýšena na `v1.4.10-beta`**
+  - `LibreBar11.csproj` (`1.4.10-beta`), `app.manifest` (`1.4.10.0`), `FlyoutWindow.xaml` (`WhatsNewBadgeText`, `VersionLinkBtn`), `FlyoutWindow.xaml.cs` (`AppVersionLabel`), obě hlavičky `User-Agent` v `UpdateCheckerService.cs`.
+
 ## [1.4.9-beta] - 2026-12-30
 - **Informace a důležitá sdělení přímo v aplikaci**
   - Zprávy od autora: Aplikace nově umožňuje zobrazovat samostatná sdělení autora, která mohou přinášet důležité informace, novinky nebo další sdělení související s LibreBar11.

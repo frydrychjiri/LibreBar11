@@ -21,9 +21,10 @@ public readonly record struct AlarmState(
     AlarmKind Active,
     bool LowSnoozedUntilNextCross,
     bool HighSnoozedUntilNextCross,
-    DateTimeOffset? SnoozeUntilUtc)
+    DateTimeOffset? SnoozeUntilUtc,
+    AlarmKind TimedSnoozeDirection = AlarmKind.None)
 {
-    public static AlarmState None => new(AlarmKind.None, false, false, null);
+    public static AlarmState None => new(AlarmKind.None, false, false, null, AlarmKind.None);
 }
 
 /// <summary>
@@ -36,6 +37,12 @@ public static class AlarmEngine
     public const int CriticalLowThresholdMgDl = 54;
 
     public static bool IsLowKind(AlarmKind kind) => kind is AlarmKind.Low or AlarmKind.CriticalLow;
+
+    public static bool IsSameDirection(AlarmKind a, AlarmKind b) =>
+        (IsLowKind(a) && IsLowKind(b)) || (a == AlarmKind.High && b == AlarmKind.High);
+
+    private static AlarmKind NormalizeDirection(AlarmKind kind) =>
+        IsLowKind(kind) ? AlarmKind.Low : (kind == AlarmKind.High ? AlarmKind.High : AlarmKind.None);
 
     /// <summary>Zešednutí a potlačení alarmů: stará data (je-li zapnuté zešednutí) nebo stará data po vypršení senzoru.</summary>
     public static bool IsVisualSuppressed(bool isStale, bool isExpired, bool enableStaleGrayout) =>
@@ -65,8 +72,19 @@ public static class AlarmEngine
         AlarmKind newAlarm = Evaluate(r.ValueMgDl, settings);
         bool lowSnoozed = IsLowKind(newAlarm) && current.LowSnoozedUntilNextCross;
         bool highSnoozed = newAlarm == AlarmKind.High && current.HighSnoozedUntilNextCross;
-        DateTimeOffset? snoozeUntil = newAlarm == AlarmKind.None ? null : current.SnoozeUntilUtc;
-        return new AlarmState(newAlarm, lowSnoozed, highSnoozed, snoozeUntil);
+
+        AlarmKind effectiveSnoozeDir = current.TimedSnoozeDirection != AlarmKind.None
+            ? current.TimedSnoozeDirection
+            : current.Active;
+        bool keepTimedSnooze =
+            newAlarm != AlarmKind.None &&
+            current.SnoozeUntilUtc.HasValue &&
+            effectiveSnoozeDir != AlarmKind.None &&
+            IsSameDirection(newAlarm, effectiveSnoozeDir);
+
+        DateTimeOffset? snoozeUntil = keepTimedSnooze ? current.SnoozeUntilUtc : null;
+        AlarmKind timedSnoozeDir = keepTimedSnooze ? NormalizeDirection(effectiveSnoozeDir) : AlarmKind.None;
+        return new AlarmState(newAlarm, lowSnoozed, highSnoozed, snoozeUntil, timedSnoozeDir);
     }
 
     public static bool IsSnoozedUntilNextCross(AlarmState state) => state.Active switch
@@ -76,12 +94,21 @@ public static class AlarmEngine
         _ => false
     };
 
+    public static bool IsTimedSnoozeActive(AlarmState state, DateTimeOffset nowUtc)
+    {
+        if (!state.SnoozeUntilUtc.HasValue || nowUtc >= state.SnoozeUntilUtc.Value) return false;
+        AlarmKind effectiveDir = state.TimedSnoozeDirection != AlarmKind.None
+            ? state.TimedSnoozeDirection
+            : state.Active;
+        return effectiveDir != AlarmKind.None && IsSameDirection(state.Active, effectiveDir);
+    }
+
     /// <summary>Má se právě teď zobrazovat vizuální upozornění (blikání, banner)?</summary>
     public static bool IsVisualAlertActive(AlarmState state, bool isSuppressed, bool blinkOnAlarm, DateTimeOffset nowUtc) =>
         !isSuppressed &&
         state.Active != AlarmKind.None &&
         !IsSnoozedUntilNextCross(state) &&
-        (!state.SnoozeUntilUtc.HasValue || nowUtc >= state.SnoozeUntilUtc.Value) &&
+        !IsTimedSnoozeActive(state, nowUtc) &&
         blinkOnAlarm;
 
     /// <summary>Potvrzení alarmu „do návratu do normy“. Vrací false, pokud není co potvrdit.</summary>
@@ -95,7 +122,13 @@ public static class AlarmEngine
         if (IsLowKind(current.Active)) low = true;
         else if (current.Active == AlarmKind.High) high = true;
 
-        next = current with { LowSnoozedUntilNextCross = low, HighSnoozedUntilNextCross = high, SnoozeUntilUtc = null };
+        next = current with
+        {
+            LowSnoozedUntilNextCross = low,
+            HighSnoozedUntilNextCross = high,
+            SnoozeUntilUtc = null,
+            TimedSnoozeDirection = AlarmKind.None
+        };
         return true;
     }
 
@@ -114,7 +147,8 @@ public static class AlarmEngine
         {
             LowSnoozedUntilNextCross = low,
             HighSnoozedUntilNextCross = high,
-            SnoozeUntilUtc = nowUtc.AddMinutes(Math.Max(1, snoozeMinutes))
+            SnoozeUntilUtc = nowUtc.AddMinutes(Math.Max(1, snoozeMinutes)),
+            TimedSnoozeDirection = NormalizeDirection(current.Active)
         };
         return true;
     }

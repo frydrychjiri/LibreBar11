@@ -234,27 +234,66 @@ jobs:
               $candidateVersions.Add($baseVer)
             }
 
-            $rawSection = [System.Collections.Generic.List[string]]::new()
+            $headingExtractPattern = "^##\s+(?:\[v?([^\]]+)\]|v?([^\s$([char]0x2014)]+))"
+            $startIdx = -1
             foreach ($candidate in $candidateVersions) {
               $escapedVer = [regex]::Escape($candidate)
               $headingPattern = "^##\s+(?:\[v?$escapedVer\]|v?$escapedVer(?:\s+|$|$([char]0x2014)))"
-
-              $inSection = $false
-              $rawSection.Clear()
-              foreach ($line in $allLines) {
-                if (-not $inSection) {
-                  if ($line -match $headingPattern) {
-                    $inSection = $true
-                  }
-                  continue
-                }
-                if ($line -match '^##\s+') {
+              for ($i = 0; $i -lt $allLines.Count; $i++) {
+                if ($allLines[$i] -match $headingPattern) {
+                  $startIdx = $i
                   break
                 }
-                $rawSection.Add($line)
               }
-              if ($inSection) {
+              if ($startIdx -ge 0) {
                 break
+              }
+            }
+
+            $rawSection = [System.Collections.Generic.List[string]]::new()
+            if ($startIdx -ge 0) {
+              $endIdx = -1
+              if (-not [string]::IsNullOrWhiteSpace($prevTag)) {
+                $prevVer = $prevTag.TrimStart('v')
+                $prevBaseVer = $prevVer -replace '-.*$', ''
+                $prevCandidates = [System.Collections.Generic.List[string]]::new()
+                $prevCandidates.Add($prevVer)
+                if (-not [string]::IsNullOrWhiteSpace($prevBaseVer) -and $prevBaseVer -ne $prevVer) {
+                  $prevCandidates.Add($prevBaseVer)
+                }
+
+                foreach ($prevCand in $prevCandidates) {
+                  for ($i = $startIdx + 1; $i -lt $allLines.Count; $i++) {
+                    if ($allLines[$i] -match $headingExtractPattern) {
+                      $hVer = if (-not [string]::IsNullOrWhiteSpace($Matches[1])) { $Matches[1].Trim() } else { $Matches[2].Trim() }
+                      if ($hVer -eq $prevCand) {
+                        $endIdx = $i
+                        break
+                      }
+                    }
+                  }
+                  if ($endIdx -ge 0) {
+                    break
+                  }
+                }
+              }
+
+              if ($endIdx -lt 0) {
+                $endIdx = $allLines.Count
+                for ($i = $startIdx + 1; $i -lt $allLines.Count; $i++) {
+                  if ($allLines[$i] -match '^##\s+') {
+                    $endIdx = $i
+                    break
+                  }
+                }
+              }
+
+              for ($i = $startIdx + 1; $i -lt $endIdx; $i++) {
+                $line = $allLines[$i]
+                if ($line -match '^##\s+' -or $line.Trim() -eq '---') {
+                  continue
+                }
+                $rawSection.Add($line)
               }
             }
 
@@ -266,11 +305,12 @@ jobs:
             }
 
             $bodyLines = [System.Collections.Generic.List[string]]::new()
+            $seenBullets = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
             foreach ($line in $rawSection) {
               if ($line -match '^([-*]\s+)(.+)$') {
                 $prefix = $Matches[1]
                 $text = [regex]::Replace($Matches[2].Trim(), '\*\*(.+?)\*\*', '$1')
-                if (-not [string]::IsNullOrWhiteSpace($text)) {
+                if (-not [string]::IsNullOrWhiteSpace($text) -and $seenBullets.Add($text)) {
                   $bodyLines.Add("$prefix$text")
                 }
               }

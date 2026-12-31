@@ -37,7 +37,7 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.4.9-beta";
+        public const string AppVersionLabel = "v1.4.10-beta";
         public const string ActiveAuthorMessageId = "authorinformation01";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
@@ -131,9 +131,46 @@ namespace LibreBar11.Views
             public double RotSpeed;
         }
 
+        private sealed class NewYearSparkler
+        {
+            public FrameworkElement Element = null!;
+            public double Phase;
+            public double Speed;
+            public double MaxOpacity;
+        }
+
+        private sealed class NewYearRocket
+        {
+            public Ellipse Head = null!;
+            public System.Windows.Shapes.Line Tail = null!;
+            public double X;
+            public double StartY;
+            public double TargetY;
+            public double Elapsed;
+            public double Duration;
+            public Color Color;
+        }
+
+        private sealed class NewYearBurstSpark
+        {
+            public FrameworkElement Element = null!;
+            public double X;
+            public double Y;
+            public double Vx;
+            public double Vy;
+            public double Elapsed;
+            public double Duration;
+            public double StartOpacity;
+            public bool IsRay;
+        }
+
         private readonly DispatcherTimer _copyFeedbackTimer;
         private readonly DispatcherTimer _seasonalAnimTimer;
         private readonly List<SeasonalParticle> _seasonalParticles = new();
+        private readonly List<NewYearSparkler> _newYearSparklers = new();
+        private readonly List<NewYearRocket> _newYearRockets = new();
+        private readonly List<NewYearBurstSpark> _newYearBurstSparks = new();
+        private double _nextRocketLaunchInSec = 2.0;
         private readonly Random _seasonalRng = new();
         private SeasonalThemeId _activeSeasonalTheme = SeasonalThemeId.None;
         private bool _seasonalDarkThemeRendered = true;
@@ -157,6 +194,8 @@ namespace LibreBar11.Views
         private bool _isAuthorMessageVisible;
         private bool _authorMessageHandledThisOpen;
         private bool _externalBlockingAlarmActive;
+        private bool _preferAuthorMessageAfterUpdateLater;
+        private bool _deferUpdateBannerUntilNextOpen;
         private DispatcherTimer? _supportHighlightTimer;
         private long _supportHighlightStartTick;
         private const double SupportHighlightHoldMs = 1200.0;
@@ -978,21 +1017,22 @@ namespace LibreBar11.Views
 
         private void SyncDataOverlayVisibility()
         {
-            if (_isUpdateBannerPending && !_snoozedUpdateBannerForCurrentOpen && _pendingUpdateDownload != null)
+            bool keepOpenAuthorMessage = _isAuthorMessageVisible && !_config.IsAuthorMessageDismissed(ActiveAuthorMessageId);
+            if (!keepOpenAuthorMessage && _isUpdateBannerPending && !_snoozedUpdateBannerForCurrentOpen && !_deferUpdateBannerUntilNextOpen && _pendingUpdateDownload != null)
             {
                 WhatsNewPanel.Visibility = Visibility.Collapsed;
                 UpdateAvailablePanel.Visibility = Visibility.Visible;
                 AuthorMessagePanel.Visibility = Visibility.Collapsed;
                 TrendCanvas.Visibility = Visibility.Collapsed;
             }
-            else if (_isWhatsNewPending)
+            else if (!keepOpenAuthorMessage && _isWhatsNewPending)
             {
                 WhatsNewPanel.Visibility = Visibility.Visible;
                 UpdateAvailablePanel.Visibility = Visibility.Collapsed;
                 AuthorMessagePanel.Visibility = Visibility.Collapsed;
                 TrendCanvas.Visibility = Visibility.Collapsed;
             }
-            else if (_isAuthorMessageVisible && !HasBlockingAlarmForAuthorMessage() && !_config.IsAuthorMessageDismissed(ActiveAuthorMessageId))
+            else if (keepOpenAuthorMessage)
             {
                 WhatsNewPanel.Visibility = Visibility.Collapsed;
                 UpdateAvailablePanel.Visibility = Visibility.Collapsed;
@@ -1001,7 +1041,7 @@ namespace LibreBar11.Views
             }
             else
             {
-                if (_isAuthorMessageVisible && (HasBlockingAlarmForAuthorMessage() || _config.IsAuthorMessageDismissed(ActiveAuthorMessageId)))
+                if (_isAuthorMessageVisible && _config.IsAuthorMessageDismissed(ActiveAuthorMessageId))
                     _isAuthorMessageVisible = false;
                 WhatsNewPanel.Visibility = Visibility.Collapsed;
                 UpdateAvailablePanel.Visibility = Visibility.Collapsed;
@@ -1068,12 +1108,7 @@ namespace LibreBar11.Views
         public void SetActiveAlarmGuardState(bool isBlockingAlarmActive)
         {
             _externalBlockingAlarmActive = isBlockingAlarmActive;
-            if (isBlockingAlarmActive && _isAuthorMessageVisible)
-            {
-                _isAuthorMessageVisible = false;
-                _authorMessageHandledThisOpen = true;
-                SyncDataOverlayVisibility();
-            }
+            // Blocking applies only when opening the window; if the user is already reading AuthorMessagePanel, keep it open.
         }
 
         private void PersistAuthorMessageDismissed(string messageId)
@@ -1153,11 +1188,13 @@ namespace LibreBar11.Views
                 return;
             if (_config.IsAuthorMessageDismissed(ActiveAuthorMessageId))
                 return;
-            if (_isUpdateBannerPending && !_snoozedUpdateBannerForCurrentOpen && _pendingUpdateDownload != null)
-                return;
             if (_isWhatsNewPending)
                 return;
             if (HasBlockingAlarmForAuthorMessage())
+                return;
+
+            bool hasPendingUpdate = _isUpdateBannerPending && !_snoozedUpdateBannerForCurrentOpen && !_deferUpdateBannerUntilNextOpen && _pendingUpdateDownload != null;
+            if (hasPendingUpdate && !_preferAuthorMessageAfterUpdateLater)
                 return;
 
             if (_config.AuthorMessageSkipNextOpens > 0)
@@ -1165,6 +1202,12 @@ namespace LibreBar11.Views
                 PersistAuthorMessageSkipNextOpens(_config.AuthorMessageSkipNextOpens - 1);
                 _authorMessageHandledThisOpen = true;
                 return;
+            }
+
+            if (hasPendingUpdate && _preferAuthorMessageAfterUpdateLater)
+            {
+                _preferAuthorMessageAfterUpdateLater = false;
+                _snoozedUpdateBannerForCurrentOpen = true;
             }
 
             _authorMessageHandledThisOpen = true;
@@ -2711,22 +2754,29 @@ namespace LibreBar11.Views
             _anchorTrayOnly = anchorToTray;
             _hasAnchorTarget = true;
 
-            if (!string.IsNullOrEmpty(targetTab) && !_isWizardActive)
+            if (!_isWizardActive)
             {
-                switch (targetTab)
+                if (!string.IsNullOrEmpty(targetTab))
                 {
-                    case "data":
-                        ShowDataTab();
-                        break;
-                    case "settings":
-                        ShowSettingsTab();
-                        break;
-                    case "about":
-                        ShowAboutTab();
-                        break;
-                    default:
-                        ShowDefaultOrResumedTab();
-                        break;
+                    switch (targetTab)
+                    {
+                        case "data":
+                            ShowDataTab();
+                            break;
+                        case "settings":
+                            ShowSettingsTab();
+                            break;
+                        case "about":
+                            ShowAboutTab();
+                            break;
+                        default:
+                            ShowDefaultOrResumedTab();
+                            break;
+                    }
+                }
+                else
+                {
+                    ShowDefaultOrResumedTab();
                 }
             }
 
@@ -2753,6 +2803,8 @@ namespace LibreBar11.Views
                 return;
             }
 
+            if (!_isWizardActive && _activeTabIndex == 0)
+                SyncDataOverlayVisibility();
             TryEvaluateAuthorMessageForWindowOpen();
 
             int seq = ++_showSequence;
@@ -2777,12 +2829,16 @@ namespace LibreBar11.Views
                     _anchorTaskbarHwnd,
                     _anchorAlignment,
                     _anchorTrayOnly);
+                InvalidateVisual();
 
-                if (seq != _showSequence || !IsVisible)
-                    return;
+                Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
+                {
+                    if (seq != _showSequence || !IsVisible)
+                        return;
 
-                Opacity = 1;
-                BringToForeground();
+                    Opacity = 1;
+                    BringToForeground();
+                });
             });
         }
 
@@ -6577,25 +6633,23 @@ namespace LibreBar11.Views
             CancelExpanderAutoScroll();
             CancelSupportHighlight();
             _seasonalAnimTimer.Stop();
+            ClearTransientNewYearEffects();
             WizardAlarmDemoStopped?.Invoke();
             CloseSettingsHelp();
             CloseWizHelp();
             ResetSupportSectionState();
             ResetAboutUpdateStatusState();
             _authorMessageHandledThisOpen = false;
-            bool needOverlaySync = false;
+            _deferUpdateBannerUntilNextOpen = false;
             if (_isAuthorMessageVisible)
             {
                 _isAuthorMessageVisible = false;
-                needOverlaySync = true;
+                AuthorMessagePanel.Visibility = Visibility.Collapsed;
             }
             if (_snoozedUpdateBannerForCurrentOpen)
             {
                 _snoozedUpdateBannerForCurrentOpen = false;
-                needOverlaySync = true;
             }
-            if (needOverlaySync)
-                SyncDataOverlayVisibility();
             DiscardUnsavedSettings(onlyIfDirty: true);
         }
 
@@ -6633,6 +6687,8 @@ namespace LibreBar11.Views
             if (resolved == SeasonalThemeId.None)
             {
                 _seasonalAnimTimer.Stop();
+                ClearTransientNewYearEffects();
+                _newYearSparklers.Clear();
                 _seasonalParticles.Clear();
                 SeasonalParticleCanvas.Children.Clear();
                 SeasonalCornerCanvas.Children.Clear();
@@ -6643,6 +6699,7 @@ namespace LibreBar11.Views
             if (!shouldAnimate)
             {
                 _seasonalAnimTimer.Stop();
+                ClearTransientNewYearEffects();
                 if (cornerChanged)
                     RenderSeasonalCornerDecoration(resolved);
                 RenderSeasonalBannerDecoration(_seasonalBannerKind);
@@ -6663,11 +6720,224 @@ namespace LibreBar11.Views
                 _seasonalAnimTimer.Start();
         }
 
+        private void ClearTransientNewYearEffects()
+        {
+            for (int i = 0; i < _newYearRockets.Count; i++)
+            {
+                SeasonalParticleCanvas.Children.Remove(_newYearRockets[i].Head);
+                SeasonalParticleCanvas.Children.Remove(_newYearRockets[i].Tail);
+            }
+            _newYearRockets.Clear();
+
+            for (int i = 0; i < _newYearBurstSparks.Count; i++)
+                SeasonalParticleCanvas.Children.Remove(_newYearBurstSparks[i].Element);
+            _newYearBurstSparks.Clear();
+        }
+
+        private SeasonalGlycemicTone ResolveSeasonalGlycemicTone()
+        {
+            bool suppressVisual = _lastReading == null ||
+                                  _lastIsFetchError ||
+                                  AlarmEngine.IsVisualSuppressed(_lastRenderedStale, _lastRenderedExpired, _config.EnableStaleGrayout);
+            if (suppressVisual || _lastReading == null)
+                return SeasonalGlycemicTone.Neutral;
+
+            int mgdl = _lastReading.ValueMgDl;
+            bool isAlarmLow = _lastHasActiveAlarm && (mgdl < AlarmEngine.CriticalLowThresholdMgDl || mgdl <= _config.LowThresholdMgDl);
+            bool isAlarmHigh = _lastHasActiveAlarm && !isAlarmLow && mgdl >= _config.HighThresholdMgDl;
+            bool showLow = isAlarmLow || (!isAlarmHigh && mgdl < _config.TargetLowMgDl);
+            bool showHigh = !isAlarmLow && (isAlarmHigh || mgdl > _config.TargetHighMgDl);
+            if (showLow) return SeasonalGlycemicTone.Low;
+            if (showHigh) return SeasonalGlycemicTone.High;
+            return SeasonalGlycemicTone.InRange;
+        }
+
+        private Color ResolveNewYearBurstColor(SeasonalGlycemicTone tone)
+        {
+            return tone switch
+            {
+                SeasonalGlycemicTone.Low => _themeKind switch
+                {
+                    ResolvedThemeKind.Oled => Color.FromRgb(201, 74, 74),
+                    ResolvedThemeKind.Light => Color.FromRgb(220, 38, 38),
+                    _ => Color.FromRgb(244, 63, 94)
+                },
+                SeasonalGlycemicTone.High => _themeKind switch
+                {
+                    ResolvedThemeKind.Oled => Color.FromRgb(201, 138, 46),
+                    ResolvedThemeKind.Light => Color.FromRgb(217, 119, 6),
+                    _ => Color.FromRgb(245, 158, 11)
+                },
+                SeasonalGlycemicTone.InRange => _themeKind switch
+                {
+                    ResolvedThemeKind.Oled => Color.FromRgb(59, 165, 92),
+                    ResolvedThemeKind.Light => Color.FromRgb(16, 145, 90),
+                    _ => Color.FromRgb(52, 211, 153)
+                },
+                _ => _isDarkTheme
+                    ? Color.FromRgb(203, 213, 225)
+                    : Color.FromRgb(100, 116, 139)
+            };
+        }
+
+        private FrameworkElement CreateSparklerStarElement(double radius, Color color)
+        {
+            double size = radius * 2.0;
+            double c = radius;
+            double inner = radius * 0.24;
+            var geom = new StreamGeometry();
+            using (var ctx = geom.Open())
+            {
+                ctx.BeginFigure(new Point(c, c - radius), true, true);
+                ctx.LineTo(new Point(c + inner, c - inner), true, false);
+                ctx.LineTo(new Point(c + radius, c), true, false);
+                ctx.LineTo(new Point(c + inner, c + inner), true, false);
+                ctx.LineTo(new Point(c, c + radius), true, false);
+                ctx.LineTo(new Point(c - inner, c + inner), true, false);
+                ctx.LineTo(new Point(c - radius, c), true, false);
+                ctx.LineTo(new Point(c - inner, c - inner), true, false);
+            }
+            geom.Freeze();
+            return new System.Windows.Shapes.Path
+            {
+                Width = size,
+                Height = size,
+                Data = geom,
+                Fill = Freeze(color),
+                Opacity = 0.0,
+                IsHitTestVisible = false
+            };
+        }
+
+        private void SpawnNewYearRocket(double w, double h)
+        {
+            bool leftSide = _seasonalRng.NextDouble() < 0.5;
+            double x = leftSide
+                ? w * (0.08 + _seasonalRng.NextDouble() * 0.16)
+                : w * (0.76 + _seasonalRng.NextDouble() * 0.16);
+            double startY = h * (0.84 + _seasonalRng.NextDouble() * 0.10);
+            double targetY = h * (0.14 + _seasonalRng.NextDouble() * 0.20);
+            Color col = ResolveNewYearBurstColor(ResolveSeasonalGlycemicTone());
+
+            var head = new Ellipse
+            {
+                Width = 3.2,
+                Height = 3.2,
+                Fill = Freeze(Color.FromArgb(_isDarkTheme ? (byte)150 : (byte)120, col.R, col.G, col.B)),
+                IsHitTestVisible = false
+            };
+            var tail = new System.Windows.Shapes.Line
+            {
+                X1 = x,
+                X2 = x,
+                Y1 = startY,
+                Y2 = startY + 14.0,
+                Stroke = Freeze(Color.FromArgb(_isDarkTheme ? (byte)95 : (byte)75, col.R, col.G, col.B)),
+                StrokeThickness = 1.0,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(head, x - 1.6);
+            Canvas.SetTop(head, startY - 1.6);
+            SeasonalParticleCanvas.Children.Add(tail);
+            SeasonalParticleCanvas.Children.Add(head);
+
+            _newYearRockets.Add(new NewYearRocket
+            {
+                Head = head,
+                Tail = tail,
+                X = x,
+                StartY = startY,
+                TargetY = targetY,
+                Elapsed = 0.0,
+                Duration = 0.55 + _seasonalRng.NextDouble() * 0.20,
+                Color = col
+            });
+        }
+
+        private void SpawnNewYearBurst(double x, double y, Color col)
+        {
+            double peakOpacity = _themeKind switch
+            {
+                ResolvedThemeKind.Oled => 0.42,
+                ResolvedThemeKind.Light => 0.36,
+                _ => 0.50
+            };
+
+            const int sparkCount = 10;
+            for (int i = 0; i < sparkCount; i++)
+            {
+                double ang = (i * (Math.PI * 2.0 / sparkCount)) + (_seasonalRng.NextDouble() - 0.5) * 0.35;
+                double speed = 22.0 + _seasonalRng.NextDouble() * 24.0;
+                double sz = 2.0 + _seasonalRng.NextDouble() * 1.6;
+                var dot = new Ellipse
+                {
+                    Width = sz,
+                    Height = sz,
+                    Fill = Freeze(col),
+                    Opacity = peakOpacity,
+                    IsHitTestVisible = false
+                };
+                Canvas.SetLeft(dot, x - sz * 0.5);
+                Canvas.SetTop(dot, y - sz * 0.5);
+                SeasonalParticleCanvas.Children.Add(dot);
+
+                _newYearBurstSparks.Add(new NewYearBurstSpark
+                {
+                    Element = dot,
+                    X = x,
+                    Y = y,
+                    Vx = Math.Cos(ang) * speed,
+                    Vy = Math.Sin(ang) * speed,
+                    Elapsed = 0.0,
+                    Duration = 0.85 + _seasonalRng.NextDouble() * 0.35,
+                    StartOpacity = peakOpacity,
+                    IsRay = false
+                });
+            }
+
+            const int rayCount = 4;
+            double baseAngle = _seasonalRng.NextDouble() * Math.PI * 0.5;
+            for (int i = 0; i < rayCount; i++)
+            {
+                double ang = baseAngle + i * (Math.PI * 0.5);
+                double len = 7.0 + _seasonalRng.NextDouble() * 4.0;
+                var ray = new System.Windows.Shapes.Line
+                {
+                    X1 = x,
+                    Y1 = y,
+                    X2 = x + Math.Cos(ang) * len,
+                    Y2 = y + Math.Sin(ang) * len,
+                    Stroke = Freeze(col),
+                    StrokeThickness = 1.0,
+                    StrokeStartLineCap = PenLineCap.Round,
+                    StrokeEndLineCap = PenLineCap.Round,
+                    Opacity = peakOpacity * 0.78,
+                    IsHitTestVisible = false
+                };
+                SeasonalParticleCanvas.Children.Add(ray);
+                _newYearBurstSparks.Add(new NewYearBurstSpark
+                {
+                    Element = ray,
+                    X = x,
+                    Y = y,
+                    Vx = Math.Cos(ang) * 16.0,
+                    Vy = Math.Sin(ang) * 16.0,
+                    Elapsed = 0.0,
+                    Duration = 0.52 + _seasonalRng.NextDouble() * 0.16,
+                    StartOpacity = peakOpacity * 0.78,
+                    IsRay = true
+                });
+            }
+        }
+
         private void OnSeasonalAnimTick(object? sender, EventArgs e)
         {
             if (!_config.EnableSeasonalThemes || !IsVisible || _activeTabIndex != 0 || _isWizardActive)
             {
                 _seasonalAnimTimer.Stop();
+                ClearTransientNewYearEffects();
                 return;
             }
 
@@ -6722,6 +6992,74 @@ namespace LibreBar11.Views
                     p.Angle = (p.Angle + p.RotSpeed * dt) % 360.0;
                     p.Rotate.Angle = p.Angle;
                 }
+            }
+
+            if (!isRising)
+                return;
+
+            for (int i = 0; i < _newYearSparklers.Count; i++)
+            {
+                var s = _newYearSparklers[i];
+                double wave = 0.5 + 0.5 * Math.Sin(_seasonalClockSec * s.Speed + s.Phase);
+                double twinkle = Math.Pow(wave, 2.8);
+                s.Element.Opacity = s.MaxOpacity * twinkle;
+            }
+
+            _nextRocketLaunchInSec -= dt;
+            if (_nextRocketLaunchInSec <= 0.0 && _newYearRockets.Count < 2)
+            {
+                SpawnNewYearRocket(w, h);
+                _nextRocketLaunchInSec = 3.2 + _seasonalRng.NextDouble() * 2.8;
+            }
+
+            for (int i = _newYearRockets.Count - 1; i >= 0; i--)
+            {
+                var r = _newYearRockets[i];
+                r.Elapsed += dt;
+                double t = Math.Clamp(r.Elapsed / r.Duration, 0.0, 1.0);
+                double eased = 1.0 - Math.Pow(1.0 - t, 2.0);
+                double y = r.StartY + (r.TargetY - r.StartY) * eased;
+                Canvas.SetTop(r.Head, y - 1.6);
+                r.Tail.Y1 = y;
+                r.Tail.Y2 = y + 16.0 * (1.0 - t * 0.45);
+                if (t >= 1.0)
+                {
+                    SeasonalParticleCanvas.Children.Remove(r.Head);
+                    SeasonalParticleCanvas.Children.Remove(r.Tail);
+                    _newYearRockets.RemoveAt(i);
+                    SpawnNewYearBurst(r.X, r.TargetY, r.Color);
+                }
+            }
+
+            for (int i = _newYearBurstSparks.Count - 1; i >= 0; i--)
+            {
+                var sp = _newYearBurstSparks[i];
+                sp.Elapsed += dt;
+                double t = sp.Elapsed / sp.Duration;
+                if (t >= 1.0)
+                {
+                    SeasonalParticleCanvas.Children.Remove(sp.Element);
+                    _newYearBurstSparks.RemoveAt(i);
+                    continue;
+                }
+                double drag = Math.Max(0.0, 1.0 - t * 0.72);
+                sp.X += sp.Vx * drag * dt;
+                sp.Y += (sp.Vy * drag + (sp.IsRay ? 6.0 : 22.0) * t) * dt;
+                if (sp.IsRay && sp.Element is System.Windows.Shapes.Line line)
+                {
+                    double shiftX = sp.Vx * drag * dt;
+                    double shiftY = (sp.Vy * drag + 6.0 * t) * dt;
+                    line.X1 += shiftX;
+                    line.Y1 += shiftY;
+                    line.X2 += shiftX;
+                    line.Y2 += shiftY;
+                }
+                else
+                {
+                    Canvas.SetLeft(sp.Element, sp.X - sp.Element.Width * 0.5);
+                    Canvas.SetTop(sp.Element, sp.Y - sp.Element.Height * 0.5);
+                }
+                sp.Element.Opacity = sp.StartOpacity * Math.Pow(1.0 - t, 1.55);
             }
         }
 
@@ -6785,21 +7123,23 @@ namespace LibreBar11.Views
 
         private void BuildSeasonalParticles(SeasonalThemeId theme, double w, double h)
         {
+            ClearTransientNewYearEffects();
+            _newYearSparklers.Clear();
             _seasonalParticles.Clear();
             SeasonalParticleCanvas.Children.Clear();
             if (theme == SeasonalThemeId.None || w < 20 || h < 20) return;
 
-            int count = 22;
             bool isNewYear = theme == SeasonalThemeId.NewYear;
+            int count = isNewYear ? 16 : 22;
             for (int i = 0; i < count; i++)
             {
                 double size = isNewYear
-                    ? 2.4 + _seasonalRng.NextDouble() * 3.6
+                    ? 2.2 + _seasonalRng.NextDouble() * 3.0
                     : 7.5 + _seasonalRng.NextDouble() * 6.5;
                 double alpha = isNewYear
-                    ? 0.15 + _seasonalRng.NextDouble() * 0.15
+                    ? 0.13 + _seasonalRng.NextDouble() * 0.13
                     : 0.24 + _seasonalRng.NextDouble() * 0.20;
-                byte a = (byte)Math.Round(Math.Clamp(alpha, 0.14, 0.45) * 255.0);
+                byte a = (byte)Math.Round(Math.Clamp(alpha, 0.12, 0.45) * 255.0);
 
                 FrameworkElement elem;
                 RotateTransform? rot = null;
@@ -6811,7 +7151,7 @@ namespace LibreBar11.Views
                     Color baseCol = _isDarkTheme
                         ? (isGold ? Color.FromArgb(a, 234, 179, 8) : Color.FromArgb(a, 226, 232, 240))
                         : (isGold ? Color.FromArgb(a, 180, 130, 10) : Color.FromArgb(a, 100, 116, 139));
-                    byte strokeA = (byte)Math.Min(255, a + 22);
+                    byte strokeA = (byte)Math.Min(255, a + 20);
                     Color strokeCol = _isDarkTheme
                         ? (isGold ? Color.FromArgb(strokeA, 250, 204, 21) : Color.FromArgb(strokeA, 241, 245, 249))
                         : (isGold ? Color.FromArgb(strokeA, 161, 98, 7) : Color.FromArgb(strokeA, 100, 116, 139));
@@ -6859,6 +7199,38 @@ namespace LibreBar11.Views
                     Angle = startAngle,
                     RotSpeed = rotSpeed
                 });
+            }
+
+            if (isNewYear)
+            {
+                (double Fx, double Fy, double Radius)[] sparklerAnchors =
+                {
+                    (0.08, 0.14, 5.2),
+                    (0.15, 0.42, 4.0),
+                    (0.91, 0.16, 5.0),
+                    (0.84, 0.36, 4.2),
+                    (0.93, 0.68, 3.8)
+                };
+                Color sparkColor = _isDarkTheme
+                    ? Color.FromRgb(253, 224, 71)
+                    : Color.FromRgb(180, 120, 10);
+                double maxOp = _themeKind == ResolvedThemeKind.Light ? 0.30 : 0.38;
+                for (int i = 0; i < sparklerAnchors.Length; i++)
+                {
+                    var anchor = sparklerAnchors[i];
+                    var star = CreateSparklerStarElement(anchor.Radius, sparkColor);
+                    Canvas.SetLeft(star, w * anchor.Fx - anchor.Radius);
+                    Canvas.SetTop(star, h * anchor.Fy - anchor.Radius);
+                    SeasonalParticleCanvas.Children.Add(star);
+                    _newYearSparklers.Add(new NewYearSparkler
+                    {
+                        Element = star,
+                        Phase = _seasonalRng.NextDouble() * Math.PI * 2.0,
+                        Speed = 1.4 + _seasonalRng.NextDouble() * 1.1,
+                        MaxOpacity = maxOp * (0.75 + _seasonalRng.NextDouble() * 0.25)
+                    });
+                }
+                _nextRocketLaunchInSec = 1.6 + _seasonalRng.NextDouble() * 1.2;
             }
         }
 
@@ -7578,9 +7950,17 @@ namespace LibreBar11.Views
             if (result != null && result.Status == UpdateCheckStatus.UpdateAvailable)
             {
                 string prevTag = _pendingUpdateDownload?.LatestTag ?? string.Empty;
+                bool isNewTag = !string.Equals(prevTag, result.LatestTag ?? string.Empty, StringComparison.OrdinalIgnoreCase);
                 _pendingUpdateDownload = result;
-                if (showDataPanel && !string.Equals(prevTag, result.LatestTag ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+                if (showDataPanel && isNewTag)
+                {
                     _snoozedUpdateBannerForCurrentOpen = false;
+                    _preferAuthorMessageAfterUpdateLater = false;
+                }
+                if (showDataPanel && _isAuthorMessageVisible && !_config.IsAuthorMessageDismissed(ActiveAuthorMessageId))
+                {
+                    _deferUpdateBannerUntilNextOpen = true;
+                }
                 _isUpdateBannerPending = showDataPanel || _isUpdateBannerPending;
                 if (showStatusLine)
                 {
@@ -7596,6 +7976,8 @@ namespace LibreBar11.Views
                 _pendingUpdateDownload = null;
                 _isUpdateBannerPending = false;
                 _snoozedUpdateBannerForCurrentOpen = false;
+                _preferAuthorMessageAfterUpdateLater = false;
+                _deferUpdateBannerUntilNextOpen = false;
                 _lastManualCheckResult = showStatusLine ? result : null;
             }
 
@@ -7774,6 +8156,7 @@ namespace LibreBar11.Views
         {
             if (_isDownloadingUpdate || _isCheckingUpdates) return;
             _snoozedUpdateBannerForCurrentOpen = true;
+            _preferAuthorMessageAfterUpdateLater = true;
             SyncDataOverlayVisibility();
         }
 
