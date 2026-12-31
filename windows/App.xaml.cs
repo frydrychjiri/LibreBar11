@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using LibreBar11.Core;
 using LibreBar11.Models;
 using LibreBar11.Services;
 using LibreBar11.Views;
@@ -22,7 +23,6 @@ namespace LibreBar11
 {
     public partial class App : Application
     {
-        private enum AlarmKind { None, Low, CriticalLow, High }
         private enum PredictiveDirection { None = 0, Low = -1, High = 1 }
 
         private const string AppUserModelId = "LibreBar11.App";
@@ -176,7 +176,7 @@ namespace LibreBar11
             LogLocalMessage(source, ex.ToString());
         }
 
-        private static bool IsLowAlarmKind(AlarmKind kind) => kind is AlarmKind.Low or AlarmKind.CriticalLow;
+        private static bool IsLowAlarmKind(AlarmKind kind) => AlarmEngine.IsLowKind(kind);
 
         private bool IsCurrentAlarmSnoozedUntilNextCross() => _activeAlarmKind switch
         {
@@ -225,13 +225,29 @@ namespace LibreBar11
             RenderVisualState();
         }
 
-        private bool IsAlarmSuppressed(GlucoseReading? reading)
+        private AlarmSettings BuildAlarmSettings() => new(
+            _config.BlinkOnAlarm, _config.LowThresholdMgDl, _config.HighThresholdMgDl, _config.StaleMinutes, _config.EnableStaleGrayout);
+
+        private ReadingSnapshot? ToReadingSnapshot(GlucoseReading? reading)
         {
-            if (reading == null) return true;
+            if (reading == null) return null;
             bool isExpired = reading.ProviderType != GlucoseProviderType.DexcomShare && reading.IsSensorExpired(_config.SensorDurationDays);
-            bool isStale = reading.AgeMinutes >= _config.StaleMinutes;
-            return isStale && (_config.EnableStaleGrayout || isExpired);
+            return new ReadingSnapshot(reading.ValueMgDl, reading.AgeMinutes, isExpired);
         }
+
+        private static AlarmState ToAlarmState(ProfileRuntimeState st) => new(
+            st.ActiveAlarmKind, st.IsLowAlarmSnoozedUntilNextCross, st.IsHighAlarmSnoozedUntilNextCross, st.SnoozeUntilUtc);
+
+        private static void ApplyAlarmState(ProfileRuntimeState st, AlarmState state)
+        {
+            st.ActiveAlarmKind = state.Active;
+            st.IsLowAlarmSnoozedUntilNextCross = state.LowSnoozedUntilNextCross;
+            st.IsHighAlarmSnoozedUntilNextCross = state.HighSnoozedUntilNextCross;
+            st.SnoozeUntilUtc = state.SnoozeUntilUtc;
+        }
+
+        private bool IsAlarmSuppressed(GlucoseReading? reading) =>
+            AlarmEngine.IsSuppressed(ToReadingSnapshot(reading), BuildAlarmSettings());
 
         private static string FormatReadingTimeForFooter(DateTimeOffset timestampUtc)
         {
@@ -380,19 +396,11 @@ namespace LibreBar11
             _lastVisualSuppressed = st.LastVisualSuppressed;
         }
 
-        private static bool IsProfileAlarmSnoozedUntilNextCross(ProfileRuntimeState st) => st.ActiveAlarmKind switch
-        {
-            AlarmKind.CriticalLow or AlarmKind.Low => st.IsLowAlarmSnoozedUntilNextCross,
-            AlarmKind.High => st.IsHighAlarmSnoozedUntilNextCross,
-            _ => false
-        };
+        private static bool IsProfileAlarmSnoozedUntilNextCross(ProfileRuntimeState st) =>
+            AlarmEngine.IsSnoozedUntilNextCross(ToAlarmState(st));
 
         private bool IsProfileAlarmVisualAlertActive(ProfileRuntimeState st) =>
-            !IsAlarmSuppressed(st.LatestReading) &&
-            st.ActiveAlarmKind != AlarmKind.None &&
-            !IsProfileAlarmSnoozedUntilNextCross(st) &&
-            (!st.SnoozeUntilUtc.HasValue || DateTimeOffset.UtcNow >= st.SnoozeUntilUtc.Value) &&
-            _config.BlinkOnAlarm;
+            AlarmEngine.IsVisualAlertActive(ToAlarmState(st), IsAlarmSuppressed(st.LatestReading), _config.BlinkOnAlarm, DateTimeOffset.UtcNow);
 
         private bool IsProfilePredictiveAlarmActive(ProfileRuntimeState st) =>
             !IsAlarmSuppressed(st.LatestReading) &&
@@ -416,27 +424,7 @@ namespace LibreBar11
         {
             st.LastEvaluatedLowThresholdMgDl = _config.LowThresholdMgDl;
             st.LastEvaluatedHighThresholdMgDl = _config.HighThresholdMgDl;
-            if (st.LatestReading == null)
-            {
-                st.ActiveAlarmKind = AlarmKind.None;
-                st.IsLowAlarmSnoozedUntilNextCross = false;
-                st.IsHighAlarmSnoozedUntilNextCross = false;
-                st.SnoozeUntilUtc = null;
-                return;
-            }
-            if (IsAlarmSuppressed(st.LatestReading))
-            {
-                st.IsLowAlarmSnoozedUntilNextCross = false;
-                st.IsHighAlarmSnoozedUntilNextCross = false;
-                st.SnoozeUntilUtc = null;
-                st.ActiveAlarmKind = AlarmKind.None;
-                return;
-            }
-            AlarmKind newAlarm = EvaluateAlarm(st.LatestReading.ValueMgDl);
-            if (!IsLowAlarmKind(newAlarm)) st.IsLowAlarmSnoozedUntilNextCross = false;
-            if (newAlarm != AlarmKind.High) st.IsHighAlarmSnoozedUntilNextCross = false;
-            if (newAlarm == AlarmKind.None) st.SnoozeUntilUtc = null;
-            st.ActiveAlarmKind = newAlarm;
+            ApplyAlarmState(st, AlarmEngine.Update(ToAlarmState(st), ToReadingSnapshot(st.LatestReading), BuildAlarmSettings()));
         }
 
         private void UpdatePredictiveStateForProfile(ProfileRuntimeState st)
@@ -522,7 +510,7 @@ namespace LibreBar11
                 var r = st.LatestReading;
                 bool isExpired = r != null && r.ProviderType != GlucoseProviderType.DexcomShare && r.IsSensorExpired(_config.SensorDurationDays);
                 bool isStale = r != null && r.AgeMinutes >= _config.StaleMinutes;
-                bool suppressed = r == null || (isStale && (_config.EnableStaleGrayout || isExpired));
+                bool suppressed = r == null || AlarmEngine.IsVisualSuppressed(isStale, isExpired, _config.EnableStaleGrayout);
                 bool hasAlarm = !suppressed && _config.BlinkOnAlarm && st.ActiveAlarmKind != AlarmKind.None;
                 bool isLowAlarm = hasAlarm && IsLowAlarmKind(st.ActiveAlarmKind);
                 bool isHighAlarm = hasAlarm && st.ActiveAlarmKind == AlarmKind.High;
@@ -2342,23 +2330,13 @@ namespace LibreBar11
             }
         }
 
-        private AlarmKind EvaluateAlarm(int mgdl)
-        {
-            if (!_config.BlinkOnAlarm) return AlarmKind.None;
-            if (mgdl < 54) return AlarmKind.CriticalLow;
-            if (mgdl <= _config.LowThresholdMgDl) return AlarmKind.Low;
-            if (mgdl >= _config.HighThresholdMgDl) return AlarmKind.High;
-            return AlarmKind.None;
-        }
+        private AlarmKind EvaluateAlarm(int mgdl) => AlarmEngine.Evaluate(mgdl, BuildAlarmSettings());
 
         private void AcknowledgeProfileAlarm(ProfileRuntimeState? st)
         {
-            if (st == null || st.ActiveAlarmKind == AlarmKind.None || IsAlarmSuppressed(st.LatestReading)) return;
-            if (IsLowAlarmKind(st.ActiveAlarmKind))
-                st.IsLowAlarmSnoozedUntilNextCross = true;
-            else if (st.ActiveAlarmKind == AlarmKind.High)
-                st.IsHighAlarmSnoozedUntilNextCross = true;
-            st.SnoozeUntilUtc = null;
+            if (st == null) return;
+            if (!AlarmEngine.TryAcknowledgeUntilNormal(ToAlarmState(st), IsAlarmSuppressed(st.LatestReading), out var acknowledged)) return;
+            ApplyAlarmState(st, acknowledged);
             SyncActiveStateToLegacyFields();
             _blinkPhase = false;
             SyncBlinkTimerState();
@@ -2388,12 +2366,9 @@ namespace LibreBar11
         private void SnoozeForConfiguredMinutes()
         {
             var st = GetActiveProfileState();
-            if (st == null || st.ActiveAlarmKind == AlarmKind.None || IsAlarmSuppressed(st.LatestReading)) return;
-            if (IsLowAlarmKind(st.ActiveAlarmKind))
-                st.IsLowAlarmSnoozedUntilNextCross = false;
-            else if (st.ActiveAlarmKind == AlarmKind.High)
-                st.IsHighAlarmSnoozedUntilNextCross = false;
-            st.SnoozeUntilUtc = DateTimeOffset.UtcNow.AddMinutes(Math.Max(1, _config.SnoozeMinutes));
+            if (st == null) return;
+            if (!AlarmEngine.TrySnoozeForMinutes(ToAlarmState(st), IsAlarmSuppressed(st.LatestReading), DateTimeOffset.UtcNow, _config.SnoozeMinutes, out var snoozed)) return;
+            ApplyAlarmState(st, snoozed);
             SyncActiveStateToLegacyFields();
             _blinkPhase = false;
             SyncBlinkTimerState();
@@ -2404,13 +2379,8 @@ namespace LibreBar11
             UpdateTaskbarPosition();
         }
 
-        private TimeSpan ComputePollInterval(int baseSeconds, bool isRateLimited)
-        {
-            if (_consecutiveFetchFailures <= 1 || isRateLimited)
-                return TimeSpan.FromSeconds(baseSeconds);
-            int backoffSec = Math.Clamp(baseSeconds * Math.Min(_consecutiveFetchFailures, 2), baseSeconds, Math.Max(baseSeconds, 120));
-            return TimeSpan.FromSeconds(backoffSec);
-        }
+        private TimeSpan ComputePollInterval(int baseSeconds, bool isRateLimited) =>
+            PollIntervalCalculator.Compute(baseSeconds, _consecutiveFetchFailures, isRateLimited);
 
         private async Task<bool> RefreshDataAsync(bool allowCoalesce = true, bool includeDexcom = true, bool onlyDueDexcom = false, bool userInitiated = false)
         {

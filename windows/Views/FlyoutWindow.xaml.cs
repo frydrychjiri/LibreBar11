@@ -36,7 +36,7 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.4.7-beta";
+        public const string AppVersionLabel = "v1.4.8-beta";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
         public static bool ShouldShowWhatsNew(string? lastSeenVersion, string? lastSeenFullVersion = null)
@@ -4594,7 +4594,7 @@ namespace LibreBar11.Views
             bool isDexcomReading = reading.ProviderType == GlucoseProviderType.DexcomShare;
             bool isExpired = !isDexcomReading && reading.IsSensorExpired(_config.SensorDurationDays);
             bool isStale = reading.AgeMinutes >= _config.StaleMinutes;
-            bool suppressVisual = isStale && (_config.EnableStaleGrayout || isExpired);
+            bool suppressVisual = LibreBar11.Core.AlarmEngine.IsVisualSuppressed(isStale, isExpired, _config.EnableStaleGrayout);
             _lastRenderedExpired = isExpired;
             _lastRenderedStale = isStale;
 
@@ -4993,7 +4993,7 @@ namespace LibreBar11.Views
             }
 
             var age = reading.FormatAge(_config.AgeFormat);
-            bool suppressVisual = isStale && (_config.EnableStaleGrayout || isExpired);
+            bool suppressVisual = LibreBar11.Core.AlarmEngine.IsVisualSuppressed(isStale, isExpired, _config.EnableStaleGrayout);
             bool multiProfile = _config.Profiles != null && _config.Profiles.Count >= 2;
             if (multiProfile && !_lastIsFetchError && !_lastIsShareDataMissing)
             {

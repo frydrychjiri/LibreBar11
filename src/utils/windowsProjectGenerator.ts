@@ -33,6 +33,9 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig, sources: W
     return content;
   };
   const localizationServiceCs = read('Services/LocalizationService.cs');
+  const alarmEngineCs = read('Core/AlarmEngine.cs');
+  const pollIntervalCs = read('Core/PollIntervalCalculator.cs');
+  const updateVersioningCs = read('Core/UpdateVersioning.cs');
   const unitEnum = config.unit === 'mmol' ? 'MmolL' : 'MgDl';
   const placementEnum =
     config.placementMode === 'both'
@@ -261,6 +264,24 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig, sources: W
       language: 'csharp',
       description: 'Kontrola aktualizací z GitHub Releases (frydrychjiri/LibreBar11) vč. podpory beta kanálu a bezpečného ošetření soukromého repozitáře',
       content: updateCheckerCs,
+    },
+    {
+      path: 'Core/AlarmEngine.cs',
+      language: 'csharp',
+      description: 'Čistá pravidla alarmů (prahy, potlačení při starých datech a vypršeném senzoru, odložení) a životnost senzoru; bez závislosti na oknech, pokrytá automatickými testy',
+      content: alarmEngineCs,
+    },
+    {
+      path: 'Core/PollIntervalCalculator.cs',
+      language: 'csharp',
+      description: 'Výpočet doby čekání do dalšího stažení dat včetně prodloužení po opakovaných chybách; pokrytý automatickými testy',
+      content: pollIntervalCs,
+    },
+    {
+      path: 'Core/UpdateVersioning.cs',
+      language: 'csharp',
+      description: 'Porovnávání verzí (SemVer, beta a stabilní), kontrola formátu kontrolního součtu a shody verze v EXE s vydáním; pokrytá automatickými testy',
+      content: updateVersioningCs,
     },
     {
       path: 'Services/SeasonalThemeService.cs',

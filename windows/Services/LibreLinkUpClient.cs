@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using LibreBar11.Core;
 using LibreBar11.Models;
 
 namespace LibreBar11.Services
@@ -28,19 +29,11 @@ namespace LibreBar11.Services
         public DateTimeOffset? ActivationTimeUtc { get; init; }
         public List<(DateTimeOffset TimeUtc, int MgDl)> History { get; init; } = new();
 
-        public TimeSpan? GetSensorRemaining(int durationDays)
-        {
-            if (ProviderType == GlucoseProviderType.DexcomShare || !ActivationTimeUtc.HasValue) return null;
-            int totalDays = durationDays == 14 ? 14 : 15;
-            return ActivationTimeUtc.Value.AddDays(totalDays) - DateTimeOffset.UtcNow;
-        }
+        public TimeSpan? GetSensorRemaining(int durationDays) =>
+            SensorLifetime.Remaining(ActivationTimeUtc, durationDays, DateTimeOffset.UtcNow, ProviderType == GlucoseProviderType.DexcomShare);
 
-        public bool IsSensorExpired(int durationDays)
-        {
-            if (ProviderType == GlucoseProviderType.DexcomShare) return false;
-            var rem = GetSensorRemaining(durationDays);
-            return rem.HasValue && rem.Value <= TimeSpan.Zero;
-        }
+        public bool IsSensorExpired(int durationDays) =>
+            SensorLifetime.IsExpired(ActivationTimeUtc, durationDays, DateTimeOffset.UtcNow, ProviderType == GlucoseProviderType.DexcomShare);
 
         public string FormatValue(bool useMmol) =>
             useMmol ? (ValueMgDl / 18.0182).ToString("0.0", CultureInfo.InvariantCulture) : ValueMgDl.ToString(CultureInfo.InvariantCulture);

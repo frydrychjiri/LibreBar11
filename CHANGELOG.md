@@ -4,6 +4,18 @@
 
 ---
 
+## [1.4.8-beta] - 2026-12-30
+- **Aplikace se chová stejně jako dosud, ale důležitá pravidla hlídají automatické testy**
+  - Pravidla alarmů (prahy, odložení a potvrzení alarmu, zešednutí starých dat, vypršení senzoru), výpočet intervalu obnovy a porovnávání verzí při aktualizaci byly přesunuty z `App.xaml.cs` a `UpdateCheckerService.cs` do samostatných tříd bez závislosti na oknech: `windows/Core/AlarmEngine.cs`, `windows/Core/PollIntervalCalculator.cs`, `windows/Core/UpdateVersioning.cs`. Chování se nemění (přesun kódu bez úprav pravidel).
+  - Nový testovací projekt `tests/LibreBar11.Tests` (xUnit, 108 testů) pokrývá hranice alarmů, odložení, zešednutí a expiraci senzoru, interval obnovy (včetně dřívější chyby u intervalů 3–5 minut), porovnávání verzí, kontrolu formátu kontrolního součtu a shodu verze v EXE s vydáním. Testy zachycují i současné chování, že odložení nízké hodnoty platí také pro pokles pod 3,0 mmol/l (zatím neřešeno).
+  - Pravidlo zešednutí (`stará data a (zešednutí zapnuto nebo senzor vypršel)`) je nově na jednom místě (`AlarmEngine.IsVisualSuppressed`) a používá ho `App.xaml.cs` i `FlyoutWindow.xaml.cs`.
+- **Chybné sestavení se už nevydá**
+  - Workflow `release.yml` nově před sestavením EXE spouští `dotnet test`; při selhání testu sestavení skončí chybou a vydání (včetně podpisu) nevznikne.
+- **V aplikaci se po aktualizaci zobrazí Novinky**
+  - Přidán záznam `WhatsNew_1_4_8` ve všech 7 jazycích.
+- **Verze povýšena na `v1.4.8-beta`**
+  - `LibreBar11.csproj` (`1.4.8-beta`), `app.manifest` (`1.4.8.0`), `FlyoutWindow.xaml` (`WhatsNewBadgeText`, `VersionLinkBtn`), `FlyoutWindow.xaml.cs` (`AppVersionLabel`), obě hlavičky `User-Agent` v `UpdateCheckerService.cs`.
+
 ## [1.4.7-beta] - 2026-12-29
 - **Posouvání kolečkem myši i touchpadem v rozbalovacích seznamech nyní posouvá jen samotný seznam**
   - Protože WPF `ComboBox` při `IsDropDownOpen == true` zachytává myš (`Mouse.Captured`), událost `PreviewMouseWheel` procházela vnějším `ScrollViewer`em a zachytil ji `OnScrollViewerPreviewMouseWheel` dříve než seznam uvnitř `PART_Popup`.
@@ -14,8 +26,6 @@
 - **Rozbalená sekce se automaticky plynule posune tak, aby byla vidět celá**
   - Na všech 11 `Expander`ech (6 v *Nastavení*, 4 v *O aplikaci*, `WizMoreLanguagesExpander` v *Průvodci*) se po uživatelském rozbalení (mimo `_isInitializing`) po `DispatcherPriority.Loaded` a `sv.UpdateLayout()` spočítá poloha sekce přes `TransformToAncestor(sv)`.
   - Pokud sekce není celá ve výřezu, provede se plynulé 200 ms doscrollování (kubický ease-out přes krátkodobý 16 ms `DispatcherTimer`, bez zátěže v nečinnosti; při vypnutém `SystemParameters.ClientAreaAnimation` okamžitý skok) s okrajem `8 px` a okamžitým zrušením při ručním posuvu (kolečko, dotyk, manipulace, myš), sbalení či rozbalení jiné sekce, přepnutí záložky, spuštění průvodce nebo skrytí okna (`HandleWindowHideOrMinimizeCleanup`).
-- **Když se aktualizace nepovede, aplikace si zapíše důvod a verzi nepovažuje za odbytou**
-  - Chyby stahování, ověření a instalace se zapisují do `last-error.log`; `DismissedUpdateVersion` se ukládá až po spuštění nové verze a při návratu ke staré se obnoví. Ověření podpisu toleruje BOM a `last-error.log` se maže spolu s konfigurací.
 
 ## [1.4.6-beta] - 2026-12-28
 - **V aplikaci se po aktualizaci znovu zobrazí Novinky**

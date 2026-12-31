@@ -1,0 +1,303 @@
+using System;
+using LibreBar11.Core;
+using Xunit;
+
+namespace LibreBar11.Tests;
+
+public class AlarmEngineTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+
+    // Výchozí nastavení v testech: nízká 70, vysoká 180 mg/dl, stará data po 10 minutách, zešednutí zapnuté.
+    private static AlarmSettings Settings(bool blink = true, int low = 70, int high = 180, int stale = 10, bool grayout = true) =>
+        new(blink, low, high, stale, grayout);
+
+    private static ReadingSnapshot Reading(int mgdl, int age = 0, bool expired = false) => new(mgdl, age, expired);
+
+    // ---------- vyhodnocení hodnoty ----------
+
+    [Theory]
+    [InlineData(40, AlarmKind.CriticalLow)]
+    [InlineData(53, AlarmKind.CriticalLow)]
+    [InlineData(54, AlarmKind.Low)]
+    [InlineData(70, AlarmKind.Low)]
+    [InlineData(71, AlarmKind.None)]
+    [InlineData(120, AlarmKind.None)]
+    [InlineData(179, AlarmKind.None)]
+    [InlineData(180, AlarmKind.High)]
+    [InlineData(300, AlarmKind.High)]
+    public void Evaluate_UsesThresholds(int mgdl, AlarmKind expected)
+    {
+        Assert.Equal(expected, AlarmEngine.Evaluate(mgdl, Settings()));
+    }
+
+    [Theory]
+    [InlineData(40)]
+    [InlineData(100)]
+    [InlineData(300)]
+    public void Evaluate_ReturnsNone_WhenAlarmsAreDisabled(int mgdl)
+    {
+        Assert.Equal(AlarmKind.None, AlarmEngine.Evaluate(mgdl, Settings(blink: false)));
+    }
+
+    [Fact]
+    public void Evaluate_CriticalLowHasPriorityOverLowThreshold()
+    {
+        Assert.Equal(AlarmKind.CriticalLow, AlarmEngine.Evaluate(52, Settings(low: 50)));
+    }
+
+    // ---------- potlačení při starých datech a vypršeném senzoru ----------
+
+    [Fact]
+    public void IsSuppressed_WithoutReading_IsTrue()
+    {
+        Assert.True(AlarmEngine.IsSuppressed(null, Settings()));
+    }
+
+    [Fact]
+    public void IsSuppressed_FreshReading_IsFalse()
+    {
+        Assert.False(AlarmEngine.IsSuppressed(Reading(100, age: 0), Settings()));
+    }
+
+    [Theory]
+    [InlineData(9, false)]
+    [InlineData(10, true)]
+    [InlineData(11, true)]
+    public void IsSuppressed_StaleBoundary_WhenGrayoutIsOn(int ageMinutes, bool expected)
+    {
+        Assert.Equal(expected, AlarmEngine.IsSuppressed(Reading(100, age: ageMinutes), Settings(stale: 10, grayout: true)));
+    }
+
+    [Fact]
+    public void IsSuppressed_StaleData_WithGrayoutOffAndSensorNotExpired_IsNotSuppressed()
+    {
+        // Zachycuje současné chování: bez zešednutí se alarm vyhodnocuje i ze starých dat.
+        Assert.False(AlarmEngine.IsSuppressed(Reading(100, age: 60), Settings(grayout: false)));
+    }
+
+    [Fact]
+    public void IsSuppressed_StaleData_WithGrayoutOffButSensorExpired_IsSuppressed()
+    {
+        Assert.True(AlarmEngine.IsSuppressed(Reading(100, age: 60, expired: true), Settings(grayout: false)));
+    }
+
+    [Fact]
+    public void IsSuppressed_FreshDataAfterComputedExpiry_IsNotSuppressed()
+    {
+        // Čerstvá data po vypočteném konci senzoru se mají chovat normálně.
+        Assert.False(AlarmEngine.IsSuppressed(Reading(100, age: 1, expired: true), Settings(grayout: false)));
+        Assert.False(AlarmEngine.IsSuppressed(Reading(100, age: 1, expired: true), Settings(grayout: true)));
+    }
+
+    [Theory]
+    [InlineData(false, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, false, true, true)]
+    [InlineData(true, true, true, true)]
+    public void IsVisualSuppressed_TruthTable(bool isStale, bool isExpired, bool grayout, bool expected)
+    {
+        Assert.Equal(expected, AlarmEngine.IsVisualSuppressed(isStale, isExpired, grayout));
+    }
+
+    // ---------- změny stavu alarmu ----------
+
+    [Fact]
+    public void Update_WithoutReading_ResetsEverything()
+    {
+        var state = new AlarmState(AlarmKind.Low, true, false, Now.AddMinutes(5));
+        Assert.Equal(AlarmState.None, AlarmEngine.Update(state, null, Settings()));
+    }
+
+    [Fact]
+    public void Update_StaleData_ResetsEverything()
+    {
+        var state = new AlarmState(AlarmKind.Low, true, false, Now.AddMinutes(5));
+        Assert.Equal(AlarmState.None, AlarmEngine.Update(state, Reading(60, age: 15), Settings()));
+    }
+
+    [Fact]
+    public void Update_LowValue_ActivatesLowAlarm()
+    {
+        var next = AlarmEngine.Update(AlarmState.None, Reading(65), Settings());
+        Assert.Equal(AlarmKind.Low, next.Active);
+        Assert.False(next.LowSnoozedUntilNextCross);
+    }
+
+    [Fact]
+    public void Update_ReturnToNormal_ClearsAllSnoozing()
+    {
+        var state = new AlarmState(AlarmKind.Low, true, false, Now.AddMinutes(5));
+        var next = AlarmEngine.Update(state, Reading(100), Settings());
+        Assert.Equal(AlarmState.None, next);
+    }
+
+    [Fact]
+    public void Update_StillLow_KeepsSnoozeUntilNextCross()
+    {
+        var state = new AlarmState(AlarmKind.Low, true, false, null);
+        var next = AlarmEngine.Update(state, Reading(65), Settings());
+        Assert.Equal(AlarmKind.Low, next.Active);
+        Assert.True(next.LowSnoozedUntilNextCross);
+    }
+
+    [Fact]
+    public void Update_HighToNormal_ClearsHighSnoozing()
+    {
+        var state = new AlarmState(AlarmKind.High, false, true, null);
+        var next = AlarmEngine.Update(state, Reading(120), Settings());
+        Assert.Equal(AlarmState.None, next);
+    }
+
+    [Fact]
+    public void Update_HighToLow_ClearsHighFlagButKeepsTimedSnooze()
+    {
+        // Zachycuje současné chování: časové odložení se při přímém přechodu z vysoké na nízkou neruší.
+        var until = Now.AddMinutes(30);
+        var state = new AlarmState(AlarmKind.High, false, true, until);
+        var next = AlarmEngine.Update(state, Reading(60), Settings());
+        Assert.Equal(AlarmKind.Low, next.Active);
+        Assert.False(next.HighSnoozedUntilNextCross);
+        Assert.Equal(until, next.SnoozeUntilUtc);
+    }
+
+    [Fact]
+    public void Update_LowToCriticalLow_StaysSnoozed_CurrentBehavior()
+    {
+        // Zachycuje současné chování (zatím záměrně neřešeno): odložení nízké hodnoty platí i pro pokles pod 3,0 mmol/l.
+        var state = new AlarmState(AlarmKind.Low, true, false, null);
+        var next = AlarmEngine.Update(state, Reading(50), Settings());
+        Assert.Equal(AlarmKind.CriticalLow, next.Active);
+        Assert.True(AlarmEngine.IsSnoozedUntilNextCross(next));
+        Assert.False(AlarmEngine.IsVisualAlertActive(next, isSuppressed: false, blinkOnAlarm: true, Now));
+    }
+
+    // ---------- viditelné upozornění ----------
+
+    [Fact]
+    public void IsVisualAlertActive_ActiveAlarm_IsTrue()
+    {
+        var state = new AlarmState(AlarmKind.Low, false, false, null);
+        Assert.True(AlarmEngine.IsVisualAlertActive(state, isSuppressed: false, blinkOnAlarm: true, Now));
+    }
+
+    [Fact]
+    public void IsVisualAlertActive_NoAlarm_IsFalse()
+    {
+        Assert.False(AlarmEngine.IsVisualAlertActive(AlarmState.None, isSuppressed: false, blinkOnAlarm: true, Now));
+    }
+
+    [Fact]
+    public void IsVisualAlertActive_BlinkDisabledOrSuppressed_IsFalse()
+    {
+        var state = new AlarmState(AlarmKind.High, false, false, null);
+        Assert.False(AlarmEngine.IsVisualAlertActive(state, isSuppressed: false, blinkOnAlarm: false, Now));
+        Assert.False(AlarmEngine.IsVisualAlertActive(state, isSuppressed: true, blinkOnAlarm: true, Now));
+    }
+
+    [Fact]
+    public void IsVisualAlertActive_TimedSnooze_EndsAtExactTime()
+    {
+        var until = Now.AddMinutes(15);
+        var state = new AlarmState(AlarmKind.Low, false, false, until);
+        Assert.False(AlarmEngine.IsVisualAlertActive(state, false, true, until.AddSeconds(-1)));
+        Assert.True(AlarmEngine.IsVisualAlertActive(state, false, true, until));
+    }
+
+    // ---------- potvrzení a odložení ----------
+
+    [Fact]
+    public void TryAcknowledge_WithoutAlarmOrWhenSuppressed_ReturnsFalse()
+    {
+        Assert.False(AlarmEngine.TryAcknowledgeUntilNormal(AlarmState.None, false, out _));
+        Assert.False(AlarmEngine.TryAcknowledgeUntilNormal(new AlarmState(AlarmKind.Low, false, false, null), true, out _));
+    }
+
+    [Fact]
+    public void TryAcknowledge_Low_SetsLowFlagAndClearsTimedSnooze()
+    {
+        var state = new AlarmState(AlarmKind.CriticalLow, false, false, Now.AddMinutes(10));
+        Assert.True(AlarmEngine.TryAcknowledgeUntilNormal(state, false, out var next));
+        Assert.True(next.LowSnoozedUntilNextCross);
+        Assert.False(next.HighSnoozedUntilNextCross);
+        Assert.Null(next.SnoozeUntilUtc);
+        Assert.Equal(AlarmKind.CriticalLow, next.Active);
+    }
+
+    [Fact]
+    public void TryAcknowledge_High_SetsHighFlag()
+    {
+        var state = new AlarmState(AlarmKind.High, false, false, null);
+        Assert.True(AlarmEngine.TryAcknowledgeUntilNormal(state, false, out var next));
+        Assert.True(next.HighSnoozedUntilNextCross);
+        Assert.False(next.LowSnoozedUntilNextCross);
+    }
+
+    [Fact]
+    public void TrySnooze_WithoutAlarmOrWhenSuppressed_ReturnsFalse()
+    {
+        Assert.False(AlarmEngine.TrySnoozeForMinutes(AlarmState.None, false, Now, 15, out _));
+        Assert.False(AlarmEngine.TrySnoozeForMinutes(new AlarmState(AlarmKind.Low, false, false, null), true, Now, 15, out _));
+    }
+
+    [Fact]
+    public void TrySnooze_SetsEndTime_AndClearsUntilNextCrossFlag()
+    {
+        var state = new AlarmState(AlarmKind.Low, true, false, null);
+        Assert.True(AlarmEngine.TrySnoozeForMinutes(state, false, Now, 15, out var next));
+        Assert.Equal(Now.AddMinutes(15), next.SnoozeUntilUtc);
+        Assert.False(next.LowSnoozedUntilNextCross);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(1)]
+    public void TrySnooze_UsesAtLeastOneMinute(int configuredMinutes)
+    {
+        var state = new AlarmState(AlarmKind.High, false, true, null);
+        Assert.True(AlarmEngine.TrySnoozeForMinutes(state, false, Now, configuredMinutes, out var next));
+        Assert.Equal(Now.AddMinutes(1), next.SnoozeUntilUtc);
+        Assert.False(next.HighSnoozedUntilNextCross);
+    }
+
+    // ---------- životnost senzoru ----------
+
+    [Theory]
+    [InlineData(14, 14)]
+    [InlineData(15, 15)]
+    [InlineData(10, 15)]
+    [InlineData(0, 15)]
+    public void SensorLifetime_TotalDays(int configured, int expected)
+    {
+        Assert.Equal(expected, SensorLifetime.TotalDays(configured));
+    }
+
+    [Fact]
+    public void SensorLifetime_Dexcom_NeverExpires()
+    {
+        var activation = Now.AddDays(-100);
+        Assert.Null(SensorLifetime.Remaining(activation, 15, Now, isDexcom: true));
+        Assert.False(SensorLifetime.IsExpired(activation, 15, Now, isDexcom: true));
+    }
+
+    [Fact]
+    public void SensorLifetime_WithoutActivation_IsNotExpired()
+    {
+        Assert.Null(SensorLifetime.Remaining(null, 15, Now, isDexcom: false));
+        Assert.False(SensorLifetime.IsExpired(null, 15, Now, isDexcom: false));
+    }
+
+    [Fact]
+    public void SensorLifetime_ExpiresExactlyAfterConfiguredDays()
+    {
+        Assert.True(SensorLifetime.IsExpired(Now.AddDays(-15), 15, Now, false));
+        Assert.False(SensorLifetime.IsExpired(Now.AddDays(-15).AddSeconds(1), 15, Now, false));
+        Assert.True(SensorLifetime.IsExpired(Now.AddDays(-14), 14, Now, false));
+        Assert.False(SensorLifetime.IsExpired(Now.AddDays(-14), 15, Now, false));
+    }
+}
