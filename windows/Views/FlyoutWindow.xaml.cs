@@ -16,6 +16,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using LibreBar11.Models;
 using LibreBar11.Services;
+using PlacementMode = LibreBar11.Models.PlacementMode;
 
 namespace LibreBar11.Views
 {

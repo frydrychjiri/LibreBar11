@@ -5,6 +5,9 @@
 ---
 
 ## [1.4.8-beta] - 2026-12-30
+- **Opraveno sestavení aplikace (název `PlacementMode` byl nejednoznačný)**
+  - Ve `FlyoutWindow.xaml.cs` se po přidání `using System.Windows.Controls.Primitives;` ve verzi `1.4.7-beta` střetával název `PlacementMode` z `LibreBar11.Models` s názvem ze systému (chyba `CS0104`, sestavení spadlo). Doplněn alias `using PlacementMode = LibreBar11.Models.PlacementMode;`.
+  - Poznámka: vydání `v1.4.7-beta` vzniklo ze starší revize (kód `1.4.6-beta`), změny z `1.4.7-beta` (posouvání v seznamech, dotyk) jsou proto poprvé součástí až tohoto vydání.
 - **Aplikace se chová stejně jako dosud, ale důležitá pravidla hlídají automatické testy**
   - Pravidla alarmů (prahy, odložení a potvrzení alarmu, zešednutí starých dat, vypršení senzoru), výpočet intervalu obnovy a porovnávání verzí při aktualizaci byly přesunuty z `App.xaml.cs` a `UpdateCheckerService.cs` do samostatných tříd bez závislosti na oknech: `windows/Core/AlarmEngine.cs`, `windows/Core/PollIntervalCalculator.cs`, `windows/Core/UpdateVersioning.cs`. Chování se nemění (přesun kódu bez úprav pravidel).
   - Nový testovací projekt `tests/LibreBar11.Tests` (xUnit, 108 testů) pokrývá hranice alarmů, odložení, zešednutí a expiraci senzoru, interval obnovy (včetně dřívější chyby u intervalů 3–5 minut), porovnávání verzí, kontrolu formátu kontrolního součtu a shodu verze v EXE s vydáním. Testy zachycují i současné chování, že odložení nízké hodnoty platí také pro pokles pod 3,0 mmol/l (zatím neřešeno).
