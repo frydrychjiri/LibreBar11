@@ -280,13 +280,14 @@ namespace LibreBar11.Views
         private bool _anchorTrayOnly;
         private bool _hasAnchorTarget;
 
-        private enum SettingsHelpTopic { None, Connection, WidgetProps, TrendArrowMode, PollInterval, StaleMinutes, Alarms, PredictiveAlarms, GeneralUpdates }
+        private enum SettingsHelpTopic { None, Connection, WidgetProps, TrendArrowMode, PollInterval, StaleMinutes, Alarms, PredictiveAlarms, AlarmPresentation, AudioRepeat, GeneralUpdates }
         private SettingsHelpTopic _activeHelpTopic = SettingsHelpTopic.None;
         private SettingsHelpTopic _activeWizHelpTopic = SettingsHelpTopic.None;
 
         private bool _dismissOnExternalInteraction;
         private DateTime _shownWithoutActivationUtc = DateTime.MinValue;
         private DateTime _keepOpenOnExplorerLaunchUntilUtc = DateTime.MinValue;
+        private bool _isFileDialogOpen;
 
         private DispatcherTimer? _autoScrollTimer;
         private ScrollViewer? _autoScrollViewer;
@@ -394,8 +395,8 @@ namespace LibreBar11.Views
             Deactivated += (_, _) =>
             {
                 SetExternalDismissWatch(false);
-                if (_isWizardActive || _isDownloadingUpdate || _config.CloseWindowOnlyWithX || DateTime.UtcNow < _keepOpenOnExplorerLaunchUntilUtc || IsCredentialInputFocused())
-                    return; // Keep wizard, update handoff, Explorer launch guard, credential inputs, or X-close-only window open on focus loss
+                if (_isWizardActive || _isDownloadingUpdate || _isFileDialogOpen || _config.CloseWindowOnlyWithX || DateTime.UtcNow < _keepOpenOnExplorerLaunchUntilUtc || IsCredentialInputFocused())
+                    return; // Keep wizard, update handoff, file picker, Explorer launch guard, credential inputs, or X-close-only window open on focus loss
                 CollapseConfirmOverlays();
                 HandleWindowHideOrMinimizeCleanup();
                 LastDeactivatedUtc = DateTime.UtcNow;
@@ -450,7 +451,7 @@ namespace LibreBar11.Views
                 return;
             }
             if (!_dismissOnExternalInteraction) return;
-            if (!IsVisible || Opacity < 0.99 || IsActive || _isWizardActive || _isDownloadingUpdate || _config.CloseWindowOnlyWithX || DateTime.UtcNow < _keepOpenOnExplorerLaunchUntilUtc || IsCredentialInputFocused())
+            if (!IsVisible || Opacity < 0.99 || IsActive || _isWizardActive || _isDownloadingUpdate || _isFileDialogOpen || _config.CloseWindowOnlyWithX || DateTime.UtcNow < _keepOpenOnExplorerLaunchUntilUtc || IsCredentialInputFocused())
                 return;
             if ((DateTime.UtcNow - _shownWithoutActivationUtc).TotalMilliseconds < 300)
                 return;
@@ -1027,6 +1028,7 @@ namespace LibreBar11.Views
                 TargetsChartExpander.IsExpanded = _config.ExpandTargetChartSection;
                 AlarmsExpander.IsExpanded = _config.ExpandAlarmsSection;
                 PredictiveAlarmsExpander.IsExpanded = _config.ExpandPredictiveAlarmsSection;
+                AlarmPresentationExpander.IsExpanded = _config.ExpandAlarmPresentationSection;
                 GeneralExpander.IsExpanded = _config.ExpandGeneralSection;
                 AboutCommunityExpander.IsExpanded = _config.ExpandAboutCommunitySection;
                 AboutHelpExpander.IsExpanded = _config.ExpandAboutHelpSection;
@@ -1173,7 +1175,7 @@ namespace LibreBar11.Views
                 _isInitializing = true;
                 try
                 {
-                    AlarmsExpander.IsExpanded = true;
+                    AlarmPresentationExpander.IsExpanded = true;
                 }
                 finally
                 {
@@ -1739,12 +1741,14 @@ namespace LibreBar11.Views
             _config.ExpandTargetChartSection = TargetsChartExpander.IsExpanded;
             _config.ExpandAlarmsSection = AlarmsExpander.IsExpanded;
             _config.ExpandPredictiveAlarmsSection = PredictiveAlarmsExpander.IsExpanded;
+            _config.ExpandAlarmPresentationSection = AlarmPresentationExpander.IsExpanded;
             _config.ExpandGeneralSection = GeneralExpander.IsExpanded;
             _savedSnapshot.ExpandConnectionSection = _config.ExpandConnectionSection;
             _savedSnapshot.ExpandWidgetSection = _config.ExpandWidgetSection;
             _savedSnapshot.ExpandTargetChartSection = _config.ExpandTargetChartSection;
             _savedSnapshot.ExpandAlarmsSection = _config.ExpandAlarmsSection;
             _savedSnapshot.ExpandPredictiveAlarmsSection = _config.ExpandPredictiveAlarmsSection;
+            _savedSnapshot.ExpandAlarmPresentationSection = _config.ExpandAlarmPresentationSection;
             _savedSnapshot.ExpandGeneralSection = _config.ExpandGeneralSection;
             _savedSnapshot.Save();
             if (IsLoaded && sender is Expander exp && exp.IsExpanded)
@@ -2330,13 +2334,18 @@ namespace LibreBar11.Views
                 HelpStaleMinBtn.ToolTip = helpTip;
                 HelpAlarmsBtn.ToolTip = helpTip;
                 HelpPredictiveAlarmsBtn.ToolTip = helpTip;
+                HelpAlarmPresentationBtn.ToolTip = helpTip;
+                HelpAudioRepeatBtn.ToolTip = helpTip;
                 HelpGeneralUpdatesBtn.ToolTip = helpTip;
                 WizHelpPredictiveAlarmsBtn.ToolTip = helpTip;
+                WizHelpAlarmPresentationBtn.ToolTip = helpTip;
+                WizHelpAudioRepeatBtn.ToolTip = helpTip;
                 SettingsHelpBackBtn.Content = L.T("BtnBackToSettings");
                 WizHelpBackBtn.Content = "← " + L.T("WizBack");
 
                 SecAlarmsText.Text = L.T("SecAlarms");
                 SecPredictiveAlarmsText.Text = L.T("SecPredictiveAlarms");
+                SecAlarmPresentationText.Text = L.T("SecAlarmPresentation");
                 LblSnoozeMinText.Text = L.T("LblSnoozeMin");
                 BlinkAlarmCheck.Content = L.T("ChkEnableAlarms");
                 VisualAlarmCheck.Content = L.T("ChkVisualAlarm");
@@ -2554,6 +2563,11 @@ namespace LibreBar11.Views
                 WizStep5TitleText.Text = L.T("WizStep5Title");
                 WizStep5SubText.Text = L.T("WizStep5Sub");
                 WizBlinkAlarmCheck.Content = L.T("ChkEnableAlarms");
+                WizBack5Btn.Content = L.T("WizBack");
+                WizNext5Btn.Content = L.T("WizNext");
+
+                WizStepPresentationTitleText.Text = L.T("WizStepPresentationTitle");
+                WizStepPresentationSubText.Text = L.T("WizStepPresentationSub");
                 WizVisualAlarmCheck.Content = L.T("ChkVisualAlarm");
                 WizAlarmModeBlinkRadio.Content = L.T("RadAlarmModeBlink");
                 WizAlarmModeSolidRadio.Content = L.T("RadAlarmModeSolid");
@@ -2574,8 +2588,8 @@ namespace LibreBar11.Views
                 RefreshSoundHintLabels(isWizard: true);
                 WizAudioStopNoteText.Text = L.T("HelpAudioStopBody");
                 UpdatePreviewButtonTexts();
-                WizBack5Btn.Content = L.T("WizBack");
-                WizNext5Btn.Content = L.T("WizNext");
+                WizBackPresBtn.Content = L.T("WizBack");
+                WizNextPresBtn.Content = L.T("WizNext");
 
                 WizStep6TitleText.Text = L.T("WizStep6Title");
                 WizStep6SubText.Text = L.T("WizStep6Sub");
@@ -3284,13 +3298,14 @@ namespace LibreBar11.Views
         private void SetWizardStep(int step)
         {
             CloseWizHelp();
-            _wizardStep = Math.Clamp(step, 1, 8);
+            _wizardStep = Math.Clamp(step, 1, 9);
             WizStep1Panel.Visibility = _wizardStep == 1 ? Visibility.Visible : Visibility.Collapsed;
             WizStep2Panel.Visibility = _wizardStep == 2 ? Visibility.Visible : Visibility.Collapsed;
             WizStep3Panel.Visibility = _wizardStep == 3 ? Visibility.Visible : Visibility.Collapsed;
             WizStep4Panel.Visibility = _wizardStep == 4 ? Visibility.Visible : Visibility.Collapsed;
             WizStep5Panel.Visibility = _wizardStep == 5 ? Visibility.Visible : Visibility.Collapsed;
             WizStep6Panel.Visibility = _wizardStep == 6 ? Visibility.Visible : Visibility.Collapsed;
+            WizStepPresentationPanel.Visibility = _wizardStep == 9 ? Visibility.Visible : Visibility.Collapsed;
             WizStep7Panel.Visibility = _wizardStep == 7 ? Visibility.Visible : Visibility.Collapsed;
             WizStep8Panel.Visibility = _wizardStep == 8 ? Visibility.Visible : Visibility.Collapsed;
             if (_wizardStep == 2)
@@ -3314,12 +3329,14 @@ namespace LibreBar11.Views
             }
             if (_wizardStep == 5 || _wizardStep == 6)
                 UpdateWizardDisclaimers();
+            if (_wizardStep == 9)
+                SyncWizardAlarmControls();
             WizardPanel.ScrollToTop();
-            if (_wizardStep == 5 && WizBlinkAlarmCheck.IsChecked == true && WizVisualAlarmCheck.IsChecked == true)
+            if (_wizardStep == 9 && WizBlinkAlarmCheck.IsChecked == true && WizVisualAlarmCheck.IsChecked == true)
                 WizardAlarmDemoRequested?.Invoke(GetSelectedWizAlarmVisualMode());
             else
                 WizardAlarmDemoStopped?.Invoke();
-            if (_wizardStep != 5)
+            if (_wizardStep != 9)
                 SoundPreviewStopRequested?.Invoke();
         }
 
@@ -4571,18 +4588,41 @@ namespace LibreBar11.Views
         private void SyncWizardAlarmControls()
         {
             bool alarmsEnabled = WizBlinkAlarmCheck.IsChecked == true;
+            bool predEnabled = WizPredictiveAlarmsCheck.IsChecked == true;
+            bool anyAlarmEnabled = alarmsEnabled || predEnabled;
             bool visualEnabled = alarmsEnabled && WizVisualAlarmCheck.IsChecked == true;
-            bool advEnabled = alarmsEnabled && WizAdvancedAlertsCheck.IsChecked == true;
+            bool advEnabled = anyAlarmEnabled && WizAdvancedAlertsCheck.IsChecked == true;
             bool toastEnabled = advEnabled && WizAdvModeSoundAndToastRadio.IsChecked == true;
+            bool regularSoundEnabled = advEnabled && alarmsEnabled;
+            bool predSoundEnabled = advEnabled && predEnabled;
 
             WizAlarmSectionControlsPanel.IsEnabled = alarmsEnabled;
             WizAlarmSectionControlsPanel.Opacity = alarmsEnabled ? 1.0 : 0.45;
+            WizVisualAlarmCheck.IsEnabled = alarmsEnabled;
+            WizVisualAlarmCheck.Opacity = alarmsEnabled ? 1.0 : 0.45;
             WizAlarmModePanel.IsEnabled = visualEnabled;
             WizAlarmModePanel.Opacity = visualEnabled ? 1.0 : 0.45;
-            WizAdvancedAlertsPanel.IsEnabled = advEnabled;
-            WizAdvancedAlertsPanel.Opacity = advEnabled ? 1.0 : 0.45;
+            WizAdvancedAlertsCheck.IsEnabled = anyAlarmEnabled;
+            WizAdvancedAlertsCheck.Opacity = anyAlarmEnabled ? 1.0 : 0.45;
+            // Keep parent panel enabled so WizHelpAudioRepeatBtn always remains clickable
+            WizAdvancedAlertsPanel.IsEnabled = true;
+            WizAdvancedAlertsPanel.Opacity = 1.0;
+            WizAdvancedAlertsModePanel.IsEnabled = advEnabled;
+            WizAdvancedAlertsModePanel.Opacity = advEnabled ? 1.0 : 0.45;
             WizShowNameInToastCheck.IsEnabled = toastEnabled;
             WizShowNameInToastCheck.Opacity = toastEnabled ? 1.0 : 0.45;
+            WizRegularAlarmSoundsPanel.IsEnabled = regularSoundEnabled;
+            WizRegularAlarmSoundsPanel.Opacity = regularSoundEnabled ? 1.0 : 0.45;
+            WizPredAlarmSoundPanel.IsEnabled = predSoundEnabled;
+            WizPredAlarmSoundPanel.Opacity = predSoundEnabled ? 1.0 : 0.45;
+            WizLblLowRepeatText.Opacity = regularSoundEnabled ? 1.0 : 0.45;
+            WizLowRepeatCombo.IsEnabled = regularSoundEnabled;
+            WizLowRepeatCombo.Opacity = regularSoundEnabled ? 1.0 : 0.45;
+            WizLblHighRepeatText.Opacity = regularSoundEnabled ? 1.0 : 0.45;
+            WizHighRepeatCombo.IsEnabled = regularSoundEnabled;
+            WizHighRepeatCombo.Opacity = regularSoundEnabled ? 1.0 : 0.45;
+            WizHelpAudioRepeatBtn.IsEnabled = true;
+            WizHelpAudioRepeatBtn.Opacity = 1.0;
         }
 
         private void SyncWizardPredictiveControls()
@@ -4603,20 +4643,42 @@ namespace LibreBar11.Views
         private void UpdateAlarmThresholdControlsEnabled()
         {
             bool alarmsEnabled = BlinkAlarmCheck.IsChecked == true;
+            bool predEnabled = PredictiveAlarmsCheck.IsChecked == true;
+            bool anyAlarmEnabled = alarmsEnabled || predEnabled;
             bool visualEnabled = alarmsEnabled && VisualAlarmCheck.IsChecked == true;
             bool solidMode = AlarmModeSolidRadio.IsChecked == true;
-            bool advEnabled = alarmsEnabled && AdvancedAlertsCheck.IsChecked == true;
+            bool advEnabled = anyAlarmEnabled && AdvancedAlertsCheck.IsChecked == true;
             bool toastEnabled = advEnabled && AdvModeSoundAndToastRadio.IsChecked == true;
-            bool predEnabled = PredictiveAlarmsCheck.IsChecked == true;
+            bool regularSoundEnabled = advEnabled && alarmsEnabled;
+            bool predSoundEnabled = advEnabled && predEnabled;
 
             AlarmSectionControlsPanel.IsEnabled = alarmsEnabled;
             AlarmSectionControlsPanel.Opacity = alarmsEnabled ? 1.0 : 0.45;
+            VisualAlarmCheck.IsEnabled = alarmsEnabled;
+            VisualAlarmCheck.Opacity = alarmsEnabled ? 1.0 : 0.45;
             BlinkAlarmOptionsPanel.IsEnabled = visualEnabled;
             BlinkAlarmOptionsPanel.Opacity = visualEnabled ? 1.0 : 0.45;
-            AdvancedAlertsOptionsPanel.IsEnabled = advEnabled;
-            AdvancedAlertsOptionsPanel.Opacity = advEnabled ? 1.0 : 0.45;
+            AdvancedAlertsCheck.IsEnabled = anyAlarmEnabled;
+            AdvancedAlertsCheck.Opacity = anyAlarmEnabled ? 1.0 : 0.45;
+            // Keep parent panel enabled so HelpAudioRepeatBtn always remains clickable
+            AdvancedAlertsOptionsPanel.IsEnabled = true;
+            AdvancedAlertsOptionsPanel.Opacity = 1.0;
+            AdvancedAlertsModePanel.IsEnabled = advEnabled;
+            AdvancedAlertsModePanel.Opacity = advEnabled ? 1.0 : 0.45;
             ShowNameInToastCheck.IsEnabled = toastEnabled;
             ShowNameInToastCheck.Opacity = toastEnabled ? 1.0 : 0.45;
+            RegularAlarmSoundsPanel.IsEnabled = regularSoundEnabled;
+            RegularAlarmSoundsPanel.Opacity = regularSoundEnabled ? 1.0 : 0.45;
+            PredAlarmSoundPanel.IsEnabled = predSoundEnabled;
+            PredAlarmSoundPanel.Opacity = predSoundEnabled ? 1.0 : 0.45;
+            LblLowRepeatText.Opacity = regularSoundEnabled ? 1.0 : 0.45;
+            LowRepeatCombo.IsEnabled = regularSoundEnabled;
+            LowRepeatCombo.Opacity = regularSoundEnabled ? 1.0 : 0.45;
+            LblHighRepeatText.Opacity = regularSoundEnabled ? 1.0 : 0.45;
+            HighRepeatCombo.IsEnabled = regularSoundEnabled;
+            HighRepeatCombo.Opacity = regularSoundEnabled ? 1.0 : 0.45;
+            HelpAudioRepeatBtn.IsEnabled = true;
+            HelpAudioRepeatBtn.Opacity = 1.0;
             ShowOverFullscreenOnAlarmCheck.Content = L.T(solidMode ? "ChkShowOverFullscreenOnAlarmSolid" : "ChkShowOverFullscreenOnAlarm");
 
             PredictiveOptionsPanel.IsEnabled = predEnabled;
@@ -5081,18 +5143,12 @@ namespace LibreBar11.Views
             if (_isInitializing || _wizardStep != 5) return;
             ApplyWizStep5ToConfig();
             WizardLivePreviewRequested?.Invoke();
-            if (WizBlinkAlarmCheck.IsChecked == true && WizVisualAlarmCheck.IsChecked == true)
-                WizardAlarmDemoRequested?.Invoke(GetSelectedWizAlarmVisualMode());
-            else
-                WizardAlarmDemoStopped?.Invoke();
-            if (WizBlinkAlarmCheck.IsChecked != true || WizAdvancedAlertsCheck.IsChecked != true)
-                SoundPreviewStopRequested?.Invoke();
         }
 
         private void OnWizVisualAlarmCheckChanged(object sender, RoutedEventArgs e)
         {
             SyncWizardAlarmControls();
-            if (_isInitializing || _wizardStep != 5) return;
+            if (_isInitializing || _wizardStep != 9) return;
             ApplyWizStep5ToConfig();
             WizardLivePreviewRequested?.Invoke();
             if (WizBlinkAlarmCheck.IsChecked == true && WizVisualAlarmCheck.IsChecked == true)
@@ -5104,7 +5160,7 @@ namespace LibreBar11.Views
         private void OnWizAdvancedAlertsCheckChanged(object sender, RoutedEventArgs e)
         {
             SyncWizardAlarmControls();
-            if (_isInitializing || _wizardStep != 5) return;
+            if (_isInitializing || _wizardStep != 9) return;
             ApplyWizStep5ToConfig();
             if (WizAdvancedAlertsCheck.IsChecked != true)
                 SoundPreviewStopRequested?.Invoke();
@@ -5113,15 +5169,15 @@ namespace LibreBar11.Views
         private void OnWizAdvModeRadioChanged(object sender, RoutedEventArgs e)
         {
             SyncWizardAlarmControls();
-            if (_isInitializing || _wizardStep != 5) return;
+            if (_isInitializing || _wizardStep != 9) return;
             ApplyWizStep5ToConfig();
         }
 
         private void OnWizShowNameInToastChanged(object sender, RoutedEventArgs e)
         {
-            if (_isInitializing || _wizardStep != 5) return;
+            if (_isInitializing || _wizardStep != 9) return;
             ApplyWizStep5ToConfig();
-            if (WizBlinkAlarmCheck.IsChecked == true &&
+            if ((WizBlinkAlarmCheck.IsChecked == true || WizPredictiveAlarmsCheck.IsChecked == true) &&
                 WizAdvancedAlertsCheck.IsChecked == true &&
                 WizAdvModeSoundAndToastRadio.IsChecked == true)
             {
@@ -5131,13 +5187,13 @@ namespace LibreBar11.Views
 
         private void OnWizRepeatComboSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (_isInitializing || _wizardStep != 5) return;
+            if (_isInitializing || _wizardStep != 9) return;
             ApplyWizStep5ToConfig();
         }
 
         private void OnWizAlarmModeRadioChanged(object sender, RoutedEventArgs e)
         {
-            if (_isInitializing || _wizardStep != 5) return;
+            if (_isInitializing || _wizardStep != 9) return;
             ApplyWizStep5ToConfig();
             WizardLivePreviewRequested?.Invoke();
             if (WizBlinkAlarmCheck.IsChecked == true && WizVisualAlarmCheck.IsChecked == true)
@@ -5178,6 +5234,7 @@ namespace LibreBar11.Views
         {
             if (_isInitializing) return;
             SyncWizardPredictiveControls();
+            SyncWizardAlarmControls();
             if (_wizardStep == 6)
             {
                 ApplyWizStep6ToConfig();
@@ -5190,10 +5247,18 @@ namespace LibreBar11.Views
         {
             ApplyWizStep6ToConfig();
             WizardLivePreviewRequested?.Invoke();
+            SetWizardStep(9);
+        }
+
+        private void OnWizBackPresClick(object sender, RoutedEventArgs e) => SetWizardStep(6);
+        private void OnWizNextPresClick(object sender, RoutedEventArgs e)
+        {
+            ApplyWizStep5ToConfig();
+            WizardLivePreviewRequested?.Invoke();
             SetWizardStep(7);
         }
 
-        private void OnWizBack7Click(object sender, RoutedEventArgs e) => SetWizardStep(6);
+        private void OnWizBack7Click(object sender, RoutedEventArgs e) => SetWizardStep(9);
         private void OnWizNext7Click(object sender, RoutedEventArgs e) => SetWizardStep(8);
         private void OnWizBack8Click(object sender, RoutedEventArgs e) => SetWizardStep(7);
 
@@ -6607,6 +6672,16 @@ namespace LibreBar11.Views
             e.Handled = true;
             OpenSettingsHelp(SettingsHelpTopic.PredictiveAlarms);
         }
+        private void OnHelpAlarmPresentationClick(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            OpenSettingsHelp(SettingsHelpTopic.AlarmPresentation);
+        }
+        private void OnHelpAudioRepeatClick(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            OpenSettingsHelp(SettingsHelpTopic.AudioRepeat);
+        }
         private void OnHelpGeneralUpdatesClick(object sender, RoutedEventArgs e)
         {
             e.Handled = true;
@@ -6618,6 +6693,16 @@ namespace LibreBar11.Views
         {
             e.Handled = true;
             OpenWizHelp(SettingsHelpTopic.PredictiveAlarms);
+        }
+        private void OnWizHelpAlarmPresentationClick(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            OpenWizHelp(SettingsHelpTopic.AlarmPresentation);
+        }
+        private void OnWizHelpAudioRepeatClick(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            OpenWizHelp(SettingsHelpTopic.AudioRepeat);
         }
         private void OnCloseWizHelpClick(object sender, RoutedEventArgs e) => CloseWizHelp();
 
@@ -7014,12 +7099,6 @@ namespace LibreBar11.Views
                     L.T("HelpAlarmsChecksB1"),
                     L.T("HelpAlarmsChecksB2"),
                     L.T("HelpAlarmsChecksB3")));
-                bodyHost.Children.Add(MakeInfoCard(
-                    L.T("HelpAudioRepeatTitle"),
-                    L.T("HelpAudioRepeatBody")));
-                bodyHost.Children.Add(MakeInfoCard(
-                    L.T("HelpAudioStopTitle"),
-                    L.T("HelpAudioStopBody")));
             }
             else if (topic == SettingsHelpTopic.PredictiveAlarms)
             {
@@ -7027,6 +7106,29 @@ namespace LibreBar11.Views
                 bodyHost.Children.Add(MakeInfoCard(L.T("HelpPredictiveMainLead"), L.T("HelpPredictiveMainBody")));
                 bodyHost.Children.Add(MakeInfoCard(L.T("HelpPredictiveSourceLead"), L.T("HelpPredictiveSourceBody")));
                 bodyHost.Children.Add(MakeInfoCard(L.T("HelpPredictiveLeadLead"), L.T("HelpPredictiveLeadBody")));
+            }
+            else if (topic == SettingsHelpTopic.AlarmPresentation)
+            {
+                titleBlock.Text = L.T("HelpAlarmPresentationTitle");
+                bodyHost.Children.Add(MakeInfoCard(
+                    L.T("HelpAudioEnableRulesTitle"),
+                    L.T("HelpAudioEnableRulesBody")));
+                bodyHost.Children.Add(MakeInfoCard(
+                    L.T("HelpAudioRepeatTitle"),
+                    L.T("HelpAudioRepeatBody")));
+                bodyHost.Children.Add(MakeInfoCard(
+                    L.T("HelpAudioStopTitle"),
+                    L.T("HelpAudioStopBody")));
+            }
+            else if (topic == SettingsHelpTopic.AudioRepeat)
+            {
+                titleBlock.Text = L.T("HelpAudioRepeatQuickTitle");
+                bodyHost.Children.Add(MakeInfoCard(
+                    L.T("HelpAudioRepeatTitle"),
+                    L.T("HelpAudioRepeatQuickBody")));
+                bodyHost.Children.Add(MakeInfoCard(
+                    L.T("HelpAudioEnableRulesTitle"),
+                    L.T("HelpAudioEnableRulesBody")));
             }
             else if (topic == SettingsHelpTopic.GeneralUpdates)
             {
@@ -7054,6 +7156,7 @@ namespace LibreBar11.Views
 
         private void HandleWindowHideOrMinimizeCleanup()
         {
+            if (_isFileDialogOpen) return;
             CancelExpanderAutoScroll();
             CancelSupportHighlight();
             CancelAlertsHighlight();
@@ -8220,6 +8323,7 @@ namespace LibreBar11.Views
             _config.ExpandTargetChartSection = TargetsChartExpander.IsExpanded;
             _config.ExpandAlarmsSection = AlarmsExpander.IsExpanded;
             _config.ExpandPredictiveAlarmsSection = PredictiveAlarmsExpander.IsExpanded;
+            _config.ExpandAlarmPresentationSection = AlarmPresentationExpander.IsExpanded;
             _config.ExpandGeneralSection = GeneralExpander.IsExpanded;
             _config.ExpandAboutCommunitySection = AboutCommunityExpander.IsExpanded;
             _config.ExpandAboutHelpSection = AboutHelpExpander.IsExpanded;
@@ -9559,7 +9663,18 @@ namespace LibreBar11.Views
                     CheckFileExists = true,
                     Multiselect = false
                 };
-                bool? ok = dlg.ShowDialog(this);
+                _isFileDialogOpen = true;
+                bool? ok;
+                try
+                {
+                    ok = dlg.ShowDialog(this);
+                }
+                finally
+                {
+                    _isFileDialogOpen = false;
+                }
+                if (IsVisible)
+                    Activate();
                 if (ok == true && !string.IsNullOrWhiteSpace(dlg.FileName))
                 {
                     string pickedPath = dlg.FileName;

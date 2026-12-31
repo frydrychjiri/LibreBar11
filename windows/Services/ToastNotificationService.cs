@@ -248,7 +248,7 @@ namespace LibreBar11.Services
 
         public static bool ShouldBeRegistered(AppConfig config) =>
             config.NotifyOnUpdateToast ||
-            (config.EnableAlarms && config.EnableAdvancedAlerts && config.AdvancedAlertMode == AdvancedAlertMode.SoundAndToast);
+            ((config.EnableAlarms || config.EnablePredictiveAlarms) && config.EnableAdvancedAlerts && config.AdvancedAlertMode == AdvancedAlertMode.SoundAndToast);
 
         public void SyncRegistrationForConfig(AppConfig config)
         {

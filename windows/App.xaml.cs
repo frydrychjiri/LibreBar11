@@ -3825,7 +3825,8 @@ namespace LibreBar11
             if (_isShuttingDown || _audioService == null || _toastService == null) return;
 
             bool alarmsEnabled = _config.EnableAlarms;
-            bool advEnabled = alarmsEnabled && _config.EnableAdvancedAlerts;
+            bool predEnabled = _config.EnablePredictiveAlarms;
+            bool advEnabled = (alarmsEnabled || predEnabled) && _config.EnableAdvancedAlerts;
             bool toastEnabled = advEnabled && _config.AdvancedAlertMode == AdvancedAlertMode.SoundAndToast;
             bool showName = _config.ResolveShowNameInToast(_config.Profiles?.Count ?? 0);
             bool useMmol = _config.Unit == GlucoseUnit.MmolL;
@@ -3843,7 +3844,7 @@ namespace LibreBar11
                 var alarmState = ToAlarmState(st);
                 bool unSnoozedAlarm = !suppressed && AlarmEngine.IsAlertActive(alarmState, suppressed, alarmsEnabled, nowUtc);
                 bool rawAlarm = !suppressed && alarmsEnabled && st.ActiveAlarmKind != AlarmKind.None;
-                bool unSnoozedPred = !suppressed && alarmsEnabled && st.ActiveAlarmKind == AlarmKind.None && IsProfilePredictiveAlarmActive(st);
+                bool unSnoozedPred = !suppressed && st.ActiveAlarmKind == AlarmKind.None && IsProfilePredictiveAlarmActive(st);
 
                 if (rawAlarm) anyRealAlarmActive = true;
                 if (rawAlarm && !unSnoozedAlarm) anyRealAlarmSnoozed = true;

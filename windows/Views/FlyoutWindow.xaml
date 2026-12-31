@@ -1249,77 +1249,6 @@
                                         </Grid>
                                     </StackPanel>
                                 </Grid>
-                                <CheckBox x:Name="VisualAlarmCheck" Content="Vizuální alarm widgetu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
-                                <StackPanel x:Name="BlinkAlarmOptionsPanel" Margin="20,0,0,10">
-                                    <RadioButton x:Name="AlarmModeBlinkRadio" GroupName="SettingsAlarmVisualMode" Content="Blikat při překročení prahu alarmu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,5"/>
-                                    <RadioButton x:Name="AlarmModeSolidRadio" GroupName="SettingsAlarmVisualMode" Content="Rozsvítit widget při překročení prahu alarmu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
-                                    <CheckBox x:Name="ShowOverFullscreenOnAlarmCheck" Content="Zobrazit blikající widget s alarmem při spuštěné aplikaci přes celou obrazovku" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,0"/>
-                                    <CheckBox x:Name="KeepBorderOnTimedSnoozeCheck" Content="Nechat widget orámovaný v případě časového odložení alarmu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,6,0,0"/>
-                                </StackPanel>
-                                <Grid x:Name="AdvancedAlertsHighlightContainer" Margin="-6,0,-6,0">
-                                    <StackPanel Margin="6,2,6,4">
-                                        <CheckBox x:Name="AdvancedAlertsCheck" Content="Pokročilá upozornění" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,6"/>
-                                        <StackPanel x:Name="AdvancedAlertsOptionsPanel" Margin="20,0,0,0">
-                                    <RadioButton x:Name="AdvModeSoundOnlyRadio" GroupName="SettingsAdvAlertMode" Content="Jen zvuk" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,5"/>
-                                    <RadioButton x:Name="AdvModeSoundAndToastRadio" GroupName="SettingsAdvAlertMode" Content="Zvuk + notifikace" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
-                                    <CheckBox x:Name="ShowNameInToastCheck" Content="Zobrazovat jméno v systémové notifikaci" Foreground="{DynamicResource TextCheckBrush}" Margin="20,0,0,10"/>
-
-                                    <TextBlock x:Name="LblLowSoundText" Text="Zvuk nízké glykémie" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                    <Grid Margin="0,0,0,2">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="8"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <ComboBox x:Name="LowSoundCombo" Grid.Column="0" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnLowSoundComboSelectionChanged"/>
-                                        <Button x:Name="LowSoundPreviewBtn" Grid.Column="2" Content="Přehrát ukázku" Click="OnLowSoundPreviewClick" Style="{StaticResource Win11Button}" Height="34" MinWidth="128" Padding="10,0"/>
-                                    </Grid>
-                                    <TextBlock x:Name="LowSoundHintText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
-
-                                    <TextBlock x:Name="LblHighSoundText" Text="Zvuk vysoké glykémie" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,4" TextWrapping="Wrap"/>
-                                    <Grid Margin="0,0,0,2">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="8"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <ComboBox x:Name="HighSoundCombo" Grid.Column="0" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnHighSoundComboSelectionChanged"/>
-                                        <Button x:Name="HighSoundPreviewBtn" Grid.Column="2" Content="Přehrát ukázku" Click="OnHighSoundPreviewClick" Style="{StaticResource Win11Button}" Height="34" MinWidth="128" Padding="10,0"/>
-                                    </Grid>
-                                    <TextBlock x:Name="HighSoundHintText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
-
-                                    <TextBlock x:Name="LblPredSoundText" Text="Zvuk prediktivního alarmu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,4" TextWrapping="Wrap"/>
-                                    <Grid Margin="0,0,0,2">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="8"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <ComboBox x:Name="PredSoundCombo" Grid.Column="0" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnPredSoundComboSelectionChanged"/>
-                                        <Button x:Name="PredSoundPreviewBtn" Grid.Column="2" Content="Přehrát ukázku" Click="OnPredSoundPreviewClick" Style="{StaticResource Win11Button}" Height="34" MinWidth="128" Padding="10,0"/>
-                                    </Grid>
-                                    <TextBlock x:Name="PredSoundHintText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
-
-                                    <Grid Margin="0,6,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="10"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0">
-                                            <TextBlock x:Name="LblLowRepeatText" Text="Opakovat zvuk u nízké glykémie" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                            <ComboBox x:Name="LowRepeatCombo" Style="{StaticResource Win11ComboBox}"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2">
-                                            <TextBlock x:Name="LblHighRepeatText" Text="Opakovat zvuk u vysoké glykémie" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                            <ComboBox x:Name="HighRepeatCombo" Style="{StaticResource Win11ComboBox}"/>
-                                        </StackPanel>
-                                    </Grid>
-                                    <TextBlock x:Name="CustomSoundCopyErrorText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource AlarmLowTextBrush}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
-                                        </StackPanel>
-                                    </StackPanel>
-                                    <Border x:Name="AdvancedAlertsHighlightOverlay" IsHitTestVisible="False" CornerRadius="8" BorderThickness="2" BorderBrush="{DynamicResource PrimaryBtnBorderBrush}" Opacity="0"/>
-                                </Grid>
                             </StackPanel>
                         </StackPanel>
                     </Expander>
@@ -1361,7 +1290,103 @@
                         </StackPanel>
                     </Expander>
 
-                    <!-- 5. Obecné, motiv a jazyk -->
+                    <!-- 6. Vizuální a zvukové nastavení alarmů -->
+                    <Expander x:Name="AlarmPresentationExpander" Style="{StaticResource Win11Expander}" IsExpanded="True" Expanded="OnSettingsExpanderChanged" Collapsed="OnSettingsExpanderChanged" Margin="0,0,0,10">
+                        <Expander.Header>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="SecAlarmPresentationText" Text="Vizuální a zvukové nastavení alarmů" FontSize="{DynamicResource FsSection}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                                <Button x:Name="HelpAlarmPresentationBtn" Content="?" Click="OnHelpAlarmPresentationClick" Style="{StaticResource Win11HelpCircleButton}" Margin="6,0,0,0"/>
+                            </StackPanel>
+                        </Expander.Header>
+                        <StackPanel>
+                            <CheckBox x:Name="VisualAlarmCheck" Content="Vizuální alarm widgetu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
+                            <StackPanel x:Name="BlinkAlarmOptionsPanel" Margin="20,0,0,10">
+                                <RadioButton x:Name="AlarmModeBlinkRadio" GroupName="SettingsAlarmVisualMode" Content="Blikat při překročení prahu alarmu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,5"/>
+                                <RadioButton x:Name="AlarmModeSolidRadio" GroupName="SettingsAlarmVisualMode" Content="Rozsvítit widget při překročení prahu alarmu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
+                                <CheckBox x:Name="ShowOverFullscreenOnAlarmCheck" Content="Zobrazit blikající widget s alarmem při spuštěné aplikaci přes celou obrazovku" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,0"/>
+                                <CheckBox x:Name="KeepBorderOnTimedSnoozeCheck" Content="Nechat widget orámovaný v případě časového odložení alarmu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,6,0,0"/>
+                            </StackPanel>
+                            <Grid x:Name="AdvancedAlertsHighlightContainer" Margin="-6,0,-6,0">
+                                <StackPanel Margin="6,2,6,4">
+                                    <CheckBox x:Name="AdvancedAlertsCheck" Content="Pokročilá upozornění" Foreground="{DynamicResource TextCheckBrush}" Margin="0,2,0,6"/>
+                                    <StackPanel x:Name="AdvancedAlertsOptionsPanel" Margin="20,0,0,0">
+                                        <StackPanel x:Name="AdvancedAlertsModePanel">
+                                            <RadioButton x:Name="AdvModeSoundOnlyRadio" GroupName="SettingsAdvAlertMode" Content="Jen zvuk" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,5"/>
+                                            <RadioButton x:Name="AdvModeSoundAndToastRadio" GroupName="SettingsAdvAlertMode" Content="Zvuk + notifikace" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
+                                            <CheckBox x:Name="ShowNameInToastCheck" Content="Zobrazovat jméno v systémové notifikaci" Foreground="{DynamicResource TextCheckBrush}" Margin="20,0,0,10"/>
+                                        </StackPanel>
+
+                                        <StackPanel x:Name="RegularAlarmSoundsPanel">
+                                            <TextBlock x:Name="LblLowSoundText" Text="Zvuk nízké glykémie" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                            <Grid Margin="0,0,0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="8"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <ComboBox x:Name="LowSoundCombo" Grid.Column="0" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnLowSoundComboSelectionChanged"/>
+                                                <Button x:Name="LowSoundPreviewBtn" Grid.Column="2" Content="Přehrát ukázku" Click="OnLowSoundPreviewClick" Style="{StaticResource Win11Button}" Height="34" MinWidth="128" Padding="10,0"/>
+                                            </Grid>
+                                            <TextBlock x:Name="LowSoundHintText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
+
+                                            <TextBlock x:Name="LblHighSoundText" Text="Zvuk vysoké glykémie" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,4" TextWrapping="Wrap"/>
+                                            <Grid Margin="0,0,0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="8"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <ComboBox x:Name="HighSoundCombo" Grid.Column="0" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnHighSoundComboSelectionChanged"/>
+                                                <Button x:Name="HighSoundPreviewBtn" Grid.Column="2" Content="Přehrát ukázku" Click="OnHighSoundPreviewClick" Style="{StaticResource Win11Button}" Height="34" MinWidth="128" Padding="10,0"/>
+                                            </Grid>
+                                            <TextBlock x:Name="HighSoundHintText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
+                                        </StackPanel>
+
+                                        <StackPanel x:Name="PredAlarmSoundPanel">
+                                            <TextBlock x:Name="LblPredSoundText" Text="Zvuk prediktivního alarmu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,4" TextWrapping="Wrap"/>
+                                            <Grid Margin="0,0,0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="8"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <ComboBox x:Name="PredSoundCombo" Grid.Column="0" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnPredSoundComboSelectionChanged"/>
+                                                <Button x:Name="PredSoundPreviewBtn" Grid.Column="2" Content="Přehrát ukázku" Click="OnPredSoundPreviewClick" Style="{StaticResource Win11Button}" Height="34" MinWidth="128" Padding="10,0"/>
+                                            </Grid>
+                                            <TextBlock x:Name="PredSoundHintText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
+                                        </StackPanel>
+
+                                        <Grid Margin="0,6,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="10"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <Grid Margin="0,0,0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock x:Name="LblLowRepeatText" Grid.Column="0" Text="Opakovat zvuk při nízké glykémii" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                                    <Button x:Name="HelpAudioRepeatBtn" Grid.Column="1" Content="?" Click="OnHelpAudioRepeatClick" Style="{StaticResource Win11HelpCircleButton}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                                </Grid>
+                                                <ComboBox x:Name="LowRepeatCombo" Style="{StaticResource Win11ComboBox}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock x:Name="LblHighRepeatText" Text="Opakovat zvuk při vysoké glykémii" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                                <ComboBox x:Name="HighRepeatCombo" Style="{StaticResource Win11ComboBox}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                        <TextBlock x:Name="CustomSoundCopyErrorText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource AlarmLowTextBrush}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                </StackPanel>
+                                <Border x:Name="AdvancedAlertsHighlightOverlay" IsHitTestVisible="False" CornerRadius="8" BorderThickness="2" BorderBrush="{DynamicResource PrimaryBtnBorderBrush}" Opacity="0"/>
+                            </Grid>
+                        </StackPanel>
+                    </Expander>
+
+                    <!-- 7. Obecné, motiv a jazyk -->
                     <Expander x:Name="GeneralExpander" Style="{StaticResource Win11Expander}" IsExpanded="True" Expanded="OnSettingsExpanderChanged" Collapsed="OnSettingsExpanderChanged" Margin="0">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal">
@@ -1980,73 +2005,8 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <CheckBox x:Name="WizBlinkAlarmCheck" Content="Používat alarmy" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizBlinkAlarmCheckChanged" Unchecked="OnWizBlinkAlarmCheckChanged" Margin="0,0,0,8"/>
-                                <StackPanel x:Name="WizAlarmSectionControlsPanel">
-                                    <CheckBox x:Name="WizVisualAlarmCheck" Content="Vizuální alarm widgetu" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizVisualAlarmCheckChanged" Unchecked="OnWizVisualAlarmCheckChanged" Margin="0,0,0,6"/>
-                                    <StackPanel x:Name="WizAlarmModePanel" Margin="20,0,0,10">
-                                        <RadioButton x:Name="WizAlarmModeBlinkRadio" GroupName="WizAlarmVisualMode" Content="Blikat při překročení prahu alarmu" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizAlarmModeRadioChanged" Margin="0,0,0,5"/>
-                                        <RadioButton x:Name="WizAlarmModeSolidRadio" GroupName="WizAlarmVisualMode" Content="Rozsvítit widget při překročení prahu alarmu" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizAlarmModeRadioChanged"/>
-                                    </StackPanel>
-                                    <CheckBox x:Name="WizAdvancedAlertsCheck" Content="Pokročilá upozornění" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizAdvancedAlertsCheckChanged" Unchecked="OnWizAdvancedAlertsCheckChanged" Margin="0,0,0,6"/>
-                                    <StackPanel x:Name="WizAdvancedAlertsPanel" Margin="20,0,0,0">
-                                        <RadioButton x:Name="WizAdvModeSoundOnlyRadio" GroupName="WizAdvAlertMode" Content="Jen zvuk" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizAdvModeRadioChanged" Margin="0,0,0,5"/>
-                                        <RadioButton x:Name="WizAdvModeSoundAndToastRadio" GroupName="WizAdvAlertMode" Content="Zvuk + notifikace" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizAdvModeRadioChanged" Margin="0,0,0,6"/>
-                                        <CheckBox x:Name="WizShowNameInToastCheck" Content="Zobrazovat jméno v systémové notifikaci" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizShowNameInToastChanged" Unchecked="OnWizShowNameInToastChanged" Margin="20,0,0,10"/>
-
-                                        <TextBlock x:Name="WizLblLowSoundText" Text="Zvuk nízké glykémie" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                        <Grid Margin="0,0,0,2">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="8"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <ComboBox x:Name="WizLowSoundCombo" Grid.Column="0" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizLowSoundComboSelectionChanged"/>
-                                            <Button x:Name="WizLowSoundPreviewBtn" Grid.Column="2" Content="Přehrát ukázku" Click="OnWizLowSoundPreviewClick" Style="{StaticResource Win11Button}" Height="34" MinWidth="128" Padding="10,0"/>
-                                        </Grid>
-                                        <TextBlock x:Name="WizLowSoundHintText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
-
-                                        <TextBlock x:Name="WizLblHighSoundText" Text="Zvuk vysoké glykémie" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,4" TextWrapping="Wrap"/>
-                                        <Grid Margin="0,0,0,2">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="8"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <ComboBox x:Name="WizHighSoundCombo" Grid.Column="0" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizHighSoundComboSelectionChanged"/>
-                                            <Button x:Name="WizHighSoundPreviewBtn" Grid.Column="2" Content="Přehrát ukázku" Click="OnWizHighSoundPreviewClick" Style="{StaticResource Win11Button}" Height="34" MinWidth="128" Padding="10,0"/>
-                                        </Grid>
-                                        <TextBlock x:Name="WizHighSoundHintText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
-
-                                        <TextBlock x:Name="WizLblPredSoundText" Text="Zvuk prediktivního alarmu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,4" TextWrapping="Wrap"/>
-                                        <Grid Margin="0,0,0,2">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="8"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <ComboBox x:Name="WizPredSoundCombo" Grid.Column="0" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizPredSoundComboSelectionChanged"/>
-                                            <Button x:Name="WizPredSoundPreviewBtn" Grid.Column="2" Content="Přehrát ukázku" Click="OnWizPredSoundPreviewClick" Style="{StaticResource Win11Button}" Height="34" MinWidth="128" Padding="10,0"/>
-                                        </Grid>
-                                        <TextBlock x:Name="WizPredSoundHintText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
-
-                                        <Grid Margin="0,6,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="10"/>
-                                                <ColumnDefinition Width="*"/>
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Grid.Column="0">
-                                                <TextBlock x:Name="WizLblLowRepeatText" Text="Opakovat zvuk u nízké glykémie" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                                <ComboBox x:Name="WizLowRepeatCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizRepeatComboSelectionChanged"/>
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2">
-                                                <TextBlock x:Name="WizLblHighRepeatText" Text="Opakovat zvuk u vysoké glykémie" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                                <ComboBox x:Name="WizHighRepeatCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizRepeatComboSelectionChanged"/>
-                                            </StackPanel>
-                                        </Grid>
-                                        <TextBlock x:Name="WizAudioStopNoteText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}" Margin="0,8,0,0"/>
-                                    </StackPanel>
-                                </StackPanel>
+                                <CheckBox x:Name="WizBlinkAlarmCheck" Content="Používat alarmy" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizBlinkAlarmCheckChanged" Unchecked="OnWizBlinkAlarmCheckChanged" Margin="0,0,0,4"/>
+                                <StackPanel x:Name="WizAlarmSectionControlsPanel" Visibility="Collapsed"/>
                                 <Border x:Name="WizStep5ProviderNoticeBorder" Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,12,0,0" Visibility="Collapsed">
                                     <TextBlock x:Name="WizStep5ProviderNoticeText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>
                                 </Border>
@@ -2107,11 +2067,107 @@
                         </Grid>
                     </StackPanel>
 
-                    <!-- STEP 7: Guided Tour 4/4 - Chart & Refresh -->
+                    <!-- STEP 9 (logical 4/5): Visual & Sound Alarm Settings -->
+                    <StackPanel x:Name="WizStepPresentationPanel" Visibility="Collapsed">
+                        <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="18,16" Margin="0,0,0,14">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="WizStepPresentationTitleText" Text="Krok 4/5 · Vizuální a zvukové nastavení alarmů" FontSize="{DynamicResource FsWizStepTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                    <Button x:Name="WizHelpAlarmPresentationBtn" Content="?" Click="OnWizHelpAlarmPresentationClick" Style="{StaticResource Win11HelpCircleButton}" Margin="8,0,0,0"/>
+                                </StackPanel>
+                                <TextBlock x:Name="WizStepPresentationSubText" Text="Zvolte, jak má widget, zvuk i systémové notifikace reagovat na alarmy." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,14" TextWrapping="Wrap"/>
+
+                                <CheckBox x:Name="WizVisualAlarmCheck" Content="Vizuální alarm widgetu" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizVisualAlarmCheckChanged" Unchecked="OnWizVisualAlarmCheckChanged" Margin="0,0,0,6"/>
+                                <StackPanel x:Name="WizAlarmModePanel" Margin="20,0,0,10">
+                                    <RadioButton x:Name="WizAlarmModeBlinkRadio" GroupName="WizAlarmVisualMode" Content="Blikat při překročení prahu alarmu" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizAlarmModeRadioChanged" Margin="0,0,0,5"/>
+                                    <RadioButton x:Name="WizAlarmModeSolidRadio" GroupName="WizAlarmVisualMode" Content="Rozsvítit widget při překročení prahu alarmu" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizAlarmModeRadioChanged"/>
+                                </StackPanel>
+
+                                <CheckBox x:Name="WizAdvancedAlertsCheck" Content="Pokročilá upozornění" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizAdvancedAlertsCheckChanged" Unchecked="OnWizAdvancedAlertsCheckChanged" Margin="0,0,0,6"/>
+                                <StackPanel x:Name="WizAdvancedAlertsPanel" Margin="20,0,0,0">
+                                    <StackPanel x:Name="WizAdvancedAlertsModePanel">
+                                        <RadioButton x:Name="WizAdvModeSoundOnlyRadio" GroupName="WizAdvAlertMode" Content="Jen zvuk" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizAdvModeRadioChanged" Margin="0,0,0,5"/>
+                                        <RadioButton x:Name="WizAdvModeSoundAndToastRadio" GroupName="WizAdvAlertMode" Content="Zvuk + notifikace" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizAdvModeRadioChanged" Margin="0,0,0,6"/>
+                                        <CheckBox x:Name="WizShowNameInToastCheck" Content="Zobrazovat jméno v systémové notifikaci" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizShowNameInToastChanged" Unchecked="OnWizShowNameInToastChanged" Margin="20,0,0,10"/>
+                                    </StackPanel>
+
+                                    <StackPanel x:Name="WizRegularAlarmSoundsPanel">
+                                        <TextBlock x:Name="WizLblLowSoundText" Text="Zvuk nízké glykémie" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                        <Grid Margin="0,0,0,2">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox x:Name="WizLowSoundCombo" Grid.Column="0" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizLowSoundComboSelectionChanged"/>
+                                            <Button x:Name="WizLowSoundPreviewBtn" Grid.Column="2" Content="Přehrát ukázku" Click="OnWizLowSoundPreviewClick" Style="{StaticResource Win11Button}" Height="34" MinWidth="128" Padding="10,0"/>
+                                        </Grid>
+                                        <TextBlock x:Name="WizLowSoundHintText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
+
+                                        <TextBlock x:Name="WizLblHighSoundText" Text="Zvuk vysoké glykémie" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,4" TextWrapping="Wrap"/>
+                                        <Grid Margin="0,0,0,2">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox x:Name="WizHighSoundCombo" Grid.Column="0" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizHighSoundComboSelectionChanged"/>
+                                            <Button x:Name="WizHighSoundPreviewBtn" Grid.Column="2" Content="Přehrát ukázku" Click="OnWizHighSoundPreviewClick" Style="{StaticResource Win11Button}" Height="34" MinWidth="128" Padding="10,0"/>
+                                        </Grid>
+                                        <TextBlock x:Name="WizHighSoundHintText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
+                                    </StackPanel>
+
+                                    <StackPanel x:Name="WizPredAlarmSoundPanel">
+                                        <TextBlock x:Name="WizLblPredSoundText" Text="Zvuk prediktivního alarmu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,4" TextWrapping="Wrap"/>
+                                        <Grid Margin="0,0,0,2">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox x:Name="WizPredSoundCombo" Grid.Column="0" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizPredSoundComboSelectionChanged"/>
+                                            <Button x:Name="WizPredSoundPreviewBtn" Grid.Column="2" Content="Přehrát ukázku" Click="OnWizPredSoundPreviewClick" Style="{StaticResource Win11Button}" Height="34" MinWidth="128" Padding="10,0"/>
+                                        </Grid>
+                                        <TextBlock x:Name="WizPredSoundHintText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
+                                    </StackPanel>
+
+                                    <Grid Margin="0,6,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="10"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="WizLblLowRepeatText" Grid.Column="0" Text="Opakovat zvuk při nízké glykémii" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                                <Button x:Name="WizHelpAudioRepeatBtn" Grid.Column="1" Content="?" Click="OnWizHelpAudioRepeatClick" Style="{StaticResource Win11HelpCircleButton}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                            </Grid>
+                                            <ComboBox x:Name="WizLowRepeatCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizRepeatComboSelectionChanged"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock x:Name="WizLblHighRepeatText" Text="Opakovat zvuk při vysoké glykémii" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                            <ComboBox x:Name="WizHighRepeatCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizRepeatComboSelectionChanged"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock x:Name="WizAudioStopNoteText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Grid>
+                            <Button x:Name="WizBackPresBtn" Content="Zpět" Click="OnWizBackPresClick" Style="{StaticResource Win11Button}" Padding="14,9" HorizontalAlignment="Left"/>
+                            <Button x:Name="WizNextPresBtn" Content="Další" Click="OnWizNextPresClick" Style="{StaticResource Win11PrimaryButton}" Padding="16,9" HorizontalAlignment="Right"/>
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- STEP 7: Guided Tour 5/5 - Chart & Refresh -->
                     <StackPanel x:Name="WizStep7Panel" Visibility="Collapsed">
                         <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10" Padding="18,16" Margin="0,0,0,14">
                             <StackPanel>
-                                <TextBlock x:Name="WizStep7TitleText" Text="Krok 4/4 · Graf a obnovování" FontSize="{DynamicResource FsWizStepTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="WizStep7TitleText" Text="Krok 5/5 · Graf a obnovování" FontSize="{DynamicResource FsWizStepTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
                                 <TextBlock x:Name="WizStep7SubText" Text="Dolaďte délku grafu, interval obnovy a zobrazování jména v horním panelu." FontSize="{DynamicResource FsControl}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,14" TextWrapping="Wrap"/>
 
                                 <Grid Margin="0,0,0,12">

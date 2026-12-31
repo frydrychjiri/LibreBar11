@@ -247,6 +247,7 @@ namespace LibreBar11.Models
         public bool ExpandTargetChartSection { get; set; } = %%CFG_expandTargetChartSection%%;
         public bool ExpandAlarmsSection { get; set; } = %%CFG_expandAlarmsSection%%;
         public bool ExpandPredictiveAlarmsSection { get; set; } = %%CFG_expandPredictiveAlarmsSection%%;
+        public bool ExpandAlarmPresentationSection { get; set; } = true;
         public bool ExpandGeneralSection { get; set; } = %%CFG_expandGeneralSection%%;
         public bool ExpandAboutCommunitySection { get; set; } = %%CFG_expandAboutCommunitySection%%;
         public bool ExpandAboutHelpSection { get; set; } = %%CFG_expandAboutHelpSection%%;
@@ -356,6 +357,7 @@ namespace LibreBar11.Models
             ExpandTargetChartSection = src.ExpandTargetChartSection;
             ExpandAlarmsSection = src.ExpandAlarmsSection;
             ExpandPredictiveAlarmsSection = src.ExpandPredictiveAlarmsSection;
+            ExpandAlarmPresentationSection = src.ExpandAlarmPresentationSection;
             ExpandGeneralSection = src.ExpandGeneralSection;
             ExpandAboutCommunitySection = src.ExpandAboutCommunitySection;
             ExpandAboutHelpSection = src.ExpandAboutHelpSection;
