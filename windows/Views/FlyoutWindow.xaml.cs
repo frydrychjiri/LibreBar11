@@ -290,6 +290,7 @@ namespace LibreBar11.Views
         private DateTime _shownWithoutActivationUtc = DateTime.MinValue;
         private DateTime _keepOpenOnExplorerLaunchUntilUtc = DateTime.MinValue;
         private bool _isFileDialogOpen;
+        private bool _hasSuspendedDraftPreview;
 
         private DispatcherTimer? _autoScrollTimer;
         private ScrollViewer? _autoScrollViewer;
@@ -307,9 +308,12 @@ namespace LibreBar11.Views
         public bool IsUpdateBannerPending => _isUpdateBannerPending;
         public bool IsDownloadingUpdate => _isDownloadingUpdate;
         public bool CurrentIncludeBetaPreference => IncludeBetaUpdatesCheck.IsChecked == true;
+        public bool HasUnsavedSettingsChanges => !_isInitializing && !_isWizardActive && ComputeSettingsDirty();
+        public Func<IntPtr, bool>? SuppressDeactivateHideCheck { get; set; }
 
         public event Action<bool>? ConfigSaved;
         public event Action? SettingsLivePreviewRequested;
+        public event Action? SettingsPreviewSuspended;
         public event Action? LogoutRequested;
         public event Action? ClearDataAndExitRequested;
         public event Action? AcknowledgeAlarmRequested;
@@ -397,8 +401,8 @@ namespace LibreBar11.Views
             Deactivated += (_, _) =>
             {
                 SetExternalDismissWatch(false);
-                if (_isWizardActive || _isDownloadingUpdate || _isFileDialogOpen || _config.CloseWindowOnlyWithX || DateTime.UtcNow < _keepOpenOnExplorerLaunchUntilUtc || IsCredentialInputFocused())
-                    return; // Keep wizard, update handoff, file picker, Explorer launch guard, credential inputs, or X-close-only window open on focus loss
+                if (_isWizardActive || _isDownloadingUpdate || _isFileDialogOpen || _config.CloseWindowOnlyWithX || DateTime.UtcNow < _keepOpenOnExplorerLaunchUntilUtc || IsCredentialInputFocused() || SuppressDeactivateHideCheck?.Invoke(IntPtr.Zero) == true)
+                    return; // Keep wizard, update handoff, file picker, Explorer launch guard, credential inputs, toast click, or X-close-only window open on focus loss
                 CollapseConfirmOverlays();
                 HandleWindowHideOrMinimizeCleanup();
                 LastDeactivatedUtc = DateTime.UtcNow;
@@ -445,15 +449,15 @@ namespace LibreBar11.Views
             }
         }
 
-        private void OnExternalInteractionDetected(IntPtr _)
+        private void OnExternalInteractionDetected(IntPtr hwnd)
         {
             if (!Dispatcher.CheckAccess())
             {
-                Dispatcher.BeginInvoke(() => OnExternalInteractionDetected(IntPtr.Zero));
+                Dispatcher.BeginInvoke(() => OnExternalInteractionDetected(hwnd));
                 return;
             }
             if (!_dismissOnExternalInteraction) return;
-            if (!IsVisible || Opacity < 0.99 || IsActive || _isWizardActive || _isDownloadingUpdate || _isFileDialogOpen || _config.CloseWindowOnlyWithX || DateTime.UtcNow < _keepOpenOnExplorerLaunchUntilUtc || IsCredentialInputFocused())
+            if (!IsVisible || Opacity < 0.99 || IsActive || _isWizardActive || _isDownloadingUpdate || _isFileDialogOpen || _config.CloseWindowOnlyWithX || DateTime.UtcNow < _keepOpenOnExplorerLaunchUntilUtc || IsCredentialInputFocused() || SuppressDeactivateHideCheck?.Invoke(hwnd) == true)
                 return;
             if ((DateTime.UtcNow - _shownWithoutActivationUtc).TotalMilliseconds < 300)
                 return;
@@ -1990,8 +1994,6 @@ namespace LibreBar11.Views
             };
             WidgetMainFontSizeCombo.SelectionChanged += onVisualCombo;
             WidgetSecondaryFontSizeCombo.SelectionChanged += onVisualCombo;
-            UseFullTaskbarHeightCheck.Checked += onVisualCheck;
-            UseFullTaskbarHeightCheck.Unchecked += onVisualCheck;
             PlacementCombo.SelectionChanged += (_, _) =>
             {
                 UpdatePlacementDependentControls();
@@ -2118,9 +2120,8 @@ namespace LibreBar11.Views
             _config.WidgetBorderWidth = WidgetBorderWidthCombo.SelectedIndex == 1 ? WidgetBorderWidthMode.Standard : WidgetBorderWidthMode.Thin;
             _config.WidgetFrameMode = WidgetFrameModeCombo.SelectedIndex == 1 ? WidgetFrameMode.Frameless : WidgetFrameMode.Classic;
             _config.FramelessAlarmStyle = FramelessAlarmStyleCombo.SelectedIndex == 1 ? FramelessAlarmStyle.ElementsOnly : FramelessAlarmStyle.BorderAndTint;
-            _config.UseFullTaskbarHeight = UseFullTaskbarHeightCheck.IsChecked == true;
             _config.WidgetMainFontSize = (WidgetMainFontSize)Math.Clamp(WidgetMainFontSizeCombo.SelectedIndex, 0, 4);
-            _config.WidgetSecondaryFontSize = (WidgetSecondaryFontSize)Math.Clamp(WidgetSecondaryFontSizeCombo.SelectedIndex, 0, 3);
+            _config.WidgetSecondaryFontSize = (WidgetSecondaryFontSize)Math.Clamp(WidgetSecondaryFontSizeCombo.SelectedIndex, 0, 4);
 
             _config.Placement = PlacementCombo.SelectedIndex switch
             {
@@ -2219,9 +2220,8 @@ namespace LibreBar11.Views
             if ((WidgetBorderWidthCombo.SelectedIndex == 1 ? WidgetBorderWidthMode.Standard : WidgetBorderWidthMode.Thin) != _savedSnapshot.WidgetBorderWidth) return true;
             if ((WidgetFrameModeCombo.SelectedIndex == 1 ? WidgetFrameMode.Frameless : WidgetFrameMode.Classic) != _savedSnapshot.WidgetFrameMode) return true;
             if ((FramelessAlarmStyleCombo.SelectedIndex == 1 ? FramelessAlarmStyle.ElementsOnly : FramelessAlarmStyle.BorderAndTint) != _savedSnapshot.FramelessAlarmStyle) return true;
-            if ((UseFullTaskbarHeightCheck.IsChecked == true) != _savedSnapshot.UseFullTaskbarHeight) return true;
             if ((WidgetMainFontSize)Math.Clamp(WidgetMainFontSizeCombo.SelectedIndex, 0, 4) != _savedSnapshot.WidgetMainFontSize) return true;
-            if ((WidgetSecondaryFontSize)Math.Clamp(WidgetSecondaryFontSizeCombo.SelectedIndex, 0, 3) != _savedSnapshot.WidgetSecondaryFontSize) return true;
+            if ((WidgetSecondaryFontSize)Math.Clamp(WidgetSecondaryFontSizeCombo.SelectedIndex, 0, 4) != _savedSnapshot.WidgetSecondaryFontSize) return true;
             var selPlacement = PlacementCombo.SelectedIndex switch
             {
                 0 => PlacementMode.Both,
@@ -2443,7 +2443,7 @@ namespace LibreBar11.Views
                 SetComboItemText(WidgetSecondaryFontSizeCombo, 1, L.T("SecFontStandard"));
                 SetComboItemText(WidgetSecondaryFontSizeCombo, 2, L.T("SecFontLarger"));
                 SetComboItemText(WidgetSecondaryFontSizeCombo, 3, L.T("SecFontLarge"));
-                UseFullTaskbarHeightCheck.Content = L.T("ChkUseFullTaskbarHeight");
+                SetComboItemText(WidgetSecondaryFontSizeCombo, 4, L.T("SecFontMax"));
                 LblPlacementText.Text = L.T("LblPlacement");
                 SetComboItemText(PlacementCombo, 0, L.T("PlaceBoth"));
                 SetComboItemText(PlacementCombo, 1, L.T("PlaceLeft"));
@@ -2695,6 +2695,7 @@ namespace LibreBar11.Views
                 SetComboItemText(WizWidgetSecondaryFontSizeCombo, 1, L.T("SecFontStandard"));
                 SetComboItemText(WizWidgetSecondaryFontSizeCombo, 2, L.T("SecFontLarger"));
                 SetComboItemText(WizWidgetSecondaryFontSizeCombo, 3, L.T("SecFontLarge"));
+                SetComboItemText(WizWidgetSecondaryFontSizeCombo, 4, L.T("SecFontMax"));
                 WizLblPlacementText.Text = L.T("LblPlacement");
                 SetComboItemText(WizPlacementCombo, 0, L.T("PlaceBoth"));
                 SetComboItemText(WizPlacementCombo, 1, L.T("PlaceLeft"));
@@ -3179,6 +3180,11 @@ namespace LibreBar11.Views
             int prevTabIndex = _activeTabIndex;
             if (!_isWizardActive)
             {
+                RestoreSuspendedDraftPreviewIfNeeded();
+                if (HasUnsavedSettingsChanges)
+                {
+                    targetTab = "settings";
+                }
                 if (!string.IsNullOrEmpty(targetTab))
                 {
                     switch (targetTab)
@@ -3360,6 +3366,7 @@ namespace LibreBar11.Views
 
         public void ShowSettingsTab()
         {
+            RestoreSuspendedDraftPreviewIfNeeded();
             CancelExpanderAutoScroll();
             CancelSupportHighlight();
             CloseWizHelp();
@@ -4413,9 +4420,8 @@ namespace LibreBar11.Views
                 WidgetBorderWidthCombo.SelectedIndex = _config.WidgetBorderWidth == WidgetBorderWidthMode.Standard ? 1 : 0;
                 WidgetFrameModeCombo.SelectedIndex = _config.WidgetFrameMode == WidgetFrameMode.Frameless ? 1 : 0;
                 FramelessAlarmStyleCombo.SelectedIndex = _config.FramelessAlarmStyle == FramelessAlarmStyle.ElementsOnly ? 1 : 0;
-                UseFullTaskbarHeightCheck.IsChecked = _config.UseFullTaskbarHeight;
                 WidgetMainFontSizeCombo.SelectedIndex = Math.Clamp((int)_config.WidgetMainFontSize, 0, 4);
-                WidgetSecondaryFontSizeCombo.SelectedIndex = Math.Clamp((int)_config.WidgetSecondaryFontSize, 0, 3);
+                WidgetSecondaryFontSizeCombo.SelectedIndex = Math.Clamp((int)_config.WidgetSecondaryFontSize, 0, 4);
                 UpdateWidgetFrameControlsEnabled();
                 PlacementCombo.SelectedIndex = _config.Placement switch
                 {
@@ -4535,7 +4541,7 @@ namespace LibreBar11.Views
 
                 WizWidgetSizeCombo.SelectedIndex = _config.WidgetSize == WidgetSizeMode.Compact ? 1 : 0;
                 WizWidgetMainFontSizeCombo.SelectedIndex = Math.Clamp((int)_config.WidgetMainFontSize, 0, 4);
-                WizWidgetSecondaryFontSizeCombo.SelectedIndex = Math.Clamp((int)_config.WidgetSecondaryFontSize, 0, 3);
+                WizWidgetSecondaryFontSizeCombo.SelectedIndex = Math.Clamp((int)_config.WidgetSecondaryFontSize, 0, 4);
                 WizPlacementCombo.SelectedIndex = _config.Placement switch
                 {
                     PlacementMode.Both => 0,
@@ -4899,8 +4905,8 @@ namespace LibreBar11.Views
 
         private void UpdateKeepBorderOnTimedSnoozeLabel()
         {
-            bool elementsOnly = WidgetFrameModeCombo.SelectedIndex == 1 && FramelessAlarmStyleCombo.SelectedIndex == 1;
-            KeepBorderOnTimedSnoozeCheck.Content = L.T(elementsOnly ? "ChkKeepValueColorOnTimedSnooze" : "ChkKeepBorderOnTimedSnooze");
+            bool isFrameless = WidgetFrameModeCombo.SelectedIndex == 1;
+            KeepBorderOnTimedSnoozeCheck.Content = L.T(isFrameless ? "ChkKeepValueColorOnTimedSnooze" : "ChkKeepBorderOnTimedSnooze");
         }
 
         private void OnSettingsLanguageSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -5179,7 +5185,7 @@ namespace LibreBar11.Views
         {
             _config.WidgetSize = WizWidgetSizeCombo.SelectedIndex == 1 ? WidgetSizeMode.Compact : WidgetSizeMode.Standard;
             _config.WidgetMainFontSize = (WidgetMainFontSize)Math.Clamp(WizWidgetMainFontSizeCombo.SelectedIndex, 0, 4);
-            _config.WidgetSecondaryFontSize = (WidgetSecondaryFontSize)Math.Clamp(WizWidgetSecondaryFontSizeCombo.SelectedIndex, 0, 3);
+            _config.WidgetSecondaryFontSize = (WidgetSecondaryFontSize)Math.Clamp(WizWidgetSecondaryFontSizeCombo.SelectedIndex, 0, 4);
             _config.Placement = WizPlacementCombo.SelectedIndex switch
             {
                 0 => PlacementMode.Both,
@@ -6821,6 +6827,7 @@ namespace LibreBar11.Views
             if (onlyIfDirty && (_isInitializing || _isWizardActive || !ComputeSettingsDirty()))
                 return;
 
+            _hasSuspendedDraftPreview = false;
             bool prevUiBeta = IncludeBetaUpdatesCheck.IsChecked == true;
             SoundPreviewStopRequested?.Invoke();
             _settingsPendingCustomPaths.Clear();
@@ -7385,7 +7392,27 @@ namespace LibreBar11.Views
             }
             if (needOverlaySync)
                 _overlaySyncNeededOnNextOpen = true;
-            DiscardUnsavedSettings(onlyIfDirty: true);
+            if (HasUnsavedSettingsChanges && !_hasSuspendedDraftPreview)
+            {
+                _hasSuspendedDraftPreview = true;
+                _resumeLastViewOnNextOpen = true;
+                _config.CopyFrom(_savedSnapshot);
+                L.SetLanguage(_config.Language);
+                SettingsPreviewSuspended?.Invoke();
+            }
+        }
+
+        public void RestoreSuspendedDraftPreviewIfNeeded()
+        {
+            if (!_hasSuspendedDraftPreview || _isInitializing || _isWizardActive)
+                return;
+            _hasSuspendedDraftPreview = false;
+            ApplySettingsPreviewToConfig();
+            L.SetLanguage(_config.Language);
+            RefreshTranslations();
+            UpdateWidgetFrameControlsEnabled();
+            UpdateSaveButtonDirtyState();
+            SettingsLivePreviewRequested?.Invoke();
         }
 
         private void OnSeasonalOverlaySizeChanged(object sender, SizeChangedEventArgs e)
@@ -8435,9 +8462,8 @@ namespace LibreBar11.Views
             _config.WidgetBorderWidth = WidgetBorderWidthCombo.SelectedIndex == 1 ? WidgetBorderWidthMode.Standard : WidgetBorderWidthMode.Thin;
             _config.WidgetFrameMode = WidgetFrameModeCombo.SelectedIndex == 1 ? WidgetFrameMode.Frameless : WidgetFrameMode.Classic;
             _config.FramelessAlarmStyle = FramelessAlarmStyleCombo.SelectedIndex == 1 ? FramelessAlarmStyle.ElementsOnly : FramelessAlarmStyle.BorderAndTint;
-            _config.UseFullTaskbarHeight = UseFullTaskbarHeightCheck.IsChecked == true;
             _config.WidgetMainFontSize = (WidgetMainFontSize)Math.Clamp(WidgetMainFontSizeCombo.SelectedIndex, 0, 4);
-            _config.WidgetSecondaryFontSize = (WidgetSecondaryFontSize)Math.Clamp(WidgetSecondaryFontSizeCombo.SelectedIndex, 0, 3);
+            _config.WidgetSecondaryFontSize = (WidgetSecondaryFontSize)Math.Clamp(WidgetSecondaryFontSizeCombo.SelectedIndex, 0, 4);
 
             _config.Placement = PlacementCombo.SelectedIndex switch
             {
@@ -8542,6 +8568,7 @@ namespace LibreBar11.Views
             }
 
             Win32TaskbarHelper.SetAutoStart(_config.StartWithWindows);
+            _hasSuspendedDraftPreview = false;
             _config.Save();
             _savedSnapshot.CopyFrom(_config);
             LoadFromConfig();

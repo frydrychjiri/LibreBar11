@@ -36,6 +36,26 @@ public static class AlarmEngine
     /// <summary>Pod touto hodnotou (mg/dl, tedy 3,0 mmol/l) se alarm považuje za kritickou hypoglykémii.</summary>
     public const int CriticalLowThresholdMgDl = 54;
 
+    /// <summary>
+    /// Po tuto dobu výpadku / stáří dat (v minutách od posledního čerstvého měření) se ponechává
+    /// odložení „do dalšího překročení“ i platné časové odložení / cooldown prediktivního alarmu.
+    /// Při delším výpadku se odložení „do dalšího překročení“ vymaže.
+    /// </summary>
+    public const int MaxSnoozeRetentionOutageMinutes = 60;
+
+    public static bool ShouldClearSnoozeDuringOutage(ReadingSnapshot? reading) =>
+        reading is not { } r || r.AgeMinutes > MaxSnoozeRetentionOutageMinutes;
+
+    public static bool ShouldRetainPredictiveCooldown(
+        ReadingSnapshot? reading,
+        DateTimeOffset? cooldownUntilUtc,
+        DateTimeOffset nowUtc)
+    {
+        if (!cooldownUntilUtc.HasValue || nowUtc >= cooldownUntilUtc.Value)
+            return false;
+        return !ShouldClearSnoozeDuringOutage(reading);
+    }
+
     public static bool IsLowKind(AlarmKind kind) => kind is AlarmKind.Low or AlarmKind.CriticalLow;
 
     public static bool IsSameDirection(AlarmKind a, AlarmKind b) =>
@@ -65,9 +85,31 @@ public static class AlarmEngine
     }
 
     /// <summary>Nový stav alarmu po načtení měření (nebo po jeho zestárnutí).</summary>
-    public static AlarmState Update(AlarmState current, ReadingSnapshot? reading, AlarmSettings settings)
+    public static AlarmState Update(AlarmState current, ReadingSnapshot? reading, AlarmSettings settings, DateTimeOffset? nowUtc = null)
     {
-        if (reading is not { } r || IsSuppressed(reading, settings)) return AlarmState.None;
+        if (reading is not { } r) return AlarmState.None;
+
+        if (IsSuppressed(reading, settings))
+        {
+            if (ShouldClearSnoozeDuringOutage(reading))
+                return AlarmState.None;
+
+            bool retainTimed =
+                current.SnoozeUntilUtc.HasValue &&
+                (!nowUtc.HasValue || nowUtc.Value < current.SnoozeUntilUtc.Value);
+            AlarmKind retainedDir = retainTimed
+                ? (current.TimedSnoozeDirection != AlarmKind.None ? NormalizeDirection(current.TimedSnoozeDirection) : NormalizeDirection(current.Active))
+                : AlarmKind.None;
+            if (retainedDir == AlarmKind.None)
+                retainTimed = false;
+
+            return new AlarmState(
+                Active: AlarmKind.None,
+                LowSnoozedUntilNextCross: current.LowSnoozedUntilNextCross,
+                HighSnoozedUntilNextCross: current.HighSnoozedUntilNextCross,
+                SnoozeUntilUtc: retainTimed ? current.SnoozeUntilUtc : null,
+                TimedSnoozeDirection: retainTimed ? retainedDir : AlarmKind.None);
+        }
 
         AlarmKind newAlarm = Evaluate(r.ValueMgDl, settings);
         bool lowSnoozed = IsLowKind(newAlarm) && current.LowSnoozedUntilNextCross;
@@ -79,6 +121,7 @@ public static class AlarmEngine
         bool keepTimedSnooze =
             newAlarm != AlarmKind.None &&
             current.SnoozeUntilUtc.HasValue &&
+            (!nowUtc.HasValue || nowUtc.Value < current.SnoozeUntilUtc.Value) &&
             effectiveSnoozeDir != AlarmKind.None &&
             IsSameDirection(newAlarm, effectiveSnoozeDir);
 

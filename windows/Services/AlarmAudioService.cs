@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -58,20 +59,34 @@ namespace LibreBar11.Services
             string outPath = Path.Combine(BuiltInCacheDirectory, fileName);
             try
             {
-                if (File.Exists(outPath) && new FileInfo(outPath).Length >= 44)
-                    return outPath;
-
-                Directory.CreateDirectory(BuiltInCacheDirectory);
                 string resourceName = $"LibreBar11.Assets.Sounds.{fileName}";
                 var asm = Assembly.GetExecutingAssembly();
                 using var stream = asm.GetManifestResourceStream(resourceName);
                 if (stream == null)
-                    return null;
+                    return File.Exists(outPath) && new FileInfo(outPath).Length >= 44 ? outPath : null;
 
+                using var ms = new MemoryStream();
+                stream.CopyTo(ms);
+                byte[] embeddedBytes = ms.ToArray();
+
+                if (File.Exists(outPath))
+                {
+                    var fi = new FileInfo(outPath);
+                    if (fi.Length == embeddedBytes.Length && fi.Length >= 44)
+                    {
+                        byte[] diskBytes = File.ReadAllBytes(outPath);
+                        byte[] embeddedHash = SHA256.HashData(embeddedBytes);
+                        byte[] diskHash = SHA256.HashData(diskBytes);
+                        if (CryptographicOperations.FixedTimeEquals(embeddedHash, diskHash))
+                            return outPath;
+                    }
+                }
+
+                Directory.CreateDirectory(BuiltInCacheDirectory);
                 string tmpPath = outPath + ".tmp";
                 using (var fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
-                    stream.CopyTo(fs);
+                    fs.Write(embeddedBytes, 0, embeddedBytes.Length);
                     fs.Flush(true);
                 }
                 File.Move(tmpPath, outPath, overwrite: true);

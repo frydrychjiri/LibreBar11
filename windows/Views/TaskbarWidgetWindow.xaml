@@ -52,7 +52,17 @@
                 <TextBlock x:Name="DeltaText" Grid.Row="0" Text="+0,2" FontSize="10" LineHeight="10.5" LineStackingStrategy="BlockLineHeight" Padding="0" Foreground="#94A3B8" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed"/>
                 <TextBlock x:Name="UnitText" Grid.Row="1" Text="mmol/l" FontSize="10" LineHeight="12" LineStackingStrategy="BlockLineHeight" Padding="0" Foreground="#94A3B8" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,1.5,0,0"/>
             </Grid>
-            <TextBlock x:Name="TrendText" Text="→" FontSize="15" FontWeight="Bold" LineHeight="18" LineStackingStrategy="BlockLineHeight" Foreground="#10B981" VerticalAlignment="Center" Margin="5,-0.5,0,0"/>
+            <Grid x:Name="TrendArrowHost" VerticalAlignment="Center" Margin="5,0,0,0" Width="16" Height="16">
+                <Path x:Name="TrendArrowPath"
+                      Stroke="#10B981"
+                      StrokeThickness="2"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      StrokeLineJoin="Round"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      SnapsToDevicePixels="False"/>
+            </Grid>
             <TextBlock x:Name="AgeText" Text="0 m" FontSize="10" LineHeight="12" LineStackingStrategy="BlockLineHeight" Foreground="#94A3B8" VerticalAlignment="Center" Margin="5,1,0,0"/>
         </StackPanel>
     </Border>

@@ -1075,10 +1075,10 @@
                                                 <ComboBoxItem Content="Standardní"/>
                                                 <ComboBoxItem Content="Větší"/>
                                                 <ComboBoxItem Content="Velké"/>
+                                                <ComboBoxItem Content="Maximum"/>
                                             </ComboBox>
                                         </StackPanel>
                                     </Grid>
-                                    <CheckBox x:Name="UseFullTaskbarHeightCheck" Content="Využít plnou výšku hlavního panelu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,2"/>
                                 </StackPanel>
                                 <Border x:Name="WidgetStyleHighlightOverlay" IsHitTestVisible="False" CornerRadius="8" BorderThickness="2" BorderBrush="{DynamicResource PrimaryBtnBorderBrush}" Opacity="0"/>
                             </Grid>
@@ -1926,6 +1926,7 @@
                                             <ComboBoxItem Content="Standardní"/>
                                             <ComboBoxItem Content="Větší"/>
                                             <ComboBoxItem Content="Velké"/>
+                                            <ComboBoxItem Content="Maximum"/>
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel x:Name="WizLeftOffsetPanel" Grid.Row="3" Grid.Column="0" Margin="0,8,0,0">

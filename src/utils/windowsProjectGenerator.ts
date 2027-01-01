@@ -349,7 +349,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig, sources: W
     {
       path: 'Core/WidgetLayoutPolicy.cs',
       language: 'csharp',
-      description: 'Čistá pravidla dynamického OLED posunu na monitor, omezení v liště, plné výšky widgetu, škálování písma a výškového stropu Delta + Jednotka',
+      description: 'Čistá pravidla dynamického OLED posunu na monitor, omezení v liště, automatické výšky podle písma, škálování písma, výškového stropu Delta + Jednotka a metrik vektorové trendové šipky',
       content: widgetLayoutPolicyCs,
     },
     {

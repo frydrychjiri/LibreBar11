@@ -18,7 +18,7 @@ namespace LibreBar11.Models
     public enum WidgetFrameMode { Classic = 0, Frameless = 1 }
     public enum FramelessAlarmStyle { BorderAndTint = 0, ElementsOnly = 1 }
     public enum WidgetMainFontSize { Compact = 0, Standard = 1, Larger = 2, Large = 3, Max = 4 }
-    public enum WidgetSecondaryFontSize { Small = 0, Standard = 1, Larger = 2, Large = 3 }
+    public enum WidgetSecondaryFontSize { Small = 0, Standard = 1, Larger = 2, Large = 3, Max = 4 }
     public enum TaskbarThemeMode { Auto, Dark, Light, Oled }
     public enum ResolvedThemeKind { Light, Dark, Oled }
     public enum AgeDisplayMode { Minutes, Seconds }
@@ -164,7 +164,6 @@ namespace LibreBar11.Models
         public WidgetBorderWidthMode WidgetBorderWidth { get; set; } = WidgetBorderWidthMode.%%CFG_borderWidthEnum%%;
         public WidgetFrameMode WidgetFrameMode { get; set; } = WidgetFrameMode.Classic;
         public FramelessAlarmStyle FramelessAlarmStyle { get; set; } = FramelessAlarmStyle.BorderAndTint;
-        public bool UseFullTaskbarHeight { get; set; } = false;
         public WidgetMainFontSize WidgetMainFontSize { get; set; } = WidgetMainFontSize.Standard;
         public WidgetSecondaryFontSize WidgetSecondaryFontSize { get; set; } = WidgetSecondaryFontSize.Standard;
         public TaskbarThemeMode Theme { get; set; } = TaskbarThemeMode.%%CFG_themeEnum%%;
@@ -299,7 +298,6 @@ namespace LibreBar11.Models
             WidgetBorderWidth = src.WidgetBorderWidth;
             WidgetFrameMode = src.WidgetFrameMode;
             FramelessAlarmStyle = src.FramelessAlarmStyle;
-            UseFullTaskbarHeight = src.UseFullTaskbarHeight;
             WidgetMainFontSize = src.WidgetMainFontSize;
             WidgetSecondaryFontSize = src.WidgetSecondaryFontSize;
             Theme = src.Theme;

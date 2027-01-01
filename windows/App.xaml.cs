@@ -478,11 +478,12 @@ namespace LibreBar11
         {
             st.LastEvaluatedLowThresholdMgDl = _config.LowThresholdMgDl;
             st.LastEvaluatedHighThresholdMgDl = _config.HighThresholdMgDl;
-            ApplyAlarmState(st, AlarmEngine.Update(ToAlarmState(st), ToReadingSnapshot(st.LatestReading), BuildAlarmSettings()));
+            ApplyAlarmState(st, AlarmEngine.Update(ToAlarmState(st), ToReadingSnapshot(st.LatestReading), BuildAlarmSettings(), DateTimeOffset.UtcNow));
         }
 
         private void UpdatePredictiveStateForProfile(ProfileRuntimeState st)
         {
+            var nowUtc = DateTimeOffset.UtcNow;
             if (st.LatestReading == null ||
                 IsAlarmSuppressed(st.LatestReading) ||
                 !_config.EnablePredictiveAlarms)
@@ -490,11 +491,21 @@ namespace LibreBar11
                 st.ActivePredictiveDirection = PredictiveDirection.None;
                 st.ActivePredictiveMgDl = 0;
                 st.ActivePredictiveMinutesToCross = 0;
-                ClearPredictiveCooldowns(st);
+                if (!_config.EnablePredictiveAlarms)
+                {
+                    ClearPredictiveCooldowns(st);
+                }
+                else
+                {
+                    var snap = ToReadingSnapshot(st.LatestReading);
+                    if (!AlarmEngine.ShouldRetainPredictiveCooldown(snap, st.PredictiveLowCooldownUntilUtc, nowUtc))
+                        st.PredictiveLowCooldownUntilUtc = null;
+                    if (!AlarmEngine.ShouldRetainPredictiveCooldown(snap, st.PredictiveHighCooldownUntilUtc, nowUtc))
+                        st.PredictiveHighCooldownUntilUtc = null;
+                }
                 return;
             }
 
-            var nowUtc = DateTimeOffset.UtcNow;
             if (st.PredictiveLowCooldownUntilUtc.HasValue && nowUtc >= st.PredictiveLowCooldownUntilUtc.Value)
                 st.PredictiveLowCooldownUntilUtc = null;
             if (st.PredictiveHighCooldownUntilUtc.HasValue && nowUtc >= st.PredictiveHighCooldownUntilUtc.Value)
@@ -672,9 +683,9 @@ namespace LibreBar11
             _ => Win32TaskbarHelper.IsWindowsTaskbarDark() ? ResolvedThemeKind.Dark : ResolvedThemeKind.Light
         };
 
-        private double ComputeFullTaskbarHeightDipForWidget(TaskbarWidgetWindow widget)
+        private (int TaskbarHeightPhys, double TbScale) GetTaskbarMetricsForWidget(TaskbarWidgetWindow widget)
         {
-            if (!_config.UseFullTaskbarHeight) return 0.0;
+            double fallbackScale = widget.TargetMonitorDpi > 0 ? widget.TargetMonitorDpi / 96.0 : 1.0;
             if (Win32TaskbarHelper.TryGetTaskbarMetricsPhysical(
                 widget.TargetTaskbarHwnd,
                 widget.TargetMonitorHandle,
@@ -685,10 +696,11 @@ namespace LibreBar11
                 out _,
                 out double tbScale))
             {
-                double fallback = _config.WidgetSize == WidgetSizeMode.Compact ? 38.0 : 44.0;
-                return WidgetLayoutPolicy.ComputeFullHeightWindowDip(tbBottom - tbTop, tbScale, fallback);
+                int tbH = Math.Max(1, tbBottom - tbTop);
+                double safeScale = (double.IsFinite(tbScale) && tbScale > 0.1) ? tbScale : fallbackScale;
+                return (tbH, safeScale);
             }
-            return 0.0;
+            return ((int)Math.Round(48.0 * fallbackScale), fallbackScale);
         }
 
         private void ApplyPixelShiftToAllWidgets()
@@ -806,6 +818,8 @@ namespace LibreBar11
                         for (int i = 0; i < remainingExisting.Count; i++)
                         {
                             var candidate = remainingExisting[i];
+                            if (candidate.IsClosed)
+                                continue;
                             bool dpiVisualMatches = true;
                             var ps = PresentationSource.FromVisual(candidate);
                             if (ps?.CompositionTarget != null)
@@ -851,6 +865,8 @@ namespace LibreBar11
                 foreach (var obsolete in remainingExisting)
                 {
                     changed = true;
+                    if (obsolete.IsClosed)
+                        continue;
                     try
                     {
                         obsolete.HidePrepared();
@@ -947,12 +963,12 @@ namespace LibreBar11
                 Media.Color nullColor = _wizardDemoActive
                     ? (isOled ? Media.Color.FromRgb(201, 138, 46) : Media.Color.FromRgb(245, 158, 11))
                     : (isOled ? Media.Color.FromRgb(82, 82, 82) : Media.Color.FromRgb(148, 163, 184));
-                double fullTbDipNull = ComputeFullTaskbarHeightDipForWidget(widget);
+                var (tbHeightPhysNull, tbScaleNull) = GetTaskbarMetricsForWidget(widget);
                 widget.UpdateDisplay(
                     "--",
                     unitStr,
                     string.Empty,
-                    "·",
+                    -1,
                     "0 m",
                     nullColor,
                     _config.WidgetSize,
@@ -970,10 +986,11 @@ namespace LibreBar11
                     showProfileName,
                     _config.WidgetFrameMode,
                     _config.FramelessAlarmStyle,
-                    _config.UseFullTaskbarHeight,
                     _config.WidgetMainFontSize,
                     _config.WidgetSecondaryFontSize,
-                    fullTbDipNull);
+                    tbHeightPhysNull,
+                    tbScaleNull,
+                    _config.OledPixelShift);
                 widget.ApplyPixelShift(0, 0);
                 return;
             }
@@ -996,10 +1013,15 @@ namespace LibreBar11
             bool showLowColor = isAlarmLow || (!isAlarmHigh && reading.ValueMgDl < _config.TargetLowMgDl);
             bool showHighColor = !isAlarmLow && (isAlarmHigh || reading.ValueMgDl > _config.TargetHighMgDl);
             bool isTimedSnoozed = !_wizardDemoActive && hasUnackAlarm && pSnoozeUntil.HasValue && pSnoozeUntil.Value > DateTimeOffset.UtcNow;
-            bool showAlarmBorder = _wizardDemoActive || (hasUnackAlarm && (!isTimedSnoozed || _config.KeepBorderOnTimedSnooze));
+            bool isFrameless = _config.WidgetFrameMode == WidgetFrameMode.Frameless;
+            bool showAlarmBorder = WidgetLayoutPolicy.ShouldShowAlarmBorder(
+                isWizardDemo: _wizardDemoActive,
+                isFrameless: isFrameless,
+                hasUnackAlarm: hasUnackAlarm,
+                isTimedSnoozed: isTimedSnoozed,
+                keepIndicatorOnTimedSnooze: _config.KeepBorderOnTimedSnooze);
             bool highlightValueDuringTimedSnooze = WidgetLayoutPolicy.ShouldHighlightValueDuringTimedSnooze(
-                isFrameless: _config.WidgetFrameMode == WidgetFrameMode.Frameless,
-                isElementsOnly: _config.FramelessAlarmStyle == FramelessAlarmStyle.ElementsOnly,
+                isFrameless: isFrameless,
                 hasUnackAlarm: hasUnackAlarm,
                 isTimedSnoozed: isTimedSnoozed,
                 keepIndicatorOnTimedSnooze: _config.KeepBorderOnTimedSnooze);
@@ -1015,14 +1037,14 @@ namespace LibreBar11
                 ? (showLowColor ? lowCol : highCol)
                 : (showLowColor ? lowCol : showHighColor ? highCol : okCol);
 
-            string trendSymbol = reading.FormatTrendSymbol();
+            int trendCode = reading.EffectiveTrendCode;
 
-            double fullTbDip = ComputeFullTaskbarHeightDipForWidget(widget);
+            var (tbHeightPhys, tbScale) = GetTaskbarMetricsForWidget(widget);
             widget.UpdateDisplay(
                 valueStr,
                 unitStr,
                 deltaStr,
-                trendSymbol,
+                trendCode,
                 age.Compact,
                 wpfColor,
                 _config.WidgetSize,
@@ -1040,10 +1062,11 @@ namespace LibreBar11
                 showProfileName,
                 _config.WidgetFrameMode,
                 _config.FramelessAlarmStyle,
-                _config.UseFullTaskbarHeight,
                 _config.WidgetMainFontSize,
                 _config.WidgetSecondaryFontSize,
-                fullTbDip,
+                tbHeightPhys,
+                tbScale,
+                _config.OledPixelShift,
                 highlightValueDuringTimedSnooze);
             widget.ApplyPixelShift(0, 0);
         }
@@ -1395,6 +1418,25 @@ namespace LibreBar11
             _client = new LibreLinkUpClient();
 
             _flyout = new FlyoutWindow(_config);
+            _flyout.SuppressDeactivateHideCheck = hwnd =>
+                _toastService != null &&
+                _toastService.HasActiveToasts &&
+                (hwnd != IntPtr.Zero
+                    ? Win32TaskbarHelper.IsShellOverlayWindowPublic(hwnd)
+                    : Win32TaskbarHelper.IsForegroundShellOverlayWindow());
+            _flyout.SettingsPreviewSuspended += () =>
+            {
+                L.SetLanguage(_config.Language);
+                RefreshTrayContextMenuTexts();
+                SyncWidgetInstances();
+                RefreshAllWidgetTranslations();
+                _lastWidgetSignature = string.Empty;
+                _lastTraySignature = string.Empty;
+                UpdateAgeTimerInterval();
+                SyncPixelShiftTimerState();
+                RenderVisualState();
+                UpdateTaskbarPosition(forceAnchor: true);
+            };
             new System.Windows.Interop.WindowInteropHelper(_flyout).EnsureHandle();
             Win32TaskbarHelper.EnsureTaskbarCreatedHook(_flyout);
             _alarmMenu = new AlarmMenuWindow();
@@ -2377,10 +2419,11 @@ namespace LibreBar11
             return _config.Profiles.Count <= 1 && IsAlarmVisualAlertActive;
         }
 
-        private void UpdateSingleWidgetPosition(TaskbarWidgetWindow w, bool forceAnchor, int siblingOffsetPhysPx = 0, int shiftPhysX = 0, int shiftPhysY = 0)
+        private bool UpdateSingleWidgetPosition(TaskbarWidgetWindow w, bool forceAnchor, int siblingOffsetPhysPx = 0, int shiftPhysX = 0, int shiftPhysY = 0)
         {
-            if (_isShuttingDown) return;
-            if (_anchoringWidgets.Contains(w)) return;
+            if (_isShuttingDown) return true;
+            if (w.IsClosed) return false;
+            if (_anchoringWidgets.Contains(w)) return true;
             _anchoringWidgets.Add(w);
             try
             {
@@ -2393,6 +2436,7 @@ namespace LibreBar11
                     {
                         ApplyCurrentStateToWidget(w);
                         Win32TaskbarHelper.PrePositionForTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, siblingOffsetPhysPx, shiftPhysX, shiftPhysY);
+                        if (w.IsClosed) return false;
                         w.Show();
                         w.UpdateLayout();
                         Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false, siblingOffsetPhysPx: siblingOffsetPhysPx, shiftPhysX: shiftPhysX, shiftPhysY: shiftPhysY);
@@ -2413,10 +2457,16 @@ namespace LibreBar11
                 {
                     w.HidePrepared();
                 }
+                return !w.IsClosed;
+            }
+            catch (InvalidOperationException) when (w.IsClosed)
+            {
+                return false;
             }
             catch (Exception ex)
             {
                 LogLocalError("UpdateSingleWidgetPosition", ex);
+                return !w.IsClosed;
             }
             finally
             {
@@ -2441,13 +2491,15 @@ namespace LibreBar11
                 for (int pass = 0; pass < 2; pass++)
                 {
                     _pendingPositionForceAnchor = false;
-                    if (_widgets.Count == 0 && _config.Placement != PlacementMode.TrayOnly)
+                    int removedClosed = _widgets.RemoveAll(x => x.IsClosed);
+                    if ((removedClosed > 0 || _widgets.Count == 0) && _config.Placement != PlacementMode.TrayOnly)
                     {
                         SyncWidgetInstances();
                     }
 
                     const int siblingGapPhysPx = 2;
-                    var groups = _widgets.ToArray().GroupBy(x => x.TargetTaskbarHwnd);
+                    var groups = _widgets.Where(x => !x.IsClosed).ToArray().GroupBy(x => x.TargetTaskbarHwnd);
+                    bool needsWidgetRecreate = false;
                     foreach (var grp in groups)
                     {
                         var groupList = grp.ToList();
@@ -2468,12 +2520,12 @@ namespace LibreBar11
                                 out double tbScale))
                             {
                                 int tbHeightPhys = Math.Max(1, tbBottom - tbTop);
-                                int extraBothPhys = (int)Math.Round(4.0 * tbScale);
                                 int maxVisHPhys = 0;
                                 int totalGroupWPhys = 0;
                                 int visCount = 0;
                                 foreach (var gw in groupList)
                                 {
+                                    if (gw.IsClosed) continue;
                                     bool gAllowFs = _config.ShowOverFullscreenOnAlarm && IsWidgetAlarmVisualAlertActive(gw);
                                     bool gWillShow = _config.Placement != PlacementMode.TrayOnly &&
                                                      (gAllowFs || !Win32TaskbarHelper.IsFullscreenAppActive(gw.TargetMonitorHandle));
@@ -2484,8 +2536,9 @@ namespace LibreBar11
 
                                     double logicalW = gw.ActualWidth > 1 ? gw.ActualWidth : (gw.DesiredSize.Width > 1 ? gw.DesiredSize.Width : 96.0);
                                     int physW = (int)Math.Ceiling(logicalW * tbScale);
+                                    int gExtraBothPhys = Math.Max(0, (int)Math.Round(2.0 * Math.Max(0.0, gw.CurrentOuterMarginDip - 1.0) * tbScale));
                                     if (visCount > 0) totalGroupWPhys += siblingGapPhysPx;
-                                    totalGroupWPhys += Math.Max(0, physW - extraBothPhys);
+                                    totalGroupWPhys += Math.Max(0, physW - gExtraBothPhys);
                                     visCount++;
                                 }
 
@@ -2532,16 +2585,27 @@ namespace LibreBar11
                         int cumulativeOffsetPhysPx = 0;
                         foreach (var w in groupList)
                         {
-                            UpdateSingleWidgetPosition(w, nextForce, cumulativeOffsetPhysPx, groupShiftPhysX, groupShiftPhysY);
+                            if (!UpdateSingleWidgetPosition(w, nextForce, cumulativeOffsetPhysPx, groupShiftPhysX, groupShiftPhysY))
+                            {
+                                _widgets.Remove(w);
+                                needsWidgetRecreate = true;
+                                continue;
+                            }
                             if (w.IsVisible)
                             {
                                 double dpiScale = w.TargetMonitorDpi > 0 ? w.TargetMonitorDpi / 96.0 : 1.0;
                                 double logicalW = w.ActualWidth > 1 ? w.ActualWidth : (w.DesiredSize.Width > 1 ? w.DesiredSize.Width : 96.0);
                                 int physW = (int)Math.Ceiling(logicalW * dpiScale);
-                                int extraMarginBothPhys = (int)Math.Round(4.0 * dpiScale);
+                                int extraMarginBothPhys = Math.Max(0, (int)Math.Round(2.0 * Math.Max(0.0, w.CurrentOuterMarginDip - 1.0) * dpiScale));
                                 cumulativeOffsetPhysPx += Math.Max(0, physW - extraMarginBothPhys) + siblingGapPhysPx;
                             }
                         }
+                    }
+
+                    if (needsWidgetRecreate && pass == 0 && _config.Placement != PlacementMode.TrayOnly)
+                    {
+                        SyncWidgetInstances();
+                        _pendingPositionForceAnchor = true;
                     }
 
                     bool wantTray = _config.Placement != PlacementMode.TaskbarLeftOnly;
@@ -2903,11 +2967,8 @@ namespace LibreBar11
                         st.LastStatusNote = L.F("DataFooterError", res.Error.Message);
                         if (st.LatestReading != null && IsAlarmSuppressed(st.LatestReading))
                         {
-                            st.IsLowAlarmSnoozedUntilNextCross = false;
-                            st.IsHighAlarmSnoozedUntilNextCross = false;
-                            st.SnoozeUntilUtc = null;
-                            st.TimedSnoozeDirection = AlarmKind.None;
-                            st.ActiveAlarmKind = AlarmKind.None;
+                            UpdateAlarmStateForProfile(st);
+                            UpdatePredictiveStateForProfile(st);
                         }
                     }
                 }
@@ -3194,6 +3255,7 @@ namespace LibreBar11
                     RearmDexcomPollTimer();
                     CloseOpenPopupsOnDisplayChange();
                     OnOneSecondTick();
+                    SyncWidgetInstances();
                     UpdateTaskbarPosition(forceAnchor: true);
                     CheckDailyAutoUpdateDue();
                     _pollTimer.Stop();
@@ -3798,15 +3860,8 @@ namespace LibreBar11
                 bool nowSuppressed = IsAlarmSuppressed(st.LatestReading);
                 if (nowSuppressed)
                 {
-                    st.IsLowAlarmSnoozedUntilNextCross = false;
-                    st.IsHighAlarmSnoozedUntilNextCross = false;
-                    st.SnoozeUntilUtc = null;
-                    st.TimedSnoozeDirection = AlarmKind.None;
-                    st.ActiveAlarmKind = AlarmKind.None;
-                    st.ActivePredictiveDirection = PredictiveDirection.None;
-                    st.ActivePredictiveMgDl = 0;
-                    st.ActivePredictiveMinutesToCross = 0;
-                    ClearPredictiveCooldowns(st);
+                    UpdateAlarmStateForProfile(st);
+                    UpdatePredictiveStateForProfile(st);
                 }
 
                 int prevTrend = st.LatestReading.EffectiveTrendCode;
@@ -3870,18 +3925,6 @@ namespace LibreBar11
             {
                 st.LatestReading?.UpdateEffectiveTrend(_config.TrendArrowMode, _config.StaleMinutes, _config.SensorDurationDays);
                 st.LastVisualSuppressed = IsAlarmSuppressed(st.LatestReading);
-                if (st.LastVisualSuppressed)
-                {
-                    st.IsLowAlarmSnoozedUntilNextCross = false;
-                    st.IsHighAlarmSnoozedUntilNextCross = false;
-                    st.SnoozeUntilUtc = null;
-                    st.TimedSnoozeDirection = AlarmKind.None;
-                    st.ActiveAlarmKind = AlarmKind.None;
-                    st.ActivePredictiveDirection = PredictiveDirection.None;
-                    st.ActivePredictiveMgDl = 0;
-                    st.ActivePredictiveMinutesToCross = 0;
-                    ClearPredictiveCooldowns(st);
-                }
                 UpdateAlarmStateForProfile(st);
                 UpdatePredictiveStateForProfile(st);
             }
@@ -3918,7 +3961,8 @@ namespace LibreBar11
                         break;
                     case ToastActionKind.UpdateOpen:
                         _toastService?.RemoveUpdateToast();
-                        ShowFlyout(sourceWidget: null, targetTab: "data");
+                        if (!(_flyout.IsVisible && _flyout.Opacity >= 0.99 && _flyout.Left > -5000 && _flyout.Top > -5000))
+                            ShowFlyout(sourceWidget: null, targetTab: _flyout.HasUnsavedSettingsChanges ? "settings" : "data");
                         break;
                     case ToastActionKind.UpdateLater:
                         _toastService?.RemoveUpdateToast();
@@ -3928,7 +3972,8 @@ namespace LibreBar11
                         break;
                     case ToastActionKind.Open:
                     default:
-                        ShowFlyout(sourceWidget: null, targetTab: "data");
+                        if (!(_flyout.IsVisible && _flyout.Opacity >= 0.99 && _flyout.Left > -5000 && _flyout.Top > -5000))
+                            ShowFlyout(sourceWidget: null, targetTab: _flyout.HasUnsavedSettingsChanges ? "settings" : "data");
                         break;
                 }
             });
@@ -4093,7 +4138,6 @@ namespace LibreBar11
                 sigBuilder.Append(theme).Append('|').Append(useMmol).Append('|')
                     .Append(_config.WidgetSize).Append('|').Append(_config.WidgetBorderWidth).Append('|')
                     .Append(_config.WidgetFrameMode).Append('|').Append(_config.FramelessAlarmStyle).Append('|')
-                    .Append(_config.UseFullTaskbarHeight).Append('|')
                     .Append(_config.WidgetMainFontSize).Append('|').Append(_config.WidgetSecondaryFontSize).Append('|')
                     .Append(_config.OledPixelShift).Append('|').Append(_pixelShiftStep).Append('|')
                     .Append(_config.ShowUnitInTaskbar).Append('|').Append(_config.ShowDeltaInTaskbar).Append('|')
@@ -4314,6 +4358,11 @@ namespace LibreBar11
                 return;
 
             bool fromTray = sourceWidget == null;
+            if (_flyout.HasUnsavedSettingsChanges)
+            {
+                ShowFlyout(sourceWidget, preferTrayIfNull: fromTray, targetTab: "settings");
+                return;
+            }
             if (IsAlarmVisualAlertActive)
             {
                 ShowAlarmMenu(sourceWidget, preferTrayIfNull: fromTray);
@@ -4395,6 +4444,8 @@ namespace LibreBar11
 
         private void ShowFlyout(TaskbarWidgetWindow? sourceWidget = null, bool preferTrayIfNull = false, string? targetTab = null)
         {
+            if (_flyout.HasUnsavedSettingsChanges && !_flyout.IsWizardActive)
+                targetTab = "settings";
             _flyout.ApplyTheme(ResolveThemeKind());
             if (_latestReading != null)
                 _flyout.UpdateAgeOnly(_latestReading);

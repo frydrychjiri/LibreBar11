@@ -114,10 +114,63 @@ public class AlarmEngineTests
     }
 
     [Fact]
-    public void Update_StaleData_ResetsEverything()
+    public void Update_ShortStaleOutage_PreservesLowAndHighSnoozesAndHidesActiveAlarm()
     {
-        var state = new AlarmState(AlarmKind.Low, true, false, Now.AddMinutes(5));
-        Assert.Equal(AlarmState.None, AlarmEngine.Update(state, Reading(60, age: 15), Settings()));
+        var until = Now.AddMinutes(10);
+        var lowState = new AlarmState(AlarmKind.Low, true, false, until, AlarmKind.Low);
+        var nextLow = AlarmEngine.Update(lowState, Reading(60, age: 15), Settings(), Now);
+        Assert.Equal(AlarmKind.None, nextLow.Active);
+        Assert.True(nextLow.LowSnoozedUntilNextCross);
+        Assert.False(nextLow.HighSnoozedUntilNextCross);
+        Assert.Equal(until, nextLow.SnoozeUntilUtc);
+        Assert.Equal(AlarmKind.Low, nextLow.TimedSnoozeDirection);
+
+        var highState = new AlarmState(AlarmKind.High, false, true, until, AlarmKind.High);
+        var nextHigh = AlarmEngine.Update(highState, Reading(220, age: 60), Settings(), Now);
+        Assert.Equal(AlarmKind.None, nextHigh.Active);
+        Assert.True(nextHigh.HighSnoozedUntilNextCross);
+        Assert.Equal(until, nextHigh.SnoozeUntilUtc);
+        Assert.Equal(AlarmKind.High, nextHigh.TimedSnoozeDirection);
+
+        // Fresh still-low reading after a 15-min outage keeps snooze active (alarm stays silent).
+        var recoveredLow = AlarmEngine.Update(nextLow, Reading(62, age: 1), Settings(), Now);
+        Assert.Equal(AlarmKind.Low, recoveredLow.Active);
+        Assert.True(recoveredLow.LowSnoozedUntilNextCross);
+        Assert.Equal(until, recoveredLow.SnoozeUntilUtc);
+        Assert.Equal(AlarmKind.Low, recoveredLow.TimedSnoozeDirection);
+    }
+
+    [Fact]
+    public void Update_ShortStaleOutage_DropsExpiredTimedSnoozeButKeepsNextCross()
+    {
+        var expiredUntil = Now.AddMinutes(-1);
+        var state = new AlarmState(AlarmKind.Low, true, false, expiredUntil, AlarmKind.Low);
+        var next = AlarmEngine.Update(state, Reading(60, age: 20), Settings(), Now);
+        Assert.Equal(AlarmKind.None, next.Active);
+        Assert.True(next.LowSnoozedUntilNextCross);
+        Assert.Null(next.SnoozeUntilUtc);
+        Assert.Equal(AlarmKind.None, next.TimedSnoozeDirection);
+    }
+
+    [Fact]
+    public void Update_LongStaleOutage_ClearsEverything()
+    {
+        var state = new AlarmState(AlarmKind.Low, true, true, Now.AddMinutes(5), AlarmKind.Low);
+        Assert.Equal(AlarmState.None, AlarmEngine.Update(state, Reading(60, age: 61), Settings(), Now));
+    }
+
+    [Fact]
+    public void ShouldRetainPredictiveCooldown_RespectsOutageLimitAndExpiry()
+    {
+        var activeUntil = Now.AddMinutes(20);
+        var expiredUntil = Now.AddMinutes(-1);
+
+        Assert.True(AlarmEngine.ShouldRetainPredictiveCooldown(Reading(90, age: 15), activeUntil, Now));
+        Assert.True(AlarmEngine.ShouldRetainPredictiveCooldown(Reading(90, age: 60), activeUntil, Now));
+        Assert.False(AlarmEngine.ShouldRetainPredictiveCooldown(Reading(90, age: 61), activeUntil, Now));
+        Assert.False(AlarmEngine.ShouldRetainPredictiveCooldown(null, activeUntil, Now));
+        Assert.False(AlarmEngine.ShouldRetainPredictiveCooldown(Reading(90, age: 15), expiredUntil, Now));
+        Assert.False(AlarmEngine.ShouldRetainPredictiveCooldown(Reading(90, age: 15), null, Now));
     }
 
     [Fact]

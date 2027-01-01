@@ -35,11 +35,23 @@ namespace LibreBar11.Services
 
         private readonly object _tokenLock = new();
         private readonly Dictionary<string, ToastTokenEntry> _tokens = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _activeToastKeys = new(StringComparer.Ordinal);
         private readonly Action<string> _logError;
         private CancellationTokenSource? _pipeCts;
         private Task? _pipeServerTask;
         private bool _isRegistered;
         private bool _disposed;
+
+        public bool HasActiveToasts
+        {
+            get
+            {
+                lock (_tokenLock)
+                {
+                    return _activeToastKeys.Count > 0;
+                }
+            }
+        }
 
         public event Action<ToastProtocolCommand, ToastTokenEntry?>? ProtocolCommandReceived;
 
@@ -242,6 +254,7 @@ namespace LibreBar11.Services
             lock (_tokenLock)
             {
                 _tokens.Clear();
+                _activeToastKeys.Clear();
             }
             _isRegistered = false;
         }
@@ -426,23 +439,44 @@ namespace LibreBar11.Services
             return ShowRawToast(xml, ToastTagTest, ToastGroupTest);
         }
 
+        private static string ToastKey(string tag, string group) => $"{group}:{tag}";
+
         private bool ShowRawToast(string xmlString, string tag, string group)
         {
             try
             {
                 var doc = new XmlDocument();
                 doc.LoadXml(xmlString);
+                string key = ToastKey(tag, group);
                 var toast = new ToastNotification(doc)
                 {
                     Tag = tag,
                     Group = group
                 };
+                toast.Dismissed += (_, args) =>
+                {
+                    if (args.Reason is ToastDismissalReason.UserCanceled or ToastDismissalReason.TimedOut)
+                    {
+                        lock (_tokenLock)
+                        {
+                            _activeToastKeys.Remove(key);
+                        }
+                    }
+                };
+                lock (_tokenLock)
+                {
+                    _activeToastKeys.Add(key);
+                }
                 var notifier = ToastNotificationManager.CreateToastNotifier(AppUserModelId);
                 notifier.Show(toast);
                 return true;
             }
             catch (Exception ex)
             {
+                lock (_tokenLock)
+                {
+                    _activeToastKeys.Remove(ToastKey(tag, group));
+                }
                 _logError($"ToastNotificationService.ShowRawToast: {ex.Message}");
                 return false;
             }
@@ -466,6 +500,10 @@ namespace LibreBar11.Services
 
         public void RemoveAllToasts()
         {
+            lock (_tokenLock)
+            {
+                _activeToastKeys.Clear();
+            }
             try
             {
                 ToastNotificationManager.History.Clear(AppUserModelId);
@@ -473,8 +511,12 @@ namespace LibreBar11.Services
             catch { }
         }
 
-        private static void RemoveToastSafe(string tag, string group)
+        private void RemoveToastSafe(string tag, string group)
         {
+            lock (_tokenLock)
+            {
+                _activeToastKeys.Remove(ToastKey(tag, group));
+            }
             try
             {
                 ToastNotificationManager.History.Remove(tag, group, AppUserModelId);
@@ -495,6 +537,7 @@ namespace LibreBar11.Services
             lock (_tokenLock)
             {
                 _tokens.Clear();
+                _activeToastKeys.Clear();
             }
             _pipeCts = null;
         }

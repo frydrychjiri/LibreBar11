@@ -8,7 +8,7 @@ public static class WidgetLayoutPolicy
     public const int MinVerticalShiftPhysPx = 2;
     public const int MaxVerticalShiftPhysPx = 6;
     public const int VerticalEdgeReservePhysPx = 2;
-    public const double PillOuterMarginDip = 3.0;
+    public const double DefaultOuterMarginDip = 3.0;
 
     // 9-step cycle covering horizontal units {0, 1, 2} and vertical units {-1, 0, +1}.
     // Step 0 is always (0, 0) so initial anchor and reset stay centered.
@@ -86,20 +86,36 @@ public static class WidgetLayoutPolicy
         return Math.Clamp(basePhysPos + shiftPhys, minPhysPos, maxPhysPos);
     }
 
-    public static double ComputeFullHeightWindowDip(
+    public static double ComputeOuterMarginDip(bool oledPixelShift, double tbScale)
+    {
+        double safeScale = (double.IsFinite(tbScale) && tbScale > 0.1) ? tbScale : 1.0;
+        int reservedPerSidePhys = oledPixelShift
+            ? (MinVerticalShiftPhysPx + VerticalEdgeReservePhysPx)
+            : VerticalEdgeReservePhysPx;
+        double maxAllowedDip = reservedPerSidePhys / safeScale;
+        if (!oledPixelShift)
+            return Math.Round(maxAllowedDip, 2);
+        return Math.Round(Math.Min(DefaultOuterMarginDip, maxAllowedDip), 2);
+    }
+
+    public static int ComputeMaxVisibleHeightPhysPx(int taskbarHeightPhys, bool oledPixelShift)
+    {
+        int reserveEachSide = oledPixelShift
+            ? (MinVerticalShiftPhysPx + VerticalEdgeReservePhysPx)
+            : VerticalEdgeReservePhysPx;
+        return Math.Max(20, taskbarHeightPhys - 2 * reserveEachSide);
+    }
+
+    public static double ComputeMaxVisibleHeightDip(
         int taskbarHeightPhys,
         double tbScale,
-        double fallbackHeightDip = 44.0,
-        double outerMarginDip = PillOuterMarginDip)
+        bool oledPixelShift,
+        double fallbackVisibleDip = 40.0)
     {
         if (taskbarHeightPhys <= 0 || !double.IsFinite(tbScale) || tbScale <= 0.1)
-            return fallbackHeightDip;
-
-        // Guarantee at least 2 px OLED shift + 2 px reserve on both top and bottom.
-        int reserveBothPhys = 2 * (MinVerticalShiftPhysPx + VerticalEdgeReservePhysPx);
-        int maxVisibleHeightPhys = Math.Max(24, taskbarHeightPhys - reserveBothPhys);
-        double maxVisibleHeightDip = maxVisibleHeightPhys / tbScale;
-        return Math.Max(34.0, Math.Round((maxVisibleHeightDip + 2.0 * outerMarginDip) * 2.0) / 2.0);
+            return fallbackVisibleDip;
+        int maxVisPhys = ComputeMaxVisibleHeightPhysPx(taskbarHeightPhys, oledPixelShift);
+        return Math.Max(20.0, Math.Floor((maxVisPhys / tbScale) * 2.0) / 2.0);
     }
 
     public static (double FontSize, double LineHeight) ComputeDualRowFontCap(
@@ -116,40 +132,134 @@ public static class WidgetLayoutPolicy
         return (Math.Round(cappedFontSize, 1), Math.Round(cappedLineHeight, 1));
     }
 
-    public static double ResolveMainFontSizeDip(int mainSizeIndex, bool compact)
+    public const double CompactMaxVisibleHeightDip = 32.0;
+
+    public static double ResolveEffectiveMaxVisibleHeightDip(bool compact, double maxVisibleHeightDip) =>
+        compact ? Math.Min(CompactMaxVisibleHeightDip, maxVisibleHeightDip) : maxVisibleHeightDip;
+
+    public static double ResolveMainFontSizeDip(
+        int mainSizeIndex,
+        bool compact,
+        double maxVisibleHeightDip = 40.0,
+        double borderWidthDip = 1.0)
     {
-        double baseSize = compact ? 13.5 : 15.0;
-        double delta = mainSizeIndex switch
-        {
-            0 => -1.5,  // Compact
-            1 => 0.0,   // Standard
-            2 => 1.5,   // Larger
-            3 => 3.0,   // Large
-            4 => 5.0,   // Max
-            _ => 0.0
-        };
-        return Math.Max(10.0, baseSize + delta);
+        int idx = Math.Clamp(mainSizeIndex, 0, 4);
+        double effectiveMaxVis = ResolveEffectiveMaxVisibleHeightDip(compact, maxVisibleHeightDip);
+        double minSize = compact ? 13.0 : 15.0;
+        double maxInner = Math.Max(18.0, effectiveMaxVis - 2.0 * Math.Max(0.0, borderWidthDip));
+        double maxLimit = compact ? 28.0 : 42.0;
+        double maxSize = Math.Round(Math.Clamp((maxInner - 1.0) * 0.90, minSize + 4.0, maxLimit) * 2.0) / 2.0;
+        double t = idx / 4.0;
+        double size = minSize + (maxSize - minSize) * t;
+        return Math.Round(size * 2.0) / 2.0;
     }
 
-    public static double ResolveSecondaryFontSizeDip(int secondarySizeIndex, bool compact)
+    public static double ResolveSecondaryFontSizeDip(
+        int secondarySizeIndex,
+        bool compact,
+        double maxVisibleHeightDip = 40.0,
+        double borderWidthDip = 1.0)
     {
-        double baseSize = compact ? 9.5 : 10.0;
-        double delta = secondarySizeIndex switch
+        int idx = Math.Clamp(secondarySizeIndex, 0, 4);
+        double effectiveMaxVis = ResolveEffectiveMaxVisibleHeightDip(compact, maxVisibleHeightDip);
+        double minSize = compact ? 8.0 : 8.5;
+        double maxInner = Math.Max(18.0, effectiveMaxVis - 2.0 * Math.Max(0.0, borderWidthDip));
+        double maxLimit = compact ? 15.0 : 22.0;
+        double maxRatio = compact ? 0.48 : 0.52;
+        // Sized so Compact stays proportionally smaller than Standard while Max remains visibly larger.
+        double maxSize = Math.Round(Math.Clamp((maxInner - 1.0) * maxRatio, minSize + 4.0, maxLimit) * 2.0) / 2.0;
+        double t = idx / 4.0;
+        double size = minSize + (maxSize - minSize) * t;
+        return Math.Round(size * 2.0) / 2.0;
+    }
+
+    public static double ResolveDualRowSecondaryFontDip(double secondaryFontDip)
+    {
+        // Slightly compact the stacked Delta + Unit rows so they visually align with the main glucose digits.
+        return Math.Max(7.0, Math.Round(secondaryFontDip * 0.85 * 2.0) / 2.0);
+    }
+
+    public static (double VisibleHeightDip, double WindowHeightDip, double OuterMarginDip) ComputeWidgetHeightDip(
+        int mainSizeIndex,
+        int secondarySizeIndex,
+        bool compact,
+        bool showDualRow,
+        double borderWidthDip,
+        int taskbarHeightPhys,
+        double tbScale,
+        bool oledPixelShift)
+    {
+        double safeScale = (double.IsFinite(tbScale) && tbScale > 0.1) ? tbScale : 1.0;
+        double outerMarginDip = ComputeOuterMarginDip(oledPixelShift, safeScale);
+        double maxVisibleDip = ComputeMaxVisibleHeightDip(
+            taskbarHeightPhys,
+            safeScale,
+            oledPixelShift,
+            fallbackVisibleDip: oledPixelShift ? 40.0 : 44.0);
+        double effectiveMaxVisibleDip = ResolveEffectiveMaxVisibleHeightDip(compact, maxVisibleDip);
+
+        double mainFontDip = ResolveMainFontSizeDip(mainSizeIndex, compact, maxVisibleDip, borderWidthDip);
+        double secFontDip = ResolveSecondaryFontSizeDip(secondarySizeIndex, compact, maxVisibleDip, borderWidthDip);
+        double secDualFontDip = ResolveDualRowSecondaryFontDip(secFontDip);
+
+        double minVisibleDip = Math.Min(compact ? 26.0 : 32.0, effectiveMaxVisibleDip);
+        double twoBorders = 2.0 * Math.Max(0.0, borderWidthDip);
+        double mainReqVisible = Math.Ceiling((mainFontDip * 1.02 + (compact ? 4.0 : 5.0) + twoBorders) * 2.0) / 2.0;
+        double secContentDip = showDualRow
+            ? (2.0 * (secDualFontDip + 0.5) + 0.5)
+            : (secFontDip * 1.05);
+        double secReqVisible = Math.Ceiling((secContentDip + (compact ? 3.0 : 4.0) + twoBorders) * 2.0) / 2.0;
+
+        double visibleDip = Math.Clamp(
+            Math.Max(minVisibleDip, Math.Max(mainReqVisible, secReqVisible)),
+            minVisibleDip,
+            effectiveMaxVisibleDip);
+        double windowDip = visibleDip + 2.0 * outerMarginDip;
+        return (Math.Round(visibleDip, 2), Math.Round(windowDip, 2), outerMarginDip);
+    }
+
+    public static (double ArrowHeightDip, double StrokeDip, double BoxWidthDip, double BoxHeightDip) ComputeTrendArrowMetrics(
+        double mainFontDip,
+        double tbScale,
+        int trendCode)
+    {
+        double safeScale = (double.IsFinite(tbScale) && tbScale > 0.1) ? tbScale : 1.0;
+        double arrowHeightDip = Math.Round(Math.Clamp(mainFontDip * 0.72, 9.0, 29.0) * 2.0) / 2.0;
+        double rawStrokeDip = mainFontDip * 0.14;
+        double strokePhys = Math.Max(2.0, Math.Round(rawStrokeDip * safeScale));
+        double strokeDip = strokePhys / safeScale;
+
+        double pad = strokeDip;
+        double doubleOffset = Math.Max(strokeDip * 1.15, arrowHeightDip * 0.25);
+        double glyphW = trendCode switch
         {
-            0 => -1.0,  // Small
-            1 => 0.0,   // Standard
-            2 => 1.0,   // Larger
-            3 => 2.0,   // Large
-            _ => 0.0
+            0 or 6 => 2.0 * (doubleOffset + arrowHeightDip * 0.27), // double vertical
+            1 or 5 => arrowHeightDip * 0.56,                        // single vertical
+            2 or 4 => arrowHeightDip * 0.74,                        // diagonal
+            3 => arrowHeightDip * 0.86,                             // horizontal
+            _ => Math.Max(strokeDip * 1.4, arrowHeightDip * 0.28)   // unknown dot
         };
-        return Math.Max(7.5, baseSize + delta);
+        double glyphH = trendCode is 2 or 4
+            ? arrowHeightDip * 0.76
+            : (trendCode < 0 ? Math.Max(strokeDip * 1.4, arrowHeightDip * 0.28) : arrowHeightDip);
+
+        double boxW = Math.Ceiling((glyphW + pad * 2.0) * safeScale) / safeScale;
+        double boxH = Math.Ceiling((Math.Max(arrowHeightDip, glyphH) + pad * 2.0) * safeScale) / safeScale;
+        return (arrowHeightDip, strokeDip, boxW, boxH);
     }
 
     public static bool ShouldHighlightValueDuringTimedSnooze(
         bool isFrameless,
-        bool isElementsOnly,
         bool hasUnackAlarm,
         bool isTimedSnoozed,
         bool keepIndicatorOnTimedSnooze) =>
-        isFrameless && isElementsOnly && hasUnackAlarm && isTimedSnoozed && keepIndicatorOnTimedSnooze;
+        isFrameless && hasUnackAlarm && isTimedSnoozed && keepIndicatorOnTimedSnooze;
+
+    public static bool ShouldShowAlarmBorder(
+        bool isWizardDemo,
+        bool isFrameless,
+        bool hasUnackAlarm,
+        bool isTimedSnoozed,
+        bool keepIndicatorOnTimedSnooze) =>
+        isWizardDemo || (hasUnackAlarm && (!isTimedSnoozed || (!isFrameless && keepIndicatorOnTimedSnooze)));
 }

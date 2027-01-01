@@ -398,6 +398,14 @@ namespace LibreBar11.Services
             return root != hwnd && IsShellOverlayClass(GetWindowClassName(root));
         }
 
+        public static bool IsShellOverlayWindowPublic(IntPtr hwnd) => IsShellOverlayWindow(hwnd);
+
+        public static bool IsForegroundShellOverlayWindow()
+        {
+            IntPtr fgHwnd = GetForegroundWindow();
+            return fgHwnd != IntPtr.Zero && IsShellOverlayWindow(fgHwnd);
+        }
+
         private static bool IsShellOverlayOpen()
         {
             IntPtr fgHwnd = GetForegroundWindow();
@@ -1903,9 +1911,7 @@ namespace LibreBar11.Services
                 : Math.Max(1, (int)Math.Round(widgetHeightDip * visualScaleY));
 
             int taskbarHeight = rect.Bottom - rect.Top;
-            int innerTop = rect.Top + 1;
-            int innerHeight = Math.Max(1, taskbarHeight - 1);
-            physTop = innerTop + Math.Max(0, (innerHeight - centerHeight) / 2);
+            physTop = rect.Top + Math.Max(0, (taskbarHeight - centerHeight) / 2);
 
             double widgetWidthDip = !double.IsNaN(window.ActualWidth) && window.ActualWidth > 0
                 ? window.ActualWidth
@@ -1919,8 +1925,11 @@ namespace LibreBar11.Services
             }
             physWidth = Math.Max(1, (int)Math.Round(widgetWidthDip * visualScaleX));
 
-            int extraMarginPhys = (int)Math.Round(2.0 * tbScale);
-            int outerMarginPhys = (int)Math.Round(WidgetLayoutPolicy.PillOuterMarginDip * tbScale);
+            double outerMarginDip = window is Views.TaskbarWidgetWindow tw
+                ? tw.CurrentOuterMarginDip
+                : WidgetLayoutPolicy.DefaultOuterMarginDip;
+            int outerMarginPhys = (int)Math.Round(outerMarginDip * tbScale);
+            int extraMarginPhys = Math.Max(0, outerMarginPhys - (int)Math.Round(1.0 * tbScale));
             int minLeftPhys = rect.Left + (int)Math.Round(4.0 * tbScale);
             int anchorLeftPhys = rect.Right;
             if (alignment == TaskbarAlignment.Right)

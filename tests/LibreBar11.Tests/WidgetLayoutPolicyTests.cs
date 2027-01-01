@@ -96,26 +96,79 @@ public class WidgetLayoutPolicyTests
     }
 
     [Theory]
-    [InlineData(48, 1.0)]
-    [InlineData(60, 1.25)]
-    [InlineData(72, 1.5)]
-    public void ComputeFullHeightWindowDip_GuaranteesMinShiftAndReserveOnBothSides(int taskbarPhys, double tbScale)
+    [InlineData(1.0, true, 3.0)]    // Reserve 4 phys -> cap at DefaultOuterMarginDip (3.0)
+    [InlineData(1.25, true, 3.0)]   // Reserve 4 phys = 3.2 DIP -> cap at 3.0
+    [InlineData(1.5, true, 2.67)]   // Reserve 4 phys = 2.67 DIP -> clamped to 2.67
+    [InlineData(1.0, false, 2.0)]   // Reserve 2 phys = 2.0 DIP
+    [InlineData(1.25, false, 1.6)]  // Reserve 2 phys = 1.6 DIP
+    [InlineData(1.5, false, 1.33)]  // Reserve 2 phys = 1.33 DIP
+    public void ComputeOuterMarginDip_AdaptsToOledSettingAndDpi(double tbScale, bool oledPixelShift, double expectedMarginDip)
     {
-        double windowDip = WidgetLayoutPolicy.ComputeFullHeightWindowDip(taskbarPhys, tbScale);
-        double visibleDip = windowDip - 2.0 * WidgetLayoutPolicy.PillOuterMarginDip;
-        int visiblePhys = (int)Math.Round(visibleDip * tbScale);
+        Assert.Equal(expectedMarginDip, WidgetLayoutPolicy.ComputeOuterMarginDip(oledPixelShift, tbScale), 2);
+    }
 
+    [Theory]
+    [InlineData(48, 1.0, true)]
+    [InlineData(60, 1.25, true)]
+    [InlineData(72, 1.5, true)]
+    [InlineData(48, 1.0, false)]
+    [InlineData(60, 1.25, false)]
+    [InlineData(72, 1.5, false)]
+    public void ComputeMaxVisibleHeightDip_GuaranteesRequiredReserveOnBothSides(int taskbarPhys, double tbScale, bool oledPixelShift)
+    {
+        double maxVisibleDip = WidgetLayoutPolicy.ComputeMaxVisibleHeightDip(taskbarPhys, tbScale, oledPixelShift);
+        double outerMarginDip = WidgetLayoutPolicy.ComputeOuterMarginDip(oledPixelShift, tbScale);
+        int visiblePhys = (int)Math.Round(maxVisibleDip * tbScale);
+        int windowPhys = (int)Math.Round((maxVisibleDip + 2.0 * outerMarginDip) * tbScale);
+
+        Assert.True(windowPhys <= taskbarPhys);
         int freeEachSidePhys = (taskbarPhys - visiblePhys) / 2;
-        Assert.True(freeEachSidePhys >= WidgetLayoutPolicy.MinVerticalShiftPhysPx + WidgetLayoutPolicy.VerticalEdgeReservePhysPx);
-        Assert.Equal(WidgetLayoutPolicy.MinVerticalShiftPhysPx, WidgetLayoutPolicy.ComputeMaxVerticalShiftPhysPx(taskbarPhys, visiblePhys));
+        int minExpectedReserve = oledPixelShift
+            ? WidgetLayoutPolicy.MinVerticalShiftPhysPx + WidgetLayoutPolicy.VerticalEdgeReservePhysPx
+            : WidgetLayoutPolicy.VerticalEdgeReservePhysPx;
+        Assert.True(freeEachSidePhys >= minExpectedReserve);
+
+        if (oledPixelShift)
+        {
+            Assert.Equal(WidgetLayoutPolicy.MinVerticalShiftPhysPx, WidgetLayoutPolicy.ComputeMaxVerticalShiftPhysPx(taskbarPhys, visiblePhys));
+        }
+    }
+
+    [Theory]
+    [InlineData(48, 1.0, true, false, false)]
+    [InlineData(60, 1.25, true, false, true)]
+    [InlineData(72, 1.5, true, true, true)]
+    [InlineData(48, 1.0, false, false, false)]
+    [InlineData(60, 1.25, false, true, false)]
+    [InlineData(72, 1.5, false, false, true)]
+    public void ComputeWidgetHeightDip_FollowsFontSizeAndNeverExceedsTaskbar(
+        int taskbarPhys,
+        double tbScale,
+        bool oledPixelShift,
+        bool compact,
+        bool showDualRow)
+    {
+        double maxVisibleDip = WidgetLayoutPolicy.ComputeMaxVisibleHeightDip(taskbarPhys, tbScale, oledPixelShift);
+        double expectedMargin = WidgetLayoutPolicy.ComputeOuterMarginDip(oledPixelShift, tbScale);
+
+        var (visSmall, winSmall, marginSmall) = WidgetLayoutPolicy.ComputeWidgetHeightDip(0, 0, compact, showDualRow, 1.0, taskbarPhys, tbScale, oledPixelShift);
+        var (visMax, winMax, marginMax) = WidgetLayoutPolicy.ComputeWidgetHeightDip(4, 4, compact, showDualRow, 1.0, taskbarPhys, tbScale, oledPixelShift);
+
+        Assert.Equal(expectedMargin, marginSmall, 2);
+        Assert.Equal(expectedMargin, marginMax, 2);
+        Assert.True(visMax >= visSmall);
+        Assert.True(visMax <= maxVisibleDip);
+        Assert.Equal(visMax + 2.0 * marginMax, winMax, 2);
+        Assert.Equal(visSmall + 2.0 * marginSmall, winSmall, 2);
+        Assert.True(Math.Round(winMax * tbScale) <= taskbarPhys);
     }
 
     [Fact]
-    public void ComputeFullHeightWindowDip_ReturnsFallbackOnInvalidInputs()
+    public void ComputeMaxVisibleHeightDip_ReturnsFallbackOnInvalidInputs()
     {
-        Assert.Equal(44.0, WidgetLayoutPolicy.ComputeFullHeightWindowDip(0, 1.0));
-        Assert.Equal(42.0, WidgetLayoutPolicy.ComputeFullHeightWindowDip(48, 0.0, fallbackHeightDip: 42.0));
-        Assert.Equal(42.0, WidgetLayoutPolicy.ComputeFullHeightWindowDip(48, double.NaN, fallbackHeightDip: 42.0));
+        Assert.Equal(40.0, WidgetLayoutPolicy.ComputeMaxVisibleHeightDip(0, 1.0, oledPixelShift: true));
+        Assert.Equal(42.0, WidgetLayoutPolicy.ComputeMaxVisibleHeightDip(48, 0.0, oledPixelShift: false, fallbackVisibleDip: 42.0));
+        Assert.Equal(42.0, WidgetLayoutPolicy.ComputeMaxVisibleHeightDip(48, double.NaN, oledPixelShift: true, fallbackVisibleDip: 42.0));
     }
 
     [Fact]
@@ -134,40 +187,123 @@ public class WidgetLayoutPolicyTests
     }
 
     [Fact]
-    public void ResolveFontSizes_ProduceMonotonicExpectedValues()
+    public void ComputeWidgetHeightDip_CompactRemainsSmallerThanStandard()
     {
+        for (int idx = 0; idx <= 4; idx++)
+        {
+            var (visCompact, _, _) = WidgetLayoutPolicy.ComputeWidgetHeightDip(
+                idx, idx, compact: true, showDualRow: true, borderWidthDip: 1.0, taskbarHeightPhys: 48, tbScale: 1.0, oledPixelShift: true);
+            var (visStandard, _, _) = WidgetLayoutPolicy.ComputeWidgetHeightDip(
+                idx, idx, compact: false, showDualRow: true, borderWidthDip: 1.0, taskbarHeightPhys: 48, tbScale: 1.0, oledPixelShift: true);
+
+            Assert.True(visCompact <= WidgetLayoutPolicy.CompactMaxVisibleHeightDip);
+            Assert.True(visCompact < visStandard);
+        }
+    }
+
+    [Fact]
+    public void ResolveFontSizes_ProduceMonotonicEvenlySpacedValues()
+    {
+        double maxVisibleDip = 40.0;
+        double[] mainSizes = new double[5];
         double prevMain = 0;
         for (int i = 0; i <= 4; i++)
         {
-            double size = WidgetLayoutPolicy.ResolveMainFontSizeDip(i, compact: false);
+            double size = WidgetLayoutPolicy.ResolveMainFontSizeDip(i, compact: false, maxVisibleDip, borderWidthDip: 1.0);
             Assert.True(size > prevMain);
+            mainSizes[i] = size;
             prevMain = size;
         }
 
-        double prevSec = 0;
-        for (int i = 0; i <= 3; i++)
+        // Standard Max main font fills the available inner height; steps stay evenly distributed.
+        Assert.True(mainSizes[4] >= 30.0);
+        double avgStep = (mainSizes[4] - mainSizes[0]) / 4.0;
+        for (int i = 1; i <= 4; i++)
         {
-            double size = WidgetLayoutPolicy.ResolveSecondaryFontSizeDip(i, compact: false);
+            double step = mainSizes[i] - mainSizes[i - 1];
+            Assert.InRange(step, avgStep - 1.0, avgStep + 1.0);
+        }
+
+        // Classic Compact minimum main font is preserved at 13 DIP.
+        Assert.Equal(13.0, WidgetLayoutPolicy.ResolveMainFontSizeDip(0, compact: true, maxVisibleDip, borderWidthDip: 1.0));
+
+        double prevSec = 0;
+        for (int i = 0; i <= 4; i++)
+        {
+            double size = WidgetLayoutPolicy.ResolveSecondaryFontSizeDip(i, compact: false, maxVisibleDip, borderWidthDip: 1.0);
             Assert.True(size > prevSec);
             prevSec = size;
         }
+
+        // Default Compact dual-row Delta + Unit stays visually balanced with the default Compact main value.
+        double compactDefaultMain = WidgetLayoutPolicy.ResolveMainFontSizeDip(1, compact: true, maxVisibleDip, borderWidthDip: 1.0);
+        double compactDefaultSec = WidgetLayoutPolicy.ResolveSecondaryFontSizeDip(1, compact: true, maxVisibleDip, borderWidthDip: 1.0);
+        double compactDefaultDual = WidgetLayoutPolicy.ResolveDualRowSecondaryFontDip(compactDefaultSec);
+        Assert.True(compactDefaultDual < compactDefaultSec);
+        Assert.True(2.0 * (compactDefaultDual + 0.5) + 0.5 <= compactDefaultMain + 2.0);
+
+        // Dual-row Delta + Unit still fits cleanly when Secondary = Max (4) on both compact and standard heights.
+        double secMaxCompact = WidgetLayoutPolicy.ResolveSecondaryFontSizeDip(4, compact: true, maxVisibleDip, borderWidthDip: 1.0);
+        double secMaxCompactDual = WidgetLayoutPolicy.ResolveDualRowSecondaryFontDip(secMaxCompact);
+        var (dualFont, dualLine) = WidgetLayoutPolicy.ComputeDualRowFontCap(
+            innerAvailableHeightDip: WidgetLayoutPolicy.CompactMaxVisibleHeightDip - 2.0,
+            requestedFontSize: secMaxCompactDual,
+            requestedLineHeight: secMaxCompactDual + 0.5,
+            rowGapDip: 0.5);
+        Assert.True(2.0 * dualLine + 0.5 <= WidgetLayoutPolicy.CompactMaxVisibleHeightDip - 2.0);
+        Assert.True(dualFont >= 6.5);
 
         Assert.True(WidgetLayoutPolicy.ResolveMainFontSizeDip(1, compact: true) < WidgetLayoutPolicy.ResolveMainFontSizeDip(1, compact: false));
         Assert.True(WidgetLayoutPolicy.ResolveSecondaryFontSizeDip(1, compact: true) < WidgetLayoutPolicy.ResolveSecondaryFontSizeDip(1, compact: false));
     }
 
     [Theory]
-    [InlineData(true, true, true, true, true, true)]     // Frameless + ElementsOnly + active timed snooze + checked -> colored value
-    [InlineData(true, true, true, true, false, false)]   // Unchecked -> normal value color
-    [InlineData(true, true, true, false, true, false)]   // Not snoozed (incl. blink dim phase) -> normal value color so blinking stays visible
-    [InlineData(true, false, true, true, true, false)]   // Frameless + BorderAndTint -> uses border, not colored value
-    [InlineData(false, true, true, true, true, false)]   // Classic frame -> uses border, not colored value
-    [InlineData(false, false, true, true, true, false)]  // Classic default -> uses border
-    [InlineData(true, true, false, true, true, false)]   // No unacknowledged alarm (normal/predictive) -> false
-    [InlineData(true, true, false, false, true, false)]  // No alarm, not snoozed -> false
+    [InlineData(1.0)]
+    [InlineData(1.25)]
+    [InlineData(1.5)]
+    public void ComputeTrendArrowMetrics_RespectsMinStrokeAndAllTrendCodes(double tbScale)
+    {
+        int[] codes = { -1, 0, 1, 2, 3, 4, 5, 6 };
+        double prevHeight = 0;
+        double prevStroke = 0;
+
+        for (int mainIdx = 0; mainIdx <= 4; mainIdx++)
+        {
+            double mainFontDip = WidgetLayoutPolicy.ResolveMainFontSizeDip(mainIdx, compact: false, maxVisibleHeightDip: 40.0, borderWidthDip: 1.0);
+            double singleWidth = 0;
+            double doubleWidth = 0;
+
+            foreach (int code in codes)
+            {
+                var (arrowH, strokeDip, boxW, boxH) = WidgetLayoutPolicy.ComputeTrendArrowMetrics(mainFontDip, tbScale, code);
+                Assert.True(arrowH > 0);
+                Assert.True(strokeDip * tbScale >= 1.99);
+                Assert.True(boxW > strokeDip);
+                Assert.True(boxH >= arrowH);
+
+                if (code == 1) singleWidth = boxW;
+                if (code == 0) doubleWidth = boxW;
+            }
+
+            Assert.True(doubleWidth > singleWidth);
+
+            var (h, s, _, _) = WidgetLayoutPolicy.ComputeTrendArrowMetrics(mainFontDip, tbScale, 3);
+            Assert.True(h >= prevHeight);
+            Assert.True(s >= prevStroke);
+            prevHeight = h;
+            prevStroke = s;
+        }
+    }
+
+    [Theory]
+    [InlineData(true, true, true, true, true)]     // Frameless + active timed snooze + checked -> colored value (both alarm styles)
+    [InlineData(true, true, true, false, false)]   // Frameless + unchecked -> normal value color
+    [InlineData(true, true, false, true, false)]   // Not snoozed (incl. blink dim phase) -> normal value color so blinking stays visible
+    [InlineData(false, true, true, true, false)]   // Classic frame -> uses border, not colored value
+    [InlineData(true, false, true, true, false)]   // No unacknowledged alarm (normal/predictive) -> false
+    [InlineData(true, false, false, true, false)]  // No alarm, not snoozed -> false
     public void ShouldHighlightValueDuringTimedSnooze_MatchesExpectedRule(
         bool isFrameless,
-        bool isElementsOnly,
         bool hasUnackAlarm,
         bool isTimedSnoozed,
         bool keepIndicator,
@@ -177,7 +313,33 @@ public class WidgetLayoutPolicyTests
             expected,
             WidgetLayoutPolicy.ShouldHighlightValueDuringTimedSnooze(
                 isFrameless,
-                isElementsOnly,
+                hasUnackAlarm,
+                isTimedSnoozed,
+                keepIndicator));
+    }
+
+    [Theory]
+    [InlineData(true, true, false, false, false, true)]     // Wizard demo always shows border
+    [InlineData(false, true, true, true, true, false)]      // Frameless never shows border during timed snooze (checked)
+    [InlineData(false, true, true, true, false, false)]     // Frameless never shows border during timed snooze (unchecked)
+    [InlineData(false, true, true, false, false, true)]     // Frameless still allows border during active (unsnoozed) alarm
+    [InlineData(false, false, true, true, true, true)]      // Classic keeps border during timed snooze when checked
+    [InlineData(false, false, true, true, false, false)]    // Classic hides border during timed snooze when unchecked
+    [InlineData(false, false, true, false, false, true)]    // Classic shows border during active unsnoozed alarm
+    [InlineData(false, false, false, true, true, false)]    // No unacknowledged alarm -> no border
+    public void ShouldShowAlarmBorder_MatchesExpectedRule(
+        bool isWizardDemo,
+        bool isFrameless,
+        bool hasUnackAlarm,
+        bool isTimedSnoozed,
+        bool keepIndicator,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            WidgetLayoutPolicy.ShouldShowAlarmBorder(
+                isWizardDemo,
+                isFrameless,
                 hasUnackAlarm,
                 isTimedSnoozed,
                 keepIndicator));

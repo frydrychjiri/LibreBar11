@@ -72,8 +72,11 @@ namespace LibreBar11.Views
         private bool _dpiReanchorPending;
         private int _lastShiftPhysDx;
         private int _lastShiftPhysDy;
+        private double _lastOuterMarginDip = WidgetLayoutPolicy.DefaultOuterMarginDip;
 
         public bool IsRevealInProgress => _revealScheduled || _isRevealing;
+        public bool IsClosed { get; private set; }
+        public double CurrentOuterMarginDip => _lastOuterMarginDip;
 
         public event Action<TaskbarWidgetWindow>? Clicked;
         public event Action<TaskbarWidgetWindow>? OpenSettingsRequested;
@@ -108,6 +111,7 @@ namespace LibreBar11.Views
             };
             Closed += (_, _) =>
             {
+                IsClosed = true;
                 _revealScheduled = false;
                 _isRevealing = false;
                 _dpiReanchorPending = false;
@@ -142,7 +146,7 @@ namespace LibreBar11.Views
             double winH = !double.IsNaN(Height) && Height > 0
                 ? Height
                 : (!double.IsNaN(ActualHeight) && ActualHeight > 0 ? ActualHeight : 44.0);
-            return Math.Max(20.0, winH - 2.0 * WidgetLayoutPolicy.PillOuterMarginDip);
+            return Math.Max(20.0, winH - 2.0 * _lastOuterMarginDip);
         }
 
         public void ApplyPixelShift(int physDx, int physDy)
@@ -306,11 +310,136 @@ namespace LibreBar11.Views
             return Freeze(c);
         }
 
+        private static Geometry BuildTrendArrowGeometry(int trendCode, double arrowH, double boxW, double boxH, double strokeDip)
+        {
+            double cx = boxW / 2.0;
+            double cy = boxH / 2.0;
+            double halfH = arrowH / 2.0;
+
+            var geo = new StreamGeometry();
+            using (var ctx = geo.Open())
+            {
+                void DrawVerticalArrow(double x, bool down)
+                {
+                    double yTop = cy - halfH;
+                    double yBot = cy + halfH;
+                    double headLen = arrowH * 0.34;
+                    double headW = arrowH * 0.27;
+                    if (down)
+                    {
+                        ctx.BeginFigure(new Point(x, yTop), false, false);
+                        ctx.LineTo(new Point(x, yBot), true, false);
+                        ctx.BeginFigure(new Point(x - headW, yBot - headLen), false, false);
+                        ctx.LineTo(new Point(x, yBot), true, false);
+                        ctx.LineTo(new Point(x + headW, yBot - headLen), true, false);
+                    }
+                    else
+                    {
+                        ctx.BeginFigure(new Point(x, yBot), false, false);
+                        ctx.LineTo(new Point(x, yTop), true, false);
+                        ctx.BeginFigure(new Point(x - headW, yTop + headLen), false, false);
+                        ctx.LineTo(new Point(x, yTop), true, false);
+                        ctx.LineTo(new Point(x + headW, yTop + headLen), true, false);
+                    }
+                }
+
+                switch (trendCode)
+                {
+                    case 0: // ↓↓
+                    {
+                        double offset = Math.Max(strokeDip * 1.15, arrowH * 0.25);
+                        DrawVerticalArrow(cx - offset, down: true);
+                        DrawVerticalArrow(cx + offset, down: true);
+                        break;
+                    }
+                    case 1: // ↓
+                        DrawVerticalArrow(cx, down: true);
+                        break;
+                    case 2: // ↘
+                    {
+                        double diagHalf = arrowH * 0.36;
+                        double x0 = cx - diagHalf;
+                        double y0 = cy - diagHalf;
+                        double x1 = cx + diagHalf;
+                        double y1 = cy + diagHalf;
+                        double head = arrowH * 0.32;
+                        ctx.BeginFigure(new Point(x0, y0), false, false);
+                        ctx.LineTo(new Point(x1, y1), true, false);
+                        ctx.BeginFigure(new Point(x1 - head, y1), false, false);
+                        ctx.LineTo(new Point(x1, y1), true, false);
+                        ctx.LineTo(new Point(x1, y1 - head), true, false);
+                        break;
+                    }
+                    case 3: // →
+                    {
+                        double halfW = arrowH * 0.42;
+                        double headLen = arrowH * 0.32;
+                        double headH = arrowH * 0.27;
+                        ctx.BeginFigure(new Point(cx - halfW, cy), false, false);
+                        ctx.LineTo(new Point(cx + halfW, cy), true, false);
+                        ctx.BeginFigure(new Point(cx + halfW - headLen, cy - headH), false, false);
+                        ctx.LineTo(new Point(cx + halfW, cy), true, false);
+                        ctx.LineTo(new Point(cx + halfW - headLen, cy + headH), true, false);
+                        break;
+                    }
+                    case 4: // ↗
+                    {
+                        double diagHalf = arrowH * 0.36;
+                        double x0 = cx - diagHalf;
+                        double y0 = cy + diagHalf;
+                        double x1 = cx + diagHalf;
+                        double y1 = cy - diagHalf;
+                        double head = arrowH * 0.32;
+                        ctx.BeginFigure(new Point(x0, y0), false, false);
+                        ctx.LineTo(new Point(x1, y1), true, false);
+                        ctx.BeginFigure(new Point(x1 - head, y1), false, false);
+                        ctx.LineTo(new Point(x1, y1), true, false);
+                        ctx.LineTo(new Point(x1, y1 + head), true, false);
+                        break;
+                    }
+                    case 5: // ↑
+                        DrawVerticalArrow(cx, down: false);
+                        break;
+                    case 6: // ↑↑
+                    {
+                        double offset = Math.Max(strokeDip * 1.15, arrowH * 0.25);
+                        DrawVerticalArrow(cx - offset, down: false);
+                        DrawVerticalArrow(cx + offset, down: false);
+                        break;
+                    }
+                    default: // unknown / no reading dot
+                    {
+                        double r = Math.Max(strokeDip * 0.7, arrowH * 0.14);
+                        var ellipse = new EllipseGeometry(new Point(cx, cy), r, r);
+                        ellipse.Freeze();
+                        return ellipse;
+                    }
+                }
+            }
+            geo.Freeze();
+            return geo;
+        }
+
+        private void ApplyTrendArrowBrush(Brush brush, bool isDot)
+        {
+            if (isDot)
+            {
+                TrendArrowPath.Stroke = null;
+                TrendArrowPath.StrokeThickness = 0;
+                TrendArrowPath.Fill = brush;
+            }
+            else
+            {
+                TrendArrowPath.Fill = null;
+                TrendArrowPath.Stroke = brush;
+            }
+        }
+
         public void UpdateDisplay(
             string valueStr,
             string unitStr,
             string deltaStr,
-            string trendArrow,
+            int trendCode,
             string compactAge,
             Color statusColor,
             WidgetSizeMode widgetSize,
@@ -328,10 +457,11 @@ namespace LibreBar11.Views
             bool showProfileName = false,
             WidgetFrameMode frameMode = WidgetFrameMode.Classic,
             FramelessAlarmStyle framelessAlarmStyle = FramelessAlarmStyle.BorderAndTint,
-            bool useFullTaskbarHeight = false,
             WidgetMainFontSize mainFontSize = WidgetMainFontSize.Standard,
             WidgetSecondaryFontSize secondaryFontSize = WidgetSecondaryFontSize.Standard,
-            double fullTaskbarHeightDip = 0.0,
+            int taskbarHeightPhys = 0,
+            double tbScale = 1.0,
+            bool oledPixelShift = true,
             bool highlightValueDuringTimedSnooze = false)
         {
             RefreshTranslations();
@@ -342,34 +472,58 @@ namespace LibreBar11.Views
             bool transparentFrame = isOled || isFrameless;
 
             bool compact = widgetSize == WidgetSizeMode.Compact;
-            double targetHeight = useFullTaskbarHeight && fullTaskbarHeightDip > 0.0
-                ? fullTaskbarHeightDip
-                : (compact ? 38.0 : 44.0);
-            if (Math.Abs(Height - targetHeight) >= 0.5)
-                Height = targetHeight;
-
             double borderPx = borderWidth == WidgetBorderWidthMode.Standard ? 1.5 : 1.0;
             if (Math.Abs(PillBorder.BorderThickness.Left - borderPx) >= 0.05)
                 PillBorder.BorderThickness = new Thickness(borderPx);
 
-            double visibleHeightDip = Math.Max(20.0, targetHeight - 2.0 * WidgetLayoutPolicy.PillOuterMarginDip);
-            double innerHeightDip = Math.Max(15.0, visibleHeightDip - 2.0 * borderPx - 1.0);
+            bool showDeltaEffective = showDelta && !isStale && !string.IsNullOrEmpty(deltaStr);
+            bool showDualRow = showUnit && showDeltaEffective;
+            double safeScale = (double.IsFinite(tbScale) && tbScale > 0.1)
+                ? tbScale
+                : (TargetMonitorDpi > 0 ? TargetMonitorDpi / 96.0 : 1.0);
+            int effectiveTbHeightPhys = taskbarHeightPhys > 0
+                ? taskbarHeightPhys
+                : (int)Math.Round(48.0 * safeScale);
 
-            double mainFontDip = WidgetLayoutPolicy.ResolveMainFontSizeDip((int)mainFontSize, compact);
-            mainFontDip = Math.Min(mainFontDip, Math.Max(10.0, innerHeightDip - 1.0));
-            double mainLineDip = Math.Min(mainFontDip + 2.5, innerHeightDip);
+            var (visibleHeightDip, targetHeight, outerMarginDip) = WidgetLayoutPolicy.ComputeWidgetHeightDip(
+                (int)mainFontSize,
+                (int)secondaryFontSize,
+                compact,
+                showDualRow,
+                borderPx,
+                effectiveTbHeightPhys,
+                safeScale,
+                oledPixelShift);
 
-            double secFontDip = WidgetLayoutPolicy.ResolveSecondaryFontSizeDip((int)secondaryFontSize, compact);
-            double secClampedDip = Math.Min(secFontDip, Math.Max(7.5, innerHeightDip - 1.0));
-            double secLineDip = Math.Min(secClampedDip + 2.0, innerHeightDip);
+            _lastOuterMarginDip = outerMarginDip;
+            if (Math.Abs(PillBorder.Margin.Top - outerMarginDip) >= 0.05)
+                PillBorder.Margin = new Thickness(outerMarginDip);
+            if (Math.Abs(Height - targetHeight) >= 0.25)
+                Height = targetHeight;
 
-            double profileFontDip = Math.Min(secFontDip + (compact ? 0.0 : 0.5), Math.Max(7.5, innerHeightDip - 1.0));
-            double profileLineDip = Math.Min(profileFontDip + 2.0, innerHeightDip);
+            double maxVisibleHeightDip = WidgetLayoutPolicy.ComputeMaxVisibleHeightDip(
+                effectiveTbHeightPhys,
+                safeScale,
+                oledPixelShift,
+                fallbackVisibleDip: oledPixelShift ? 40.0 : 44.0);
+            double innerHeightDip = Math.Max(15.0, visibleHeightDip - 2.0 * borderPx - 0.5);
 
-            double dotSize = Math.Clamp((compact ? 6.5 : 8.0) + ((int)mainFontSize - 1) * 0.5, 6.0, 11.0);
+            double mainFontDip = WidgetLayoutPolicy.ResolveMainFontSizeDip((int)mainFontSize, compact, maxVisibleHeightDip, borderPx);
+            mainFontDip = Math.Min(mainFontDip, Math.Max(10.0, innerHeightDip - 0.5));
+            double mainLineDip = Math.Min(Math.Max(mainFontDip * 1.02, mainFontDip + 0.5), innerHeightDip);
 
-            PillBorder.CornerRadius = new CornerRadius(compact ? 7 : 8);
-            PillBorder.Padding = compact ? new Thickness(8, 0, 8, 0) : new Thickness(10, 0, 10, 0);
+            double secFontDip = WidgetLayoutPolicy.ResolveSecondaryFontSizeDip((int)secondaryFontSize, compact, maxVisibleHeightDip, borderPx);
+            double secClampedDip = Math.Min(secFontDip, Math.Max(7.5, innerHeightDip - 0.5));
+            double secLineDip = Math.Min(secClampedDip + 1.5, innerHeightDip);
+
+            double profileFontDip = Math.Min(secFontDip, Math.Max(7.5, innerHeightDip - 0.5));
+            double profileLineDip = Math.Min(profileFontDip + 1.5, innerHeightDip);
+
+            double dotSize = Math.Clamp((compact ? 6.5 : 8.0) + ((int)mainFontSize - 1) * 1.1, 6.0, 12.5);
+
+            double cornerR = Math.Clamp(Math.Round(visibleHeightDip * 0.21), 6.0, 9.0);
+            PillBorder.CornerRadius = new CornerRadius(cornerR);
+            PillBorder.Padding = compact ? new Thickness(7, 0, 7, 0) : new Thickness(10, 0, 10, 0);
             StatusDot.Width = dotSize;
             StatusDot.Height = dotSize;
             StatusDot.Margin = new Thickness(0, 0, compact ? 4 : 6, 0);
@@ -381,14 +535,20 @@ namespace LibreBar11.Views
             ProfileNameText.Margin = new Thickness(0, 0, compact ? 4 : 5, 0);
             ValueText.FontSize = mainFontDip;
             ValueText.LineHeight = mainLineDip;
-            TrendText.FontSize = mainFontDip;
-            TrendText.LineHeight = mainLineDip;
-            TrendText.Margin = new Thickness(compact ? 3.5 : 5, -0.5, 0, 0);
+
+            var (arrowH, arrowStroke, arrowBoxW, arrowBoxH) = WidgetLayoutPolicy.ComputeTrendArrowMetrics(mainFontDip, safeScale, trendCode);
+            bool isTrendDot = trendCode < 0;
+            TrendArrowHost.Width = arrowBoxW;
+            TrendArrowHost.Height = arrowBoxH;
+            TrendArrowHost.Margin = new Thickness(compact ? 3.0 : 4.5, 0, 0, 0);
+            TrendArrowPath.Width = arrowBoxW;
+            TrendArrowPath.Height = arrowBoxH;
+            TrendArrowPath.StrokeThickness = isTrendDot ? 0 : arrowStroke;
+            TrendArrowPath.Data = BuildTrendArrowGeometry(trendCode, arrowH, arrowBoxW, arrowBoxH, arrowStroke);
+
             AgeText.FontSize = secClampedDip;
             AgeText.LineHeight = secLineDip;
-            AgeText.Margin = compact ? new Thickness(4, 0.5, 0, 0) : new Thickness(5, 1, 0, 0);
-
-            bool showDeltaEffective = showDelta && !isStale && !string.IsNullOrEmpty(deltaStr);
+            AgeText.Margin = compact ? new Thickness(4, 0.5, 0, 0) : new Thickness(5, 0.5, 0, 0);
 
             ValueText.Text = valueStr;
             UnitText.Text = unitStr;
@@ -396,11 +556,12 @@ namespace LibreBar11.Views
 
             if (showUnit && showDeltaEffective)
             {
-                // Case A: 2-row stack (top = delta, bottom = unit) with hard ceiling based on inner pill height
+                // Case A: 2-row stack (top = delta, bottom = unit) with hard ceiling based on inner height
+                double secDualDip = WidgetLayoutPolicy.ResolveDualRowSecondaryFontDip(secFontDip);
                 var dualCap = WidgetLayoutPolicy.ComputeDualRowFontCap(
                     innerHeightDip,
-                    secFontDip,
-                    secFontDip + 0.5,
+                    secDualDip,
+                    secDualDip + 0.5,
                     rowGapDip: 0.5);
                 UnitDeltaSlot.Visibility = Visibility.Visible;
                 UnitDeltaSlot.Margin = compact ? new Thickness(3, 0, 0, 0) : new Thickness(4, 0, 0, 0);
@@ -447,7 +608,6 @@ namespace LibreBar11.Views
                 UnitText.Visibility = Visibility.Collapsed;
             }
 
-            TrendText.Text = trendArrow;
             AgeText.Text = compactAge;
             AgeText.Visibility = showAge ? Visibility.Visible : Visibility.Collapsed;
             MenuAckAlarm.IsEnabled = hasUnackAlarm;
@@ -467,7 +627,7 @@ namespace LibreBar11.Views
                     ValueText.Foreground = statusBrush;
                     DeltaText.Foreground = baseMutedFg;
                     UnitText.Foreground = baseMutedFg;
-                    TrendText.Foreground = statusBrush;
+                    ApplyTrendArrowBrush(statusBrush, isTrendDot);
                     AgeText.Foreground = baseMutedFg;
                     return;
                 }
@@ -480,7 +640,7 @@ namespace LibreBar11.Views
                 ValueText.Foreground = invFg;
                 DeltaText.Foreground = invMuted;
                 UnitText.Foreground = invMuted;
-                TrendText.Foreground = invFg;
+                ApplyTrendArrowBrush(invFg, isTrendDot);
                 AgeText.Foreground = invMuted;
                 return;
             }
@@ -495,7 +655,7 @@ namespace LibreBar11.Views
                 ValueText.Foreground = staleGray;
                 DeltaText.Foreground = staleGray;
                 UnitText.Foreground = staleGray;
-                TrendText.Foreground = staleGray;
+                ApplyTrendArrowBrush(staleGray, isTrendDot);
                 AgeText.Foreground = staleGray;
                 return;
             }
@@ -514,7 +674,7 @@ namespace LibreBar11.Views
                     ValueText.Foreground = predAccent;
                     DeltaText.Foreground = baseMutedFg;
                     UnitText.Foreground = baseMutedFg;
-                    TrendText.Foreground = predAccent;
+                    ApplyTrendArrowBrush(predAccent, isTrendDot);
                     AgeText.Foreground = baseMutedFg;
                 }
                 else if (isOled)
@@ -526,7 +686,7 @@ namespace LibreBar11.Views
                     ValueText.Foreground = OledValueFg;
                     DeltaText.Foreground = OledMutedFg;
                     UnitText.Foreground = OledMutedFg;
-                    TrendText.Foreground = OledPredictiveAccent;
+                    ApplyTrendArrowBrush(OledPredictiveAccent, isTrendDot);
                     AgeText.Foreground = OledMutedFg;
                 }
                 else
@@ -538,18 +698,18 @@ namespace LibreBar11.Views
                     ValueText.Foreground = PredictiveValueFg;
                     DeltaText.Foreground = PredictiveMutedFg;
                     UnitText.Foreground = PredictiveMutedFg;
-                    TrendText.Foreground = PredictiveValueFg;
+                    ApplyTrendArrowBrush(PredictiveValueFg, isTrendDot);
                     AgeText.Foreground = PredictiveMutedFg;
                 }
                 return;
             }
 
             StatusDot.Fill = statusBrush;
-            TrendText.Foreground = statusBrush;
+            ApplyTrendArrowBrush(statusBrush, isTrendDot);
 
             if (transparentFrame)
             {
-                bool highlightValue = elementsOnlyAlarm && highlightValueDuringTimedSnooze;
+                bool highlightValue = isFrameless && highlightValueDuringTimedSnooze;
                 PillBorder.Background = OledHitTestBg;
                 PillBorder.BorderBrush = (!elementsOnlyAlarm && showAlarmBorder) ? statusBrush : TransparentBrush;
                 ProfileNameText.Foreground = baseMutedFg;
