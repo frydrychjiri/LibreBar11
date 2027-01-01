@@ -3942,14 +3942,15 @@ namespace LibreBar11
             bool predEnabled = _config.EnablePredictiveAlarms;
             bool advEnabled = (alarmsEnabled || predEnabled) && _config.EnableAdvancedAlerts;
             bool toastEnabled = advEnabled && _config.AdvancedAlertMode == AdvancedAlertMode.SoundAndToast;
-            bool showName = _config.ResolveShowNameInToast(_config.Profiles?.Count ?? 0);
+            var profiles = _config.Profiles ?? new List<GlucoseProfile>();
+            bool showName = _config.ResolveShowNameInToast(profiles.Count);
             bool useMmol = _config.Unit == GlucoseUnit.MmolL;
             string unitStr = useMmol ? "mmol/l" : "mg/dl";
             DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
 
-            var snapshots = new List<ActiveAlertSnapshot>(_config.Profiles.Count);
+            var snapshots = new List<ActiveAlertSnapshot>(profiles.Count);
 
-            foreach (var p in _config.Profiles)
+            foreach (var p in profiles)
             {
                 if (!_profileStates.TryGetValue(p.ProfileId, out var st)) continue;
                 bool suppressed = st.LatestReading == null || IsAlarmSuppressed(st.LatestReading);
