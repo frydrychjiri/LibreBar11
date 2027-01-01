@@ -50,7 +50,7 @@ public static class WidgetLayoutPolicy
         else if (isAlignedRight && !isAlignedLeft)
             dx = -ux * halfMax;         // 0, -6, -12
         else
-            dx = (ux - 1) * halfMax;    // -6, 0, +6
+            dx = ux == 0 ? 0 : (ux == 1 ? halfMax : -halfMax); // 0, +6, -6 (step 0 stays centered)
 
         int maxY = ComputeMaxVerticalShiftPhysPx(taskbarHeightPhys, visibleWidgetHeightPhys);
         int dy = uy * maxY;
