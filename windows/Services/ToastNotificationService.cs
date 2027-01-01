@@ -258,7 +258,7 @@ namespace LibreBar11.Services
                 UnregisterAndCleanup();
         }
 
-        private string IssueToken(ToastActionKind action, string profileId, AlarmKind alarmKind, int predictiveDirection, TimeSpan ttl)
+        private string IssueToken(ToastActionKind action, string profileId, AlarmKind alarmKind, int predictiveDirection, TimeSpan? ttl = null)
         {
             var now = DateTimeOffset.UtcNow;
             string token = ToastProtocolSecurity.CreateToken();
@@ -272,7 +272,7 @@ namespace LibreBar11.Services
                     ProfileId = profileId ?? string.Empty,
                     AlarmKind = alarmKind,
                     PredictiveDirection = predictiveDirection,
-                    ExpiresUtc = now.Add(ttl)
+                    ExpiresUtc = ttl.HasValue ? now.Add(ttl.Value) : null
                 };
             }
             return token;
@@ -300,7 +300,7 @@ namespace LibreBar11.Services
                 if (matchedKey == null || matchedEntry == null)
                     return false;
                 _tokens.Remove(matchedKey);
-                if (matchedEntry.Action != expectedAction || now >= matchedEntry.ExpiresUtc)
+                if (matchedEntry.Action != expectedAction || matchedEntry.IsExpired(now))
                     return false;
                 entry = matchedEntry;
                 return true;
@@ -309,7 +309,7 @@ namespace LibreBar11.Services
 
         private void PruneExpiredTokensLocked(DateTimeOffset nowUtc)
         {
-            var expired = _tokens.Where(kv => nowUtc >= kv.Value.ExpiresUtc).Select(kv => kv.Key).ToList();
+            var expired = _tokens.Where(kv => kv.Value.IsExpired(nowUtc)).Select(kv => kv.Key).ToList();
             foreach (string k in expired)
                 _tokens.Remove(k);
         }
@@ -339,8 +339,8 @@ namespace LibreBar11.Services
             if (_disposed || !EnsureRegistered()) return false;
             RevokeTokensForProfile(profileId, predictiveOnly: false);
 
-            string timedToken = IssueToken(ToastActionKind.SnoozeTimed, profileId, alarmKind, 0, TimeSpan.FromMinutes(Math.Max(60, snoozeMinutes + 30)));
-            string crossToken = IssueToken(ToastActionKind.SnoozeUntilNextCross, profileId, alarmKind, 0, TimeSpan.FromMinutes(Math.Max(60, snoozeMinutes + 30)));
+            string timedToken = IssueToken(ToastActionKind.SnoozeTimed, profileId, alarmKind, 0, ttl: null);
+            string crossToken = IssueToken(ToastActionKind.SnoozeUntilNextCross, profileId, alarmKind, 0, ttl: null);
             string launchUri = ToastProtocolSecurity.BuildUri(ToastActionKind.Open);
             string timedUri = ToastProtocolSecurity.BuildUri(ToastActionKind.SnoozeTimed, timedToken);
             string crossUri = ToastProtocolSecurity.BuildUri(ToastActionKind.SnoozeUntilNextCross, crossToken);
@@ -366,7 +366,7 @@ namespace LibreBar11.Services
             if (_disposed || !EnsureRegistered()) return false;
             RevokeTokensForProfile(profileId, predictiveOnly: true);
 
-            string predToken = IssueToken(ToastActionKind.SnoozePredictive, profileId, AlarmKind.None, predictiveDirection, TimeSpan.FromMinutes(60));
+            string predToken = IssueToken(ToastActionKind.SnoozePredictive, profileId, AlarmKind.None, predictiveDirection, ttl: null);
             string launchUri = ToastProtocolSecurity.BuildUri(ToastActionKind.Open);
             string snoozeUri = ToastProtocolSecurity.BuildUri(ToastActionKind.SnoozePredictive, predToken);
 
@@ -492,6 +492,10 @@ namespace LibreBar11.Services
                 _pipeCts?.Dispose();
             }
             catch { }
+            lock (_tokenLock)
+            {
+                _tokens.Clear();
+            }
             _pipeCts = null;
         }
     }

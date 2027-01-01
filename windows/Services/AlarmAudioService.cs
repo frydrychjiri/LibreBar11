@@ -16,7 +16,7 @@ namespace LibreBar11.Services
     {
         private readonly MediaPlayer _player = new();
         private readonly DispatcherTimer _fadeTimer;
-        private readonly Dictionary<AlertSoundChannel, DateTimeOffset> _lastPlaybackEndedUtc = new();
+        private readonly AlertPlaybackTracker _tracker = new();
 
         private AlertSoundChannel _activeChannel = AlertSoundChannel.None;
         private bool _isPlaying;
@@ -30,6 +30,7 @@ namespace LibreBar11.Services
 
         public event Action<bool, AlertSoundChannel>? PreviewStateChanged;
         public event Action<AlertSoundChannel>? CustomSoundFallbackOccurred;
+        public event Action? PlaybackEnded;
 
         public bool IsPlaying => _isPlaying;
         public bool IsPreviewPlaying => _isPlaying && _isPreview;
@@ -206,20 +207,41 @@ namespace LibreBar11.Services
             return tcs.Task;
         }
 
-        public DateTimeOffset? GetLastPlaybackEndedUtc(AlertSoundChannel channel) =>
-            _lastPlaybackEndedUtc.TryGetValue(channel, out var dt) ? dt : null;
-
-        public void ClearLastPlaybackEnded(AlertSoundChannel channel)
+        public AlertPlaybackDecision EvaluatePlayback(
+            bool advEnabled,
+            IReadOnlyList<ActiveAlertSnapshot> profiles,
+            int lowRepeatMinutes,
+            int highRepeatMinutes,
+            DateTimeOffset nowUtc)
         {
-            _lastPlaybackEndedUtc.Remove(channel);
+            return _tracker.Evaluate(
+                advEnabled,
+                profiles,
+                isPlayingAlert: _isPlaying && !_isPreview,
+                activeChannel: _activeChannel,
+                isFadingOut: _isFadingOut,
+                isPreviewPlaying: _isPlaying && _isPreview,
+                lowRepeatMinutes: lowRepeatMinutes,
+                highRepeatMinutes: highRepeatMinutes,
+                nowUtc: nowUtc);
+        }
+
+        public void ClearProfileAlarms(string profileId)
+        {
+            _tracker.ClearProfileAlarms(profileId);
+        }
+
+        public void ClearProfilePredictive(string profileId)
+        {
+            _tracker.ClearProfilePredictive(profileId);
         }
 
         public void ClearAllPlaybackHistory()
         {
-            _lastPlaybackEndedUtc.Clear();
+            _tracker.ClearAll();
         }
 
-        public bool PlayAlert(AppConfig config, AlertSoundChannel channel)
+        public bool PlayAlert(AppConfig config, AlertSoundChannel channel, IEnumerable<AlertPlaybackKey>? announcedKeys = null)
         {
             if (_disposed || channel == AlertSoundChannel.None) return false;
             if (_isPlaying && !_isPreview && !AlertPolicy.ShouldInterrupt(_activeChannel, channel))
@@ -246,7 +268,10 @@ namespace LibreBar11.Services
             }
 
             if (path == null) return false;
-            return StartPlaybackInternal(path, channel, isPreview: false, usedFallback: usedFallback);
+            bool started = StartPlaybackInternal(path, channel, isPreview: false, usedFallback: usedFallback);
+            if (started)
+                _tracker.OnPlaybackStarted(channel, announcedKeys ?? Array.Empty<AlertPlaybackKey>());
+            return started;
         }
 
         public bool PlayPreview(string soundKey, string? customFullPathOrRelative, AlertSoundChannel channel)
@@ -297,8 +322,13 @@ namespace LibreBar11.Services
             try
             {
                 StopFadeTimer();
+                bool wasPlaying = _isPlaying;
                 bool wasPreview = _isPlaying && _isPreview;
                 AlertSoundChannel prevChannel = _activeChannel;
+
+                // Ukázka zvuku historii neovlivňuje; přerušený alarm nezapisujeme jako dohraný.
+                if (isPreview && wasPlaying && !wasPreview)
+                    _tracker.OnPlaybackEnded(DateTimeOffset.UtcNow, recordEnded: false);
 
                 _player.Stop();
                 _player.Close();
@@ -329,6 +359,8 @@ namespace LibreBar11.Services
                 _isPlaying = false;
                 _isPreview = false;
                 _activeChannel = AlertSoundChannel.None;
+                if (!isPreview)
+                    _tracker.OnPlaybackEnded(DateTimeOffset.UtcNow, recordEnded: false);
                 return false;
             }
         }
@@ -355,7 +387,7 @@ namespace LibreBar11.Services
                 _fadeTimer.Start();
         }
 
-        public void StopImmediately(bool recordEnded = false)
+        public void StopImmediately(bool recordEnded = false, bool notifyEnded = false)
         {
             StopFadeTimer();
             bool wasPreview = _isPlaying && _isPreview;
@@ -368,8 +400,10 @@ namespace LibreBar11.Services
             }
             catch { }
 
-            if (recordEnded && !wasPreview && prevChannel != AlertSoundChannel.None)
-                _lastPlaybackEndedUtc[prevChannel] = DateTimeOffset.UtcNow;
+            // Pokud byl profil mezitím vyčištěn (návrat do rozmezí / odložení), není už v _inFlightKeys,
+            // takže OnPlaybackEnded(recordEnded: true) jeho smazaný záznam nikdy neobnoví.
+            if (!wasPreview && prevChannel != AlertSoundChannel.None)
+                _tracker.OnPlaybackEnded(DateTimeOffset.UtcNow, recordEnded);
 
             _isPlaying = false;
             _isPreview = false;
@@ -379,6 +413,8 @@ namespace LibreBar11.Services
 
             if (wasPreview)
                 PreviewStateChanged?.Invoke(false, prevChannel);
+            else if (notifyEnded && prevChannel != AlertSoundChannel.None)
+                PlaybackEnded?.Invoke();
         }
 
         private void StopFadeTimer()
@@ -401,7 +437,7 @@ namespace LibreBar11.Services
             double nextVol = _fadeStartVolume * (1.0 - progress);
             if (nextVol <= 0.01 || progress >= 1.0)
             {
-                StopImmediately(recordEnded: true);
+                StopImmediately(recordEnded: true, notifyEnded: true);
                 return;
             }
 
@@ -423,9 +459,14 @@ namespace LibreBar11.Services
             _isUsingFallback = false;
 
             if (wasPreview)
+            {
                 PreviewStateChanged?.Invoke(false, prevChannel);
+            }
             else if (prevChannel != AlertSoundChannel.None)
-                _lastPlaybackEndedUtc[prevChannel] = DateTimeOffset.UtcNow;
+            {
+                _tracker.OnPlaybackEnded(DateTimeOffset.UtcNow, recordEnded: true);
+                PlaybackEnded?.Invoke();
+            }
         }
 
         private void OnMediaFailed(object? sender, ExceptionEventArgs e)
@@ -454,6 +495,8 @@ namespace LibreBar11.Services
 
             if (isPreview)
                 PreviewStateChanged?.Invoke(false, channel);
+            else if (channel != AlertSoundChannel.None)
+                _tracker.OnPlaybackEnded(DateTimeOffset.UtcNow, recordEnded: false);
         }
 
         public void Dispose()

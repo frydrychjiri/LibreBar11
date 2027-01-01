@@ -91,4 +91,250 @@ public class AlertPolicyAndToastSecurityTests
         Assert.Equal("predikce_2", ToastProtocolSecurity.NormalizeSoundKey("predikce_2", AlertSoundChannel.Predictive));
         Assert.Equal("custom", ToastProtocolSecurity.NormalizeSoundKey("custom", AlertSoundChannel.Low));
     }
+
+    [Fact]
+    public void PlaybackTracker_PlaysImmediatelyAfterSnoozeExpiry_EvenWithNoRepeat()
+    {
+        var tracker = new AlertPlaybackTracker();
+        var active = new[]
+        {
+            new ActiveAlertSnapshot("p1", AlarmKind.Low, IsAlarmUnSnoozed: true, IsAlarmRawActive: true, IsPredictiveUnSnoozed: false, PredictiveDirection: 0)
+        };
+
+        var d1 = tracker.Evaluate(true, active, false, AlertSoundChannel.None, false, false, lowRepeatMinutes: 0, highRepeatMinutes: 0, Now);
+        Assert.Equal(AlertPlaybackAction.Play, d1.Action);
+        Assert.Equal(AlertSoundChannel.Low, d1.Channel);
+        tracker.OnPlaybackStarted(d1.Channel, d1.AnnouncedKeys);
+        tracker.OnPlaybackEnded(Now.AddSeconds(5), recordEnded: true);
+
+        // Stejný alarm bez opakování nehraje znovu
+        var d2 = tracker.Evaluate(true, active, false, AlertSoundChannel.None, false, false, lowRepeatMinutes: 0, highRepeatMinutes: 0, Now.AddMinutes(1));
+        Assert.Equal(AlertPlaybackAction.None, d2.Action);
+
+        // Alarm se odloží (např. na 15 min)
+        var snoozed = new[]
+        {
+            new ActiveAlertSnapshot("p1", AlarmKind.Low, IsAlarmUnSnoozed: false, IsAlarmRawActive: true, IsPredictiveUnSnoozed: false, PredictiveDirection: 0)
+        };
+        var d3 = tracker.Evaluate(true, snoozed, false, AlertSoundChannel.None, false, false, lowRepeatMinutes: 0, highRepeatMinutes: 0, Now.AddMinutes(2));
+        Assert.Equal(AlertPlaybackAction.None, d3.Action);
+
+        // Po vypršení odložení zazní hned bez ohledu na "Neopakovat" nebo interval 30 min
+        var d4 = tracker.Evaluate(true, active, false, AlertSoundChannel.None, false, false, lowRepeatMinutes: 0, highRepeatMinutes: 0, Now.AddMinutes(17));
+        Assert.Equal(AlertPlaybackAction.Play, d4.Action);
+        Assert.Equal(AlertSoundChannel.Low, d4.Channel);
+
+        tracker.OnPlaybackStarted(d4.Channel, d4.AnnouncedKeys);
+        tracker.OnPlaybackEnded(Now.AddMinutes(17).AddSeconds(5), recordEnded: true);
+        tracker.ClearProfileAlarms("p1");
+        var d5 = tracker.Evaluate(true, active, false, AlertSoundChannel.None, false, false, lowRepeatMinutes: 30, highRepeatMinutes: 0, Now.AddMinutes(18));
+        Assert.Equal(AlertPlaybackAction.Play, d5.Action);
+    }
+
+    [Fact]
+    public void PlaybackTracker_MultiProfile_NewAlarmPlays_AndSameChannelDoesNotRestart()
+    {
+        var tracker = new AlertPlaybackTracker();
+        var onlyA = new[]
+        {
+            new ActiveAlertSnapshot("a", AlarmKind.Low, true, true, false, 0)
+        };
+
+        var d1 = tracker.Evaluate(true, onlyA, false, AlertSoundChannel.None, false, false, 0, 0, Now);
+        Assert.Equal(AlertPlaybackAction.Play, d1.Action);
+        tracker.OnPlaybackStarted(d1.Channel, d1.AnnouncedKeys);
+
+        // Během přehrávání A přijde B se stejným kanálem -> nerestartovat, ale označit B jako ohlášený
+        var bothPlaying = new[]
+        {
+            new ActiveAlertSnapshot("a", AlarmKind.Low, true, true, false, 0),
+            new ActiveAlertSnapshot("b", AlarmKind.Low, true, true, false, 0)
+        };
+        var d2 = tracker.Evaluate(true, bothPlaying, true, AlertSoundChannel.Low, false, false, 0, 0, Now.AddSeconds(2));
+        Assert.Equal(AlertPlaybackAction.None, d2.Action);
+
+        // Po konci přehrání se nemá hned znovu pustit B (byl už ohlášen běžícím zvukem)
+        tracker.OnPlaybackEnded(Now.AddSeconds(6), recordEnded: true);
+        var d3 = tracker.Evaluate(true, bothPlaying, false, AlertSoundChannel.None, false, false, 0, 0, Now.AddSeconds(10));
+        Assert.Equal(AlertPlaybackAction.None, d3.Action);
+
+        // Přijde třetí osoba C (ticho) -> musí okamžitě zaznít
+        var withC = new[]
+        {
+            new ActiveAlertSnapshot("a", AlarmKind.Low, true, true, false, 0),
+            new ActiveAlertSnapshot("b", AlarmKind.Low, true, true, false, 0),
+            new ActiveAlertSnapshot("c", AlarmKind.Low, true, true, false, 0)
+        };
+        var d4 = tracker.Evaluate(true, withC, false, AlertSoundChannel.None, false, false, 0, 0, Now.AddSeconds(20));
+        Assert.Equal(AlertPlaybackAction.Play, d4.Action);
+        Assert.Equal(AlertSoundChannel.Low, d4.Channel);
+    }
+
+    [Fact]
+    public void PlaybackTracker_SnoozingOneProfile_DoesNotSilenceAnotherProfile()
+    {
+        var tracker = new AlertPlaybackTracker();
+        var bothLow = new[]
+        {
+            new ActiveAlertSnapshot("a", AlarmKind.Low, true, true, false, 0),
+            new ActiveAlertSnapshot("b", AlarmKind.Low, true, true, false, 0)
+        };
+
+        var d1 = tracker.Evaluate(true, bothLow, false, AlertSoundChannel.None, false, false, 0, 0, Now);
+        tracker.OnPlaybackStarted(d1.Channel, d1.AnnouncedKeys);
+
+        // Odložit jen A -> B má dál neodložený Low, zvuk běží dál
+        tracker.ClearProfileAlarms("a");
+        var aSnoozedBLow = new[]
+        {
+            new ActiveAlertSnapshot("a", AlarmKind.Low, false, true, false, 0),
+            new ActiveAlertSnapshot("b", AlarmKind.Low, true, true, false, 0)
+        };
+        var d2 = tracker.Evaluate(true, aSnoozedBLow, true, AlertSoundChannel.Low, false, false, 0, 0, Now.AddSeconds(2));
+        Assert.Equal(AlertPlaybackAction.None, d2.Action);
+
+        // Když B má High a A (Low) se odloží -> plynule utišit A a po skončení hned zahrát B (High)
+        tracker.ClearAll();
+        var aLowBHigh = new[]
+        {
+            new ActiveAlertSnapshot("a", AlarmKind.Low, true, true, false, 0),
+            new ActiveAlertSnapshot("b", AlarmKind.High, true, true, false, 0)
+        };
+        var d3 = tracker.Evaluate(true, aLowBHigh, false, AlertSoundChannel.None, false, false, 0, 0, Now.AddSeconds(5));
+        Assert.Equal(AlertPlaybackAction.Play, d3.Action);
+        Assert.Equal(AlertSoundChannel.Low, d3.Channel);
+        tracker.OnPlaybackStarted(d3.Channel, d3.AnnouncedKeys);
+
+        tracker.ClearProfileAlarms("a");
+        var aSnoozedBHigh = new[]
+        {
+            new ActiveAlertSnapshot("a", AlarmKind.Low, false, true, false, 0),
+            new ActiveAlertSnapshot("b", AlarmKind.High, true, true, false, 0)
+        };
+        var d4 = tracker.Evaluate(true, aSnoozedBHigh, true, AlertSoundChannel.Low, false, false, 0, 0, Now.AddSeconds(6));
+        Assert.Equal(AlertPlaybackAction.FadeOutSnoozed, d4.Action);
+
+        tracker.OnPlaybackEnded(Now.AddSeconds(7), recordEnded: true);
+        var d5 = tracker.Evaluate(true, aSnoozedBHigh, false, AlertSoundChannel.None, false, false, 0, 0, Now.AddSeconds(7));
+        Assert.Equal(AlertPlaybackAction.Play, d5.Action);
+        Assert.Equal(AlertSoundChannel.High, d5.Channel);
+    }
+
+    [Fact]
+    public void PlaybackTracker_FadeOutAfterReturnToRange_DoesNotRestoreClearedRecord_AndCanResume()
+    {
+        var tracker = new AlertPlaybackTracker();
+        var low = new[] { new ActiveAlertSnapshot("a", AlarmKind.Low, true, true, false, 0) };
+        var normal = new[] { new ActiveAlertSnapshot("a", AlarmKind.None, false, false, false, 0) };
+
+        var d1 = tracker.Evaluate(true, low, false, AlertSoundChannel.None, false, false, 0, 0, Now);
+        tracker.OnPlaybackStarted(d1.Channel, d1.AnnouncedKeys);
+
+        // Návrat do rozmezí -> zahájí 5s fade-out a smaže záznam profilu
+        var d2 = tracker.Evaluate(true, normal, true, AlertSoundChannel.Low, false, false, 0, 0, Now.AddSeconds(2));
+        Assert.Equal(AlertPlaybackAction.FadeOutReturnToRange, d2.Action);
+        Assert.Equal(0, tracker.InFlightCount);
+
+        // StopImmediately(recordEnded: true) na konci fade-out nesmí obnovit záznam
+        tracker.OnPlaybackEnded(Now.AddSeconds(7), recordEnded: true);
+        Assert.Null(tracker.GetLastEndedUtc("a", AlertEventKind.Low));
+
+        // Návrat do Low po skončení fade-out musí zaznít ihned
+        var d3 = tracker.Evaluate(true, low, false, AlertSoundChannel.None, false, false, 0, 0, Now.AddSeconds(8));
+        Assert.Equal(AlertPlaybackAction.Play, d3.Action);
+
+        // Návrat do Low během fade-out hladce obnoví bez restartu
+        tracker.OnPlaybackStarted(d3.Channel, d3.AnnouncedKeys);
+        var d4 = tracker.Evaluate(true, normal, true, AlertSoundChannel.Low, false, false, 0, 0, Now.AddSeconds(9));
+        Assert.Equal(AlertPlaybackAction.FadeOutReturnToRange, d4.Action);
+        var d5 = tracker.Evaluate(true, low, true, AlertSoundChannel.Low, isFadingOut: true, false, 0, 0, Now.AddSeconds(10));
+        Assert.Equal(AlertPlaybackAction.ResumeFadeOut, d5.Action);
+        Assert.Equal(1, tracker.InFlightCount);
+    }
+
+    [Fact]
+    public void PlaybackTracker_LowToCriticalLow_PlaysImmediatelyWhenIdle_DoesNotRestartWhenPlaying()
+    {
+        var tracker = new AlertPlaybackTracker();
+        var low = new[] { new ActiveAlertSnapshot("a", AlarmKind.Low, true, true, false, 0) };
+        var crit = new[] { new ActiveAlertSnapshot("a", AlarmKind.CriticalLow, true, true, false, 0) };
+
+        // Scénář 1: Low dohrál -> pokles pod 3,0 mmol/l musí zaznít ihned i při "Neopakovat"
+        var d1 = tracker.Evaluate(true, low, false, AlertSoundChannel.None, false, false, 0, 0, Now);
+        Assert.Equal(AlertPlaybackAction.Play, d1.Action);
+        tracker.OnPlaybackStarted(d1.Channel, d1.AnnouncedKeys);
+        tracker.OnPlaybackEnded(Now.AddSeconds(5), recordEnded: true);
+
+        var d2 = tracker.Evaluate(true, crit, false, AlertSoundChannel.None, false, false, 0, 0, Now.AddSeconds(20));
+        Assert.Equal(AlertPlaybackAction.Play, d2.Action);
+        Assert.Equal(AlertSoundChannel.Low, d2.Channel);
+        tracker.OnPlaybackStarted(d2.Channel, d2.AnnouncedKeys);
+        tracker.OnPlaybackEnded(Now.AddSeconds(25), recordEnded: true);
+
+        // Návrat z CriticalLow zpět na Low by neměl znovu spustit už přehraný Low
+        var d3 = tracker.Evaluate(true, low, false, AlertSoundChannel.None, false, false, 0, 0, Now.AddSeconds(40));
+        Assert.Equal(AlertPlaybackAction.None, d3.Action);
+
+        // Scénář 2: Low právě hraje -> pokles na CriticalLow nesmí restartovat
+        tracker.ClearAll();
+        var d4 = tracker.Evaluate(true, low, false, AlertSoundChannel.None, false, false, 0, 0, Now.AddMinutes(1));
+        tracker.OnPlaybackStarted(d4.Channel, d4.AnnouncedKeys);
+        var d5 = tracker.Evaluate(true, crit, true, AlertSoundChannel.Low, false, false, 0, 0, Now.AddMinutes(1).AddSeconds(2));
+        Assert.Equal(AlertPlaybackAction.None, d5.Action);
+        tracker.OnPlaybackEnded(Now.AddMinutes(1).AddSeconds(6), recordEnded: true);
+
+        var d6 = tracker.Evaluate(true, crit, false, AlertSoundChannel.None, false, false, 0, 0, Now.AddMinutes(1).AddSeconds(10));
+        Assert.Equal(AlertPlaybackAction.None, d6.Action);
+    }
+
+    [Fact]
+    public void PlaybackTracker_PreviewDoesNotAffectHistory_AndDirectionFlipResetsOldDirection()
+    {
+        var tracker = new AlertPlaybackTracker();
+        var low = new[] { new ActiveAlertSnapshot("a", AlarmKind.Low, true, true, false, 0) };
+        var high = new[] { new ActiveAlertSnapshot("a", AlarmKind.High, true, true, false, 0) };
+
+        // Při přehrávání ukázky se alarm nehlásí ani nezapisuje do historie
+        var duringPreview = tracker.Evaluate(true, low, false, AlertSoundChannel.None, false, isPreviewPlaying: true, 0, 0, Now);
+        Assert.Equal(AlertPlaybackAction.None, duringPreview.Action);
+        Assert.Null(tracker.GetLastEndedUtc("a", AlertEventKind.Low));
+
+        // Po konci ukázky normálně zazní
+        var afterPreview = tracker.Evaluate(true, low, false, AlertSoundChannel.None, false, isPreviewPlaying: false, 0, 0, Now.AddSeconds(5));
+        Assert.Equal(AlertPlaybackAction.Play, afterPreview.Action);
+        tracker.OnPlaybackStarted(afterPreview.Channel, afterPreview.AnnouncedKeys);
+        tracker.OnPlaybackEnded(Now.AddSeconds(10), recordEnded: true);
+
+        // Přechod Low -> High -> Low musí nový směr znovu ohlásit
+        var dHigh = tracker.Evaluate(true, high, false, AlertSoundChannel.None, false, false, 0, 0, Now.AddSeconds(20));
+        Assert.Equal(AlertPlaybackAction.Play, dHigh.Action);
+        Assert.Null(tracker.GetLastEndedUtc("a", AlertEventKind.Low));
+    }
+
+    [Fact]
+    public void ToastTokenEntry_NullExpiresUtc_DoesNotExpireOverTime()
+    {
+        var lifetimeToken = new ToastTokenEntry
+        {
+            Token = ToastProtocolSecurity.CreateToken(),
+            Action = ToastActionKind.SnoozeTimed,
+            ProfileId = "p1",
+            AlarmKind = AlarmKind.Low,
+            ExpiresUtc = null
+        };
+        Assert.False(lifetimeToken.IsExpired(Now));
+        Assert.False(lifetimeToken.IsExpired(Now.AddHours(12)));
+        Assert.False(lifetimeToken.IsExpired(Now.AddDays(7)));
+
+        var timedToken = new ToastTokenEntry
+        {
+            Token = ToastProtocolSecurity.CreateToken(),
+            Action = ToastActionKind.SnoozeTimed,
+            ProfileId = "p1",
+            AlarmKind = AlarmKind.Low,
+            ExpiresUtc = Now.AddMinutes(30)
+        };
+        Assert.False(timedToken.IsExpired(Now.AddMinutes(29)));
+        Assert.True(timedToken.IsExpired(Now.AddMinutes(30)));
+    }
 }

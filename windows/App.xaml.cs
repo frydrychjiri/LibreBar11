@@ -270,8 +270,7 @@ namespace LibreBar11
             st.ActivePredictiveMinutesToCross = 0;
             st.LastToastedPredictiveDirection = PredictiveDirection.None;
             _toastService?.RemovePredictiveToast(st.ProfileId);
-            if (_audioService != null && _audioService.IsPlaying && !_audioService.IsPreviewPlaying && _audioService.ActiveChannel == AlertSoundChannel.Predictive)
-                _audioService.StartFadeOut(TimeSpan.FromSeconds(1));
+            _audioService?.ClearProfilePredictive(st.ProfileId);
 
             SyncActiveStateToLegacyFields();
             _lastWidgetSignature = string.Empty;
@@ -1449,6 +1448,12 @@ namespace LibreBar11
                 Dispatcher.BeginInvoke(() => _flyout.SetSoundPreviewState(playing, channel));
             _audioService.CustomSoundFallbackOccurred += channel =>
                 Dispatcher.BeginInvoke(() => _flyout.ShowSoundFallbackWarning(channel));
+            _audioService.PlaybackEnded += () =>
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (!_isShuttingDown)
+                        SyncAlarmAudioAndToasts();
+                });
             _flyout.SoundPreviewRequested += (channel, key, customPath) =>
                 _audioService.PlayPreview(key, customPath, channel);
             _flyout.SoundPreviewStopRequested += () =>
@@ -2457,8 +2462,7 @@ namespace LibreBar11
             ApplyAlarmState(st, acknowledged);
             st.LastToastedAlarmKind = AlarmKind.None;
             _toastService?.RemoveAlarmToast(st.ProfileId);
-            if (_audioService != null && _audioService.IsPlaying && !_audioService.IsPreviewPlaying)
-                _audioService.StartFadeOut(TimeSpan.FromSeconds(1));
+            _audioService?.ClearProfileAlarms(st.ProfileId);
             SyncActiveStateToLegacyFields();
             _blinkPhase = false;
             SyncBlinkTimerState();
@@ -2492,8 +2496,7 @@ namespace LibreBar11
             ApplyAlarmState(st, snoozed);
             st.LastToastedAlarmKind = AlarmKind.None;
             _toastService?.RemoveAlarmToast(st.ProfileId);
-            if (_audioService != null && _audioService.IsPlaying && !_audioService.IsPreviewPlaying)
-                _audioService.StartFadeOut(TimeSpan.FromSeconds(1));
+            _audioService?.ClearProfileAlarms(st.ProfileId);
             SyncActiveStateToLegacyFields();
             _blinkPhase = false;
             SyncBlinkTimerState();
@@ -3833,9 +3836,7 @@ namespace LibreBar11
             string unitStr = useMmol ? "mmol/l" : "mg/dl";
             DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
 
-            AlertSoundChannel highestSoundChannel = AlertSoundChannel.None;
-            bool anyRealAlarmActive = false;
-            bool anyRealAlarmSnoozed = false;
+            var snapshots = new List<ActiveAlertSnapshot>(_config.Profiles.Count);
 
             foreach (var p in _config.Profiles)
             {
@@ -3846,12 +3847,13 @@ namespace LibreBar11
                 bool rawAlarm = !suppressed && alarmsEnabled && st.ActiveAlarmKind != AlarmKind.None;
                 bool unSnoozedPred = !suppressed && st.ActiveAlarmKind == AlarmKind.None && IsProfilePredictiveAlarmActive(st);
 
-                if (rawAlarm) anyRealAlarmActive = true;
-                if (rawAlarm && !unSnoozedAlarm) anyRealAlarmSnoozed = true;
-
-                AlertSoundChannel pChannel = AlertPolicy.FromAlarmState(st.ActiveAlarmKind, unSnoozedAlarm, unSnoozedPred);
-                if (AlertPolicy.ChannelPriority(pChannel) > AlertPolicy.ChannelPriority(highestSoundChannel))
-                    highestSoundChannel = pChannel;
+                snapshots.Add(new ActiveAlertSnapshot(
+                    p.ProfileId,
+                    st.ActiveAlarmKind,
+                    unSnoozedAlarm,
+                    rawAlarm,
+                    unSnoozedPred,
+                    (int)st.ActivePredictiveDirection));
 
                 // Toast transitions & Action Center cleanup
                 if (toastEnabled && unSnoozedAlarm && st.LatestReading != null)
@@ -3926,57 +3928,33 @@ namespace LibreBar11
                 }
             }
 
-            // Audio playback, priority interrupt, repeat-after-end, and smooth fade-out
-            if (!advEnabled)
-            {
-                if (_audioService.IsPlaying && !_audioService.IsPreviewPlaying)
-                    _audioService.StopImmediately();
-                _audioService.ClearAllPlaybackHistory();
-                return;
-            }
+            // Audio playback, per-profile/per-event tracking, priority interrupt, repeat-after-end, and smooth fade-out
+            var decision = _audioService.EvaluatePlayback(
+                advEnabled,
+                snapshots,
+                _config.LowAlarmRepeatMinutes,
+                _config.HighAlarmRepeatMinutes,
+                nowUtc);
 
-            if (highestSoundChannel == AlertSoundChannel.None)
+            switch (decision.Action)
             {
-                if (_audioService.IsPlaying && !_audioService.IsPreviewPlaying)
-                {
-                    if (anyRealAlarmActive && anyRealAlarmSnoozed)
-                        _audioService.StartFadeOut(TimeSpan.FromSeconds(1));
-                    else
-                        _audioService.StartFadeOut(TimeSpan.FromSeconds(5));
-                }
-                if (!anyRealAlarmActive)
-                    _audioService.ClearAllPlaybackHistory();
-                return;
-            }
-
-            if (_audioService.IsPlaying && !_audioService.IsPreviewPlaying)
-            {
-                if (_audioService.ActiveChannel == highestSoundChannel)
-                {
-                    if (_audioService.IsFadingOut)
-                        _audioService.CancelFadeOutAndResume();
-                }
-                else if (AlertPolicy.ShouldInterrupt(_audioService.ActiveChannel, highestSoundChannel))
-                {
-                    _audioService.PlayAlert(_config, highestSoundChannel);
-                }
-                return;
-            }
-
-            if (_audioService.IsPreviewPlaying)
-                return;
-
-            var lastEnd = _audioService.GetLastPlaybackEndedUtc(highestSoundChannel);
-            int repeatMin = highestSoundChannel == AlertSoundChannel.Low
-                ? _config.LowAlarmRepeatMinutes
-                : (highestSoundChannel == AlertSoundChannel.High ? _config.HighAlarmRepeatMinutes : 0);
-            if (!lastEnd.HasValue)
-            {
-                _audioService.PlayAlert(_config, highestSoundChannel);
-            }
-            else if (AlertPolicy.ShouldRepeatAfterPlaybackEnd(highestSoundChannel, repeatMin, lastEnd, nowUtc))
-            {
-                _audioService.PlayAlert(_config, highestSoundChannel);
+                case AlertPlaybackAction.Play:
+                case AlertPlaybackAction.InterruptAndPlay:
+                    _audioService.PlayAlert(_config, decision.Channel, decision.AnnouncedKeys);
+                    break;
+                case AlertPlaybackAction.ResumeFadeOut:
+                    _audioService.CancelFadeOutAndResume();
+                    break;
+                case AlertPlaybackAction.FadeOutSnoozed:
+                    _audioService.StartFadeOut(TimeSpan.FromSeconds(1));
+                    break;
+                case AlertPlaybackAction.FadeOutReturnToRange:
+                    _audioService.StartFadeOut(TimeSpan.FromSeconds(5));
+                    break;
+                case AlertPlaybackAction.StopImmediately:
+                    if (_audioService.IsPlaying && !_audioService.IsPreviewPlaying)
+                        _audioService.StopImmediately();
+                    break;
             }
         }
 

@@ -860,6 +860,7 @@ export function validateLocalVariableShadowing(
   for (const f of csFiles) {
     const msrc = maskCSharpStringsAndComments(f.content);
     const lines = msrc.split('\n');
+    const minMethodDepth = /^\s*namespace\s+[^;{]+;/m.test(msrc) ? 2 : 3;
     let depth = 0;
     let methodDepth = -1;
     let scopeStack: Set<string>[] = [];
@@ -953,7 +954,7 @@ export function validateLocalVariableShadowing(
         if (ch === '{') {
           openedBraceOnLine = true;
           depth++;
-          if (methodDepth === -1 && depth >= 3) {
+          if (methodDepth === -1 && depth >= minMethodDepth) {
             if (
               pendingParams.length > 0 ||
               /^\s*(?:\{|(?:public|private|protected|internal)\s)/.test(lines[ln]) ||
@@ -1408,6 +1409,7 @@ function validateUndeclaredCollectionKeyVars(
       classFields.add(fm[1]);
     }
 
+    const minMethodDepth = /^\s*namespace\s+[^;{]+;/m.test(msrc) ? 2 : 3;
     let depth = 0;
     let methodDepth = -1;
     let scopeStack: Set<string>[] = [];
@@ -1509,7 +1511,7 @@ function validateUndeclaredCollectionKeyVars(
         if (ch === '{') {
           openedBraceOnLine = true;
           depth++;
-          if (methodDepth === -1 && depth >= 3) {
+          if (methodDepth === -1 && depth >= minMethodDepth) {
             if (
               pendingParams.length > 0 ||
               /^\s*(?:\{|(?:public|private|protected|internal)\s)/.test(lines[ln]) ||

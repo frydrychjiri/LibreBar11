@@ -26,7 +26,10 @@ public sealed class ToastTokenEntry
     public string ProfileId { get; init; } = string.Empty;
     public AlarmKind AlarmKind { get; init; } = AlarmKind.None;
     public int PredictiveDirection { get; init; }
-    public DateTimeOffset ExpiresUtc { get; init; }
+    public DateTimeOffset? ExpiresUtc { get; init; }
+
+    public bool IsExpired(DateTimeOffset nowUtc) =>
+        ExpiresUtc.HasValue && nowUtc >= ExpiresUtc.Value;
 }
 
 /// <summary>
