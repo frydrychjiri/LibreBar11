@@ -331,7 +331,8 @@ namespace LibreBar11.Views
             bool useFullTaskbarHeight = false,
             WidgetMainFontSize mainFontSize = WidgetMainFontSize.Standard,
             WidgetSecondaryFontSize secondaryFontSize = WidgetSecondaryFontSize.Standard,
-            double fullTaskbarHeightDip = 0.0)
+            double fullTaskbarHeightDip = 0.0,
+            bool highlightValueDuringTimedSnooze = false)
         {
             RefreshTranslations();
             bool darkTheme = theme != ResolvedThemeKind.Light;
@@ -548,10 +549,11 @@ namespace LibreBar11.Views
 
             if (transparentFrame)
             {
+                bool highlightValue = elementsOnlyAlarm && highlightValueDuringTimedSnooze;
                 PillBorder.Background = OledHitTestBg;
                 PillBorder.BorderBrush = (!elementsOnlyAlarm && showAlarmBorder) ? statusBrush : TransparentBrush;
                 ProfileNameText.Foreground = baseMutedFg;
-                ValueText.Foreground = baseValueFg;
+                ValueText.Foreground = highlightValue ? statusBrush : baseValueFg;
                 DeltaText.Foreground = baseMutedFg;
                 UnitText.Foreground = baseMutedFg;
                 AgeText.Foreground = baseMutedFg;

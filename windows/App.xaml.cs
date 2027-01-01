@@ -995,8 +995,14 @@ namespace LibreBar11
             bool isAlarmHigh = hasExceedingAlarm && pAlarm == AlarmKind.High;
             bool showLowColor = isAlarmLow || (!isAlarmHigh && reading.ValueMgDl < _config.TargetLowMgDl);
             bool showHighColor = !isAlarmLow && (isAlarmHigh || reading.ValueMgDl > _config.TargetHighMgDl);
-            bool isTimedSnoozed = hasUnackAlarm && pSnoozeUntil.HasValue && pSnoozeUntil.Value > DateTimeOffset.UtcNow;
+            bool isTimedSnoozed = !_wizardDemoActive && hasUnackAlarm && pSnoozeUntil.HasValue && pSnoozeUntil.Value > DateTimeOffset.UtcNow;
             bool showAlarmBorder = _wizardDemoActive || (hasUnackAlarm && (!isTimedSnoozed || _config.KeepBorderOnTimedSnooze));
+            bool highlightValueDuringTimedSnooze = WidgetLayoutPolicy.ShouldHighlightValueDuringTimedSnooze(
+                isFrameless: _config.WidgetFrameMode == WidgetFrameMode.Frameless,
+                isElementsOnly: _config.FramelessAlarmStyle == FramelessAlarmStyle.ElementsOnly,
+                hasUnackAlarm: hasUnackAlarm,
+                isTimedSnoozed: isTimedSnoozed,
+                keepIndicatorOnTimedSnooze: _config.KeepBorderOnTimedSnooze);
             bool flashInvert = _wizardDemoActive
                 ? (_wizardDemoMode == AlarmVisualMode.Solid || _blinkPhase)
                 : (pVisualAlert && (_config.AlarmVisualMode == AlarmVisualMode.Solid || _blinkPhase));
@@ -1037,7 +1043,8 @@ namespace LibreBar11
                 _config.UseFullTaskbarHeight,
                 _config.WidgetMainFontSize,
                 _config.WidgetSecondaryFontSize,
-                fullTbDip);
+                fullTbDip,
+                highlightValueDuringTimedSnooze);
             widget.ApplyPixelShift(0, 0);
         }
 

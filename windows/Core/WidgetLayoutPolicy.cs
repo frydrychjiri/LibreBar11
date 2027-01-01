@@ -144,4 +144,12 @@ public static class WidgetLayoutPolicy
         };
         return Math.Max(7.5, baseSize + delta);
     }
+
+    public static bool ShouldHighlightValueDuringTimedSnooze(
+        bool isFrameless,
+        bool isElementsOnly,
+        bool hasUnackAlarm,
+        bool isTimedSnoozed,
+        bool keepIndicatorOnTimedSnooze) =>
+        isFrameless && isElementsOnly && hasUnackAlarm && isTimedSnoozed && keepIndicatorOnTimedSnooze;
 }

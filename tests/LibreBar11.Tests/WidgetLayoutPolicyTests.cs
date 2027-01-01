@@ -155,4 +155,31 @@ public class WidgetLayoutPolicyTests
         Assert.True(WidgetLayoutPolicy.ResolveMainFontSizeDip(1, compact: true) < WidgetLayoutPolicy.ResolveMainFontSizeDip(1, compact: false));
         Assert.True(WidgetLayoutPolicy.ResolveSecondaryFontSizeDip(1, compact: true) < WidgetLayoutPolicy.ResolveSecondaryFontSizeDip(1, compact: false));
     }
+
+    [Theory]
+    [InlineData(true, true, true, true, true, true)]     // Frameless + ElementsOnly + active timed snooze + checked -> colored value
+    [InlineData(true, true, true, true, false, false)]   // Unchecked -> normal value color
+    [InlineData(true, true, true, false, true, false)]   // Not snoozed (incl. blink dim phase) -> normal value color so blinking stays visible
+    [InlineData(true, false, true, true, true, false)]   // Frameless + BorderAndTint -> uses border, not colored value
+    [InlineData(false, true, true, true, true, false)]   // Classic frame -> uses border, not colored value
+    [InlineData(false, false, true, true, true, false)]  // Classic default -> uses border
+    [InlineData(true, true, false, true, true, false)]   // No unacknowledged alarm (normal/predictive) -> false
+    [InlineData(true, true, false, false, true, false)]  // No alarm, not snoozed -> false
+    public void ShouldHighlightValueDuringTimedSnooze_MatchesExpectedRule(
+        bool isFrameless,
+        bool isElementsOnly,
+        bool hasUnackAlarm,
+        bool isTimedSnoozed,
+        bool keepIndicator,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            WidgetLayoutPolicy.ShouldHighlightValueDuringTimedSnooze(
+                isFrameless,
+                isElementsOnly,
+                hasUnackAlarm,
+                isTimedSnoozed,
+                keepIndicator));
+    }
 }

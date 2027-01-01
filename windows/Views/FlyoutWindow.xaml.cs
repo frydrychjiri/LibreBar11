@@ -1983,7 +1983,11 @@ namespace LibreBar11.Views
                 UpdateWidgetFrameControlsEnabled();
                 OnSettingsInputEdited(affectsVisuals: true);
             };
-            FramelessAlarmStyleCombo.SelectionChanged += onVisualCombo;
+            FramelessAlarmStyleCombo.SelectionChanged += (_, _) =>
+            {
+                UpdateWidgetFrameControlsEnabled();
+                OnSettingsInputEdited(affectsVisuals: true);
+            };
             WidgetMainFontSizeCombo.SelectionChanged += onVisualCombo;
             WidgetSecondaryFontSizeCombo.SelectionChanged += onVisualCombo;
             UseFullTaskbarHeightCheck.Checked += onVisualCheck;
@@ -2528,7 +2532,7 @@ namespace LibreBar11.Views
                 SetComboItemText(PredictiveLeadCombo, 2, L.F("PredictiveLeadOptionFmt", 20));
                 SetComboItemText(PredictiveLeadCombo, 3, L.F("PredictiveLeadOptionFmt", 30));
                 ShowOverFullscreenOnAlarmCheck.Content = L.T(AlarmModeSolidRadio.IsChecked == true ? "ChkShowOverFullscreenOnAlarmSolid" : "ChkShowOverFullscreenOnAlarm");
-                KeepBorderOnTimedSnoozeCheck.Content = L.T("ChkKeepBorderOnTimedSnooze");
+                UpdateKeepBorderOnTimedSnoozeLabel();
 
                 SecGeneralText.Text = L.T("SecGeneral");
                 LblLanguageText.Text = L.T("LblLanguage");
@@ -4890,6 +4894,13 @@ namespace LibreBar11.Views
             bool isFrameless = WidgetFrameModeCombo.SelectedIndex == 1;
             FramelessAlarmStylePanel.IsEnabled = isFrameless;
             FramelessAlarmStylePanel.Opacity = isFrameless ? 1.0 : 0.45;
+            UpdateKeepBorderOnTimedSnoozeLabel();
+        }
+
+        private void UpdateKeepBorderOnTimedSnoozeLabel()
+        {
+            bool elementsOnly = WidgetFrameModeCombo.SelectedIndex == 1 && FramelessAlarmStyleCombo.SelectedIndex == 1;
+            KeepBorderOnTimedSnoozeCheck.Content = L.T(elementsOnly ? "ChkKeepValueColorOnTimedSnooze" : "ChkKeepBorderOnTimedSnooze");
         }
 
         private void OnSettingsLanguageSelectionChanged(object sender, SelectionChangedEventArgs e)
