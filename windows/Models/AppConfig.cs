@@ -185,7 +185,7 @@ namespace LibreBar11.Models
         public AdvancedAlertMode AdvancedAlertMode { get; set; } = AdvancedAlertMode.SoundAndToast;
         public bool? ShowNameInToast { get; set; } = null;
         public bool NotifyOnUpdateToast { get; set; } = false;
-        public string LowAlarmSound { get; set; } = "nizka_1";
+        public string LowAlarmSound { get; set; } = "nizka_4";
         public string HighAlarmSound { get; set; } = "vysoka_1";
         public string PredictiveAlarmSound { get; set; } = "predikce_1";
         public string LowAlarmCustomSoundFile { get; set; } = string.Empty;
@@ -315,7 +315,7 @@ namespace LibreBar11.Models
             AdvancedAlertMode = src.AdvancedAlertMode;
             ShowNameInToast = src.ShowNameInToast;
             NotifyOnUpdateToast = src.NotifyOnUpdateToast;
-            LowAlarmSound = src.LowAlarmSound ?? "nizka_1";
+            LowAlarmSound = src.LowAlarmSound ?? "nizka_4";
             HighAlarmSound = src.HighAlarmSound ?? "vysoka_1";
             PredictiveAlarmSound = src.PredictiveAlarmSound ?? "predikce_1";
             LowAlarmCustomSoundFile = src.LowAlarmCustomSoundFile ?? string.Empty;

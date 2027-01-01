@@ -157,16 +157,16 @@ public static class ToastProtocolSecurity
 
         return channel switch
         {
-            AlertSoundChannel.Low => s is "nizka_1" or "nizka_2" or "nizka_3" or "nizka_4" or "nizka_5" or "nizka_6" ? s : "nizka_1",
-            AlertSoundChannel.High => s is "vysoka_1" or "vysoka_2" or "vysoka_3" or "vysoka_4" or "vysoka_5" or "vysoka_6" ? s : "vysoka_1",
-            AlertSoundChannel.Predictive => s is "predikce_1" or "predikce_2" or "predikce_3" ? s : "predikce_1",
+            AlertSoundChannel.Low => s is "nizka_1" or "nizka_2" or "nizka_3" or "nizka_4" or "nizka_5" or "nizka_6" or "nizka_7" or "nizka_8" or "nizka_9" ? s : "nizka_4",
+            AlertSoundChannel.High => s is "vysoka_1" or "vysoka_2" or "vysoka_3" or "vysoka_4" or "vysoka_5" or "vysoka_6" or "vysoka_7" or "vysoka_8" or "vysoka_9" ? s : "vysoka_1",
+            AlertSoundChannel.Predictive => s is "predikce_1" or "predikce_2" or "predikce_3" or "predikce_4" or "predikce_5" or "predikce_6" ? s : "predikce_1",
             _ => string.Empty
         };
     }
 
     public static string DefaultSoundKey(AlertSoundChannel channel) => channel switch
     {
-        AlertSoundChannel.Low => "nizka_1",
+        AlertSoundChannel.Low => "nizka_4",
         AlertSoundChannel.High => "vysoka_1",
         AlertSoundChannel.Predictive => "predikce_1",
         _ => string.Empty

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { generateWindowsProjectFiles, REQUIRED_SOUND_FILES } from '../src/utils/windowsProjectGenerator';
@@ -1738,6 +1739,39 @@ export function verifyGeneratedWindowsProject(
 
 function validateSoundAssets(files: ReturnType<typeof generateWindowsProjectFiles>): string[] {
   const errors: string[] = [];
+  const expectedSounds: string[] = [
+    ...Array.from({ length: 9 }, (_, i) => `Assets/Sounds/nizka_${i + 1}.wav`),
+    ...Array.from({ length: 9 }, (_, i) => `Assets/Sounds/vysoka_${i + 1}.wav`),
+    ...Array.from({ length: 6 }, (_, i) => `Assets/Sounds/predikce_${i + 1}.wav`),
+  ];
+  const requiredSet = new Set<string>(REQUIRED_SOUND_FILES);
+  const expectedSet = new Set<string>(expectedSounds);
+
+  if (REQUIRED_SOUND_FILES.length !== 24) {
+    errors.push(`REQUIRED_SOUND_FILES: Expected 24 bundled sounds, found ${REQUIRED_SOUND_FILES.length}.`);
+  }
+  for (const exp of expectedSounds) {
+    if (!requiredSet.has(exp)) {
+      errors.push(`REQUIRED_SOUND_FILES: Missing expected sound entry ${exp}.`);
+    }
+  }
+  for (const req of REQUIRED_SOUND_FILES) {
+    if (!expectedSet.has(req)) {
+      errors.push(`REQUIRED_SOUND_FILES: Unexpected sound entry ${req}.`);
+    }
+  }
+
+  const soundsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'windows', 'Assets', 'Sounds');
+  if (fs.existsSync(soundsDir)) {
+    const diskFiles = fs.readdirSync(soundsDir).filter((f) => f.toLowerCase().endsWith('.wav')).sort();
+    for (const f of diskFiles) {
+      const rel = `Assets/Sounds/${f}`;
+      if (!expectedSet.has(rel)) {
+        errors.push(`${rel}: Unexpected WAV file found in windows/Assets/Sounds/.`);
+      }
+    }
+  }
+
   const byPath = new Map(files.map((f) => [f.path, f]));
   for (const soundPath of REQUIRED_SOUND_FILES) {
     const file = byPath.get(soundPath);

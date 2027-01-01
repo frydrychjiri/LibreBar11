@@ -21,15 +21,24 @@ export const REQUIRED_SOUND_FILES = [
   'Assets/Sounds/nizka_4.wav',
   'Assets/Sounds/nizka_5.wav',
   'Assets/Sounds/nizka_6.wav',
+  'Assets/Sounds/nizka_7.wav',
+  'Assets/Sounds/nizka_8.wav',
+  'Assets/Sounds/nizka_9.wav',
   'Assets/Sounds/vysoka_1.wav',
   'Assets/Sounds/vysoka_2.wav',
   'Assets/Sounds/vysoka_3.wav',
   'Assets/Sounds/vysoka_4.wav',
   'Assets/Sounds/vysoka_5.wav',
   'Assets/Sounds/vysoka_6.wav',
+  'Assets/Sounds/vysoka_7.wav',
+  'Assets/Sounds/vysoka_8.wav',
+  'Assets/Sounds/vysoka_9.wav',
   'Assets/Sounds/predikce_1.wav',
   'Assets/Sounds/predikce_2.wav',
   'Assets/Sounds/predikce_3.wav',
+  'Assets/Sounds/predikce_4.wav',
+  'Assets/Sounds/predikce_5.wav',
+  'Assets/Sounds/predikce_6.wav',
 ] as const;
 
 function fillTokens(template: string, values: Record<string, string>): string {
@@ -339,7 +348,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig, sources: W
     {
       path: 'Services/AlarmAudioService.cs',
       language: 'csharp',
-      description: 'Přehrávání 15 vestavěných WAV zvuků a vlastních WAV/MP3 s plynulým ztišením (5 s / 1 s), opakováním a záložním zvukem',
+      description: 'Přehrávání 24 vestavěných WAV zvuků a vlastních WAV/MP3 s plynulým ztišením (5 s / 1 s), opakováním a záložním zvukem',
       content: alarmAudioServiceCs,
     },
     {

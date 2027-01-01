@@ -9460,7 +9460,7 @@ namespace LibreBar11.Views
                     AlertSoundChannel.Predictive => "SoundOptionPredFmt",
                     _ => "SoundOptionLowFmt"
                 };
-                int count = channel == AlertSoundChannel.Predictive ? 3 : 6;
+                int count = channel == AlertSoundChannel.Predictive ? 6 : 9;
                 for (int i = 1; i <= count; i++)
                 {
                     combo.Items.Add(new ComboBoxItem
