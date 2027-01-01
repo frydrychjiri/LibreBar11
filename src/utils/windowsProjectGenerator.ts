@@ -66,6 +66,7 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig, sources: W
   const toastProtocolSecurityCs = read('Core/ToastProtocolSecurity.cs');
   const pollIntervalCs = read('Core/PollIntervalCalculator.cs');
   const updateVersioningCs = read('Core/UpdateVersioning.cs');
+  const widgetLayoutPolicyCs = read('Core/WidgetLayoutPolicy.cs');
   const unitEnum = config.unit === 'mmol' ? 'MmolL' : 'MgDl';
   const placementEnum =
     config.placementMode === 'both'
@@ -344,6 +345,12 @@ export function generateWindowsProjectFiles(config: WindowsAppConfig, sources: W
       language: 'csharp',
       description: 'Porovnávání verzí (SemVer, beta a stabilní), kontrola formátu kontrolního součtu a shody verze v EXE s vydáním; pokrytá automatickými testy',
       content: updateVersioningCs,
+    },
+    {
+      path: 'Core/WidgetLayoutPolicy.cs',
+      language: 'csharp',
+      description: 'Čistá pravidla dynamického OLED posunu na monitor, omezení v liště, plné výšky widgetu, škálování písma a výškového stropu Delta + Jednotka',
+      content: widgetLayoutPolicyCs,
     },
     {
       path: 'Services/AlarmAudioService.cs',

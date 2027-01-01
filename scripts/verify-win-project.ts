@@ -1797,6 +1797,7 @@ function validateCoreNamespaceUsings(csFiles: Array<{ path: string; content: str
     'AlarmEngine', 'AlarmKind', 'AlarmSettings', 'AlarmState', 'ReadingSnapshot', 'SensorLifetime',
     'PollIntervalCalculator', 'UpdateVersioning', 'ParsedSemVer',
     'AlertSoundChannel', 'AlertPolicy', 'ToastActionKind', 'ToastProtocolCommand', 'ToastTokenEntry', 'ToastProtocolSecurity',
+    'WidgetLayoutPolicy',
   ];
   const coreSymbolRe = new RegExp(`(?<!\\.)\\b(${coreSymbols.join('|')})\\b`, 'g');
   for (const file of csFiles) {

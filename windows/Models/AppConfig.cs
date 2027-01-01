@@ -15,6 +15,10 @@ namespace LibreBar11.Models
     public enum TrayIconStyle { SolidCard, TransparentNumber, RingBadge }
     public enum WidgetSizeMode { Standard, Compact }
     public enum WidgetBorderWidthMode { Thin, Standard }
+    public enum WidgetFrameMode { Classic = 0, Frameless = 1 }
+    public enum FramelessAlarmStyle { BorderAndTint = 0, ElementsOnly = 1 }
+    public enum WidgetMainFontSize { Compact = 0, Standard = 1, Larger = 2, Large = 3, Max = 4 }
+    public enum WidgetSecondaryFontSize { Small = 0, Standard = 1, Larger = 2, Large = 3 }
     public enum TaskbarThemeMode { Auto, Dark, Light, Oled }
     public enum ResolvedThemeKind { Light, Dark, Oled }
     public enum AgeDisplayMode { Minutes, Seconds }
@@ -158,6 +162,11 @@ namespace LibreBar11.Models
         public TrayIconStyle TrayStyle { get; set; } = TrayIconStyle.%%CFG_trayStyleEnum%%;
         public WidgetSizeMode WidgetSize { get; set; } = WidgetSizeMode.%%CFG_widgetSizeEnum%%;
         public WidgetBorderWidthMode WidgetBorderWidth { get; set; } = WidgetBorderWidthMode.%%CFG_borderWidthEnum%%;
+        public WidgetFrameMode WidgetFrameMode { get; set; } = WidgetFrameMode.Classic;
+        public FramelessAlarmStyle FramelessAlarmStyle { get; set; } = FramelessAlarmStyle.BorderAndTint;
+        public bool UseFullTaskbarHeight { get; set; } = false;
+        public WidgetMainFontSize WidgetMainFontSize { get; set; } = WidgetMainFontSize.Standard;
+        public WidgetSecondaryFontSize WidgetSecondaryFontSize { get; set; } = WidgetSecondaryFontSize.Standard;
         public TaskbarThemeMode Theme { get; set; } = TaskbarThemeMode.%%CFG_themeEnum%%;
         public AppLanguage Language { get; set; } = AppLanguage.%%CFG_languageEnum%%;
         public AppFontSize FontSize { get; set; } = AppFontSize.%%CFG_fontSizeEnum%%;
@@ -185,7 +194,7 @@ namespace LibreBar11.Models
         public AdvancedAlertMode AdvancedAlertMode { get; set; } = AdvancedAlertMode.SoundAndToast;
         public bool? ShowNameInToast { get; set; } = null;
         public bool NotifyOnUpdateToast { get; set; } = false;
-        public string LowAlarmSound { get; set; } = "nizka_4";
+        public string LowAlarmSound { get; set; } = "nizka_1";
         public string HighAlarmSound { get; set; } = "vysoka_1";
         public string PredictiveAlarmSound { get; set; } = "predikce_1";
         public string LowAlarmCustomSoundFile { get; set; } = string.Empty;
@@ -288,6 +297,11 @@ namespace LibreBar11.Models
             TrayStyle = src.TrayStyle;
             WidgetSize = src.WidgetSize;
             WidgetBorderWidth = src.WidgetBorderWidth;
+            WidgetFrameMode = src.WidgetFrameMode;
+            FramelessAlarmStyle = src.FramelessAlarmStyle;
+            UseFullTaskbarHeight = src.UseFullTaskbarHeight;
+            WidgetMainFontSize = src.WidgetMainFontSize;
+            WidgetSecondaryFontSize = src.WidgetSecondaryFontSize;
             Theme = src.Theme;
             Language = src.Language;
             FontSize = src.FontSize;
@@ -315,7 +329,7 @@ namespace LibreBar11.Models
             AdvancedAlertMode = src.AdvancedAlertMode;
             ShowNameInToast = src.ShowNameInToast;
             NotifyOnUpdateToast = src.NotifyOnUpdateToast;
-            LowAlarmSound = src.LowAlarmSound ?? "nizka_4";
+            LowAlarmSound = src.LowAlarmSound ?? "nizka_1";
             HighAlarmSound = src.HighAlarmSound ?? "vysoka_1";
             PredictiveAlarmSound = src.PredictiveAlarmSound ?? "predikce_1";
             LowAlarmCustomSoundFile = src.LowAlarmCustomSoundFile ?? string.Empty;
@@ -592,6 +606,14 @@ namespace LibreBar11.Models
                 AdvancedAlertMode = AdvancedAlertMode.SoundAndToast;
             if (!Enum.IsDefined(typeof(PredictiveThresholdSource), PredictiveThresholdSource))
                 PredictiveThresholdSource = PredictiveThresholdSource.AlarmThresholds;
+            if (!Enum.IsDefined(typeof(WidgetFrameMode), WidgetFrameMode))
+                WidgetFrameMode = WidgetFrameMode.Classic;
+            if (!Enum.IsDefined(typeof(FramelessAlarmStyle), FramelessAlarmStyle))
+                FramelessAlarmStyle = FramelessAlarmStyle.BorderAndTint;
+            if (!Enum.IsDefined(typeof(WidgetMainFontSize), WidgetMainFontSize))
+                WidgetMainFontSize = WidgetMainFontSize.Standard;
+            if (!Enum.IsDefined(typeof(WidgetSecondaryFontSize), WidgetSecondaryFontSize))
+                WidgetSecondaryFontSize = WidgetSecondaryFontSize.Standard;
             LowAlarmSound = LibreBar11.Core.ToastProtocolSecurity.NormalizeSoundKey(LowAlarmSound, LibreBar11.Core.AlertSoundChannel.Low);
             HighAlarmSound = LibreBar11.Core.ToastProtocolSecurity.NormalizeSoundKey(HighAlarmSound, LibreBar11.Core.AlertSoundChannel.High);
             PredictiveAlarmSound = LibreBar11.Core.ToastProtocolSecurity.NormalizeSoundKey(PredictiveAlarmSound, LibreBar11.Core.AlertSoundChannel.Predictive);

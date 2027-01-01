@@ -101,10 +101,6 @@ namespace LibreBar11
         private DispatcherTimer _wizardDemoTimer = null!;
         private DispatcherTimer _pixelShiftTimer = null!;
         private int _pixelShiftStep;
-        private static readonly (int Dx, int Dy)[] PixelShiftOffsets =
-        {
-            (0, 0), (2, 0), (2, 2), (0, 2), (-2, 2), (-2, 0), (-2, -2), (0, -2), (2, -2)
-        };
         private bool _wizardDemoActive;
         private AlarmVisualMode _wizardDemoMode = AlarmVisualMode.Blink;
 
@@ -676,13 +672,30 @@ namespace LibreBar11
             _ => Win32TaskbarHelper.IsWindowsTaskbarDark() ? ResolvedThemeKind.Dark : ResolvedThemeKind.Light
         };
 
+        private double ComputeFullTaskbarHeightDipForWidget(TaskbarWidgetWindow widget)
+        {
+            if (!_config.UseFullTaskbarHeight) return 0.0;
+            if (Win32TaskbarHelper.TryGetTaskbarMetricsPhysical(
+                widget.TargetTaskbarHwnd,
+                widget.TargetMonitorHandle,
+                out _,
+                out int tbTop,
+                out _,
+                out int tbBottom,
+                out _,
+                out double tbScale))
+            {
+                double fallback = _config.WidgetSize == WidgetSizeMode.Compact ? 38.0 : 44.0;
+                return WidgetLayoutPolicy.ComputeFullHeightWindowDip(tbBottom - tbTop, tbScale, fallback);
+            }
+            return 0.0;
+        }
+
         private void ApplyPixelShiftToAllWidgets()
         {
-            var off = _config.OledPixelShift
-                ? PixelShiftOffsets[_pixelShiftStep % PixelShiftOffsets.Length]
-                : (Dx: 0, Dy: 0);
             foreach (var w in _widgets.ToArray())
-                w.ApplyPixelShift(off.Dx, off.Dy);
+                w.ApplyPixelShift(0, 0);
+            UpdateTaskbarPosition(forceAnchor: true);
         }
 
         private void SyncPixelShiftTimerState()
@@ -934,6 +947,7 @@ namespace LibreBar11
                 Media.Color nullColor = _wizardDemoActive
                     ? (isOled ? Media.Color.FromRgb(201, 138, 46) : Media.Color.FromRgb(245, 158, 11))
                     : (isOled ? Media.Color.FromRgb(82, 82, 82) : Media.Color.FromRgb(148, 163, 184));
+                double fullTbDipNull = ComputeFullTaskbarHeightDipForWidget(widget);
                 widget.UpdateDisplay(
                     "--",
                     unitStr,
@@ -953,9 +967,14 @@ namespace LibreBar11
                     _wizardDemoActive,
                     false,
                     profileName,
-                    showProfileName);
-                var nullShift = _config.OledPixelShift ? PixelShiftOffsets[_pixelShiftStep % PixelShiftOffsets.Length] : (Dx: 0, Dy: 0);
-                widget.ApplyPixelShift(nullShift.Dx, nullShift.Dy);
+                    showProfileName,
+                    _config.WidgetFrameMode,
+                    _config.FramelessAlarmStyle,
+                    _config.UseFullTaskbarHeight,
+                    _config.WidgetMainFontSize,
+                    _config.WidgetSecondaryFontSize,
+                    fullTbDipNull);
+                widget.ApplyPixelShift(0, 0);
                 return;
             }
 
@@ -992,6 +1011,7 @@ namespace LibreBar11
 
             string trendSymbol = reading.FormatTrendSymbol();
 
+            double fullTbDip = ComputeFullTaskbarHeightDipForWidget(widget);
             widget.UpdateDisplay(
                 valueStr,
                 unitStr,
@@ -1011,9 +1031,14 @@ namespace LibreBar11
                 showAlarmBorder,
                 isPredictiveAlarm,
                 profileName,
-                showProfileName);
-            var shift = _config.OledPixelShift ? PixelShiftOffsets[_pixelShiftStep % PixelShiftOffsets.Length] : (Dx: 0, Dy: 0);
-            widget.ApplyPixelShift(shift.Dx, shift.Dy);
+                showProfileName,
+                _config.WidgetFrameMode,
+                _config.FramelessAlarmStyle,
+                _config.UseFullTaskbarHeight,
+                _config.WidgetMainFontSize,
+                _config.WidgetSecondaryFontSize,
+                fullTbDip);
+            widget.ApplyPixelShift(0, 0);
         }
 
         private void OnDisplayTopologyChanged()
@@ -1604,7 +1629,7 @@ namespace LibreBar11
             _pixelShiftTimer.Tick += (_, _) =>
             {
                 if (_isShuttingDown || !_config.OledPixelShift) return;
-                _pixelShiftStep = (_pixelShiftStep + 1) % PixelShiftOffsets.Length;
+                _pixelShiftStep = (_pixelShiftStep + 1) % WidgetLayoutPolicy.ShiftStepCount;
                 ApplyPixelShiftToAllWidgets();
             };
 
@@ -2345,7 +2370,7 @@ namespace LibreBar11
             return _config.Profiles.Count <= 1 && IsAlarmVisualAlertActive;
         }
 
-        private void UpdateSingleWidgetPosition(TaskbarWidgetWindow w, bool forceAnchor, int siblingOffsetPhysPx = 0)
+        private void UpdateSingleWidgetPosition(TaskbarWidgetWindow w, bool forceAnchor, int siblingOffsetPhysPx = 0, int shiftPhysX = 0, int shiftPhysY = 0)
         {
             if (_isShuttingDown) return;
             if (_anchoringWidgets.Contains(w)) return;
@@ -2360,10 +2385,10 @@ namespace LibreBar11
                     if (!w.IsVisible)
                     {
                         ApplyCurrentStateToWidget(w);
-                        Win32TaskbarHelper.PrePositionForTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, siblingOffsetPhysPx);
+                        Win32TaskbarHelper.PrePositionForTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, siblingOffsetPhysPx, shiftPhysX, shiftPhysY);
                         w.Show();
                         w.UpdateLayout();
-                        Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false, siblingOffsetPhysPx: siblingOffsetPhysPx);
+                        Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false, siblingOffsetPhysPx: siblingOffsetPhysPx, shiftPhysX: shiftPhysX, shiftPhysY: shiftPhysY);
                         w.RevealAfterAnchor();
                     }
                     else
@@ -2371,7 +2396,7 @@ namespace LibreBar11
                         if (forceAnchor)
                         {
                             w.UpdateLayout();
-                            Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false, siblingOffsetPhysPx: siblingOffsetPhysPx);
+                            Win32TaskbarHelper.AnchorToTaskbar(w, w.TargetTaskbarHwnd, _config.TaskbarAlignment, _config.LeftOffsetPx, _config.RightOffsetPx, allowReshowFallback: false, siblingOffsetPhysPx: siblingOffsetPhysPx, shiftPhysX: shiftPhysX, shiftPhysY: shiftPhysY);
                         }
                         if (w.Opacity < 0.99 && !w.IsRevealInProgress)
                             w.RevealAfterAnchor();
@@ -2418,10 +2443,89 @@ namespace LibreBar11
                     var groups = _widgets.ToArray().GroupBy(x => x.TargetTaskbarHwnd);
                     foreach (var grp in groups)
                     {
-                        int cumulativeOffsetPhysPx = 0;
-                        foreach (var w in grp)
+                        var groupList = grp.ToList();
+                        int groupShiftPhysX = 0;
+                        int groupShiftPhysY = 0;
+
+                        if (_config.OledPixelShift && groupList.Count > 0)
                         {
-                            UpdateSingleWidgetPosition(w, nextForce, cumulativeOffsetPhysPx);
+                            var first = groupList[0];
+                            if (Win32TaskbarHelper.TryGetTaskbarMetricsPhysical(
+                                first.TargetTaskbarHwnd,
+                                first.TargetMonitorHandle,
+                                out int tbLeft,
+                                out int tbTop,
+                                out int tbRight,
+                                out int tbBottom,
+                                out int anchorRightLeft,
+                                out double tbScale))
+                            {
+                                int tbHeightPhys = Math.Max(1, tbBottom - tbTop);
+                                int extraBothPhys = (int)Math.Round(4.0 * tbScale);
+                                int maxVisHPhys = 0;
+                                int totalGroupWPhys = 0;
+                                int visCount = 0;
+                                foreach (var gw in groupList)
+                                {
+                                    bool gAllowFs = _config.ShowOverFullscreenOnAlarm && IsWidgetAlarmVisualAlertActive(gw);
+                                    bool gWillShow = _config.Placement != PlacementMode.TrayOnly &&
+                                                     (gAllowFs || !Win32TaskbarHelper.IsFullscreenAppActive(gw.TargetMonitorHandle));
+                                    if (!gWillShow) continue;
+
+                                    int visH = (int)Math.Round(gw.GetVisibleHeightDip() * tbScale);
+                                    if (visH > maxVisHPhys) maxVisHPhys = visH;
+
+                                    double logicalW = gw.ActualWidth > 1 ? gw.ActualWidth : (gw.DesiredSize.Width > 1 ? gw.DesiredSize.Width : 96.0);
+                                    int physW = (int)Math.Ceiling(logicalW * tbScale);
+                                    if (visCount > 0) totalGroupWPhys += siblingGapPhysPx;
+                                    totalGroupWPhys += Math.Max(0, physW - extraBothPhys);
+                                    visCount++;
+                                }
+
+                                if (visCount > 0)
+                                {
+                                    var (reqDx, reqDy) = WidgetLayoutPolicy.ComputeShiftOffsetPhysPx(
+                                        _pixelShiftStep,
+                                        isAlignedLeft: _config.TaskbarAlignment == TaskbarAlignment.Left,
+                                        isAlignedRight: _config.TaskbarAlignment == TaskbarAlignment.Right,
+                                        taskbarHeightPhys: tbHeightPhys,
+                                        visibleWidgetHeightPhys: maxVisHPhys);
+
+                                    int minVisLeft = tbLeft + WidgetLayoutPolicy.VerticalEdgeReservePhysPx;
+                                    int maxVisRight = _config.TaskbarAlignment == TaskbarAlignment.Right
+                                        ? anchorRightLeft - WidgetLayoutPolicy.VerticalEdgeReservePhysPx
+                                        : tbRight - WidgetLayoutPolicy.VerticalEdgeReservePhysPx;
+
+                                    int groupVisLeft;
+                                    int groupVisRight;
+                                    if (_config.TaskbarAlignment == TaskbarAlignment.Right)
+                                    {
+                                        int clampedRight = (int)Math.Round(Math.Clamp(_config.RightOffsetPx, 0, 7680) * tbScale);
+                                        groupVisRight = anchorRightLeft - clampedRight;
+                                        groupVisLeft = groupVisRight - totalGroupWPhys;
+                                    }
+                                    else
+                                    {
+                                        int clampedLeft = (int)Math.Round(Math.Clamp(_config.LeftOffsetPx, 0, 7680) * tbScale);
+                                        groupVisLeft = tbLeft + clampedLeft;
+                                        groupVisRight = groupVisLeft + totalGroupWPhys;
+                                    }
+
+                                    groupShiftPhysX = WidgetLayoutPolicy.ClampGroupHorizontalShiftPhysPx(
+                                        reqDx,
+                                        groupVisLeft,
+                                        groupVisRight,
+                                        minVisLeft,
+                                        maxVisRight);
+                                    groupShiftPhysY = reqDy;
+                                }
+                            }
+                        }
+
+                        int cumulativeOffsetPhysPx = 0;
+                        foreach (var w in groupList)
+                        {
+                            UpdateSingleWidgetPosition(w, nextForce, cumulativeOffsetPhysPx, groupShiftPhysX, groupShiftPhysY);
                             if (w.IsVisible)
                             {
                                 double dpiScale = w.TargetMonitorDpi > 0 ? w.TargetMonitorDpi / 96.0 : 1.0;
@@ -3980,6 +4084,10 @@ namespace LibreBar11
                 var sigBuilder = new StringBuilder();
                 sigBuilder.Append(theme).Append('|').Append(useMmol).Append('|')
                     .Append(_config.WidgetSize).Append('|').Append(_config.WidgetBorderWidth).Append('|')
+                    .Append(_config.WidgetFrameMode).Append('|').Append(_config.FramelessAlarmStyle).Append('|')
+                    .Append(_config.UseFullTaskbarHeight).Append('|')
+                    .Append(_config.WidgetMainFontSize).Append('|').Append(_config.WidgetSecondaryFontSize).Append('|')
+                    .Append(_config.OledPixelShift).Append('|').Append(_pixelShiftStep).Append('|')
                     .Append(_config.ShowUnitInTaskbar).Append('|').Append(_config.ShowDeltaInTaskbar).Append('|')
                     .Append(_config.ShowAgeInTaskbar).Append('|')
                     .Append(_config.AlarmVisualMode).Append('|').Append(_wizardDemoActive).Append('|')
@@ -4005,7 +4113,7 @@ namespace LibreBar11
                     _lastWidgetSignature = widgetSig;
                     foreach (var w in _widgets.ToArray())
                         ApplyCurrentStateToWidget(w);
-                    UpdateTaskbarPosition(forceAnchor: false);
+                    UpdateTaskbarPosition(forceAnchor: true);
                 }
             }
 

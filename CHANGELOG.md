@@ -4,6 +4,25 @@
 
 ---
 
+## [1.5.2-beta] - 2027-01-01
+- **Widget na liště lze nově zobrazit i bez rámečku v plných barvách a vybrat jeho chování při alarmu**
+  - Přidány výčty `WidgetFrameMode` (`Classic` / `Frameless`) a `FramelessAlarmStyle` (`BorderAndTint` / `ElementsOnly`) v `AppConfig.cs` a nové ovladače `WidgetFrameModeCombo` a `FramelessAlarmStyleCombo` v `WidgetPropsExpander`.
+  - Bezrámečkový režim zachovává plné barvy motivů `Light` / `Dark` i mimo OLED režim a používá průhledný podklad s alfou `1/255` (`OledHitTestBg`), aby klikání i najetí myší fungovalo po celé ploše widgetu.
+  - V režimu `ElementsOnly` se ani při alarmu nevykreslí rámeček ani podbarvení — zvýrazní se pouze tečka, čísla a trendová šipka (`PredictiveElementDarkAccent` / `PredictiveElementLightAccent`). Volba stylu alarmu je aktivní jen při zvoleném bezrámečkovém režimu (`UpdateWidgetFrameControlsEnabled`).
+- **Hlavní hodnota a doplňkové texty ve widgetu mají nově nezávislou velikost písma v Nastavení i v Průvodci s živým náhledem**
+  - Přidány nezávislé volby `WidgetMainFontSize` (`Compact` / `Standard` / `Larger` / `Large` / `Max`, výchozí `Standard`) pro hodnotu a šipku trendu a `WidgetSecondaryFontSize` (`Small` / `Standard` / `Larger` / `Large`, výchozí `Standard`) pro jméno, stáří, jednotku a deltu.
+  - Stejné dva výběry velikosti písma jsou doplněny i do `WizStep4Panel` v Průvodci prvním spuštěním (včetně živého náhledu přes `OnWizLiveWidgetChanged` a uložení přes `ApplyWizStep4ToConfig`).
+  - Dvouřádkový blok delty a jednotky má pevný výškový strop spočítaný z vnitřní výšky widgetu (`WidgetLayoutPolicy.ComputeDualRowFontCap`), takže nedochází k ořezání ani při kombinaci kompaktního widgetu a největšího doplňkového písma.
+- **Volba pro využití plné výšky hlavního panelu zvětší widget na maximum dostupného místa se zachováním rezervy**
+  - Přidána volba `UseFullTaskbarHeight` (výchozí `false`); zachovává `PillBorder Margin="3"` a pomocí `WidgetLayoutPolicy.ComputeFullHeightWindowDip` ponechává minimální prostor `2 px` pro OLED posun plus `2 px` rezervu na horním i dolním okraji lišty na libovolném DPI.
+- **Ochrana OLED displeje posouvá widgety výrazněji a společně v rámci každého monitoru**
+  - Rozsah posunu se počítá ve fyzických pixelech přímo v `windows/Core/WidgetLayoutPolicy.cs` (sjednocené testy v `tests/LibreBar11.Tests/WidgetLayoutPolicyTests.cs`) a aplikuje se přímo na pozici okna v `Win32TaskbarHelper` místo `TranslateTransform` (`PillShiftTransform` zůstává na `(0, 0)`).
+  - Vodorovný posun: zarovnání vlevo `0..+12 px`, vpravo `-12..0 px`, ostatní `-6..+6 px`. Svislý posun se počítá dynamicky podle volné výšky lišty na každém monitoru jako `Math.Clamp(Floor((taskbarHeightPhys - visibleWidgetHeightPhys) / 2) - 2, 2, 6)` v obou směrech (`-maxY..+maxY`).
+  - Interval `4 min` zůstává beze změny; všechny widgety na jedné liště sdílejí stejný `(groupShiftPhysX, groupShiftPhysY)` oříznutý jako pevná skupina (`ClampGroupHorizontalShiftPhysPx` + `ClampVisiblePositionPhysPx`), takže se nikdy nepřekrývají ani nevyjedou z lišty. Pozice se automaticky přepočítává při změně DPI, rozlišení, velikosti widgetu, plné výšky i písma.
+- **Odkaz v Novinkách otevře přímo nastavení vzhledu widgetu a aktualizuje se nápověda ochrany OLED**
+  - Pod druhou odrážkou `WhatsNew_1_5_2` přibyl inline odkaz `→ Otevřít nastavení widgetu` (`WhatsNewBulletActions[("1.5.2", 1)]` → `OpenWidgetSettings`), který potvrdí `WhatsNew`, přepne na *Nastavení*, rozbalí `WidgetPropsExpander`, odscrolluje na sekci vzhledu a krátce zvýrazní `WidgetStyleHighlightOverlay`.
+  - Textace nápovědy `ChkOledPixelShiftTip` byla aktualizována ve všech 7 jazycích (`cs`, `sk`, `pl`, `en`, `de`, `es`, `uk`) tak, aby odpovídala novému rozsahu posunu.
+
 ## [1.5.1-beta] - 2026-12-31
 - **Alarmy lze nově nastavit nezávisle pro widget na liště, zvuk i upozornění Windows 11 v nové přehledné sekci**
   - Hlavní přepínač `Používat alarmy` (`AppConfig.EnableAlarms`) řídí vyhodnocování běžných alarmů a banner v okně; vizuální i zvukové chování a systémová upozornění jsou nově vyčleněna do samostatné rozbalovací sekce *Vizuální a zvukové nastavení alarmů* (`AlarmPresentationExpander`, `AppConfig.ExpandAlarmPresentationSection`) umístěné mezi *Prediktivní alarmy* a *Obecné, motiv a jazyk*.
@@ -11,7 +30,7 @@
   - Migrace staršího `config.json` v `AppConfig.Load()`: zapnuté `BlinkOnAlarm` se převede na `EnableAlarms = true` a `EnableVisualAlarm = true` při zachování `AlarmVisualMode`; vypnuté zůstane vypnuté. `EnableAdvancedAlerts` i `NotifyOnUpdateToast` jsou po aktualizaci výchozí `false`. `AppConfig.Save()` zpětně synchronizuje `BlinkOnAlarm`.
   - Vizuální logika a pravidla priorit jsou vyčleněny do `windows/Core/AlertPolicy.cs` a `windows/Core/AlarmEngine.cs` (`IsAlertActive`, `IsVisualAlertActive`) s novými jednotkovými testy v `tests/LibreBar11.Tests/AlertPolicyAndToastSecurityTests.cs` a rozšířenými testy v `AlarmEngineTests.cs`.
 - **Zvuková upozornění nabízejí 24 vestavěných melodií i vlastní soubory WAV nebo MP3 s ukázkou a opakováním**
-  - Nová služba `AlarmAudioService` (`MediaPlayer`) automaticky rozbaluje 24 vestavěných WAV souborů (`nizka_1–9.wav`, `vysoka_1–9.wav`, `predikce_1–6.wav` jako `EmbeddedResource` v `Assets/Sounds/`). Výchozí zvuky jsou `nizka_4`, `vysoka_1` a `predikce_1` (v nabídce *Nízká 1–9*, *Vysoká 1–9*, *Predikce 1–6*; bez převodu dříve uložených voleb z vývoje).
+  - Nová služba `AlarmAudioService` (`MediaPlayer`) automaticky rozbaluje 24 vestavěných WAV souborů (`nizka_1–9.wav`, `vysoka_1–9.wav`, `predikce_1–6.wav` jako `EmbeddedResource` v `Assets/Sounds/`). Výchozí zvuky jsou `nizka_1`, `vysoka_1` a `predikce_1` (v nabídce *Nízká 1–9*, *Vysoká 1–9*, *Predikce 1–6*; bez převodu dříve uložených voleb z vývoje).
   - Vlastní soubory WAV/MP3 se kopírují do `%AppData%\LibreBar11\Sounds` až při uložení (*Settings Draft Pattern*); při zrušení úprav se čekající soubory nekopírují, při vymazání dat se složka odstraní. Výběr vlastního souboru (`OpenFileDialog`) nově nezavírá okno aplikace při ztrátě fokusu (`_isFileDialogOpen` v `Deactivated`, `OnExternalInteractionDetected` a `HandleWindowHideOrMinimizeCleanup`). Nedostupný nebo nečitelný vlastní soubor přejde na výchozí zvuk se zobrazením upozornění.
   - Přehrávání má jediný kanál s prioritou `nízká / kriticky nízká > vysoká > predikce`, podporuje přepínatelné přehrání ukázky, plynulé ztišení (`5 s` při návratu do rozmezí, `1 s` při odložení, s okamžitým obnovením bez restartu při novém překročení) a opakování měřené od konce přehrání (nízká `5 / 10 / 15 / 30 min / Neopakovat`, výchozí `5 min`; vysoká `5 / 10 / 15 / 30 / 60 min / Neopakovat`, výchozí `Neopakovat`). U souborů delších než `60 s` se zobrazí jedna z 5 lokalizovaných poznámek.
   - Sjednocena textace v češtině (i odpovídajících překladech): `Opakovat zvuk při nízké glykémii` / `Opakovat zvuk při vysoké glykémii` místo `u nízké/vysoké`.

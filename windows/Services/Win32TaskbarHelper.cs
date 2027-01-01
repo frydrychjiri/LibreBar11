@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using LibreBar11.Core;
 using LibreBar11.Models;
 using LibreBar11.Views;
 using Forms = System.Windows.Forms;
@@ -1801,6 +1802,55 @@ namespace LibreBar11.Services
             return true;
         }
 
+        public static bool TryGetTaskbarMetricsPhysical(
+            IntPtr taskbarHwnd,
+            IntPtr targetMonitorHandle,
+            out int taskbarLeftPhys,
+            out int taskbarTopPhys,
+            out int taskbarRightPhys,
+            out int taskbarBottomPhys,
+            out int rightAnchorLeftPhys,
+            out double tbScale)
+        {
+            taskbarLeftPhys = 0;
+            taskbarTopPhys = 0;
+            taskbarRightPhys = 0;
+            taskbarBottomPhys = 0;
+            rightAnchorLeftPhys = 0;
+            tbScale = 1.0;
+
+            if (taskbarHwnd == IntPtr.Zero || !GetWindowRect(taskbarHwnd, out RECT rect))
+                return false;
+
+            IntPtr mon = targetMonitorHandle != IntPtr.Zero
+                ? targetMonitorHandle
+                : MonitorFromWindow(taskbarHwnd, MONITOR_DEFAULTTONEAREST);
+            uint dpi = GetMonitorEffectiveDpi(mon, taskbarHwnd);
+            tbScale = dpi > 0 ? dpi / 96.0 : 1.0;
+
+            taskbarLeftPhys = rect.Left;
+            taskbarTopPhys = rect.Top;
+            taskbarRightPhys = rect.Right;
+            taskbarBottomPhys = rect.Bottom;
+
+            bool isPrimaryTb = string.Equals(GetWindowClassName(taskbarHwnd), "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase);
+            IntPtr anchorHwnd = ResolveRightAnchorHwnd(taskbarHwnd, isPrimaryTb);
+            if (anchorHwnd != IntPtr.Zero)
+                _cachedRightAnchorHwnds.Add(anchorHwnd);
+
+            int fallbackWidthPhys = (int)Math.Round((isPrimaryTb ? 220.0 : 70.0) * tbScale);
+            rightAnchorLeftPhys = rect.Right - fallbackWidthPhys;
+            if (anchorHwnd != IntPtr.Zero &&
+                GetWindowRect(anchorHwnd, out RECT anchorRect) &&
+                anchorRect.Right > anchorRect.Left &&
+                anchorRect.Left > rect.Left + (int)Math.Round(64 * tbScale) &&
+                anchorRect.Right <= rect.Right + 8)
+            {
+                rightAnchorLeftPhys = anchorRect.Left;
+            }
+            return true;
+        }
+
         private static bool TryComputeTaskbarAnchorPhysicalPosition(
             Window window,
             IntPtr taskbarHwnd,
@@ -1813,7 +1863,9 @@ namespace LibreBar11.Services
             out int physWidth,
             out int physHeight,
             out double tbScale,
-            int siblingOffsetPhysPx = 0)
+            int siblingOffsetPhysPx = 0,
+            int shiftPhysX = 0,
+            int shiftPhysY = 0)
         {
             physLeft = 0;
             physTop = 0;
@@ -1868,6 +1920,9 @@ namespace LibreBar11.Services
             physWidth = Math.Max(1, (int)Math.Round(widgetWidthDip * visualScaleX));
 
             int extraMarginPhys = (int)Math.Round(2.0 * tbScale);
+            int outerMarginPhys = (int)Math.Round(WidgetLayoutPolicy.PillOuterMarginDip * tbScale);
+            int minLeftPhys = rect.Left + (int)Math.Round(4.0 * tbScale);
+            int anchorLeftPhys = rect.Right;
             if (alignment == TaskbarAlignment.Right)
             {
                 bool isPrimaryTb = string.Equals(GetWindowClassName(taskbarHwnd), "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase);
@@ -1876,7 +1931,7 @@ namespace LibreBar11.Services
                     _cachedRightAnchorHwnds.Add(anchorHwnd);
 
                 int fallbackWidthPhys = (int)Math.Round((isPrimaryTb ? 220.0 : 70.0) * tbScale);
-                int anchorLeftPhys = rect.Right - fallbackWidthPhys;
+                anchorLeftPhys = rect.Right - fallbackWidthPhys;
                 if (anchorHwnd != IntPtr.Zero &&
                     GetWindowRect(anchorHwnd, out RECT anchorRect) &&
                     anchorRect.Right > anchorRect.Left &&
@@ -1887,13 +1942,37 @@ namespace LibreBar11.Services
                 }
 
                 int clampedRightPhys = (int)Math.Round(Math.Clamp(rightOffsetPx, 0, 7680) * tbScale);
-                int minLeftPhys = rect.Left + (int)Math.Round(4.0 * tbScale);
                 physLeft = Math.Max(minLeftPhys - extraMarginPhys, anchorLeftPhys - clampedRightPhys - siblingOffsetPhysPx - physWidth + extraMarginPhys);
             }
             else
             {
                 int clampedLeftPhys = (int)Math.Round(Math.Clamp(leftOffsetPx, 0, 7680) * tbScale);
                 physLeft = rect.Left + clampedLeftPhys + siblingOffsetPhysPx - extraMarginPhys;
+            }
+
+            if (shiftPhysX != 0 || shiftPhysY != 0)
+            {
+                int minVisLeft = rect.Left + WidgetLayoutPolicy.VerticalEdgeReservePhysPx;
+                int maxVisRight = alignment == TaskbarAlignment.Right
+                    ? anchorLeftPhys - WidgetLayoutPolicy.VerticalEdgeReservePhysPx
+                    : rect.Right - WidgetLayoutPolicy.VerticalEdgeReservePhysPx;
+                physLeft = WidgetLayoutPolicy.ClampVisiblePositionPhysPx(
+                    physLeft,
+                    shiftPhysX,
+                    physWidth,
+                    outerMarginPhys,
+                    minVisLeft,
+                    maxVisRight);
+
+                int minVisTop = rect.Top + WidgetLayoutPolicy.VerticalEdgeReservePhysPx;
+                int maxVisBottom = rect.Bottom - WidgetLayoutPolicy.VerticalEdgeReservePhysPx;
+                physTop = WidgetLayoutPolicy.ClampVisiblePositionPhysPx(
+                    physTop,
+                    shiftPhysY,
+                    centerHeight,
+                    outerMarginPhys,
+                    minVisTop,
+                    maxVisBottom);
             }
 
             if (window is TaskbarWidgetWindow tw)
@@ -1910,7 +1989,7 @@ namespace LibreBar11.Services
             return true;
         }
 
-        public static void PrePositionForTaskbar(Window window, IntPtr taskbarHwnd, TaskbarAlignment alignment, int leftOffsetPx, int rightOffsetPx, int siblingOffsetPhysPx = 0)
+        public static void PrePositionForTaskbar(Window window, IntPtr taskbarHwnd, TaskbarAlignment alignment, int leftOffsetPx, int rightOffsetPx, int siblingOffsetPhysPx = 0, int shiftPhysX = 0, int shiftPhysY = 0)
         {
             if (taskbarHwnd == IntPtr.Zero)
                 taskbarHwnd = FindWindow("Shell_TrayWnd", null);
@@ -1920,7 +1999,7 @@ namespace LibreBar11.Services
                 ? tw.TargetMonitorHandle
                 : MonitorFromWindow(taskbarHwnd, MONITOR_DEFAULTTONEAREST);
 
-            if (TryComputeTaskbarAnchorPhysicalPosition(window, taskbarHwnd, targetMon, alignment, leftOffsetPx, rightOffsetPx, out int physLeft, out int physTop, out int physWidth, out int physHeight, out double _, siblingOffsetPhysPx))
+            if (TryComputeTaskbarAnchorPhysicalPosition(window, taskbarHwnd, targetMon, alignment, leftOffsetPx, rightOffsetPx, out int physLeft, out int physTop, out int physWidth, out int physHeight, out double _, siblingOffsetPhysPx, shiftPhysX, shiftPhysY))
             {
                 uint sysDpi = GetDpiForSystem();
                 double sysScale = sysDpi > 0 ? sysDpi / 96.0 : 1.0;
@@ -1942,7 +2021,7 @@ namespace LibreBar11.Services
             }
         }
 
-        public static void AnchorToTaskbar(Window window, IntPtr taskbarHwnd, TaskbarAlignment alignment, int leftOffsetPx, int rightOffsetPx, bool allowReshowFallback = true, int siblingOffsetPhysPx = 0)
+        public static void AnchorToTaskbar(Window window, IntPtr taskbarHwnd, TaskbarAlignment alignment, int leftOffsetPx, int rightOffsetPx, bool allowReshowFallback = true, int siblingOffsetPhysPx = 0, int shiftPhysX = 0, int shiftPhysY = 0)
         {
             if (taskbarHwnd == IntPtr.Zero)
                 taskbarHwnd = ResolveTaskbarForWindow(window, IntPtr.Zero);
@@ -1952,7 +2031,7 @@ namespace LibreBar11.Services
                 ? tw.TargetMonitorHandle
                 : MonitorFromWindow(taskbarHwnd, MONITOR_DEFAULTTONEAREST);
 
-            if (!TryComputeTaskbarAnchorPhysicalPosition(window, taskbarHwnd, targetMon, alignment, leftOffsetPx, rightOffsetPx, out int physLeft, out int physTop, out int physWidth, out int physHeight, out double _, siblingOffsetPhysPx))
+            if (!TryComputeTaskbarAnchorPhysicalPosition(window, taskbarHwnd, targetMon, alignment, leftOffsetPx, rightOffsetPx, out int physLeft, out int physTop, out int physWidth, out int physHeight, out double _, siblingOffsetPhysPx, shiftPhysX, shiftPhysY))
                 return;
 
             var handle = new WindowInteropHelper(window).Handle;

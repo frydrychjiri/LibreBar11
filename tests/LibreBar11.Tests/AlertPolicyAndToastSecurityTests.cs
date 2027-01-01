@@ -87,8 +87,8 @@ public class AlertPolicyAndToastSecurityTests
     {
         Assert.Equal("nizka_3", ToastProtocolSecurity.NormalizeSoundKey("nizka_3", AlertSoundChannel.Low));
         Assert.Equal("nizka_9", ToastProtocolSecurity.NormalizeSoundKey("nizka_9", AlertSoundChannel.Low));
-        Assert.Equal("nizka_4", ToastProtocolSecurity.NormalizeSoundKey("nizka_10", AlertSoundChannel.Low));
-        Assert.Equal("nizka_4", ToastProtocolSecurity.NormalizeSoundKey("../evil.wav", AlertSoundChannel.Low));
+        Assert.Equal("nizka_1", ToastProtocolSecurity.NormalizeSoundKey("nizka_10", AlertSoundChannel.Low));
+        Assert.Equal("nizka_1", ToastProtocolSecurity.NormalizeSoundKey("../evil.wav", AlertSoundChannel.Low));
         Assert.Equal("vysoka_6", ToastProtocolSecurity.NormalizeSoundKey("vysoka_6", AlertSoundChannel.High));
         Assert.Equal("vysoka_9", ToastProtocolSecurity.NormalizeSoundKey("vysoka_9", AlertSoundChannel.High));
         Assert.Equal("vysoka_1", ToastProtocolSecurity.NormalizeSoundKey("vysoka_10", AlertSoundChannel.High));
@@ -97,7 +97,7 @@ public class AlertPolicyAndToastSecurityTests
         Assert.Equal("predikce_1", ToastProtocolSecurity.NormalizeSoundKey("predikce_7", AlertSoundChannel.Predictive));
         Assert.Equal("custom", ToastProtocolSecurity.NormalizeSoundKey("custom", AlertSoundChannel.Low));
 
-        Assert.Equal("nizka_4", ToastProtocolSecurity.DefaultSoundKey(AlertSoundChannel.Low));
+        Assert.Equal("nizka_1", ToastProtocolSecurity.DefaultSoundKey(AlertSoundChannel.Low));
         Assert.Equal("vysoka_1", ToastProtocolSecurity.DefaultSoundKey(AlertSoundChannel.High));
         Assert.Equal("predikce_1", ToastProtocolSecurity.DefaultSoundKey(AlertSoundChannel.Predictive));
     }

@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using LibreBar11.Core;
 using LibreBar11.Models;
 using LibreBar11.Services;
 
@@ -49,6 +50,8 @@ namespace LibreBar11.Views
         private static readonly Brush PredictivePillBorder = Freeze(Color.FromRgb(71, 130, 181));
         private static readonly Brush PredictiveValueFg = Freeze(Color.FromRgb(248, 250, 252));
         private static readonly Brush PredictiveMutedFg = Freeze(Color.FromRgb(226, 232, 240));
+        private static readonly Brush PredictiveElementDarkAccent = Freeze(Color.FromRgb(96, 165, 250));
+        private static readonly Brush PredictiveElementLightAccent = Freeze(Color.FromRgb(37, 99, 235));
 
         public string ProfileId { get; set; } = string.Empty;
         public IntPtr TargetTaskbarHwnd { get; set; }
@@ -134,29 +137,24 @@ namespace LibreBar11.Views
             }
         }
 
+        public double GetVisibleHeightDip()
+        {
+            double winH = !double.IsNaN(Height) && Height > 0
+                ? Height
+                : (!double.IsNaN(ActualHeight) && ActualHeight > 0 ? ActualHeight : 44.0);
+            return Math.Max(20.0, winH - 2.0 * WidgetLayoutPolicy.PillOuterMarginDip);
+        }
+
         public void ApplyPixelShift(int physDx, int physDy)
         {
             _lastShiftPhysDx = physDx;
             _lastShiftPhysDy = physDy;
-            if (physDx == 0 && physDy == 0)
-            {
-                PillShiftTransform.X = 0;
-                PillShiftTransform.Y = 0;
-                return;
-            }
-            double scaleX = TargetMonitorDpi > 0 ? TargetMonitorDpi / 96.0 : 1.0;
-            double scaleY = scaleX;
-            var ps = PresentationSource.FromVisual(this);
-            if (ps?.CompositionTarget != null)
-            {
-                var m = ps.CompositionTarget.TransformToDevice;
-                if (m.M11 > 0.1 && double.IsFinite(m.M11)) scaleX = m.M11;
-                if (m.M22 > 0.1 && double.IsFinite(m.M22)) scaleY = m.M22;
-            }
-            PillShiftTransform.X = physDx / scaleX;
-            PillShiftTransform.Y = physDy / scaleY;
+            // OLED shift is now applied directly to the window position in Win32TaskbarHelper
+            // so the click/hover hit area always matches the visible widget pixel-for-pixel.
+            PillShiftTransform.X = 0;
+            PillShiftTransform.Y = 0;
+            return;
         }
-
         private void DrainPendingRevealActions()
         {
             if (_pendingRevealActions.Count == 0) return;
@@ -327,14 +325,25 @@ namespace LibreBar11.Views
             bool showAlarmBorder,
             bool isPredictiveAlarm = false,
             string profileName = "",
-            bool showProfileName = false)
+            bool showProfileName = false,
+            WidgetFrameMode frameMode = WidgetFrameMode.Classic,
+            FramelessAlarmStyle framelessAlarmStyle = FramelessAlarmStyle.BorderAndTint,
+            bool useFullTaskbarHeight = false,
+            WidgetMainFontSize mainFontSize = WidgetMainFontSize.Standard,
+            WidgetSecondaryFontSize secondaryFontSize = WidgetSecondaryFontSize.Standard,
+            double fullTaskbarHeightDip = 0.0)
         {
             RefreshTranslations();
             bool darkTheme = theme != ResolvedThemeKind.Light;
             bool isOled = theme == ResolvedThemeKind.Oled;
+            bool isFrameless = frameMode == WidgetFrameMode.Frameless;
+            bool elementsOnlyAlarm = isFrameless && framelessAlarmStyle == FramelessAlarmStyle.ElementsOnly;
+            bool transparentFrame = isOled || isFrameless;
 
             bool compact = widgetSize == WidgetSizeMode.Compact;
-            double targetHeight = compact ? 38 : 44;
+            double targetHeight = useFullTaskbarHeight && fullTaskbarHeightDip > 0.0
+                ? fullTaskbarHeightDip
+                : (compact ? 38.0 : 44.0);
             if (Math.Abs(Height - targetHeight) >= 0.5)
                 Height = targetHeight;
 
@@ -342,28 +351,43 @@ namespace LibreBar11.Views
             if (Math.Abs(PillBorder.BorderThickness.Left - borderPx) >= 0.05)
                 PillBorder.BorderThickness = new Thickness(borderPx);
 
+            double visibleHeightDip = Math.Max(20.0, targetHeight - 2.0 * WidgetLayoutPolicy.PillOuterMarginDip);
+            double innerHeightDip = Math.Max(15.0, visibleHeightDip - 2.0 * borderPx - 1.0);
+
+            double mainFontDip = WidgetLayoutPolicy.ResolveMainFontSizeDip((int)mainFontSize, compact);
+            mainFontDip = Math.Min(mainFontDip, Math.Max(10.0, innerHeightDip - 1.0));
+            double mainLineDip = Math.Min(mainFontDip + 2.5, innerHeightDip);
+
+            double secFontDip = WidgetLayoutPolicy.ResolveSecondaryFontSizeDip((int)secondaryFontSize, compact);
+            double secClampedDip = Math.Min(secFontDip, Math.Max(7.5, innerHeightDip - 1.0));
+            double secLineDip = Math.Min(secClampedDip + 2.0, innerHeightDip);
+
+            double profileFontDip = Math.Min(secFontDip + (compact ? 0.0 : 0.5), Math.Max(7.5, innerHeightDip - 1.0));
+            double profileLineDip = Math.Min(profileFontDip + 2.0, innerHeightDip);
+
+            double dotSize = Math.Clamp((compact ? 6.5 : 8.0) + ((int)mainFontSize - 1) * 0.5, 6.0, 11.0);
+
             PillBorder.CornerRadius = new CornerRadius(compact ? 7 : 8);
             PillBorder.Padding = compact ? new Thickness(8, 0, 8, 0) : new Thickness(10, 0, 10, 0);
-            StatusDot.Width = compact ? 6.5 : 8;
-            StatusDot.Height = compact ? 6.5 : 8;
+            StatusDot.Width = dotSize;
+            StatusDot.Height = dotSize;
             StatusDot.Margin = new Thickness(0, 0, compact ? 4 : 6, 0);
             bool displayProfileName = showProfileName && !string.IsNullOrWhiteSpace(profileName);
             ProfileNameText.Text = displayProfileName ? profileName.Trim() : string.Empty;
-            ProfileNameText.FontSize = compact ? 9.5 : 10.5;
-            ProfileNameText.LineHeight = compact ? 11.5 : 13;
+            ProfileNameText.FontSize = profileFontDip;
+            ProfileNameText.LineHeight = profileLineDip;
             ProfileNameText.Visibility = displayProfileName ? Visibility.Visible : Visibility.Collapsed;
             ProfileNameText.Margin = new Thickness(0, 0, compact ? 4 : 5, 0);
-            ValueText.FontSize = compact ? 13.5 : 15;
-            ValueText.LineHeight = compact ? 16 : 18;
-            TrendText.FontSize = compact ? 13.5 : 15;
-            TrendText.LineHeight = compact ? 16 : 18;
+            ValueText.FontSize = mainFontDip;
+            ValueText.LineHeight = mainLineDip;
+            TrendText.FontSize = mainFontDip;
+            TrendText.LineHeight = mainLineDip;
             TrendText.Margin = new Thickness(compact ? 3.5 : 5, -0.5, 0, 0);
-            AgeText.FontSize = compact ? 9.5 : 10;
-            AgeText.LineHeight = compact ? 11 : 12;
+            AgeText.FontSize = secClampedDip;
+            AgeText.LineHeight = secLineDip;
             AgeText.Margin = compact ? new Thickness(4, 0.5, 0, 0) : new Thickness(5, 1, 0, 0);
 
             bool showDeltaEffective = showDelta && !isStale && !string.IsNullOrEmpty(deltaStr);
-            double smallFontSize = compact ? 9.5 : 10;
 
             ValueText.Text = valueStr;
             UnitText.Text = unitStr;
@@ -371,18 +395,23 @@ namespace LibreBar11.Views
 
             if (showUnit && showDeltaEffective)
             {
-                // Case A: 2-row stack (top = delta, bottom = unit) with zero added pill height
+                // Case A: 2-row stack (top = delta, bottom = unit) with hard ceiling based on inner pill height
+                var dualCap = WidgetLayoutPolicy.ComputeDualRowFontCap(
+                    innerHeightDip,
+                    secFontDip,
+                    secFontDip + 0.5,
+                    rowGapDip: 0.5);
                 UnitDeltaSlot.Visibility = Visibility.Visible;
                 UnitDeltaSlot.Margin = compact ? new Thickness(3, 0, 0, 0) : new Thickness(4, 0, 0, 0);
                 DeltaText.Visibility = Visibility.Visible;
-                DeltaText.FontSize = smallFontSize;
-                DeltaText.LineHeight = compact ? 10 : 10.5;
+                DeltaText.FontSize = dualCap.FontSize;
+                DeltaText.LineHeight = dualCap.LineHeight;
                 DeltaText.VerticalAlignment = VerticalAlignment.Top;
                 DeltaText.Margin = new Thickness(0);
 
                 UnitText.Visibility = Visibility.Visible;
-                UnitText.FontSize = smallFontSize;
-                UnitText.LineHeight = compact ? 10 : 10.5;
+                UnitText.FontSize = dualCap.FontSize;
+                UnitText.LineHeight = dualCap.LineHeight;
                 UnitText.VerticalAlignment = VerticalAlignment.Bottom;
                 UnitText.Margin = new Thickness(0, 0.5, 0, 0);
             }
@@ -392,8 +421,8 @@ namespace LibreBar11.Views
                 UnitDeltaSlot.Visibility = Visibility.Visible;
                 UnitDeltaSlot.Margin = compact ? new Thickness(3, 0, 0, 0) : new Thickness(4, 0, 0, 0);
                 DeltaText.Visibility = Visibility.Visible;
-                DeltaText.FontSize = smallFontSize;
-                DeltaText.LineHeight = compact ? 11 : 12;
+                DeltaText.FontSize = secClampedDip;
+                DeltaText.LineHeight = secLineDip;
                 DeltaText.VerticalAlignment = VerticalAlignment.Center;
                 DeltaText.Margin = compact ? new Thickness(0, 1, 0, 0) : new Thickness(0, 1.5, 0, 0);
                 UnitText.Visibility = Visibility.Collapsed;
@@ -405,8 +434,8 @@ namespace LibreBar11.Views
                 UnitDeltaSlot.Margin = compact ? new Thickness(3, 0, 0, 0) : new Thickness(4, 0, 0, 0);
                 DeltaText.Visibility = Visibility.Collapsed;
                 UnitText.Visibility = Visibility.Visible;
-                UnitText.FontSize = smallFontSize;
-                UnitText.LineHeight = compact ? 11 : 12;
+                UnitText.FontSize = secClampedDip;
+                UnitText.LineHeight = secLineDip;
                 UnitText.VerticalAlignment = VerticalAlignment.Center;
                 UnitText.Margin = compact ? new Thickness(0, 1, 0, 0) : new Thickness(0, 1.5, 0, 0);
             }
@@ -423,9 +452,24 @@ namespace LibreBar11.Views
             MenuAckAlarm.IsEnabled = hasUnackAlarm;
 
             Brush statusBrush = ResolveCachedStatusBrush(statusColor, isOled);
+            Brush baseValueFg = isOled ? OledValueFg : (darkTheme ? DarkValueFg : LightValueFg);
+            Brush baseMutedFg = isOled ? OledMutedFg : (darkTheme ? DarkMutedFg : LightMutedFg);
 
             if (alarmFlashInvert)
             {
+                if (elementsOnlyAlarm)
+                {
+                    PillBorder.Background = OledHitTestBg;
+                    PillBorder.BorderBrush = TransparentBrush;
+                    StatusDot.Fill = statusBrush;
+                    ProfileNameText.Foreground = baseMutedFg;
+                    ValueText.Foreground = statusBrush;
+                    DeltaText.Foreground = baseMutedFg;
+                    UnitText.Foreground = baseMutedFg;
+                    TrendText.Foreground = statusBrush;
+                    AgeText.Foreground = baseMutedFg;
+                    return;
+                }
                 PillBorder.Background = statusBrush;
                 PillBorder.BorderBrush = isOled ? OledInvertBorder : WhiteBrush;
                 Brush invFg = isOled ? OledInvertDarkText : InvertDarkText;
@@ -443,8 +487,8 @@ namespace LibreBar11.Views
             if (isStale)
             {
                 Brush staleGray = isOled ? OledStaleGray : (darkTheme ? StaleDarkGray : StaleLightGray);
-                PillBorder.Background = isOled ? OledHitTestBg : (darkTheme ? DarkPillBg : LightPillBg);
-                PillBorder.BorderBrush = isOled ? TransparentBrush : (darkTheme ? DarkPillBorder : LightPillBorder);
+                PillBorder.Background = transparentFrame ? OledHitTestBg : (darkTheme ? DarkPillBg : LightPillBg);
+                PillBorder.BorderBrush = transparentFrame ? TransparentBrush : (darkTheme ? DarkPillBorder : LightPillBorder);
                 StatusDot.Fill = staleGray;
                 ProfileNameText.Foreground = staleGray;
                 ValueText.Foreground = staleGray;
@@ -457,7 +501,22 @@ namespace LibreBar11.Views
 
             if (isPredictiveAlarm && !hasUnackAlarm)
             {
-                if (isOled)
+                if (elementsOnlyAlarm)
+                {
+                    Brush predAccent = isOled
+                        ? OledPredictiveAccent
+                        : (darkTheme ? PredictiveElementDarkAccent : PredictiveElementLightAccent);
+                    PillBorder.Background = OledHitTestBg;
+                    PillBorder.BorderBrush = TransparentBrush;
+                    StatusDot.Fill = predAccent;
+                    ProfileNameText.Foreground = baseMutedFg;
+                    ValueText.Foreground = predAccent;
+                    DeltaText.Foreground = baseMutedFg;
+                    UnitText.Foreground = baseMutedFg;
+                    TrendText.Foreground = predAccent;
+                    AgeText.Foreground = baseMutedFg;
+                }
+                else if (isOled)
                 {
                     PillBorder.Background = OledHitTestBg;
                     PillBorder.BorderBrush = OledPredictiveAccent;
@@ -487,15 +546,15 @@ namespace LibreBar11.Views
             StatusDot.Fill = statusBrush;
             TrendText.Foreground = statusBrush;
 
-            if (isOled)
+            if (transparentFrame)
             {
                 PillBorder.Background = OledHitTestBg;
-                PillBorder.BorderBrush = showAlarmBorder ? statusBrush : TransparentBrush;
-                ProfileNameText.Foreground = OledMutedFg;
-                ValueText.Foreground = OledValueFg;
-                DeltaText.Foreground = OledMutedFg;
-                UnitText.Foreground = OledMutedFg;
-                AgeText.Foreground = OledMutedFg;
+                PillBorder.BorderBrush = (!elementsOnlyAlarm && showAlarmBorder) ? statusBrush : TransparentBrush;
+                ProfileNameText.Foreground = baseMutedFg;
+                ValueText.Foreground = baseValueFg;
+                DeltaText.Foreground = baseMutedFg;
+                UnitText.Foreground = baseMutedFg;
+                AgeText.Foreground = baseMutedFg;
             }
             else if (darkTheme)
             {

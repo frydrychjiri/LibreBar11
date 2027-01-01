@@ -38,7 +38,7 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.5.1-beta";
+        public const string AppVersionLabel = "v1.5.2-beta";
         public const string ActiveAuthorMessageId = "authorinformation01";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
@@ -203,6 +203,8 @@ namespace LibreBar11.Views
         private long _supportHighlightStartTick;
         private DispatcherTimer? _alertsHighlightTimer;
         private long _alertsHighlightStartTick;
+        private DispatcherTimer? _widgetStyleHighlightTimer;
+        private long _widgetStyleHighlightStartTick;
         private const double SupportHighlightHoldMs = 1200.0;
         private const double SupportHighlightFadeMs = 1000.0;
         private bool _isUpdateBannerPending;
@@ -1183,6 +1185,21 @@ namespace LibreBar11.Views
                 }
                 ScrollToAndHighlightAdvancedAlertsSection();
             }
+            else if (string.Equals(target, "OpenWidgetSettings", StringComparison.Ordinal))
+            {
+                ShowSettingsTab();
+                bool prevInit = _isInitializing;
+                _isInitializing = true;
+                try
+                {
+                    WidgetPropsExpander.IsExpanded = true;
+                }
+                finally
+                {
+                    _isInitializing = prevInit;
+                }
+                ScrollToAndHighlightWidgetStyleSection();
+            }
         }
 
         private bool HasBlockingAlarmForAuthorMessage() =>
@@ -1343,6 +1360,13 @@ namespace LibreBar11.Views
                 AdvancedAlertsHighlightOverlay.Opacity = 0;
         }
 
+        private void CancelWidgetStyleHighlight()
+        {
+            _widgetStyleHighlightTimer?.Stop();
+            if (WidgetStyleHighlightOverlay != null)
+                WidgetStyleHighlightOverlay.Opacity = 0;
+        }
+
         private void ScrollToAndHighlightAdvancedAlertsSection()
         {
             CancelAlertsHighlight();
@@ -1431,6 +1455,96 @@ namespace LibreBar11.Views
             AdvancedAlertsHighlightOverlay.Opacity = 1.0 - fadeT;
             if (fadeT >= 1.0)
                 CancelAlertsHighlight();
+        }
+
+        private void ScrollToAndHighlightWidgetStyleSection()
+        {
+            CancelWidgetStyleHighlight();
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (!IsLoaded || !IsVisible || _activeTabIndex != 1 || _isWizardActive)
+                    return;
+
+                SettingsScrollViewer.UpdateLayout();
+                double viewport = SettingsScrollViewer.ViewportHeight;
+                if (viewport > 0 && SettingsScrollViewer.ScrollableHeight > 0)
+                {
+                    try
+                    {
+                        Point topLeft = WidgetStyleHighlightContainer.TransformToAncestor(SettingsScrollViewer).Transform(new Point(0, 0));
+                        double top = topLeft.Y;
+                        double bottom = top + WidgetStyleHighlightContainer.ActualHeight;
+                        double targetOffset = WidgetStyleHighlightContainer.ActualHeight > viewport || top < 0
+                            ? SettingsScrollViewer.VerticalOffset + top - AutoScrollMarginPx
+                            : SettingsScrollViewer.VerticalOffset + (bottom - viewport) + AutoScrollMarginPx;
+                        targetOffset = Math.Clamp(targetOffset, 0.0, SettingsScrollViewer.ScrollableHeight);
+                        if (Math.Abs(targetOffset - SettingsScrollViewer.VerticalOffset) >= 1.0)
+                        {
+                            if (!SystemParameters.ClientAreaAnimation)
+                            {
+                                SettingsScrollViewer.ScrollToVerticalOffset(targetOffset);
+                            }
+                            else
+                            {
+                                _autoScrollViewer = SettingsScrollViewer;
+                                _autoScrollFrom = SettingsScrollViewer.VerticalOffset;
+                                _autoScrollTo = targetOffset;
+                                _autoScrollStartTick = Environment.TickCount64;
+                                if (_autoScrollTimer == null)
+                                {
+                                    _autoScrollTimer = new DispatcherTimer(DispatcherPriority.Render)
+                                    {
+                                        Interval = TimeSpan.FromMilliseconds(16)
+                                    };
+                                    _autoScrollTimer.Tick += OnAutoScrollTimerTick;
+                                }
+                                _autoScrollTimer.Start();
+                            }
+                        }
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // Visual tree not ready
+                    }
+                }
+
+                WidgetStyleHighlightOverlay.Opacity = 1.0;
+                _widgetStyleHighlightStartTick = Environment.TickCount64;
+                if (_widgetStyleHighlightTimer == null)
+                {
+                    _widgetStyleHighlightTimer = new DispatcherTimer(DispatcherPriority.Render)
+                    {
+                        Interval = TimeSpan.FromMilliseconds(32)
+                    };
+                    _widgetStyleHighlightTimer.Tick += OnWidgetStyleHighlightTimerTick;
+                }
+                _widgetStyleHighlightTimer.Start();
+            }));
+        }
+
+        private void OnWidgetStyleHighlightTimerTick(object? sender, EventArgs e)
+        {
+            if (!IsVisible || _activeTabIndex != 1 || _isWizardActive)
+            {
+                CancelWidgetStyleHighlight();
+                return;
+            }
+            double elapsed = Environment.TickCount64 - _widgetStyleHighlightStartTick;
+            if (!SystemParameters.ClientAreaAnimation)
+            {
+                if (elapsed >= SupportHighlightHoldMs + 600.0)
+                    CancelWidgetStyleHighlight();
+                return;
+            }
+            if (elapsed <= SupportHighlightHoldMs)
+            {
+                WidgetStyleHighlightOverlay.Opacity = 1.0;
+                return;
+            }
+            double fadeT = Math.Clamp((elapsed - SupportHighlightHoldMs) / SupportHighlightFadeMs, 0.0, 1.0);
+            WidgetStyleHighlightOverlay.Opacity = 1.0 - fadeT;
+            if (fadeT >= 1.0)
+                CancelWidgetStyleHighlight();
         }
 
         private void ScrollToAndHighlightAboutSupportSection()
@@ -1864,6 +1978,16 @@ namespace LibreBar11.Views
 
             WidgetSizeCombo.SelectionChanged += onVisualCombo;
             WidgetBorderWidthCombo.SelectionChanged += onVisualCombo;
+            WidgetFrameModeCombo.SelectionChanged += (_, _) =>
+            {
+                UpdateWidgetFrameControlsEnabled();
+                OnSettingsInputEdited(affectsVisuals: true);
+            };
+            FramelessAlarmStyleCombo.SelectionChanged += onVisualCombo;
+            WidgetMainFontSizeCombo.SelectionChanged += onVisualCombo;
+            WidgetSecondaryFontSizeCombo.SelectionChanged += onVisualCombo;
+            UseFullTaskbarHeightCheck.Checked += onVisualCheck;
+            UseFullTaskbarHeightCheck.Unchecked += onVisualCheck;
             PlacementCombo.SelectionChanged += (_, _) =>
             {
                 UpdatePlacementDependentControls();
@@ -1988,6 +2112,11 @@ namespace LibreBar11.Views
             _config.TrendArrowMode = TrendArrowModeCombo.SelectedIndex == 1 ? TrendArrowMode.Extended : TrendArrowMode.Official;
             _config.WidgetSize = WidgetSizeCombo.SelectedIndex == 1 ? WidgetSizeMode.Compact : WidgetSizeMode.Standard;
             _config.WidgetBorderWidth = WidgetBorderWidthCombo.SelectedIndex == 1 ? WidgetBorderWidthMode.Standard : WidgetBorderWidthMode.Thin;
+            _config.WidgetFrameMode = WidgetFrameModeCombo.SelectedIndex == 1 ? WidgetFrameMode.Frameless : WidgetFrameMode.Classic;
+            _config.FramelessAlarmStyle = FramelessAlarmStyleCombo.SelectedIndex == 1 ? FramelessAlarmStyle.ElementsOnly : FramelessAlarmStyle.BorderAndTint;
+            _config.UseFullTaskbarHeight = UseFullTaskbarHeightCheck.IsChecked == true;
+            _config.WidgetMainFontSize = (WidgetMainFontSize)Math.Clamp(WidgetMainFontSizeCombo.SelectedIndex, 0, 4);
+            _config.WidgetSecondaryFontSize = (WidgetSecondaryFontSize)Math.Clamp(WidgetSecondaryFontSizeCombo.SelectedIndex, 0, 3);
 
             _config.Placement = PlacementCombo.SelectedIndex switch
             {
@@ -2084,6 +2213,11 @@ namespace LibreBar11.Views
             }
             if ((WidgetSizeCombo.SelectedIndex == 1 ? WidgetSizeMode.Compact : WidgetSizeMode.Standard) != _savedSnapshot.WidgetSize) return true;
             if ((WidgetBorderWidthCombo.SelectedIndex == 1 ? WidgetBorderWidthMode.Standard : WidgetBorderWidthMode.Thin) != _savedSnapshot.WidgetBorderWidth) return true;
+            if ((WidgetFrameModeCombo.SelectedIndex == 1 ? WidgetFrameMode.Frameless : WidgetFrameMode.Classic) != _savedSnapshot.WidgetFrameMode) return true;
+            if ((FramelessAlarmStyleCombo.SelectedIndex == 1 ? FramelessAlarmStyle.ElementsOnly : FramelessAlarmStyle.BorderAndTint) != _savedSnapshot.FramelessAlarmStyle) return true;
+            if ((UseFullTaskbarHeightCheck.IsChecked == true) != _savedSnapshot.UseFullTaskbarHeight) return true;
+            if ((WidgetMainFontSize)Math.Clamp(WidgetMainFontSizeCombo.SelectedIndex, 0, 4) != _savedSnapshot.WidgetMainFontSize) return true;
+            if ((WidgetSecondaryFontSize)Math.Clamp(WidgetSecondaryFontSizeCombo.SelectedIndex, 0, 3) != _savedSnapshot.WidgetSecondaryFontSize) return true;
             var selPlacement = PlacementCombo.SelectedIndex switch
             {
                 0 => PlacementMode.Both,
@@ -2288,6 +2422,24 @@ namespace LibreBar11.Views
                 LblBorderWidthText.Text = L.T("LblBorderWidth");
                 SetComboItemText(WidgetBorderWidthCombo, 0, L.T("BorderThin"));
                 SetComboItemText(WidgetBorderWidthCombo, 1, L.T("BorderStandard"));
+                LblWidgetFrameModeText.Text = L.T("LblWidgetFrameMode");
+                SetComboItemText(WidgetFrameModeCombo, 0, L.T("FrameModeClassic"));
+                SetComboItemText(WidgetFrameModeCombo, 1, L.T("FrameModeFrameless"));
+                LblFramelessAlarmStyleText.Text = L.T("LblFramelessAlarmStyle");
+                SetComboItemText(FramelessAlarmStyleCombo, 0, L.T("FramelessAlarmBorderAndTint"));
+                SetComboItemText(FramelessAlarmStyleCombo, 1, L.T("FramelessAlarmElementsOnly"));
+                LblWidgetMainFontSizeText.Text = L.T("LblWidgetMainFontSize");
+                SetComboItemText(WidgetMainFontSizeCombo, 0, L.T("MainFontCompact"));
+                SetComboItemText(WidgetMainFontSizeCombo, 1, L.T("MainFontStandard"));
+                SetComboItemText(WidgetMainFontSizeCombo, 2, L.T("MainFontLarger"));
+                SetComboItemText(WidgetMainFontSizeCombo, 3, L.T("MainFontLarge"));
+                SetComboItemText(WidgetMainFontSizeCombo, 4, L.T("MainFontMax"));
+                LblWidgetSecondaryFontSizeText.Text = L.T("LblWidgetSecondaryFontSize");
+                SetComboItemText(WidgetSecondaryFontSizeCombo, 0, L.T("SecFontSmall"));
+                SetComboItemText(WidgetSecondaryFontSizeCombo, 1, L.T("SecFontStandard"));
+                SetComboItemText(WidgetSecondaryFontSizeCombo, 2, L.T("SecFontLarger"));
+                SetComboItemText(WidgetSecondaryFontSizeCombo, 3, L.T("SecFontLarge"));
+                UseFullTaskbarHeightCheck.Content = L.T("ChkUseFullTaskbarHeight");
                 LblPlacementText.Text = L.T("LblPlacement");
                 SetComboItemText(PlacementCombo, 0, L.T("PlaceBoth"));
                 SetComboItemText(PlacementCombo, 1, L.T("PlaceLeft"));
@@ -2528,6 +2680,17 @@ namespace LibreBar11.Views
                 WizLblWidgetSizeText.Text = L.T("LblWidgetSize");
                 SetComboItemText(WizWidgetSizeCombo, 0, L.T("SizeStandard"));
                 SetComboItemText(WizWidgetSizeCombo, 1, L.T("SizeCompact"));
+                WizLblWidgetMainFontSizeText.Text = L.T("LblWidgetMainFontSize");
+                SetComboItemText(WizWidgetMainFontSizeCombo, 0, L.T("MainFontCompact"));
+                SetComboItemText(WizWidgetMainFontSizeCombo, 1, L.T("MainFontStandard"));
+                SetComboItemText(WizWidgetMainFontSizeCombo, 2, L.T("MainFontLarger"));
+                SetComboItemText(WizWidgetMainFontSizeCombo, 3, L.T("MainFontLarge"));
+                SetComboItemText(WizWidgetMainFontSizeCombo, 4, L.T("MainFontMax"));
+                WizLblWidgetSecondaryFontSizeText.Text = L.T("LblWidgetSecondaryFontSize");
+                SetComboItemText(WizWidgetSecondaryFontSizeCombo, 0, L.T("SecFontSmall"));
+                SetComboItemText(WizWidgetSecondaryFontSizeCombo, 1, L.T("SecFontStandard"));
+                SetComboItemText(WizWidgetSecondaryFontSizeCombo, 2, L.T("SecFontLarger"));
+                SetComboItemText(WizWidgetSecondaryFontSizeCombo, 3, L.T("SecFontLarge"));
                 WizLblPlacementText.Text = L.T("LblPlacement");
                 SetComboItemText(WizPlacementCombo, 0, L.T("PlaceBoth"));
                 SetComboItemText(WizPlacementCombo, 1, L.T("PlaceLeft"));
@@ -3170,6 +3333,7 @@ namespace LibreBar11.Views
             CancelExpanderAutoScroll();
             CancelSupportHighlight();
             CancelAlertsHighlight();
+            CancelWidgetStyleHighlight();
             CloseSettingsHelp();
             CloseWizHelp();
             _resumeLastViewOnNextOpen = false;
@@ -3216,6 +3380,7 @@ namespace LibreBar11.Views
         {
             CancelExpanderAutoScroll();
             CancelAlertsHighlight();
+            CancelWidgetStyleHighlight();
             CloseSettingsHelp();
             CloseWizHelp();
             _resumeLastViewOnNextOpen = false;
@@ -3246,6 +3411,7 @@ namespace LibreBar11.Views
             CancelExpanderAutoScroll();
             CancelSupportHighlight();
             CancelAlertsHighlight();
+            CancelWidgetStyleHighlight();
             CloseSettingsHelp();
             CloseWizHelp();
             SetWizardActive(true);
@@ -4241,6 +4407,12 @@ namespace LibreBar11.Views
                 SnoozeMinutesBox.Text = Math.Clamp(_config.SnoozeMinutes, 1, 240).ToString(CultureInfo.InvariantCulture);
                 WidgetSizeCombo.SelectedIndex = _config.WidgetSize == WidgetSizeMode.Compact ? 1 : 0;
                 WidgetBorderWidthCombo.SelectedIndex = _config.WidgetBorderWidth == WidgetBorderWidthMode.Standard ? 1 : 0;
+                WidgetFrameModeCombo.SelectedIndex = _config.WidgetFrameMode == WidgetFrameMode.Frameless ? 1 : 0;
+                FramelessAlarmStyleCombo.SelectedIndex = _config.FramelessAlarmStyle == FramelessAlarmStyle.ElementsOnly ? 1 : 0;
+                UseFullTaskbarHeightCheck.IsChecked = _config.UseFullTaskbarHeight;
+                WidgetMainFontSizeCombo.SelectedIndex = Math.Clamp((int)_config.WidgetMainFontSize, 0, 4);
+                WidgetSecondaryFontSizeCombo.SelectedIndex = Math.Clamp((int)_config.WidgetSecondaryFontSize, 0, 3);
+                UpdateWidgetFrameControlsEnabled();
                 PlacementCombo.SelectedIndex = _config.Placement switch
                 {
                     PlacementMode.Both => 0,
@@ -4358,6 +4530,8 @@ namespace LibreBar11.Views
                 WizErrorText.Visibility = Visibility.Collapsed;
 
                 WizWidgetSizeCombo.SelectedIndex = _config.WidgetSize == WidgetSizeMode.Compact ? 1 : 0;
+                WizWidgetMainFontSizeCombo.SelectedIndex = Math.Clamp((int)_config.WidgetMainFontSize, 0, 4);
+                WizWidgetSecondaryFontSizeCombo.SelectedIndex = Math.Clamp((int)_config.WidgetSecondaryFontSize, 0, 3);
                 WizPlacementCombo.SelectedIndex = _config.Placement switch
                 {
                     PlacementMode.Both => 0,
@@ -4708,6 +4882,14 @@ namespace LibreBar11.Views
             WizLeftOffsetPanel.Opacity = (wizHasWidget && !wizIsRight) ? 1.0 : 0.45;
             WizRightOffsetPanel.IsEnabled = wizHasWidget && wizIsRight;
             WizRightOffsetPanel.Opacity = (wizHasWidget && wizIsRight) ? 1.0 : 0.45;
+            UpdateWidgetFrameControlsEnabled();
+        }
+
+        private void UpdateWidgetFrameControlsEnabled()
+        {
+            bool isFrameless = WidgetFrameModeCombo.SelectedIndex == 1;
+            FramelessAlarmStylePanel.IsEnabled = isFrameless;
+            FramelessAlarmStylePanel.Opacity = isFrameless ? 1.0 : 0.45;
         }
 
         private void OnSettingsLanguageSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -4985,6 +5167,8 @@ namespace LibreBar11.Views
         private void ApplyWizStep4ToConfig()
         {
             _config.WidgetSize = WizWidgetSizeCombo.SelectedIndex == 1 ? WidgetSizeMode.Compact : WidgetSizeMode.Standard;
+            _config.WidgetMainFontSize = (WidgetMainFontSize)Math.Clamp(WizWidgetMainFontSizeCombo.SelectedIndex, 0, 4);
+            _config.WidgetSecondaryFontSize = (WidgetSecondaryFontSize)Math.Clamp(WizWidgetSecondaryFontSizeCombo.SelectedIndex, 0, 3);
             _config.Placement = WizPlacementCombo.SelectedIndex switch
             {
                 0 => PlacementMode.Both,
@@ -7160,6 +7344,7 @@ namespace LibreBar11.Views
             CancelExpanderAutoScroll();
             CancelSupportHighlight();
             CancelAlertsHighlight();
+            CancelWidgetStyleHighlight();
             DetachPendingRevealHandler();
             _seasonalAnimTimer.Stop();
             ClearTransientNewYearEffects();
@@ -8237,6 +8422,11 @@ namespace LibreBar11.Views
             _config.TrendArrowMode = TrendArrowModeCombo.SelectedIndex == 1 ? TrendArrowMode.Extended : TrendArrowMode.Official;
             _config.WidgetSize = WidgetSizeCombo.SelectedIndex == 1 ? WidgetSizeMode.Compact : WidgetSizeMode.Standard;
             _config.WidgetBorderWidth = WidgetBorderWidthCombo.SelectedIndex == 1 ? WidgetBorderWidthMode.Standard : WidgetBorderWidthMode.Thin;
+            _config.WidgetFrameMode = WidgetFrameModeCombo.SelectedIndex == 1 ? WidgetFrameMode.Frameless : WidgetFrameMode.Classic;
+            _config.FramelessAlarmStyle = FramelessAlarmStyleCombo.SelectedIndex == 1 ? FramelessAlarmStyle.ElementsOnly : FramelessAlarmStyle.BorderAndTint;
+            _config.UseFullTaskbarHeight = UseFullTaskbarHeightCheck.IsChecked == true;
+            _config.WidgetMainFontSize = (WidgetMainFontSize)Math.Clamp(WidgetMainFontSizeCombo.SelectedIndex, 0, 4);
+            _config.WidgetSecondaryFontSize = (WidgetSecondaryFontSize)Math.Clamp(WidgetSecondaryFontSizeCombo.SelectedIndex, 0, 3);
 
             _config.Placement = PlacementCombo.SelectedIndex switch
             {

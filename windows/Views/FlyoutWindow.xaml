@@ -716,7 +716,7 @@
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="{DynamicResource BadgeBgBrush}" BorderBrush="{DynamicResource BadgeBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.5.1-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.5.2-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -1030,6 +1030,57 @@
                                         <ComboBoxItem Content="Standardní"/>
                                     </ComboBox>
                                 </StackPanel>
+                            </Grid>
+
+                            <Grid x:Name="WidgetStyleHighlightContainer" Margin="-4,0,-4,10">
+                                <StackPanel Margin="4,4,4,4">
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="10"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Row="0" Grid.Column="0">
+                                            <TextBlock x:Name="LblWidgetFrameModeText" Text="Vzhled rámečku widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                            <ComboBox x:Name="WidgetFrameModeCombo" Style="{StaticResource Win11ComboBox}">
+                                                <ComboBoxItem Content="S rámečkem (klasický)"/>
+                                                <ComboBoxItem Content="Bez rámečku (moderní)"/>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel x:Name="FramelessAlarmStylePanel" Grid.Row="0" Grid.Column="2">
+                                            <TextBlock x:Name="LblFramelessAlarmStyleText" Text="Chování bezrámečkového widgetu při alarmu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                            <ComboBox x:Name="FramelessAlarmStyleCombo" Style="{StaticResource Win11ComboBox}">
+                                                <ComboBoxItem Content="Zobrazit barevný rámeček a podbarvení"/>
+                                                <ComboBoxItem Content="Zvýraznit pouze čísla, tečku a šipku"/>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,8,0,0">
+                                            <TextBlock x:Name="LblWidgetMainFontSizeText" Text="Velikost hlavní hodnoty ve widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                            <ComboBox x:Name="WidgetMainFontSizeCombo" Style="{StaticResource Win11ComboBox}">
+                                                <ComboBoxItem Content="Kompaktní"/>
+                                                <ComboBoxItem Content="Standardní"/>
+                                                <ComboBoxItem Content="Větší"/>
+                                                <ComboBoxItem Content="Velká"/>
+                                                <ComboBoxItem Content="Maximum"/>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,8,0,0">
+                                            <TextBlock x:Name="LblWidgetSecondaryFontSizeText" Text="Velikost doplňkových textů ve widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                            <ComboBox x:Name="WidgetSecondaryFontSizeCombo" Style="{StaticResource Win11ComboBox}">
+                                                <ComboBoxItem Content="Malé"/>
+                                                <ComboBoxItem Content="Standardní"/>
+                                                <ComboBoxItem Content="Větší"/>
+                                                <ComboBoxItem Content="Velké"/>
+                                            </ComboBox>
+                                        </StackPanel>
+                                    </Grid>
+                                    <CheckBox x:Name="UseFullTaskbarHeightCheck" Content="Využít plnou výšku hlavního panelu" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,2"/>
+                                </StackPanel>
+                                <Border x:Name="WidgetStyleHighlightOverlay" IsHitTestVisible="False" CornerRadius="8" BorderThickness="2" BorderBrush="{DynamicResource PrimaryBtnBorderBrush}" Opacity="0"/>
                             </Grid>
 
                             <CheckBox x:Name="ShowUnitCheck" Content="Zobrazovat jednotku (mmol/l)" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,5"/>
@@ -1505,7 +1556,7 @@
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.5.1-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.5.2-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -1825,6 +1876,7 @@
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
@@ -1857,7 +1909,26 @@
                                             <ComboBoxItem Content="Kompaktní"/>
                                         </ComboBox>
                                     </StackPanel>
-                                    <StackPanel x:Name="WizLeftOffsetPanel" Grid.Row="2" Grid.Column="0" Margin="0,8,0,0">
+                                    <StackPanel x:Name="WizWidgetMainFontPanel" Grid.Row="2" Grid.Column="0" Margin="0,8,0,0">
+                                        <TextBlock x:Name="WizLblWidgetMainFontSizeText" Text="Velikost hlavní hodnoty ve widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                        <ComboBox x:Name="WizWidgetMainFontSizeCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizLiveWidgetChanged">
+                                            <ComboBoxItem Content="Kompaktní"/>
+                                            <ComboBoxItem Content="Standardní"/>
+                                            <ComboBoxItem Content="Větší"/>
+                                            <ComboBoxItem Content="Velká"/>
+                                            <ComboBoxItem Content="Maximum"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel x:Name="WizWidgetSecondaryFontPanel" Grid.Row="2" Grid.Column="2" Margin="0,8,0,0">
+                                        <TextBlock x:Name="WizLblWidgetSecondaryFontSizeText" Text="Velikost doplňkových textů ve widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
+                                        <ComboBox x:Name="WizWidgetSecondaryFontSizeCombo" Style="{StaticResource Win11ComboBox}" SelectionChanged="OnWizLiveWidgetChanged">
+                                            <ComboBoxItem Content="Malé"/>
+                                            <ComboBoxItem Content="Standardní"/>
+                                            <ComboBoxItem Content="Větší"/>
+                                            <ComboBoxItem Content="Velké"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel x:Name="WizLeftOffsetPanel" Grid.Row="3" Grid.Column="0" Margin="0,8,0,0">
                                         <TextBlock x:Name="WizLblOffsetPxText" Text="Odsazení zleva (px)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                         <Grid Height="34">
                                             <Grid.ColumnDefinitions>
@@ -1872,7 +1943,7 @@
                                             <Button x:Name="WizOffsetIncBtn" Grid.Column="4" Content="+" Click="OnWizOffsetIncClick" Style="{StaticResource Win11Button}" Padding="0" Height="34"/>
                                         </Grid>
                                     </StackPanel>
-                                    <StackPanel x:Name="WizRightOffsetPanel" Grid.Row="2" Grid.Column="2" Margin="0,8,0,0">
+                                    <StackPanel x:Name="WizRightOffsetPanel" Grid.Row="3" Grid.Column="2" Margin="0,8,0,0">
                                         <TextBlock x:Name="WizLblRightOffsetPxText" Text="Odsazení zprava (px)" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                         <Grid Height="34">
                                             <Grid.ColumnDefinitions>
