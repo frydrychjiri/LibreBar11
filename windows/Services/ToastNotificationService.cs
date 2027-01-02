@@ -377,17 +377,23 @@ namespace LibreBar11.Services
             return prefix + Convert.ToHexString(hash).Substring(0, 12);
         }
 
-        public bool ShowAlarmToast(string profileId, AlarmKind alarmKind, string title, string body, int snoozeMinutes, string snoozeTimedText, string snoozeCrossText)
+        public bool ShowAlarmToast(string profileId, AlarmKind alarmKind, string title, string body, int snoozeMinutes, string snoozeTimedText, string snoozeCrossText, bool timedOnly = false)
         {
             if (_disposed || !EnsureRegistered()) return false;
             RevokeTokensForProfile(profileId, predictiveOnly: false);
 
             string openToken = IssueToken(ToastActionKind.Open, profileId, alarmKind, 0, ttl: null);
             string timedToken = IssueToken(ToastActionKind.SnoozeTimed, profileId, alarmKind, 0, ttl: null);
-            string crossToken = IssueToken(ToastActionKind.SnoozeUntilNextCross, profileId, alarmKind, 0, ttl: null);
             string launchUri = ToastProtocolSecurity.BuildUri(ToastActionKind.Open, openToken);
             string timedUri = ToastProtocolSecurity.BuildUri(ToastActionKind.SnoozeTimed, timedToken);
-            string crossUri = ToastProtocolSecurity.BuildUri(ToastActionKind.SnoozeUntilNextCross, crossToken);
+
+            string actionsXml = $"<action content=\"{ToastProtocolSecurity.XmlEscape(snoozeTimedText)}\" arguments=\"{ToastProtocolSecurity.XmlEscape(timedUri)}\" activationType=\"protocol\"/>";
+            if (!timedOnly)
+            {
+                string crossToken = IssueToken(ToastActionKind.SnoozeUntilNextCross, profileId, alarmKind, 0, ttl: null);
+                string crossUri = ToastProtocolSecurity.BuildUri(ToastActionKind.SnoozeUntilNextCross, crossToken);
+                actionsXml += $"<action content=\"{ToastProtocolSecurity.XmlEscape(snoozeCrossText)}\" arguments=\"{ToastProtocolSecurity.XmlEscape(crossUri)}\" activationType=\"protocol\"/>";
+            }
 
             string xml =
                 $"<toast launch=\"{ToastProtocolSecurity.XmlEscape(launchUri)}\" activationType=\"protocol\" scenario=\"alarm\">" +
@@ -396,8 +402,7 @@ namespace LibreBar11.Services
                 $"<text>{ToastProtocolSecurity.XmlEscape(body)}</text>" +
                 "</binding></visual>" +
                 "<actions>" +
-                $"<action content=\"{ToastProtocolSecurity.XmlEscape(snoozeTimedText)}\" arguments=\"{ToastProtocolSecurity.XmlEscape(timedUri)}\" activationType=\"protocol\"/>" +
-                $"<action content=\"{ToastProtocolSecurity.XmlEscape(snoozeCrossText)}\" arguments=\"{ToastProtocolSecurity.XmlEscape(crossUri)}\" activationType=\"protocol\"/>" +
+                actionsXml +
                 "</actions>" +
                 "<audio silent=\"true\"/>" +
                 "</toast>";

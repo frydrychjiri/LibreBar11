@@ -73,7 +73,7 @@
                 <TextBlock x:Name="HeaderText" Text="Alarm glykémie" FontSize="12.5" FontWeight="SemiBold" Foreground="#F59E0B" Margin="2,0,2,8" TextWrapping="Wrap"/>
                 <TextBlock x:Name="ProfileNameText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" Margin="2,-4,2,8" TextWrapping="Wrap" Visibility="Collapsed"/>
 
-                <Button Click="OnAckUntilNormalClick" Style="{StaticResource MenuBtn}" Margin="0,0,0,6">
+                <Button x:Name="AckMenuBtn" Click="OnAckUntilNormalClick" Style="{StaticResource MenuBtn}" Margin="0,0,0,6">
                     <StackPanel>
                         <TextBlock x:Name="AckTitleText" Text="Odložit do dalšího překročení prahu alarmu" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource MenuPrimaryTextBrush}" TextWrapping="Wrap"/>
                         <TextBlock x:Name="AckSubText" Text="Alarm znovu upozorní až po návratu mezi nastavené prahy alarmu a opětovném překročení prahu alarmu" FontSize="10.5" Foreground="{DynamicResource MenuSecondaryTextBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>

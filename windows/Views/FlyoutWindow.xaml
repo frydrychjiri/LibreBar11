@@ -716,7 +716,7 @@
                             </Grid.RowDefinitions>
                             <StackPanel Grid.Row="0">
                                 <Border Background="{DynamicResource BadgeBgBrush}" BorderBrush="{DynamicResource BadgeBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,2" HorizontalAlignment="Left">
-                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.5.2-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
+                                    <TextBlock x:Name="WhatsNewBadgeText" Text="Novinky ve verzi v1.5.3-beta" FontSize="{DynamicResource FsLabel}" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}"/>
                                 </Border>
                                 <TextBlock x:Name="WhatsNewTitleText" Text="Přehled změn po aktualizaci" FontSize="{DynamicResource FsModalTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,6,0,6" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -1239,7 +1239,8 @@
                         </Expander.Header>
                         <StackPanel>
                             <TextBlock x:Name="SettingsAlarmsSharedNote" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"/>
-                            <CheckBox x:Name="BlinkAlarmCheck" Content="Používat alarmy" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,8"/>
+                            <CheckBox x:Name="BlinkAlarmCheck" Content="Používat alarmy" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,6"/>
+                            <CheckBox x:Name="CriticalLowRealertCheck" Content="Znovu upozornit při kriticky nízké glykémii" Foreground="{DynamicResource TextCheckBrush}" Margin="0,0,0,8"/>
                             <StackPanel x:Name="AlarmSectionControlsPanel">
                                 <Grid x:Name="AlarmThresholdsPanel" Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
@@ -1556,7 +1557,7 @@
                                 <Image Source="pack://application:,,,/app.ico" Grid.Row="0" Grid.Column="0" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,12,0" VerticalAlignment="Center"/>
                                 <TextBlock Grid.Row="0" Grid.Column="1" Text="LibreBar11" FontSize="{DynamicResource FsAboutTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                    <Button x:Name="VersionLinkBtn" Content="v1.5.2-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
+                                    <Button x:Name="VersionLinkBtn" Content="v1.5.3-beta" Click="OnOpenChangelogClick" Style="{StaticResource Win11Button}" Padding="10,6"/>
                                     <Button x:Name="CheckUpdatesBtn" Content="Zkontrolovat aktualizace" Click="OnCheckUpdatesClick" Style="{StaticResource Win11Button}" Padding="10,6" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="AboutDescText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Text="Aktuální hodnota glykémie ze senzorů Freestyle Libre, trendové šipky a chytrá upozornění přímo na hlavní liště Windows 11." FontSize="{DynamicResource FsBody}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource LhBody}"/>
@@ -2077,7 +2078,9 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <CheckBox x:Name="WizBlinkAlarmCheck" Content="Používat alarmy" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizBlinkAlarmCheckChanged" Unchecked="OnWizBlinkAlarmCheckChanged" Margin="0,0,0,4"/>
+                                <CheckBox x:Name="WizBlinkAlarmCheck" Content="Používat alarmy" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizBlinkAlarmCheckChanged" Unchecked="OnWizBlinkAlarmCheckChanged" Margin="0,0,0,6"/>
+                                <CheckBox x:Name="WizCriticalLowRealertCheck" Content="Znovu upozornit při kriticky nízké glykémii" Foreground="{DynamicResource TextCheckBrush}" Checked="OnWizBlinkAlarmCheckChanged" Unchecked="OnWizBlinkAlarmCheckChanged" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="WizCriticalLowRealertNoteText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="24,0,0,6" LineHeight="{DynamicResource LhControl}"/>
                                 <StackPanel x:Name="WizAlarmSectionControlsPanel" Visibility="Collapsed"/>
                                 <Border x:Name="WizStep5ProviderNoticeBorder" Background="{DynamicResource SubPanelBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,12,0,0" Visibility="Collapsed">
                                     <TextBlock x:Name="WizStep5ProviderNoticeText" Text="" FontSize="{DynamicResource FsCaption}" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="{DynamicResource LhControl}"/>

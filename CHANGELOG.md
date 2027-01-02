@@ -4,6 +4,17 @@
 
 ---
 
+## [1.5.3-beta] - 2027-01-02
+- **Nová volitelná možnost pro opětovné upozornění při kriticky nízké glykémii pod 3,0 mmol/l (54 mg/dl)**
+  - Přidána volba `AppConfig.CriticalLowRealert` (výchozí `false`, včetně `CopyFrom`, plně kompatibilní se starším `config.json`) a zaškrtávátko `CriticalLowRealertCheck` v *Nastavení* (pod *Používat alarmy*, *Settings Draft Pattern*) i `WizCriticalLowRealertCheck` s vysvětlující větou `WizCriticalLowRealertNoteMmol`/`Mgdl` v *Průvodci*. Při vypnuté volbě zůstává chování beze změny.
+  - V `AlarmEngine` přidány `AlarmSettings.CriticalLowRealert`, `AlarmState.CriticalLowSnoozeUntilUtc`, `MaxCriticalLowSnoozeMinutes = 15`, `ResolveSnoozeMinutes` a `GetActiveTimedSnoozeUntilUtc`: pokles pod `54 mg/dl` (`3,0 mmol/l`) zruší účinek časového i trvalého odložení nízké glykémie a alarm znovu aktivuje; kriticky nízkou lze odložit jen na čas (`min(SnoozeMinutes, 15)`), během odložení zůstává ticho i při kolísání kolem `3,0 mmol/l` a po vypršení se ozve znovu při hodnotě pod `3,0 mmol/l`.
+  - Při návratu mezi `3,0 mmol/l` a práh nízké glykémie zůstává původní odložení běžného nízkého alarmu „do dalšího překročení“ zachováno; po návratu nad práh nízké se vymažou všechna odložení. Stavy jsou vedeny pro každý profil zvlášť a zastaralá data alarm nespouštějí.
+  - `AlarmEngine.TryAcknowledgeUntilNormal` u kriticky nízké glykémie při zapnuté volbě bezpečně provede časované odložení (max. `15 min`), `App.xaml.cs` synchronizuje `_menuAckItem` v tray menu, `AlarmMenuWindow` (parametry `timedOnly` a `snoozeMinutesSubOverride`) skrývá trvalé odložení a `ToastNotificationService.ShowAlarmToast` (`timedOnly: true`) odesílá pouze časované tlačítko bez tokenu pro trvalé odložení.
+- **Vlastní banner, podrobná nápověda s živou hodnotou prahu a překlady do všech 7 jazyků**
+  - V `FlyoutWindow` banner při aktivní kriticky nízké glykémii zobrazuje nadpis *Kriticky nízká glykémie*, odpovídající podtitulky (blikání / svícení / bez vizuálního alarmu) a jediné časované tlačítko `Odložit na {0} min` (omezené na max. `15 min`).
+  - V nápovědě `?` u sekce *Alarmy* (`SettingsHelpTopic.Alarms`) přibyla samostatná karta vysvětlující opětovné upozornění, omezení na max. `15 min`, důvod zákazu trvalého odložení i bezpečně dosazenou hodnotu prahu nízkého alarmu (`FormatHelpLowThresholdValue` z rozpracovaného platného pole `LowAlarmBox`, jinak z uložené `_savedSnapshot.LowThresholdMgDl`).
+  - Doplněny všechny nové klíče i záznam `WhatsNew_1_5_3` do všech 7 jazyků (`cs`, `sk`, `pl`, `en`, `de`, `es`, `uk`) včetně `RefreshTranslations()`. Rozšířeny jednotkové testy v `tests/LibreBar11.Tests/AlarmEngineTests.cs`.
+
 ## [1.5.2-beta] - 2027-01-01
 - **Widget na liště lze nově zobrazit i bez rámečku v plných barvách a vybrat jeho chování při alarmu**
   - Přidány výčty `WidgetFrameMode` (`Classic` / `Frameless`) a `FramelessAlarmStyle` (`BorderAndTint` / `ElementsOnly`) v `AppConfig.cs` a nové ovladače `WidgetFrameModeCombo` a `FramelessAlarmStyleCombo` v `WidgetPropsExpander`.

@@ -4,7 +4,7 @@
 
 ## 1. Aktuální verze a pravidla verzování
 
-- **Aktuální verze aplikace:** `v1.5.2-beta` *(bezrámečkový režim widgetu `WidgetFrameMode`/`FramelessAlarmStyle`, nezávislé větší velikosti písma `WidgetMainFontSize` (5 stupňů) a `WidgetSecondaryFontSize` (5 stupňů vč. `Max`) i v Průvodci s živým náhledem, automatická výška widgetu podle písma a DPI s rezervou pro OLED posun, vektorová trendová šipka v `TaskbarWidgetWindow`, rozšířený společný per-monitor OLED posun ve fyzických pixelech přímo pozicí okna přes `windows/Core/WidgetLayoutPolicy.cs` + testy `WidgetLayoutPolicyTests.cs` a inline odkaz `OpenWidgetSettings` v `WhatsNew`; navazuje na `v1.5.1-beta` s oddělenými alarmy, 24 zvuky a nativními WinRT toasty; předchozí stabilní vydání: `v1.5.0`; běží na `.NET 10` — `net10.0-windows10.0.17763.0` / SDK `10.0.x`)*
+- **Aktuální verze aplikace:** `v1.5.3-beta` *(samostatná volitelná logika kriticky nízké glykémie `AppConfig.CriticalLowRealert` pod `54 mg/dl` / `3,0 mmol/l` s odděleným `AlarmState.CriticalLowSnoozeUntilUtc`, max. 15min časovým odložením na banneru/menu/tray/notifikaci, zachováním `LowSnoozedUntilNextCross` mezi `3,0` a prahem nízké a bezpečným formátováním prahu v nápovědě `FormatHelpLowThresholdValue`; navazuje na `v1.5.2-beta` s bezrámečkovým widgetem, nezávislými velikostmi písma, vektorovou trendovou šipkou a rozšířeným per-monitor OLED posunem; předchozí stabilní vydání: `v1.5.0`; běží na `.NET 10` — `net10.0-windows10.0.17763.0` / SDK `10.0.x`)*
 - **Podpis aktualizací (`v1.4.5-beta`, povinný a nevypínatelný):**
   - **Algoritmus a formát:** ECDSA P-256 / SHA-256 (`DSASignatureFormat.IeeeP1363FixedFieldConcatenation`, přesně 64 bajtů zakódovaných v Base64 jako jeden řádek bez konce řádku).
   - **Asset ve vydání:** `LibreBar11.exe.sig` přikládaný ke každému GitHub Release společně s `LibreBar11.exe`.
@@ -343,3 +343,25 @@
   - `LowThresholdMgDl` / `HighThresholdMgDl`: určuje spuštění alarmu, blikání a banneru.
 - **24h historie v paměti:** `App.MergeHistory24hForProfile` (i `App.tsx`) slévá `graphData` po minutách do 24hodinového okna v paměti, ze kterého graf a TIR následně vybírají posledních `ChartHours` (1–24 h).
 - **Bezpečnost:** Ve Windows aplikaci se heslo ukládá šifrovaně přes Windows DPAPI do `%AppData%\LibreBar11\config.json`.
+
+---
+
+## 5. Plánované podklady pro budoucí verze
+
+### `1.5.5` *(zatím neurčeno, zda beta nebo stable)* — Validace číselných vstupů
+- **Stav:** pouze podklady k návrhu; verzi `v1.5.3-beta` kvůli tomu neupravovat.
+- **Rozsah:** všechna číselná pole v *Nastavení* a *Průvodci* (prahy alarmů, cílové rozmezí, odložení, limit zastaralých dat, interval obnovy, rozsah grafu, posuny apod.).
+- **Způsob zobrazení chyby:**
+  - Červené orámování a krátké pulzující zvýraznění neplatného pole (využít stávající vzor `HighlightOverlay`, jako u odkazů v *Co je nového*).
+  - **Bez spodní textové hlášky** nad tlačítkem *Uložit* (tento bod vypuštěn).
+  - Zvýraznění okamžitě zmizí po zadání platné hodnoty nebo po kliknutí na *Zahodit změny*.
+- **Navigace k chybě (při kliknutí na *Uložit* / *Další* v Průvodci):**
+  - Plynule **zascrollovat** na první neplatné pole a předat mu focus — jak tehdy, když je jeho sekce sbalená (nejdřív ji rozbalit), **tak i tehdy, když už je sekce rozbalená** (např. odscrollovaná mimo zorné pole).
+- **Dosavadní chování k úpravě:** nahradit či upravit tiché přepisování / ořezávání neplatných hodnot v `SyncThresholdBoxesOnLostFocus`, aby se neplatné vstupy neschovávaly, ale poctivě se označily.
+- **Rozhodnutí o okamžiku validace:** validovat **výhradně až při kliknutí na *Uložit* / *Další* v Průvodci** (nevalidovat při psaní ani při `LostFocus`, aby se předešlo falešným chybám u tlačítek `− / +`, dvojice polí, *Zahodit změny*, přepínání záložek a spolknutému kliku na *Uložit*).
+- **Dřívější zvažovaná rizika validace při `LostFocus` (pro kontext, zamítnuto):**
+  1. Klik na *Zahodit změny*, zavření okna (*×*), přepnutí záložky nebo minimalizace vyvolá `LostFocus` těsně před akcí → zbytečné červené probliknutí.
+  2. Při úpravě dvojice polí (např. současná změna dolního i horního prahu) nebo kliku na tlačítka `− / +` se `LostFocus` spustí uprostřed editace a falešně označí chybu.
+  3. Přímý klik na *Uložit* vyvolá `LostFocus` dříve než `Click` — pokud by validace na `LostFocus` scrollovala nebo kradla focus zpět do pole, mohla by klik na *Uložit* spolknout nebo posunout cíl (typické chování WPF).
+  4. Ztráta focusu mimo aplikaci (`Alt+Tab`, správce hesel, změna monitoru) vyhodí chybu, i když uživatel jen na chvíli odskočil.
+

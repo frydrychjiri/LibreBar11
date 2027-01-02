@@ -187,6 +187,7 @@ namespace LibreBar11.Models
         public bool ShowPatientNameInHeader { get; set; } = %%CFG_showPatientNameInHeader%%;
         public bool BlinkOnAlarm { get; set; } = %%CFG_blinkOnAlarm%%;
         public bool EnableAlarms { get; set; } = true;
+        public bool CriticalLowRealert { get; set; } = false;
         public bool EnableVisualAlarm { get; set; } = true;
         public AlarmVisualMode AlarmVisualMode { get; set; } = AlarmVisualMode.%%CFG_alarmVisualModeEnum%%;
         public bool EnableAdvancedAlerts { get; set; } = false;
@@ -321,6 +322,7 @@ namespace LibreBar11.Models
             ShowPatientNameInHeader = src.ShowPatientNameInHeader;
             BlinkOnAlarm = src.BlinkOnAlarm;
             EnableAlarms = src.EnableAlarms;
+            CriticalLowRealert = src.CriticalLowRealert;
             EnableVisualAlarm = src.EnableVisualAlarm;
             AlarmVisualMode = src.AlarmVisualMode;
             EnableAdvancedAlerts = src.EnableAdvancedAlerts;

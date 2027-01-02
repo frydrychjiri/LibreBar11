@@ -46,6 +46,7 @@ namespace LibreBar11
             public bool IsHighAlarmSnoozedUntilNextCross { get; set; }
             public DateTimeOffset? SnoozeUntilUtc { get; set; }
             public AlarmKind TimedSnoozeDirection { get; set; } = AlarmKind.None;
+            public DateTimeOffset? CriticalLowSnoozeUntilUtc { get; set; }
             public PredictiveDirection ActivePredictiveDirection { get; set; } = PredictiveDirection.None;
             public double ActivePredictiveMgDl { get; set; }
             public int ActivePredictiveMinutesToCross { get; set; }
@@ -116,6 +117,7 @@ namespace LibreBar11
         private bool _isHighAlarmSnoozedUntilNextCross;
         private DateTimeOffset? _snoozeUntilUtc;
         private AlarmKind _timedSnoozeDirection = AlarmKind.None;
+        private DateTimeOffset? _criticalLowSnoozeUntilUtc;
         private PredictiveDirection _activePredictiveDirection = PredictiveDirection.None;
         private double _activePredictiveMgDl;
         private int _activePredictiveMinutesToCross;
@@ -182,12 +184,16 @@ namespace LibreBar11
 
         private static bool IsLowAlarmKind(AlarmKind kind) => AlarmEngine.IsLowKind(kind);
 
-        private bool IsCurrentAlarmSnoozedUntilNextCross() => _activeAlarmKind switch
-        {
-            AlarmKind.CriticalLow or AlarmKind.Low => _isLowAlarmSnoozedUntilNextCross,
-            AlarmKind.High => _isHighAlarmSnoozedUntilNextCross,
-            _ => false
-        };
+        private bool IsCurrentAlarmSnoozedUntilNextCross() =>
+            AlarmEngine.IsSnoozedUntilNextCross(
+                new AlarmState(_activeAlarmKind, _isLowAlarmSnoozedUntilNextCross, _isHighAlarmSnoozedUntilNextCross, _snoozeUntilUtc, _timedSnoozeDirection, _criticalLowSnoozeUntilUtc),
+                _config.CriticalLowRealert);
+
+        private DateTimeOffset? GetCurrentActiveTimedSnoozeUntilUtc(DateTimeOffset nowUtc) =>
+            AlarmEngine.GetActiveTimedSnoozeUntilUtc(
+                new AlarmState(_activeAlarmKind, _isLowAlarmSnoozedUntilNextCross, _isHighAlarmSnoozedUntilNextCross, _snoozeUntilUtc, _timedSnoozeDirection, _criticalLowSnoozeUntilUtc),
+                nowUtc,
+                _config.CriticalLowRealert);
 
         private void ResetAllAlarmSnoozes()
         {
@@ -195,6 +201,7 @@ namespace LibreBar11
             _isHighAlarmSnoozedUntilNextCross = false;
             _snoozeUntilUtc = null;
             _timedSnoozeDirection = AlarmKind.None;
+            _criticalLowSnoozeUntilUtc = null;
         }
 
         private void ResetAllPredictiveAcks(bool clearCooldown = false)
@@ -275,7 +282,7 @@ namespace LibreBar11
         }
 
         private AlarmSettings BuildAlarmSettings() => new(
-            _config.EnableAlarms, _config.LowThresholdMgDl, _config.HighThresholdMgDl, _config.StaleMinutes, _config.EnableStaleGrayout);
+            _config.EnableAlarms, _config.LowThresholdMgDl, _config.HighThresholdMgDl, _config.StaleMinutes, _config.EnableStaleGrayout, _config.CriticalLowRealert);
 
         private ReadingSnapshot? ToReadingSnapshot(GlucoseReading? reading)
         {
@@ -285,7 +292,7 @@ namespace LibreBar11
         }
 
         private static AlarmState ToAlarmState(ProfileRuntimeState st) => new(
-            st.ActiveAlarmKind, st.IsLowAlarmSnoozedUntilNextCross, st.IsHighAlarmSnoozedUntilNextCross, st.SnoozeUntilUtc, st.TimedSnoozeDirection);
+            st.ActiveAlarmKind, st.IsLowAlarmSnoozedUntilNextCross, st.IsHighAlarmSnoozedUntilNextCross, st.SnoozeUntilUtc, st.TimedSnoozeDirection, st.CriticalLowSnoozeUntilUtc);
 
         private static void ApplyAlarmState(ProfileRuntimeState st, AlarmState state)
         {
@@ -294,6 +301,7 @@ namespace LibreBar11
             st.IsHighAlarmSnoozedUntilNextCross = state.HighSnoozedUntilNextCross;
             st.SnoozeUntilUtc = state.SnoozeUntilUtc;
             st.TimedSnoozeDirection = state.TimedSnoozeDirection;
+            st.CriticalLowSnoozeUntilUtc = state.CriticalLowSnoozeUntilUtc;
         }
 
         private bool IsAlarmSuppressed(GlucoseReading? reading) =>
@@ -421,6 +429,7 @@ namespace LibreBar11
                 _isHighAlarmSnoozedUntilNextCross = false;
                 _snoozeUntilUtc = null;
                 _timedSnoozeDirection = AlarmKind.None;
+                _criticalLowSnoozeUntilUtc = null;
                 _activePredictiveDirection = PredictiveDirection.None;
                 _activePredictiveMgDl = 0;
                 _activePredictiveMinutesToCross = 0;
@@ -439,6 +448,7 @@ namespace LibreBar11
             _isHighAlarmSnoozedUntilNextCross = st.IsHighAlarmSnoozedUntilNextCross;
             _snoozeUntilUtc = st.SnoozeUntilUtc;
             _timedSnoozeDirection = st.TimedSnoozeDirection;
+            _criticalLowSnoozeUntilUtc = st.CriticalLowSnoozeUntilUtc;
             _activePredictiveDirection = st.ActivePredictiveDirection;
             _activePredictiveMgDl = st.ActivePredictiveMgDl;
             _activePredictiveMinutesToCross = st.ActivePredictiveMinutesToCross;
@@ -450,11 +460,11 @@ namespace LibreBar11
             _lastVisualSuppressed = st.LastVisualSuppressed;
         }
 
-        private static bool IsProfileAlarmSnoozedUntilNextCross(ProfileRuntimeState st) =>
-            AlarmEngine.IsSnoozedUntilNextCross(ToAlarmState(st));
+        private bool IsProfileAlarmSnoozedUntilNextCross(ProfileRuntimeState st) =>
+            AlarmEngine.IsSnoozedUntilNextCross(ToAlarmState(st), _config.CriticalLowRealert);
 
         private bool IsProfileAlarmVisualAlertActive(ProfileRuntimeState st) =>
-            AlarmEngine.IsVisualAlertActive(ToAlarmState(st), IsAlarmSuppressed(st.LatestReading), _config.EnableAlarms && _config.EnableVisualAlarm, DateTimeOffset.UtcNow);
+            AlarmEngine.IsVisualAlertActive(ToAlarmState(st), IsAlarmSuppressed(st.LatestReading), _config.EnableAlarms && _config.EnableVisualAlarm, DateTimeOffset.UtcNow, _config.CriticalLowRealert);
 
         private bool IsProfilePredictiveAlarmActive(ProfileRuntimeState st) =>
             !IsAlarmSuppressed(st.LatestReading) &&
@@ -620,11 +630,12 @@ namespace LibreBar11
         }
 
         private bool IsAlarmVisualAlertActive =>
-            !IsAlarmSuppressed(_latestReading) &&
-            _activeAlarmKind != AlarmKind.None &&
-            !IsCurrentAlarmSnoozedUntilNextCross() &&
-            (!_snoozeUntilUtc.HasValue || DateTimeOffset.UtcNow >= _snoozeUntilUtc.Value) &&
-            _config.EnableAlarms && _config.EnableVisualAlarm;
+            AlarmEngine.IsVisualAlertActive(
+                new AlarmState(_activeAlarmKind, _isLowAlarmSnoozedUntilNextCross, _isHighAlarmSnoozedUntilNextCross, _snoozeUntilUtc, _timedSnoozeDirection, _criticalLowSnoozeUntilUtc),
+                IsAlarmSuppressed(_latestReading),
+                _config.EnableAlarms && _config.EnableVisualAlarm,
+                DateTimeOffset.UtcNow,
+                _config.CriticalLowRealert);
 
         private bool ShouldBlinkTimerRun =>
             (_wizardDemoActive && _wizardDemoMode == AlarmVisualMode.Blink) ||
@@ -1002,7 +1013,9 @@ namespace LibreBar11
             string deltaStr = showDelta ? reading.FormatDeltaWidget(useMmol) : string.Empty;
             AlarmKind pAlarm = st?.ActiveAlarmKind ?? _activeAlarmKind;
             bool pSnoozed = st != null ? IsProfileAlarmSnoozedUntilNextCross(st) : IsCurrentAlarmSnoozedUntilNextCross();
-            DateTimeOffset? pSnoozeUntil = st != null ? st.SnoozeUntilUtc : _snoozeUntilUtc;
+            DateTimeOffset? pSnoozeUntil = st != null
+                ? AlarmEngine.GetActiveTimedSnoozeUntilUtc(ToAlarmState(st), DateTimeOffset.UtcNow, _config.CriticalLowRealert)
+                : GetCurrentActiveTimedSnoozeUntilUtc(DateTimeOffset.UtcNow);
             bool pVisualAlert = st != null ? IsProfileAlarmVisualAlertActive(st) : IsAlarmVisualAlertActive;
             bool pPred = st != null ? IsProfilePredictiveAlarmActive(st) : IsPredictiveAlarmActive;
 
@@ -2633,7 +2646,7 @@ namespace LibreBar11
         private void AcknowledgeProfileAlarm(ProfileRuntimeState? st)
         {
             if (st == null) return;
-            if (!AlarmEngine.TryAcknowledgeUntilNormal(ToAlarmState(st), IsAlarmSuppressed(st.LatestReading), out var acknowledged)) return;
+            if (!AlarmEngine.TryAcknowledgeUntilNormal(ToAlarmState(st), IsAlarmSuppressed(st.LatestReading), DateTimeOffset.UtcNow, _config.SnoozeMinutes, _config.CriticalLowRealert, out var acknowledged)) return;
             ApplyAlarmState(st, acknowledged);
             st.LastToastedAlarmKind = AlarmKind.None;
             _toastService?.RemoveAlarmToast(st.ProfileId);
@@ -2667,7 +2680,7 @@ namespace LibreBar11
         private void SnoozeProfileForMinutes(ProfileRuntimeState? st)
         {
             if (st == null) return;
-            if (!AlarmEngine.TrySnoozeForMinutes(ToAlarmState(st), IsAlarmSuppressed(st.LatestReading), DateTimeOffset.UtcNow, _config.SnoozeMinutes, out var snoozed)) return;
+            if (!AlarmEngine.TrySnoozeForMinutes(ToAlarmState(st), IsAlarmSuppressed(st.LatestReading), DateTimeOffset.UtcNow, _config.SnoozeMinutes, _config.CriticalLowRealert, out var snoozed)) return;
             ApplyAlarmState(st, snoozed);
             st.LastToastedAlarmKind = AlarmKind.None;
             _toastService?.RemoveAlarmToast(st.ProfileId);
@@ -3154,7 +3167,7 @@ namespace LibreBar11
                 int predDir = IsPredictiveAlarmActive ? (int)_activePredictiveDirection : 0;
                 int predEta = IsPredictiveAlarmActive ? _activePredictiveMinutesToCross : 0;
                 _flyout.SetActiveAlarmGuardState(HasAnyBlockingAlarmForAuthorMessage());
-                _flyout.RenderReading(_latestReading, _lastStatusNote, hasAlarm, isAck, _snoozeUntilUtc, predDir, _activePredictiveMgDl, predEta, isFetchError: _lastFetchFailed, isAuthError: _lastFetchAuthError, isShareDataMissing: _lastShareDataMissing);
+                _flyout.RenderReading(_latestReading, _lastStatusNote, hasAlarm, isAck, GetCurrentActiveTimedSnoozeUntilUtc(DateTimeOffset.UtcNow), predDir, _activePredictiveMgDl, predEta, isFetchError: _lastFetchFailed, isAuthError: _lastFetchAuthError, isShareDataMissing: _lastShareDataMissing);
                 if (!_flyout.IsWizardActive)
                 {
                     _lastTooltip = Truncate63(L.T("TrayError"));
@@ -3838,6 +3851,14 @@ namespace LibreBar11
                     if (isActive) activeProfileChanged = true;
                 }
 
+                if (st.CriticalLowSnoozeUntilUtc.HasValue && nowUtc >= st.CriticalLowSnoozeUntilUtc.Value)
+                {
+                    st.CriticalLowSnoozeUntilUtc = null;
+                    timerExpired = true;
+                    stateChanged = true;
+                    if (isActive) activeProfileChanged = true;
+                }
+
                 if (st.PredictiveLowCooldownUntilUtc.HasValue && nowUtc >= st.PredictiveLowCooldownUntilUtc.Value)
                 {
                     st.PredictiveLowCooldownUntilUtc = null;
@@ -3937,7 +3958,7 @@ namespace LibreBar11
             int predEta = IsPredictiveAlarmActive ? _activePredictiveMinutesToCross : 0;
             _flyout.UpdateProfilesUi(BuildProfileSummaries());
             _flyout.SetActiveAlarmGuardState(HasAnyBlockingAlarmForAuthorMessage());
-            _flyout.RenderReading(_latestReading, _lastStatusNote, _config.EnableAlarms && _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed, _config.EnableAlarms && _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed && IsCurrentAlarmSnoozedUntilNextCross(), _snoozeUntilUtc, predDir, _activePredictiveMgDl, predEta, isFetchError: _lastFetchFailed, isAuthError: _lastFetchAuthError, isShareDataMissing: _lastShareDataMissing);
+            _flyout.RenderReading(_latestReading, _lastStatusNote, _config.EnableAlarms && _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed, _config.EnableAlarms && _activeAlarmKind != AlarmKind.None && !_lastVisualSuppressed && IsCurrentAlarmSnoozedUntilNextCross(), GetCurrentActiveTimedSnoozeUntilUtc(DateTimeOffset.UtcNow), predDir, _activePredictiveMgDl, predEta, isFetchError: _lastFetchFailed, isAuthError: _lastFetchAuthError, isShareDataMissing: _lastShareDataMissing);
             RenderTaskbarAndTrayOnly();
         }
 
@@ -4016,14 +4037,17 @@ namespace LibreBar11
             string valStr = st.LatestReading.FormatValue(useMmol);
             string arrow = st.LatestReading.FormatTrendSymbol();
             string body = L.F("ToastAlarmBody", valStr, unitStr, arrow);
+            bool criticalTimedOnly = _config.CriticalLowRealert && st.ActiveAlarmKind == AlarmKind.CriticalLow;
+            int effectiveSnoozeMin = AlarmEngine.ResolveSnoozeMinutes(st.ActiveAlarmKind, _config.SnoozeMinutes, _config.CriticalLowRealert);
             _toastService.ShowAlarmToast(
                 profile.ProfileId,
                 st.ActiveAlarmKind,
                 title,
                 body,
-                _config.SnoozeMinutes,
-                L.F("ToastSnoozeTimedBtn", _config.SnoozeMinutes),
-                L.T("ToastSnoozeBtn"));
+                effectiveSnoozeMin,
+                L.F("ToastSnoozeTimedBtn", effectiveSnoozeMin),
+                L.T("ToastSnoozeBtn"),
+                timedOnly: criticalTimedOnly);
             st.LastToastedAlarmKind = st.ActiveAlarmKind;
         }
 
@@ -4049,7 +4073,7 @@ namespace LibreBar11
                 if (!_profileStates.TryGetValue(p.ProfileId, out var st)) continue;
                 bool suppressed = st.LatestReading == null || IsAlarmSuppressed(st.LatestReading);
                 var alarmState = ToAlarmState(st);
-                bool unSnoozedAlarm = !suppressed && AlarmEngine.IsAlertActive(alarmState, suppressed, alarmsEnabled, nowUtc);
+                bool unSnoozedAlarm = !suppressed && AlarmEngine.IsAlertActive(alarmState, suppressed, alarmsEnabled, nowUtc, _config.CriticalLowRealert);
                 bool rawAlarm = !suppressed && alarmsEnabled && st.ActiveAlarmKind != AlarmKind.None;
                 bool unSnoozedPred = !suppressed && st.ActiveAlarmKind == AlarmKind.None && IsProfilePredictiveAlarmActive(st);
 
@@ -4256,7 +4280,15 @@ namespace LibreBar11
             bool hasExceedingAlarm = !isGrayed && _config.EnableAlarms && (prioState?.ActiveAlarmKind ?? _activeAlarmKind) != AlarmKind.None;
             bool prioSnoozed = prioState != null ? IsProfileAlarmSnoozedUntilNextCross(prioState) : IsCurrentAlarmSnoozedUntilNextCross();
             bool hasUnackAlarm = hasExceedingAlarm && !prioSnoozed;
-            if (_menuAckItem != null) _menuAckItem.Enabled = hasUnackAlarm;
+            if (_menuAckItem != null)
+            {
+                AlarmKind prioKind = prioState?.ActiveAlarmKind ?? _activeAlarmKind;
+                bool prioCritTimed = hasUnackAlarm && _config.CriticalLowRealert && prioKind == AlarmKind.CriticalLow;
+                _menuAckItem.Text = prioCritTimed
+                    ? L.F("ToastSnoozeTimedBtn", AlarmEngine.ResolveSnoozeMinutes(AlarmKind.CriticalLow, _config.SnoozeMinutes, true))
+                    : L.T("MenuSnoozeAlarm");
+                _menuAckItem.Enabled = hasUnackAlarm;
+            }
             bool prioVisualAlert = prioState != null ? IsProfileAlarmVisualAlertActive(prioState) : IsAlarmVisualAlertActive;
             bool flashInvert = _wizardDemoActive
                 ? (_wizardDemoMode == AlarmVisualMode.Solid || _blinkPhase)
@@ -4465,7 +4497,14 @@ namespace LibreBar11
             Media.Color color = isLow
                 ? (isOled ? Media.Color.FromRgb(201, 74, 74) : Media.Color.FromRgb(244, 63, 94))
                 : (isOled ? Media.Color.FromRgb(201, 138, 46) : Media.Color.FromRgb(245, 158, 11));
-            string prefix = isLow ? L.T("AlarmLowPrefix") : L.T("AlarmHighPrefix");
+            bool isCriticalLowTimedOnly = _config.CriticalLowRealert && _activeAlarmKind == AlarmKind.CriticalLow;
+            string prefix = isCriticalLowTimedOnly
+                ? L.T("ToastCriticalLowTitle")
+                : (isLow ? L.T("AlarmLowPrefix") : L.T("AlarmHighPrefix"));
+            int effectiveSnoozeMinutes = AlarmEngine.ResolveSnoozeMinutes(_activeAlarmKind, _config.SnoozeMinutes, _config.CriticalLowRealert);
+            string? critSubOverride = isCriticalLowTimedOnly
+                ? L.T(useMmol ? "AlarmCriticalLowSnoozeMinutesSubMmol" : "AlarmCriticalLowSnoozeMinutesSubMgdl")
+                : null;
 
             string? personName = null;
             if (sourceWidget == null && _config.Profiles.Count > 1)
@@ -4475,7 +4514,7 @@ namespace LibreBar11
                 personName = activeProf?.GetDisplayName(activeAcc?.Username);
             }
 
-            _alarmMenu.Configure($"{prefix} · {val} {unit}", color, _config.SnoozeMinutes, theme, personName);
+            _alarmMenu.Configure($"{prefix} · {val} {unit}", color, effectiveSnoozeMinutes, theme, personName, timedOnly: isCriticalLowTimedOnly, snoozeMinutesSubOverride: critSubOverride);
             var (srcWidget, mon, tb, trayOnly) = ResolvePopupTarget(sourceWidget, preferTrayIfNull);
             Win32TaskbarHelper.PositionPopupAboveSource(_alarmMenu, srcWidget, mon, tb, _config.TaskbarAlignment, trayOnly);
         }

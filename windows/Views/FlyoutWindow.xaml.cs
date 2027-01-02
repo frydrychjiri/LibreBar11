@@ -38,7 +38,7 @@ namespace LibreBar11.Views
 
     public partial class FlyoutWindow : Window
     {
-        public const string AppVersionLabel = "v1.5.2-beta";
+        public const string AppVersionLabel = "v1.5.3-beta";
         public const string ActiveAuthorMessageId = "authorinformation01";
         public static string CurrentBaseVersionString => L.NormalizeBaseVersion(AppVersionLabel);
 
@@ -2033,6 +2033,8 @@ namespace LibreBar11.Views
             };
             BlinkAlarmCheck.Checked += onBlinkAlarmCheck;
             BlinkAlarmCheck.Unchecked += onBlinkAlarmCheck;
+            CriticalLowRealertCheck.Checked += onBlinkAlarmCheck;
+            CriticalLowRealertCheck.Unchecked += onBlinkAlarmCheck;
             VisualAlarmCheck.Checked += onBlinkAlarmCheck;
             VisualAlarmCheck.Unchecked += onBlinkAlarmCheck;
             AdvancedAlertsCheck.Checked += onBlinkAlarmCheck;
@@ -2266,6 +2268,7 @@ namespace LibreBar11.Views
             if (ThresholdBoxDiffers(HighAlarmBox, ClampThresholdHighMg(_savedSnapshot.HighThresholdMgDl, _savedSnapshot.LowThresholdMgDl), useMmol)) return true;
             if (!TryParseFlexibleInt(SnoozeMinutesBox.Text, out int sn) || Math.Clamp(sn, 1, 240) != _savedSnapshot.SnoozeMinutes) return true;
             if ((BlinkAlarmCheck.IsChecked == true) != _savedSnapshot.EnableAlarms) return true;
+            if ((CriticalLowRealertCheck.IsChecked == true) != _savedSnapshot.CriticalLowRealert) return true;
             if ((VisualAlarmCheck.IsChecked == true) != _savedSnapshot.EnableVisualAlarm) return true;
             var selAlarmVisualMode = AlarmModeSolidRadio.IsChecked == true ? AlarmVisualMode.Solid : AlarmVisualMode.Blink;
             if (selAlarmVisualMode != _savedSnapshot.AlarmVisualMode) return true;
@@ -2504,6 +2507,7 @@ namespace LibreBar11.Views
                 SecAlarmPresentationText.Text = L.T("SecAlarmPresentation");
                 LblSnoozeMinText.Text = L.T("LblSnoozeMin");
                 BlinkAlarmCheck.Content = L.T("ChkEnableAlarms");
+                CriticalLowRealertCheck.Content = L.T("ChkCriticalLowRealert");
                 VisualAlarmCheck.Content = L.T("ChkVisualAlarm");
                 AlarmModeBlinkRadio.Content = L.T("RadAlarmModeBlink");
                 AlarmModeSolidRadio.Content = L.T("RadAlarmModeSolid");
@@ -2731,6 +2735,8 @@ namespace LibreBar11.Views
                 WizStep5TitleText.Text = L.T("WizStep5Title");
                 WizStep5SubText.Text = L.T("WizStep5Sub");
                 WizBlinkAlarmCheck.Content = L.T("ChkEnableAlarms");
+                WizCriticalLowRealertCheck.Content = L.T("ChkCriticalLowRealert");
+                WizCriticalLowRealertNoteText.Text = L.T(_config.Unit == GlucoseUnit.MmolL ? "WizCriticalLowRealertNoteMmol" : "WizCriticalLowRealertNoteMgdl");
                 WizBack5Btn.Content = L.T("WizBack");
                 WizNext5Btn.Content = L.T("WizNext");
 
@@ -4450,6 +4456,7 @@ namespace LibreBar11.Views
                 OffsetBox.Text = Math.Clamp(_config.LeftOffsetPx, 0, 7680).ToString(CultureInfo.InvariantCulture);
                 RightOffsetBox.Text = Math.Clamp(_config.RightOffsetPx, 0, 7680).ToString(CultureInfo.InvariantCulture);
                 BlinkAlarmCheck.IsChecked = _config.EnableAlarms;
+                CriticalLowRealertCheck.IsChecked = _config.CriticalLowRealert;
                 VisualAlarmCheck.IsChecked = _config.EnableVisualAlarm;
                 AlarmModeBlinkRadio.IsChecked = _config.AlarmVisualMode != AlarmVisualMode.Solid;
                 AlarmModeSolidRadio.IsChecked = _config.AlarmVisualMode == AlarmVisualMode.Solid;
@@ -4563,6 +4570,8 @@ namespace LibreBar11.Views
                 bool useMmol = _config.Unit == GlucoseUnit.MmolL;
                 RefreshWizardThresholdInputs(useMmol);
                 WizBlinkAlarmCheck.IsChecked = _config.EnableAlarms;
+                WizCriticalLowRealertCheck.IsChecked = _config.CriticalLowRealert;
+                WizCriticalLowRealertNoteText.Text = L.T(useMmol ? "WizCriticalLowRealertNoteMmol" : "WizCriticalLowRealertNoteMgdl");
                 WizVisualAlarmCheck.IsChecked = _config.EnableVisualAlarm;
                 WizAlarmModeBlinkRadio.IsChecked = _config.AlarmVisualMode != AlarmVisualMode.Solid;
                 WizAlarmModeSolidRadio.IsChecked = _config.AlarmVisualMode == AlarmVisualMode.Solid;
@@ -4632,6 +4641,37 @@ namespace LibreBar11.Views
         {
             if (!useMmol) return mgDl.ToString(CultureInfo.InvariantCulture);
             return Math.Clamp(mgDl / 18.0182, 1.0, 15.0).ToString("0.0", CultureInfo.InvariantCulture);
+        }
+
+        private string FormatHelpLowThresholdValue(bool useMmol)
+        {
+            int fallbackMg = ClampThresholdLowMg(_savedSnapshot.LowThresholdMgDl);
+            double displayMmol = Math.Clamp(fallbackMg / 18.0182, 1.0, 14.5);
+            int displayMg = fallbackMg;
+
+            if (TryParseFlexibleDouble(LowAlarmBox.Text, out double parsed) &&
+                !double.IsNaN(parsed) &&
+                !double.IsInfinity(parsed))
+            {
+                if (useMmol)
+                {
+                    if (parsed >= 1.0 && parsed <= 15.0)
+                        displayMmol = Math.Clamp(parsed, 1.0, 14.5);
+                }
+                else
+                {
+                    if (parsed >= 18.0 && parsed <= 270.0)
+                        displayMg = ClampThresholdLowMg((int)Math.Round(parsed));
+                }
+            }
+
+            if (!useMmol)
+                return displayMg.ToString(CultureInfo.InvariantCulture);
+
+            string raw = displayMmol.ToString("0.0", CultureInfo.InvariantCulture);
+            return string.Equals(L.CurrentCode, "en", StringComparison.OrdinalIgnoreCase)
+                ? raw
+                : raw.Replace('.', ',');
         }
 
         private static void StepIntTextBox(TextBox box, int delta, int min, int max, int fallback)
@@ -4782,6 +4822,9 @@ namespace LibreBar11.Views
 
             WizAlarmSectionControlsPanel.IsEnabled = alarmsEnabled;
             WizAlarmSectionControlsPanel.Opacity = alarmsEnabled ? 1.0 : 0.45;
+            WizCriticalLowRealertCheck.IsEnabled = alarmsEnabled;
+            WizCriticalLowRealertCheck.Opacity = alarmsEnabled ? 1.0 : 0.45;
+            WizCriticalLowRealertNoteText.Opacity = alarmsEnabled ? 1.0 : 0.45;
             WizVisualAlarmCheck.IsEnabled = alarmsEnabled;
             WizVisualAlarmCheck.Opacity = alarmsEnabled ? 1.0 : 0.45;
             WizAlarmModePanel.IsEnabled = visualEnabled;
@@ -4838,6 +4881,8 @@ namespace LibreBar11.Views
 
             AlarmSectionControlsPanel.IsEnabled = alarmsEnabled;
             AlarmSectionControlsPanel.Opacity = alarmsEnabled ? 1.0 : 0.45;
+            CriticalLowRealertCheck.IsEnabled = alarmsEnabled;
+            CriticalLowRealertCheck.Opacity = alarmsEnabled ? 1.0 : 0.45;
             VisualAlarmCheck.IsEnabled = alarmsEnabled;
             VisualAlarmCheck.Opacity = alarmsEnabled ? 1.0 : 0.45;
             BlinkAlarmOptionsPanel.IsEnabled = visualEnabled;
@@ -5320,6 +5365,7 @@ namespace LibreBar11.Views
                 _config.HighThresholdMgDl = ClampThresholdHighMg(highMg, _config.LowThresholdMgDl);
             }
             _config.EnableAlarms = WizBlinkAlarmCheck.IsChecked == true;
+            _config.CriticalLowRealert = WizCriticalLowRealertCheck.IsChecked == true;
             _config.EnableVisualAlarm = WizVisualAlarmCheck.IsChecked == true;
             _config.BlinkOnAlarm = _config.EnableAlarms && _config.EnableVisualAlarm;
             _config.AlarmVisualMode = GetSelectedWizAlarmVisualMode();
@@ -5704,9 +5750,14 @@ namespace LibreBar11.Views
                 AlarmBanner.Background = IsOledTheme ? AlarmOledBgBrush : (isAlarmLow ? AlarmLowBgBrush : AlarmHighBgBrush);
                 RenderSeasonalBannerDecoration(_seasonalBannerKind);
                 AlarmBannerTitle.Foreground = isAlarmLow ? ActiveRoseBrush : ActiveAmberBrush;
-                AlarmBannerTitle.Text = isAlarmLow
-                    ? L.F("AlarmBannerLow", valStr, unitStr)
-                    : L.F("AlarmBannerHigh", valStr, unitStr);
+                bool isCriticalLowTimedOnly = _config.CriticalLowRealert && isAlarmLow && reading.ValueMgDl < AlarmEngine.CriticalLowThresholdMgDl;
+                int bannerSnoozeMinutes = AlarmEngine.ResolveSnoozeMinutes(
+                    isCriticalLowTimedOnly ? AlarmKind.CriticalLow : (isAlarmLow ? AlarmKind.Low : AlarmKind.High),
+                    _config.SnoozeMinutes,
+                    _config.CriticalLowRealert);
+                AlarmBannerTitle.Text = isCriticalLowTimedOnly
+                    ? L.F("AlarmBannerCriticalLow", valStr, unitStr)
+                    : (isAlarmLow ? L.F("AlarmBannerLow", valStr, unitStr) : L.F("AlarmBannerHigh", valStr, unitStr));
                 AlarmBannerSub.Visibility = Visibility.Visible;
 
                 if (isAlarmAcknowledged)
@@ -5726,12 +5777,21 @@ namespace LibreBar11.Views
                 else
                 {
                     Grid.SetColumnSpan(AlarmBannerTextPanel, 2);
-                    AlarmBannerSub.Text = !_config.EnableVisualAlarm
-                        ? L.T("AlarmBannerNoVisualSub")
-                        : L.T(_config.AlarmVisualMode == AlarmVisualMode.Solid ? "AlarmBannerSolidSub" : "AlarmBannerBlinkingSub");
-                    SnoozeMinBtn.Content = L.F("BtnSnoozeMinutesShort", _config.SnoozeMinutes);
+                    if (isCriticalLowTimedOnly)
+                    {
+                        AlarmBannerSub.Text = !_config.EnableVisualAlarm
+                            ? L.F("AlarmBannerCriticalLowNoVisualSub", bannerSnoozeMinutes)
+                            : L.F(_config.AlarmVisualMode == AlarmVisualMode.Solid ? "AlarmBannerCriticalLowSolidSub" : "AlarmBannerCriticalLowBlinkingSub", bannerSnoozeMinutes);
+                    }
+                    else
+                    {
+                        AlarmBannerSub.Text = !_config.EnableVisualAlarm
+                            ? L.T("AlarmBannerNoVisualSub")
+                            : L.T(_config.AlarmVisualMode == AlarmVisualMode.Solid ? "AlarmBannerSolidSub" : "AlarmBannerBlinkingSub");
+                    }
+                    SnoozeMinBtn.Content = L.F("BtnSnoozeMinutesShort", bannerSnoozeMinutes);
                     SnoozeMinBtn.Visibility = Visibility.Visible;
-                    AckAlarmBtn.Visibility = Visibility.Visible;
+                    AckAlarmBtn.Visibility = isCriticalLowTimedOnly ? Visibility.Collapsed : Visibility.Visible;
                     AckPredictiveBtn.Visibility = Visibility.Collapsed;
                     Grid.SetRow(AlarmBannerActions, 1);
                     Grid.SetColumn(AlarmBannerActions, 0);
@@ -7301,6 +7361,13 @@ namespace LibreBar11.Views
                     L.T("HelpAlarmsChecksB1"),
                     L.T("HelpAlarmsChecksB2"),
                     L.T("HelpAlarmsChecksB3")));
+                string lowThreshFormatted = FormatHelpLowThresholdValue(useMmol);
+                bodyHost.Children.Add(MakeBulletCard(
+                    L.T("HelpAlarmsCriticalLead"),
+                    L.T(useMmol ? "HelpAlarmsCriticalB1Mmol" : "HelpAlarmsCriticalB1Mgdl"),
+                    L.T("HelpAlarmsCriticalB2"),
+                    L.T("HelpAlarmsCriticalB3"),
+                    L.F(useMmol ? "HelpAlarmsCriticalB4Mmol" : "HelpAlarmsCriticalB4Mgdl", lowThreshFormatted)));
             }
             else if (topic == SettingsHelpTopic.PredictiveAlarms)
             {
@@ -8500,6 +8567,7 @@ namespace LibreBar11.Views
             L.SetLanguage(_config.Language);
 
             _config.EnableAlarms = BlinkAlarmCheck.IsChecked == true;
+            _config.CriticalLowRealert = CriticalLowRealertCheck.IsChecked == true;
             _config.EnableVisualAlarm = VisualAlarmCheck.IsChecked == true;
             _config.BlinkOnAlarm = _config.EnableAlarms && _config.EnableVisualAlarm;
             _config.AlarmVisualMode = AlarmModeSolidRadio.IsChecked == true ? AlarmVisualMode.Solid : AlarmVisualMode.Blink;

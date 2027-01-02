@@ -75,7 +75,7 @@ namespace LibreBar11.Views
             }
         }
 
-        public void Configure(string title, Color accentColor, int snoozeMinutes, ResolvedThemeKind theme, string? personName = null)
+        public void Configure(string title, Color accentColor, int snoozeMinutes, ResolvedThemeKind theme, string? personName = null, bool timedOnly = false, string? snoozeMinutesSubOverride = null)
         {
             ApplyTheme(theme);
             HeaderText.Text = title;
@@ -90,10 +90,13 @@ namespace LibreBar11.Views
                 ProfileNameText.Text = string.Empty;
                 ProfileNameText.Visibility = Visibility.Collapsed;
             }
+            AckMenuBtn.Visibility = timedOnly ? Visibility.Collapsed : Visibility.Visible;
             AckTitleText.Text = L.T("MenuSnoozeAlarm");
             AckSubText.Text = L.T("AlarmSnoozeUntilNormalSub");
             SnoozeMinutesTitle.Text = L.F("AlarmSnoozeMinutesTitle", snoozeMinutes);
-            SnoozeMinutesSub.Text = L.T("AlarmSnoozeMinutesSub");
+            SnoozeMinutesSub.Text = !string.IsNullOrWhiteSpace(snoozeMinutesSubOverride)
+                ? snoozeMinutesSubOverride
+                : L.T("AlarmSnoozeMinutesSub");
             OpenAppTitleText.Text = L.T("MenuOpenApp");
         }
 

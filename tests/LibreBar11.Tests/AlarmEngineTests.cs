@@ -398,4 +398,134 @@ public class AlarmEngineTests
         Assert.True(SensorLifetime.IsExpired(Now.AddDays(-14), 14, Now, false));
         Assert.False(SensorLifetime.IsExpired(Now.AddDays(-14), 15, Now, false));
     }
+
+    // ---------- CriticalLowRealert ----------
+
+    private static AlarmSettings CriticalSettings(bool enabled = true, int low = 70, int high = 180, int stale = 10, bool grayout = true) =>
+        new(EnableAlarms: true, LowThresholdMgDl: low, HighThresholdMgDl: high, StaleMinutes: stale, EnableStaleGrayout: grayout, CriticalLowRealert: enabled);
+
+    [Fact]
+    public void CriticalLowRealert_WhenDisabled_PreservesLegacyBehavior()
+    {
+        var lowAcked = new AlarmState(AlarmKind.Low, LowSnoozedUntilNextCross: true, HighSnoozedUntilNextCross: false, SnoozeUntilUtc: null);
+        var dropped = AlarmEngine.Update(lowAcked, Reading(50), CriticalSettings(enabled: false), Now);
+        Assert.Equal(AlarmKind.CriticalLow, dropped.Active);
+        Assert.True(AlarmEngine.IsSnoozedUntilNextCross(dropped, criticalLowRealert: false));
+        Assert.False(AlarmEngine.IsAlertActive(dropped, isSuppressed: false, enableAlarms: true, Now, criticalLowRealert: false));
+
+        Assert.True(AlarmEngine.TrySnoozeForMinutes(dropped, false, Now, snoozeMinutes: 45, criticalLowRealert: false, out var snoozed));
+        Assert.Equal(Now.AddMinutes(45), snoozed.SnoozeUntilUtc);
+        Assert.Null(snoozed.CriticalLowSnoozeUntilUtc);
+    }
+
+    [Fact]
+    public void CriticalLowRealert_BreaksLowNextCrossAndTimedSnooze()
+    {
+        var s = CriticalSettings(enabled: true);
+
+        // Until-next-cross snooze on Low is broken on drop below 54 mg/dl
+        var lowAcked = new AlarmState(AlarmKind.Low, true, false, null);
+        var critFromAck = AlarmEngine.Update(lowAcked, Reading(50), s, Now);
+        Assert.Equal(AlarmKind.CriticalLow, critFromAck.Active);
+        Assert.True(critFromAck.LowSnoozedUntilNextCross); // Kept for later recovery between 54..low
+        Assert.False(AlarmEngine.IsSnoozedUntilNextCross(critFromAck, criticalLowRealert: true));
+        Assert.True(AlarmEngine.IsAlertActive(critFromAck, false, true, Now, criticalLowRealert: true));
+
+        // Timed snooze on Low is cleared on drop below 54 mg/dl
+        var lowTimed = new AlarmState(AlarmKind.Low, false, false, Now.AddMinutes(30), AlarmKind.Low);
+        var critFromTimed = AlarmEngine.Update(lowTimed, Reading(52), s, Now);
+        Assert.Equal(AlarmKind.CriticalLow, critFromTimed.Active);
+        Assert.Null(critFromTimed.SnoozeUntilUtc);
+        Assert.Equal(AlarmKind.None, critFromTimed.TimedSnoozeDirection);
+        Assert.True(AlarmEngine.IsAlertActive(critFromTimed, false, true, Now, criticalLowRealert: true));
+    }
+
+    [Theory]
+    [InlineData(5, 5)]
+    [InlineData(15, 15)]
+    [InlineData(30, 15)]
+    [InlineData(60, 15)]
+    public void CriticalLowRealert_CapsSnoozeAt15Minutes(int configured, int expected)
+    {
+        Assert.Equal(expected, AlarmEngine.ResolveSnoozeMinutes(AlarmKind.CriticalLow, configured, criticalLowRealert: true));
+        var state = new AlarmState(AlarmKind.CriticalLow, true, false, null);
+        Assert.True(AlarmEngine.TrySnoozeForMinutes(state, false, Now, configured, criticalLowRealert: true, out var snoozed));
+        Assert.Equal(Now.AddMinutes(expected), snoozed.CriticalLowSnoozeUntilUtc);
+        Assert.True(snoozed.LowSnoozedUntilNextCross);
+        Assert.False(AlarmEngine.IsAlertActive(snoozed, false, true, Now.AddMinutes(expected).AddSeconds(-1), criticalLowRealert: true));
+    }
+
+    [Fact]
+    public void CriticalLowRealert_AcknowledgeButtonPerformsTimedSnoozeAndKeepsLowAck()
+    {
+        var state = new AlarmState(AlarmKind.CriticalLow, true, false, null);
+        Assert.True(AlarmEngine.TryAcknowledgeUntilNormal(state, false, Now, snoozeMinutes: 30, criticalLowRealert: true, out var next));
+        Assert.Equal(Now.AddMinutes(15), next.CriticalLowSnoozeUntilUtc);
+        Assert.True(next.LowSnoozedUntilNextCross);
+        Assert.False(AlarmEngine.IsAlertActive(next, false, true, Now.AddMinutes(10), criticalLowRealert: true));
+    }
+
+    [Fact]
+    public void CriticalLowRealert_OscillationAround54StaysSilent_AndRealertsOnExpiry()
+    {
+        var s = CriticalSettings(enabled: true);
+        var crit = AlarmEngine.Update(new AlarmState(AlarmKind.Low, true, false, null), Reading(52), s, Now);
+        Assert.True(AlarmEngine.TrySnoozeForMinutes(crit, false, Now, 30, criticalLowRealert: true, out var snoozed));
+
+        // Fluctuates 52 -> 56 -> 51 within the 15-min critical snooze window
+        var atMin3 = AlarmEngine.Update(snoozed, Reading(56), s, Now.AddMinutes(3));
+        Assert.Equal(AlarmKind.Low, atMin3.Active);
+        Assert.Equal(Now.AddMinutes(15), AlarmEngine.GetActiveTimedSnoozeUntilUtc(atMin3, Now.AddMinutes(3), criticalLowRealert: true));
+        Assert.False(AlarmEngine.IsAlertActive(atMin3, false, true, Now.AddMinutes(3), criticalLowRealert: true));
+
+        var atMin6 = AlarmEngine.Update(atMin3, Reading(51), s, Now.AddMinutes(6));
+        Assert.Equal(AlarmKind.CriticalLow, atMin6.Active);
+        Assert.False(AlarmEngine.IsAlertActive(atMin6, false, true, Now.AddMinutes(6), criticalLowRealert: true));
+
+        // At exact expiry (15 min) while still below 54 -> alerts again
+        var atMin15 = AlarmEngine.Update(atMin6, Reading(51), s, Now.AddMinutes(15));
+        Assert.Equal(AlarmKind.CriticalLow, atMin15.Active);
+        Assert.Null(atMin15.CriticalLowSnoozeUntilUtc);
+        Assert.True(AlarmEngine.IsAlertActive(atMin15, false, true, Now.AddMinutes(15), criticalLowRealert: true));
+    }
+
+    [Fact]
+    public void CriticalLowRealert_RecoveryBetweenThresholdsKeepsLowAck_AndAboveLowClearsAll()
+    {
+        var s = CriticalSettings(enabled: true, low: 70);
+        var lowAcked = new AlarmState(AlarmKind.Low, true, false, null);
+        var crit = AlarmEngine.Update(lowAcked, Reading(50), s, Now);
+        Assert.True(AlarmEngine.TrySnoozeForMinutes(crit, false, Now, 10, criticalLowRealert: true, out var critSnoozed));
+
+        // Returns to 60 (between 54 and 70) after critical snooze expires -> Low stays acknowledged
+        var mid = AlarmEngine.Update(critSnoozed, Reading(60), s, Now.AddMinutes(12));
+        Assert.Equal(AlarmKind.Low, mid.Active);
+        Assert.True(mid.LowSnoozedUntilNextCross);
+        Assert.Null(mid.CriticalLowSnoozeUntilUtc);
+        Assert.False(AlarmEngine.IsAlertActive(mid, false, true, Now.AddMinutes(12), criticalLowRealert: true));
+
+        // Returns above low threshold (80) -> everything is cleared
+        var normal = AlarmEngine.Update(critSnoozed, Reading(80), s, Now.AddMinutes(5));
+        Assert.Equal(AlarmState.None, normal);
+    }
+
+    [Fact]
+    public void CriticalLowRealert_StaleDataDoesNotTrigger_AndProfilesAreIndependent()
+    {
+        var s = CriticalSettings(enabled: true, stale: 10, grayout: true);
+        var profileA = new AlarmState(AlarmKind.CriticalLow, true, false, null, AlarmKind.None, Now.AddMinutes(15));
+        var profileB = new AlarmState(AlarmKind.Low, true, false, null);
+
+        // Stale reading for B never triggers critical alert even below 54 mg/dl
+        var staleB = AlarmEngine.Update(profileB, Reading(48, age: 15), s, Now);
+        Assert.Equal(AlarmKind.None, staleB.Active);
+        Assert.False(AlarmEngine.IsAlertActive(staleB, AlarmEngine.IsSuppressed(Reading(48, age: 15), s), true, Now, criticalLowRealert: true));
+        Assert.True(staleB.LowSnoozedUntilNextCross);
+
+        // Fresh critical drop on B triggers B while A stays snoozed
+        var freshB = AlarmEngine.Update(staleB, Reading(48, age: 1), s, Now);
+        Assert.Equal(AlarmKind.CriticalLow, freshB.Active);
+        Assert.True(AlarmEngine.IsAlertActive(freshB, false, true, Now, criticalLowRealert: true));
+        Assert.False(AlarmEngine.IsAlertActive(profileA, false, true, Now, criticalLowRealert: true));
+    }
 }
