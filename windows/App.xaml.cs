@@ -975,6 +975,7 @@ namespace LibreBar11
                     ? (isOled ? Media.Color.FromRgb(201, 138, 46) : Media.Color.FromRgb(245, 158, 11))
                     : (isOled ? Media.Color.FromRgb(82, 82, 82) : Media.Color.FromRgb(148, 163, 184));
                 var (tbHeightPhysNull, tbScaleNull) = GetTaskbarMetricsForWidget(widget);
+                bool isTaskbarDarkNull = Win32TaskbarHelper.IsWindowsTaskbarDark();
                 widget.UpdateDisplay(
                     "--",
                     unitStr,
@@ -1001,7 +1002,10 @@ namespace LibreBar11
                     _config.WidgetSecondaryFontSize,
                     tbHeightPhysNull,
                     tbScaleNull,
-                    _config.OledPixelShift);
+                    _config.OledPixelShift,
+                    false,
+                    isTaskbarDarkNull,
+                    _wizardDemoActive);
                 widget.ApplyPixelShift(0, 0);
                 return;
             }
@@ -1053,6 +1057,7 @@ namespace LibreBar11
             int trendCode = reading.EffectiveTrendCode;
 
             var (tbHeightPhys, tbScale) = GetTaskbarMetricsForWidget(widget);
+            bool isTaskbarDark = Win32TaskbarHelper.IsWindowsTaskbarDark();
             widget.UpdateDisplay(
                 valueStr,
                 unitStr,
@@ -1080,7 +1085,9 @@ namespace LibreBar11
                 tbHeightPhys,
                 tbScale,
                 _config.OledPixelShift,
-                highlightValueDuringTimedSnooze);
+                highlightValueDuringTimedSnooze,
+                isTaskbarDark,
+                _wizardDemoActive || pVisualAlert);
             widget.ApplyPixelShift(0, 0);
         }
 
@@ -4209,10 +4216,13 @@ namespace LibreBar11
 
             if (_config.Placement != PlacementMode.TrayOnly && _widgets.Count > 0)
             {
+                bool isTaskbarDarkSig = Win32TaskbarHelper.IsWindowsTaskbarDark();
+                DateTimeOffset sigNowUtc = DateTimeOffset.UtcNow;
                 var sigBuilder = new StringBuilder();
-                sigBuilder.Append(theme).Append('|').Append(useMmol).Append('|')
+                sigBuilder.Append(theme).Append('|').Append(isTaskbarDarkSig).Append('|').Append(useMmol).Append('|')
                     .Append(_config.WidgetSize).Append('|').Append(_config.WidgetBorderWidth).Append('|')
                     .Append(_config.WidgetFrameMode).Append('|').Append(_config.FramelessAlarmStyle).Append('|')
+                    .Append(_config.KeepBorderOnTimedSnooze).Append('|')
                     .Append(_config.WidgetMainFontSize).Append('|').Append(_config.WidgetSecondaryFontSize).Append('|')
                     .Append(_config.OledPixelShift).Append('|').Append(_pixelShiftStep).Append('|')
                     .Append(_config.ShowUnitInTaskbar).Append('|').Append(_config.ShowDeltaInTaskbar).Append('|')
@@ -4224,12 +4234,17 @@ namespace LibreBar11
                     ProfileRuntimeState? pst = !string.IsNullOrWhiteSpace(w.ProfileId) && _profileStates.TryGetValue(w.ProfileId, out var foundSt) ? foundSt : GetActiveProfileState();
                     var pr = pst?.LatestReading;
                     var pProf = _config.Profiles.FirstOrDefault(p => string.Equals(p.ProfileId, w.ProfileId, StringComparison.OrdinalIgnoreCase));
+                    DateTimeOffset? pSnoozeUntilSig = pst != null
+                        ? AlarmEngine.GetActiveTimedSnoozeUntilUtc(ToAlarmState(pst), sigNowUtc, _config.CriticalLowRealert)
+                        : GetCurrentActiveTimedSnoozeUntilUtc(sigNowUtc);
+                    bool pTimedSnoozedSig = pSnoozeUntilSig.HasValue && pSnoozeUntilSig.Value > sigNowUtc;
                     sigBuilder.Append(';').Append(w.ProfileId).Append(':')
                         .Append(pr?.ValueMgDl ?? -1).Append(':')
                         .Append(pr?.EffectiveTrendCode ?? 0).Append(':')
                         .Append(pr != null ? pr.FormatAge(_config.AgeFormat).Compact : "").Append(':')
                         .Append(pst?.ActiveAlarmKind ?? AlarmKind.None).Append(':')
                         .Append(pst != null && IsProfileAlarmVisualAlertActive(pst)).Append(':')
+                        .Append(pTimedSnoozedSig).Append(':')
                         .Append(pst != null && IsProfilePredictiveAlarmActive(pst)).Append(':')
                         .Append(pProf != null && pProf.ResolveShowNameInWidget(_config.Profiles.Count)).Append(':')
                         .Append(pProf?.GetDisplayName(_config.GetAccountForProfile(pProf)?.Username) ?? "");

@@ -321,6 +321,11 @@
     - *Řešení:* `WidgetLayoutPolicy.SnapDipToPhysPx`, sjednocené `MidpointRounding.AwayFromZero` v `TaskbarWidgetWindow.UpdateDisplay` (snap `PillBorder.Margin` i `Height` na celé fyzické pixely monitoru, včetně mezipaměti `_lastTargetWindowHeightDip` / `_lastAppliedScale`) i v `Win32TaskbarHelper.TryComputeTaskbarAnchorPhysicalPosition` + zachování `curH` v `AnchorToTaskbar`, když `heightChanged == false`.
     - *Problém 2 (kompaktní velikost menší než `1.5.0-beta`):* Na `125 %` DPI měla `1.5.0-beta` výšku `40 px` (`32 DIP`), `1.5.3-beta` jen `33 px` (`26 DIP`) a menší písma (`13,0` / `8,0` / dual `7,0`).
     - *Řešení:* V `WidgetLayoutPolicy` obnoveny výchozí výšky `Compact = 32 DIP` (`40 px` @ `125 %`), `Standard = 38 DIP`, minimální písma pro `Compact` (`14,0 DIP` hlavní, `9,5 DIP` doplňkové), a v `TaskbarWidgetWindow` `dotSize` floor `6,5 DIP` a boční `Padding = 8 DIP`. Testy v `WidgetLayoutPolicyTests.cs` aktualizovány a doplněn test `SnapDipToPhysPx`.
+69. **Vyladění bezrámečkového widgetu, polarita lišty Windows a živý náhled časového odložení (`v1.5.3-beta`):**
+    - *Polarita textu:* V `TaskbarWidgetWindow.UpdateDisplay` (`isTaskbarDark` z `Win32TaskbarHelper.IsWindowsTaskbarDark()`) platí `useDarkSurfaceColors = (isFrameless && !isOled) ? isTaskbarDark : darkTheme` pro `baseValueFg`, `baseMutedFg`, `staleGray` i `predAccent` v `ElementsOnly`. Klasický režim i OLED zůstávají beze změny.
+    - *Zašedlé volby a plný rozsah písma:* V `Frameless` režimu `TaskbarWidgetWindow` nastaví `compact = false` (plná výška lišty i max. písmo) bez přepsání uloženého `AppConfig.WidgetSize`; `FlyoutWindow.UpdateWidgetFrameControlsEnabled` zašedne `WidgetSizePanel` / `WizWidgetSizePanel` (a `WidgetBorderWidthPanel` v `Frameless && ElementsOnly`).
+    - *Alarm `ElementsOnly` (varianta B):* Při `elementsOnlyAlarm && isVisualAlertActive && !isStale` zůstávají číslo i šipka trvale barevné bez pozadí a bez rámečku; v režimu `Blink` bliká pouze `StatusDot` (`alarmFlashInvert ? statusBrush : TransparentBrush`), v režimu `Solid` svítí i tečka.
+    - *Živý náhled `KeepBorderOnTimedSnoozeCheck`:* Přepojeno z `onNonVisualCheck` na `onVisualCheck` + propis v `ApplySettingsLivePreview`; `widgetSig` v `App.xaml.cs` nově obsahuje `isTaskbarDark`, `_config.KeepBorderOnTimedSnooze` a `pTimedSnoozedSig`.
 
 
 ---

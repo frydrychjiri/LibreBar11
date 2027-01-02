@@ -2074,8 +2074,8 @@ namespace LibreBar11.Views
             };
             ShowOverFullscreenOnAlarmCheck.Checked += onNonVisualCheck;
             ShowOverFullscreenOnAlarmCheck.Unchecked += onNonVisualCheck;
-            KeepBorderOnTimedSnoozeCheck.Checked += onNonVisualCheck;
-            KeepBorderOnTimedSnoozeCheck.Unchecked += onNonVisualCheck;
+            KeepBorderOnTimedSnoozeCheck.Checked += onVisualCheck;
+            KeepBorderOnTimedSnoozeCheck.Unchecked += onVisualCheck;
 
             AutoStartCheck.Checked += onNonVisualCheck;
             AutoStartCheck.Unchecked += onNonVisualCheck;
@@ -2163,6 +2163,7 @@ namespace LibreBar11.Views
             _config.ShowAgeInTaskbar = ShowAgeCheck.IsChecked == true;
             _config.EnableSeasonalThemes = EnableSeasonalThemesCheck.IsChecked == true;
             _config.OledPixelShift = OledPixelShiftCheck.IsChecked == true;
+            _config.KeepBorderOnTimedSnooze = KeepBorderOnTimedSnoozeCheck.IsChecked == true;
             if (_draftProfiles.Count > 0)
             {
                 _config.Profiles = _draftProfiles.Select(p => p.Clone()).ToList();
@@ -4943,8 +4944,16 @@ namespace LibreBar11.Views
         private void UpdateWidgetFrameControlsEnabled()
         {
             bool isFrameless = WidgetFrameModeCombo.SelectedIndex == 1;
+            bool isElementsOnly = isFrameless && FramelessAlarmStyleCombo.SelectedIndex == 1;
             FramelessAlarmStylePanel.IsEnabled = isFrameless;
             FramelessAlarmStylePanel.Opacity = isFrameless ? 1.0 : 0.45;
+            WidgetSizePanel.IsEnabled = !isFrameless;
+            WidgetSizePanel.Opacity = isFrameless ? 0.45 : 1.0;
+            WidgetBorderWidthPanel.IsEnabled = !isElementsOnly;
+            WidgetBorderWidthPanel.Opacity = isElementsOnly ? 0.45 : 1.0;
+            bool wizIsFrameless = _config.WidgetFrameMode == WidgetFrameMode.Frameless;
+            WizWidgetSizePanel.IsEnabled = !wizIsFrameless;
+            WizWidgetSizePanel.Opacity = wizIsFrameless ? 0.45 : 1.0;
             UpdateKeepBorderOnTimedSnoozeLabel();
         }
 

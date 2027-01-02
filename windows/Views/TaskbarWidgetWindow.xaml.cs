@@ -464,7 +464,9 @@ namespace LibreBar11.Views
             int taskbarHeightPhys = 0,
             double tbScale = 1.0,
             bool oledPixelShift = true,
-            bool highlightValueDuringTimedSnooze = false)
+            bool highlightValueDuringTimedSnooze = false,
+            bool isTaskbarDark = true,
+            bool isVisualAlertActive = false)
         {
             RefreshTranslations();
             bool darkTheme = theme != ResolvedThemeKind.Light;
@@ -472,9 +474,11 @@ namespace LibreBar11.Views
             bool isFrameless = frameMode == WidgetFrameMode.Frameless;
             bool elementsOnlyAlarm = isFrameless && framelessAlarmStyle == FramelessAlarmStyle.ElementsOnly;
             bool transparentFrame = isOled || isFrameless;
+            bool useDarkSurfaceColors = (isFrameless && !isOled) ? isTaskbarDark : darkTheme;
 
-            bool compact = widgetSize == WidgetSizeMode.Compact;
-            double borderPx = borderWidth == WidgetBorderWidthMode.Standard ? 1.5 : 1.0;
+            // Frameless mode always uses the full taskbar height (Standard spacing/font ceiling) without overwriting saved WidgetSize.
+            bool compact = !isFrameless && widgetSize == WidgetSizeMode.Compact;
+            double borderPx = elementsOnlyAlarm ? 1.0 : (borderWidth == WidgetBorderWidthMode.Standard ? 1.5 : 1.0);
             if (Math.Abs(PillBorder.BorderThickness.Left - borderPx) >= 0.05)
                 PillBorder.BorderThickness = new Thickness(borderPx);
 
@@ -638,8 +642,23 @@ namespace LibreBar11.Views
             MenuAckAlarm.IsEnabled = hasUnackAlarm;
 
             Brush statusBrush = ResolveCachedStatusBrush(statusColor, isOled);
-            Brush baseValueFg = isOled ? OledValueFg : (darkTheme ? DarkValueFg : LightValueFg);
-            Brush baseMutedFg = isOled ? OledMutedFg : (darkTheme ? DarkMutedFg : LightMutedFg);
+            Brush baseValueFg = isOled ? OledValueFg : (useDarkSurfaceColors ? DarkValueFg : LightValueFg);
+            Brush baseMutedFg = isOled ? OledMutedFg : (useDarkSurfaceColors ? DarkMutedFg : LightMutedFg);
+
+            if (elementsOnlyAlarm && isVisualAlertActive && !isStale)
+            {
+                // Variant B: value and trend arrow stay steadily colored while only the dot blinks (solid dot in Solid mode).
+                PillBorder.Background = OledHitTestBg;
+                PillBorder.BorderBrush = TransparentBrush;
+                StatusDot.Fill = alarmFlashInvert ? statusBrush : TransparentBrush;
+                ProfileNameText.Foreground = baseMutedFg;
+                ValueText.Foreground = statusBrush;
+                DeltaText.Foreground = baseMutedFg;
+                UnitText.Foreground = baseMutedFg;
+                ApplyTrendArrowBrush(statusBrush, isTrendDot);
+                AgeText.Foreground = baseMutedFg;
+                return;
+            }
 
             if (alarmFlashInvert)
             {
@@ -672,7 +691,7 @@ namespace LibreBar11.Views
 
             if (isStale)
             {
-                Brush staleGray = isOled ? OledStaleGray : (darkTheme ? StaleDarkGray : StaleLightGray);
+                Brush staleGray = isOled ? OledStaleGray : (useDarkSurfaceColors ? StaleDarkGray : StaleLightGray);
                 PillBorder.Background = transparentFrame ? OledHitTestBg : (darkTheme ? DarkPillBg : LightPillBg);
                 PillBorder.BorderBrush = transparentFrame ? TransparentBrush : (darkTheme ? DarkPillBorder : LightPillBorder);
                 StatusDot.Fill = staleGray;
@@ -691,7 +710,7 @@ namespace LibreBar11.Views
                 {
                     Brush predAccent = isOled
                         ? OledPredictiveAccent
-                        : (darkTheme ? PredictiveElementDarkAccent : PredictiveElementLightAccent);
+                        : (useDarkSurfaceColors ? PredictiveElementDarkAccent : PredictiveElementLightAccent);
                     PillBorder.Background = OledHitTestBg;
                     PillBorder.BorderBrush = TransparentBrush;
                     StatusDot.Fill = predAccent;

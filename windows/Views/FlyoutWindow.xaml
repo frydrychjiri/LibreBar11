@@ -1016,14 +1016,14 @@
                                         <Button x:Name="RightOffsetIncBtn" Grid.Column="4" Content="+" Click="OnRightOffsetIncClick" Style="{StaticResource Win11Button}" Padding="0" Height="34"/>
                                     </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,8,0,0">
+                                <StackPanel x:Name="WidgetSizePanel" Grid.Row="3" Grid.Column="0" Margin="0,8,0,0">
                                     <TextBlock x:Name="LblWidgetSizeText" Text="Velikost widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <ComboBox x:Name="WidgetSizeCombo" Style="{StaticResource Win11ComboBox}">
                                         <ComboBoxItem Content="Standardní"/>
                                         <ComboBoxItem Content="Kompaktní"/>
                                     </ComboBox>
                                 </StackPanel>
-                                <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,8,0,0">
+                                <StackPanel x:Name="WidgetBorderWidthPanel" Grid.Row="3" Grid.Column="2" Margin="0,8,0,0">
                                     <TextBlock x:Name="LblBorderWidthText" Text="Okraje widgetu" FontSize="{DynamicResource FsLabel}" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" TextWrapping="Wrap"/>
                                     <ComboBox x:Name="WidgetBorderWidthCombo" Style="{StaticResource Win11ComboBox}">
                                         <ComboBoxItem Content="Úzké"/>
