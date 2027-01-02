@@ -3972,11 +3972,59 @@ namespace LibreBar11
                         break;
                     case ToastActionKind.Open:
                     default:
-                        if (!(_flyout.IsVisible && _flyout.Opacity >= 0.99 && _flyout.Left > -5000 && _flyout.Top > -5000))
-                            ShowFlyout(sourceWidget: null, targetTab: _flyout.HasUnsavedSettingsChanges ? "settings" : "data");
+                        if (_flyout.IsVisible && _flyout.Opacity >= 0.99 && _flyout.Left > -5000 && _flyout.Top > -5000)
+                            break;
+
+                        if (_flyout.HasUnsavedSettingsChanges)
+                        {
+                            ShowFlyout(sourceWidget: null, targetTab: "settings");
+                            break;
+                        }
+
+                        if (tokenEntry != null && !string.IsNullOrWhiteSpace(tokenEntry.ProfileId))
+                        {
+                            var targetProfile = _config.Profiles.FirstOrDefault(p =>
+                                string.Equals(p.ProfileId, tokenEntry.ProfileId, StringComparison.OrdinalIgnoreCase));
+                            if (targetProfile != null &&
+                                !string.Equals(_config.ActiveProfileId, targetProfile.ProfileId, StringComparison.OrdinalIgnoreCase))
+                            {
+                                _config.ActiveProfileId = targetProfile.ProfileId;
+                                SaveOnlyActiveProfileId(_config.ActiveProfileId);
+                                SyncActiveStateToLegacyFields();
+                                _lastTrayMenuSignature = string.Empty;
+                                RenderVisualState();
+                            }
+                        }
+
+                        ShowFlyout(sourceWidget: null, targetTab: "data");
                         break;
                 }
             });
+        }
+
+        private void ShowAlarmToastForProfile(GlucoseProfile profile, ProfileRuntimeState st, bool showName, bool useMmol, string unitStr)
+        {
+            if (_toastService == null || st.LatestReading == null) return;
+            var acc = _config.GetAccountForProfile(profile);
+            string name = profile.GetDisplayName(acc?.Username);
+            string title = st.ActiveAlarmKind switch
+            {
+                AlarmKind.CriticalLow => showName ? L.F("ToastCriticalLowTitleWithName", name) : L.T("ToastCriticalLowTitle"),
+                AlarmKind.Low => showName ? L.F("ToastLowTitleWithName", name) : L.T("ToastLowTitle"),
+                _ => showName ? L.F("ToastHighTitleWithName", name) : L.T("ToastHighTitle")
+            };
+            string valStr = st.LatestReading.FormatValue(useMmol);
+            string arrow = st.LatestReading.FormatTrendSymbol();
+            string body = L.F("ToastAlarmBody", valStr, unitStr, arrow);
+            _toastService.ShowAlarmToast(
+                profile.ProfileId,
+                st.ActiveAlarmKind,
+                title,
+                body,
+                _config.SnoozeMinutes,
+                L.F("ToastSnoozeTimedBtn", _config.SnoozeMinutes),
+                L.T("ToastSnoozeBtn"));
+            st.LastToastedAlarmKind = st.ActiveAlarmKind;
         }
 
         private void SyncAlarmAudioAndToasts()
@@ -3994,6 +4042,7 @@ namespace LibreBar11
             DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
 
             var snapshots = new List<ActiveAlertSnapshot>(profiles.Count);
+            var shownAlarmToastProfilesThisPass = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var p in profiles)
             {
@@ -4017,26 +4066,8 @@ namespace LibreBar11
                 {
                     if (st.LastToastedAlarmKind != st.ActiveAlarmKind)
                     {
-                        var acc = _config.GetAccountForProfile(p);
-                        string name = p.GetDisplayName(acc?.Username);
-                        string title = st.ActiveAlarmKind switch
-                        {
-                            AlarmKind.CriticalLow => showName ? L.F("ToastCriticalLowTitleWithName", name) : L.T("ToastCriticalLowTitle"),
-                            AlarmKind.Low => showName ? L.F("ToastLowTitleWithName", name) : L.T("ToastLowTitle"),
-                            _ => showName ? L.F("ToastHighTitleWithName", name) : L.T("ToastHighTitle")
-                        };
-                        string valStr = st.LatestReading.FormatValue(useMmol);
-                        string arrow = st.LatestReading.FormatTrendSymbol();
-                        string body = L.F("ToastAlarmBody", valStr, unitStr, arrow);
-                        _toastService.ShowAlarmToast(
-                            p.ProfileId,
-                            st.ActiveAlarmKind,
-                            title,
-                            body,
-                            _config.SnoozeMinutes,
-                            L.F("ToastSnoozeTimedBtn", _config.SnoozeMinutes),
-                            L.T("ToastSnoozeBtn"));
-                        st.LastToastedAlarmKind = st.ActiveAlarmKind;
+                        ShowAlarmToastForProfile(p, st, showName, useMmol, unitStr);
+                        shownAlarmToastProfilesThisPass.Add(p.ProfileId);
                     }
                     if (st.LastToastedPredictiveDirection != PredictiveDirection.None)
                     {
@@ -4097,7 +4128,27 @@ namespace LibreBar11
             {
                 case AlertPlaybackAction.Play:
                 case AlertPlaybackAction.InterruptAndPlay:
-                    _audioService.PlayAlert(_config, decision.Channel, decision.AnnouncedKeys);
+                    bool started = _audioService.PlayAlert(_config, decision.Channel, decision.AnnouncedKeys);
+                    if (started && toastEnabled)
+                    {
+                        foreach (string repeatProfileId in AlertPolicy.GetAlarmProfilesToRepeatToast(
+                            decision,
+                            _config.LowAlarmRepeatMinutes,
+                            _config.HighAlarmRepeatMinutes))
+                        {
+                            if (shownAlarmToastProfilesThisPass.Contains(repeatProfileId))
+                                continue;
+                            var repeatProfile = profiles.FirstOrDefault(p =>
+                                string.Equals(p.ProfileId, repeatProfileId, StringComparison.OrdinalIgnoreCase));
+                            if (repeatProfile != null &&
+                                _profileStates.TryGetValue(repeatProfile.ProfileId, out var repeatSt) &&
+                                repeatSt.LatestReading != null &&
+                                !IsAlarmSuppressed(repeatSt.LatestReading))
+                            {
+                                ShowAlarmToastForProfile(repeatProfile, repeatSt, showName, useMmol, unitStr);
+                            }
+                        }
+                    }
                     break;
                 case AlertPlaybackAction.ResumeFadeOut:
                     _audioService.CancelFadeOutAndResume();

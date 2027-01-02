@@ -129,6 +129,38 @@ public static class AlertPolicy
         return (nowUtc - lastPlaybackEndedUtc.Value) >= TimeSpan.FromMinutes(configuredRepeatMinutes);
     }
 
+    public static string[] GetAlarmProfilesToRepeatToast(
+        AlertPlaybackDecision decision,
+        int lowRepeatMinutes,
+        int highRepeatMinutes)
+    {
+        if (decision.Action is not (AlertPlaybackAction.Play or AlertPlaybackAction.InterruptAndPlay))
+            return Array.Empty<string>();
+        if (decision.Channel is not (AlertSoundChannel.Low or AlertSoundChannel.High))
+            return Array.Empty<string>();
+
+        int repeatMinutes = decision.Channel == AlertSoundChannel.Low
+            ? lowRepeatMinutes
+            : highRepeatMinutes;
+        if (repeatMinutes <= 0 || decision.AnnouncedKeys == null || decision.AnnouncedKeys.Length == 0)
+            return Array.Empty<string>();
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<string>(decision.AnnouncedKeys.Length);
+        foreach (var key in decision.AnnouncedKeys)
+        {
+            if (key.Kind is not (AlertEventKind.Low or AlertEventKind.CriticalLow or AlertEventKind.High))
+                continue;
+            if (ToChannel(key.Kind) != decision.Channel)
+                continue;
+            if (string.IsNullOrWhiteSpace(key.ProfileId))
+                continue;
+            if (seen.Add(key.ProfileId))
+                result.Add(key.ProfileId);
+        }
+        return result.Count == 0 ? Array.Empty<string>() : result.ToArray();
+    }
+
     public static string FormatDuration(TimeSpan duration)
     {
         if (duration <= TimeSpan.Zero) return "0:00";

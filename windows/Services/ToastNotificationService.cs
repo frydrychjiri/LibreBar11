@@ -168,6 +168,12 @@ namespace LibreBar11.Services
                     return;
                 }
             }
+            else if (cmd.Action == ToastActionKind.Open && !string.IsNullOrEmpty(cmd.Token))
+            {
+                // Resolve profile-scoped Open token without consuming it so repeated clicks work while alert stays active.
+                if (!TryResolveOpenToken(cmd.Token, out consumed))
+                    consumed = null;
+            }
 
             ProtocolCommandReceived?.Invoke(cmd, consumed);
         }
@@ -320,6 +326,28 @@ namespace LibreBar11.Services
             }
         }
 
+        private bool TryResolveOpenToken(string token, out ToastTokenEntry? entry)
+        {
+            entry = null;
+            if (string.IsNullOrEmpty(token)) return false;
+            var now = DateTimeOffset.UtcNow;
+            lock (_tokenLock)
+            {
+                PruneExpiredTokensLocked(now);
+                foreach (var kv in _tokens)
+                {
+                    if (ToastProtocolSecurity.ConstantTimeEquals(kv.Key, token))
+                    {
+                        if (kv.Value.Action != ToastActionKind.Open || kv.Value.IsExpired(now))
+                            return false;
+                        entry = kv.Value;
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+
         private void PruneExpiredTokensLocked(DateTimeOffset nowUtc)
         {
             var expired = _tokens.Where(kv => kv.Value.IsExpired(nowUtc)).Select(kv => kv.Key).ToList();
@@ -333,7 +361,9 @@ namespace LibreBar11.Services
             {
                 var keys = _tokens
                     .Where(kv => string.Equals(kv.Value.ProfileId, profileId, StringComparison.OrdinalIgnoreCase) &&
-                                 (!predictiveOnly || kv.Value.Action == ToastActionKind.SnoozePredictive))
+                                 (!predictiveOnly ||
+                                  kv.Value.Action == ToastActionKind.SnoozePredictive ||
+                                  (kv.Value.Action == ToastActionKind.Open && kv.Value.AlarmKind == AlarmKind.None)))
                     .Select(kv => kv.Key)
                     .ToList();
                 foreach (string k in keys)
@@ -352,9 +382,10 @@ namespace LibreBar11.Services
             if (_disposed || !EnsureRegistered()) return false;
             RevokeTokensForProfile(profileId, predictiveOnly: false);
 
+            string openToken = IssueToken(ToastActionKind.Open, profileId, alarmKind, 0, ttl: null);
             string timedToken = IssueToken(ToastActionKind.SnoozeTimed, profileId, alarmKind, 0, ttl: null);
             string crossToken = IssueToken(ToastActionKind.SnoozeUntilNextCross, profileId, alarmKind, 0, ttl: null);
-            string launchUri = ToastProtocolSecurity.BuildUri(ToastActionKind.Open);
+            string launchUri = ToastProtocolSecurity.BuildUri(ToastActionKind.Open, openToken);
             string timedUri = ToastProtocolSecurity.BuildUri(ToastActionKind.SnoozeTimed, timedToken);
             string crossUri = ToastProtocolSecurity.BuildUri(ToastActionKind.SnoozeUntilNextCross, crossToken);
 
@@ -371,7 +402,7 @@ namespace LibreBar11.Services
                 "<audio silent=\"true\"/>" +
                 "</toast>";
 
-            return ShowRawToast(xml, ProfileTag("a", profileId), ToastGroupAlarm);
+            return ShowRawToast(xml, ProfileTag("a", profileId), ToastGroupAlarm, removeExistingFirst: true);
         }
 
         public bool ShowPredictiveToast(string profileId, int predictiveDirection, string title, string body, string snoozeText)
@@ -379,8 +410,9 @@ namespace LibreBar11.Services
             if (_disposed || !EnsureRegistered()) return false;
             RevokeTokensForProfile(profileId, predictiveOnly: true);
 
+            string openToken = IssueToken(ToastActionKind.Open, profileId, AlarmKind.None, predictiveDirection, ttl: null);
             string predToken = IssueToken(ToastActionKind.SnoozePredictive, profileId, AlarmKind.None, predictiveDirection, ttl: null);
-            string launchUri = ToastProtocolSecurity.BuildUri(ToastActionKind.Open);
+            string launchUri = ToastProtocolSecurity.BuildUri(ToastActionKind.Open, openToken);
             string snoozeUri = ToastProtocolSecurity.BuildUri(ToastActionKind.SnoozePredictive, predToken);
 
             string xml =
@@ -441,7 +473,7 @@ namespace LibreBar11.Services
 
         private static string ToastKey(string tag, string group) => $"{group}:{tag}";
 
-        private bool ShowRawToast(string xmlString, string tag, string group)
+        private bool ShowRawToast(string xmlString, string tag, string group, bool removeExistingFirst = false)
         {
             try
             {
@@ -466,6 +498,12 @@ namespace LibreBar11.Services
                 lock (_tokenLock)
                 {
                     _activeToastKeys.Add(key);
+                }
+                if (removeExistingFirst)
+                {
+                    // Remove any previous entry for this profile so Action Center never accumulates duplicates
+                    // and Windows pops the repeated alarm banner back onto screen.
+                    try { ToastNotificationManager.History.Remove(tag, group, AppUserModelId); } catch { }
                 }
                 var notifier = ToastNotificationManager.CreateToastNotifier(AppUserModelId);
                 notifier.Show(toast);

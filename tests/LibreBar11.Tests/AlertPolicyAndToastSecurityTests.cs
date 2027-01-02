@@ -347,4 +347,87 @@ public class AlertPolicyAndToastSecurityTests
         Assert.False(timedToken.IsExpired(Now.AddMinutes(29)));
         Assert.True(timedToken.IsExpired(Now.AddMinutes(30)));
     }
+
+    [Fact]
+    public void ToastProtocol_OpenUri_SupportsOptionalValidTokenAndRejectsInvalidToken()
+    {
+        string token = ToastProtocolSecurity.CreateToken();
+        string launchUri = ToastProtocolSecurity.BuildUri(ToastActionKind.Open, token);
+        var parsed = ToastProtocolSecurity.ParseUri(launchUri);
+        Assert.Equal(ToastActionKind.Open, parsed.Action);
+        Assert.Equal(token, parsed.Token);
+        Assert.DoesNotContain("profile", launchUri, StringComparison.OrdinalIgnoreCase);
+
+        // Open without token stays valid (e.g. generic open or post-restart fallback).
+        var plain = ToastProtocolSecurity.ParseUri("librebar11://open");
+        Assert.Equal(ToastActionKind.Open, plain.Action);
+        Assert.Equal(string.Empty, plain.Token);
+
+        // Invalid token format must be rejected.
+        Assert.Equal(ToastActionKind.Invalid, ToastProtocolSecurity.ParseUri("librebar11://open?t=short").Action);
+        Assert.Equal(ToastActionKind.Invalid, ToastProtocolSecurity.ParseUri("librebar11://open?t=bad!token@1234567890").Action);
+    }
+
+    [Fact]
+    public void RepeatToast_FollowsAudioPlayback_RespectsNoRepeatSnoozePredictiveAndPriority()
+    {
+        var tracker = new AlertPlaybackTracker();
+
+        // 1. Two profiles in Low with 5 min repeat: initial play + repeat after end both return both profiles.
+        var bothLow = new[]
+        {
+            new ActiveAlertSnapshot("a", AlarmKind.Low, true, true, false, 0),
+            new ActiveAlertSnapshot("b", AlarmKind.Low, true, true, false, 0)
+        };
+        var initial = tracker.Evaluate(true, bothLow, false, AlertSoundChannel.None, false, false, lowRepeatMinutes: 5, highRepeatMinutes: 0, Now);
+        Assert.Equal(AlertPlaybackAction.Play, initial.Action);
+        var initialRepeatTargets = AlertPolicy.GetAlarmProfilesToRepeatToast(initial, lowRepeatMinutes: 5, highRepeatMinutes: 0);
+        Assert.Equal(new[] { "a", "b" }, initialRepeatTargets);
+
+        tracker.OnPlaybackStarted(initial.Channel, initial.AnnouncedKeys);
+        tracker.OnPlaybackEnded(Now.AddSeconds(5), recordEnded: true);
+
+        // Before 5 minutes elapsed -> no repeat sound, no repeat toast.
+        var tooEarly = tracker.Evaluate(true, bothLow, false, AlertSoundChannel.None, false, false, lowRepeatMinutes: 5, highRepeatMinutes: 0, Now.AddMinutes(4));
+        Assert.Equal(AlertPlaybackAction.None, tooEarly.Action);
+        Assert.Empty(AlertPolicy.GetAlarmProfilesToRepeatToast(tooEarly, lowRepeatMinutes: 5, highRepeatMinutes: 0));
+
+        // After 5 minutes elapsed -> repeats sound & toast for both un-snoozed profiles.
+        var repeatDue = tracker.Evaluate(true, bothLow, false, AlertSoundChannel.None, false, false, lowRepeatMinutes: 5, highRepeatMinutes: 0, Now.AddMinutes(5).AddSeconds(6));
+        Assert.Equal(AlertPlaybackAction.Play, repeatDue.Action);
+        Assert.Equal(new[] { "a", "b" }, AlertPolicy.GetAlarmProfilesToRepeatToast(repeatDue, lowRepeatMinutes: 5, highRepeatMinutes: 0));
+
+        // 2. Snooze profile A -> only profile B repeats.
+        var aSnoozedBLow = new[]
+        {
+            new ActiveAlertSnapshot("a", AlarmKind.Low, false, true, false, 0),
+            new ActiveAlertSnapshot("b", AlarmKind.Low, true, true, false, 0)
+        };
+        tracker.OnPlaybackStarted(repeatDue.Channel, repeatDue.AnnouncedKeys);
+        tracker.OnPlaybackEnded(Now.AddMinutes(5).AddSeconds(10), recordEnded: true);
+        var onlyBRepeat = tracker.Evaluate(true, aSnoozedBLow, false, AlertSoundChannel.None, false, false, lowRepeatMinutes: 5, highRepeatMinutes: 0, Now.AddMinutes(10).AddSeconds(12));
+        Assert.Equal(AlertPlaybackAction.Play, onlyBRepeat.Action);
+        Assert.Equal(new[] { "b" }, AlertPolicy.GetAlarmProfilesToRepeatToast(onlyBRepeat, lowRepeatMinutes: 5, highRepeatMinutes: 0));
+
+        // 3. "Neopakovat" (repeatMinutes == 0) -> never returns repeat toast targets even if playback triggers.
+        Assert.Empty(AlertPolicy.GetAlarmProfilesToRepeatToast(initial, lowRepeatMinutes: 0, highRepeatMinutes: 0));
+
+        // 4. Predictive alerts never repeat toast.
+        var predDecision = new AlertPlaybackDecision(
+            AlertPlaybackAction.Play,
+            AlertSoundChannel.Predictive,
+            new[] { new AlertPlaybackKey("a", AlertEventKind.PredictiveLow) });
+        Assert.Empty(AlertPolicy.GetAlarmProfilesToRepeatToast(predDecision, lowRepeatMinutes: 5, highRepeatMinutes: 5));
+
+        // 5. Priority: A=Low beats B=High -> only A's Low channel plays and repeats.
+        tracker.ClearAll();
+        var aLowBHigh = new[]
+        {
+            new ActiveAlertSnapshot("a", AlarmKind.Low, true, true, false, 0),
+            new ActiveAlertSnapshot("b", AlarmKind.High, true, true, false, 0)
+        };
+        var prioDecision = tracker.Evaluate(true, aLowBHigh, false, AlertSoundChannel.None, false, false, lowRepeatMinutes: 5, highRepeatMinutes: 5, Now);
+        Assert.Equal(AlertSoundChannel.Low, prioDecision.Channel);
+        Assert.Equal(new[] { "a" }, AlertPolicy.GetAlarmProfilesToRepeatToast(prioDecision, lowRepeatMinutes: 5, highRepeatMinutes: 5));
+    }
 }
