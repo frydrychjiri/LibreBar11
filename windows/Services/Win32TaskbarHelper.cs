@@ -1905,10 +1905,10 @@ namespace LibreBar11.Services
             double widgetHeightDip = !double.IsNaN(window.Height) && window.Height > 0
                 ? window.Height
                 : (!double.IsNaN(window.ActualHeight) && window.ActualHeight > 0 ? window.ActualHeight : 40.0);
-            physHeight = Math.Max(1, (int)Math.Round(widgetHeightDip * tbScale));
+            physHeight = Math.Max(1, (int)Math.Round(widgetHeightDip * tbScale, MidpointRounding.AwayFromZero));
             int centerHeight = Math.Abs(visualScaleY - tbScale) < 0.02
                 ? physHeight
-                : Math.Max(1, (int)Math.Round(widgetHeightDip * visualScaleY));
+                : Math.Max(1, (int)Math.Round(widgetHeightDip * visualScaleY, MidpointRounding.AwayFromZero));
 
             int taskbarHeight = rect.Bottom - rect.Top;
             physTop = rect.Top + Math.Max(0, (taskbarHeight - centerHeight) / 2);
@@ -1923,13 +1923,13 @@ namespace LibreBar11.Services
                     ? window.DesiredSize.Width
                     : 140.0;
             }
-            physWidth = Math.Max(1, (int)Math.Round(widgetWidthDip * visualScaleX));
+            physWidth = Math.Max(1, (int)Math.Round(widgetWidthDip * visualScaleX, MidpointRounding.AwayFromZero));
 
             double outerMarginDip = window is TaskbarWidgetWindow twMargin
                 ? twMargin.CurrentOuterMarginDip
                 : WidgetLayoutPolicy.DefaultOuterMarginDip;
-            int outerMarginPhys = (int)Math.Round(outerMarginDip * tbScale);
-            int extraMarginPhys = Math.Max(0, outerMarginPhys - (int)Math.Round(1.0 * tbScale));
+            int outerMarginPhys = (int)Math.Round(outerMarginDip * tbScale, MidpointRounding.AwayFromZero);
+            int extraMarginPhys = Math.Max(0, outerMarginPhys - (int)Math.Round(1.0 * tbScale, MidpointRounding.AwayFromZero));
             int minLeftPhys = rect.Left + (int)Math.Round(4.0 * tbScale);
             int anchorLeftPhys = rect.Right;
             if (alignment == TaskbarAlignment.Right)
@@ -2058,7 +2058,8 @@ namespace LibreBar11.Services
                     if (heightChanged || widthChanged)
                     {
                         int targetW = widthChanged ? physWidth : curW;
-                        SetWindowPos(handle, IntPtr.Zero, physLeft, physTop, targetW, physHeight, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                        int targetH = heightChanged ? physHeight : curH;
+                        SetWindowPos(handle, IntPtr.Zero, physLeft, physTop, targetW, targetH, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
                     }
                     else
                     {

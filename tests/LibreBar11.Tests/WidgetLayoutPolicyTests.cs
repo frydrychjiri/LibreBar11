@@ -224,8 +224,9 @@ public class WidgetLayoutPolicyTests
             Assert.InRange(step, avgStep - 1.0, avgStep + 1.0);
         }
 
-        // Classic Compact minimum main font is preserved at 13 DIP.
-        Assert.Equal(13.0, WidgetLayoutPolicy.ResolveMainFontSizeDip(0, compact: true, maxVisibleDip, borderWidthDip: 1.0));
+        // Restored 1.5.0-beta Compact minimum main font (14 DIP) and secondary font (9.5 DIP).
+        Assert.Equal(14.0, WidgetLayoutPolicy.ResolveMainFontSizeDip(0, compact: true, maxVisibleDip, borderWidthDip: 1.0));
+        Assert.Equal(9.5, WidgetLayoutPolicy.ResolveSecondaryFontSizeDip(0, compact: true, maxVisibleDip, borderWidthDip: 1.0));
 
         double prevSec = 0;
         for (int i = 0; i <= 4; i++)
@@ -235,12 +236,19 @@ public class WidgetLayoutPolicyTests
             prevSec = size;
         }
 
-        // Default Compact dual-row Delta + Unit stays visually balanced with the default Compact main value.
+        // Restored 1.5.0-beta pill baselines on standard 48 DIP taskbar.
+        var (visCompactBase, _, _) = WidgetLayoutPolicy.ComputeWidgetHeightDip(0, 0, compact: true, showDualRow: true, borderWidthDip: 1.0, taskbarHeightPhys: 48, tbScale: 1.0, oledPixelShift: true);
+        var (visStandardBase, _, _) = WidgetLayoutPolicy.ComputeWidgetHeightDip(0, 0, compact: false, showDualRow: true, borderWidthDip: 1.0, taskbarHeightPhys: 48, tbScale: 1.0, oledPixelShift: true);
+        Assert.Equal(32.0, visCompactBase);
+        Assert.Equal(38.0, visStandardBase);
+
+        // Default Compact dual-row Delta + Unit stays strictly smaller than single-row secondary and fits inside Compact pill.
         double compactDefaultMain = WidgetLayoutPolicy.ResolveMainFontSizeDip(1, compact: true, maxVisibleDip, borderWidthDip: 1.0);
         double compactDefaultSec = WidgetLayoutPolicy.ResolveSecondaryFontSizeDip(1, compact: true, maxVisibleDip, borderWidthDip: 1.0);
         double compactDefaultDual = WidgetLayoutPolicy.ResolveDualRowSecondaryFontDip(compactDefaultSec);
         Assert.True(compactDefaultDual < compactDefaultSec);
-        Assert.True(2.0 * (compactDefaultDual + 0.5) + 0.5 <= compactDefaultMain + 2.0);
+        Assert.True(2.0 * (compactDefaultDual + 0.5) + 0.5 <= WidgetLayoutPolicy.CompactMaxVisibleHeightDip - 2.0);
+        Assert.True(compactDefaultMain >= 14.0);
 
         // Dual-row Delta + Unit still fits cleanly when Secondary = Max (4) on both compact and standard heights.
         double secMaxCompact = WidgetLayoutPolicy.ResolveSecondaryFontSizeDip(4, compact: true, maxVisibleDip, borderWidthDip: 1.0);
@@ -255,6 +263,14 @@ public class WidgetLayoutPolicyTests
 
         Assert.True(WidgetLayoutPolicy.ResolveMainFontSizeDip(1, compact: true) < WidgetLayoutPolicy.ResolveMainFontSizeDip(1, compact: false));
         Assert.True(WidgetLayoutPolicy.ResolveSecondaryFontSizeDip(1, compact: true) < WidgetLayoutPolicy.ResolveSecondaryFontSizeDip(1, compact: false));
+
+        // Pixel snapping keeps fractional DPI heights aligned to exact physical pixels (zero 1 px oscillation).
+        foreach (double scale in new[] { 1.0, 1.25, 1.5, 1.75, 2.0 })
+        {
+            double snapped = WidgetLayoutPolicy.SnapDipToPhysPx(29.2, scale);
+            double phys = snapped * scale;
+            Assert.Equal(Math.Round(phys), phys, 6);
+        }
     }
 
     [Theory]

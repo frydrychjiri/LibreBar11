@@ -134,6 +134,12 @@ public static class WidgetLayoutPolicy
 
     public const double CompactMaxVisibleHeightDip = 32.0;
 
+    public static double SnapDipToPhysPx(double dip, double tbScale)
+    {
+        double safeScale = (double.IsFinite(tbScale) && tbScale > 0.1) ? tbScale : 1.0;
+        return Math.Round(dip * safeScale, MidpointRounding.AwayFromZero) / safeScale;
+    }
+
     public static double ResolveEffectiveMaxVisibleHeightDip(bool compact, double maxVisibleHeightDip) =>
         compact ? Math.Min(CompactMaxVisibleHeightDip, maxVisibleHeightDip) : maxVisibleHeightDip;
 
@@ -145,7 +151,7 @@ public static class WidgetLayoutPolicy
     {
         int idx = Math.Clamp(mainSizeIndex, 0, 4);
         double effectiveMaxVis = ResolveEffectiveMaxVisibleHeightDip(compact, maxVisibleHeightDip);
-        double minSize = compact ? 13.0 : 15.0;
+        double minSize = compact ? 14.0 : 15.0;
         double maxInner = Math.Max(18.0, effectiveMaxVis - 2.0 * Math.Max(0.0, borderWidthDip));
         double maxLimit = compact ? 28.0 : 42.0;
         double maxSize = Math.Round(Math.Clamp((maxInner - 1.0) * 0.90, minSize + 4.0, maxLimit) * 2.0) / 2.0;
@@ -162,11 +168,11 @@ public static class WidgetLayoutPolicy
     {
         int idx = Math.Clamp(secondarySizeIndex, 0, 4);
         double effectiveMaxVis = ResolveEffectiveMaxVisibleHeightDip(compact, maxVisibleHeightDip);
-        double minSize = compact ? 8.0 : 8.5;
+        double minSize = compact ? 9.5 : 8.5;
         double maxInner = Math.Max(18.0, effectiveMaxVis - 2.0 * Math.Max(0.0, borderWidthDip));
         double maxLimit = compact ? 15.0 : 22.0;
         double maxRatio = compact ? 0.48 : 0.52;
-        // Sized so Compact stays proportionally smaller than Standard while Max remains visibly larger.
+        // Sized so Compact matches the 1.5.0-beta baseline while Max remains visibly larger.
         double maxSize = Math.Round(Math.Clamp((maxInner - 1.0) * maxRatio, minSize + 4.0, maxLimit) * 2.0) / 2.0;
         double t = idx / 4.0;
         double size = minSize + (maxSize - minSize) * t;
@@ -175,7 +181,7 @@ public static class WidgetLayoutPolicy
 
     public static double ResolveDualRowSecondaryFontDip(double secondaryFontDip)
     {
-        // Slightly compact the stacked Delta + Unit rows so they visually align with the main glucose digits.
+        // Match the 1.5.0-beta dual-row Delta + Unit proportions while keeping Max comfortably inside the pill.
         return Math.Max(7.0, Math.Round(secondaryFontDip * 0.85 * 2.0) / 2.0);
     }
 
@@ -202,7 +208,8 @@ public static class WidgetLayoutPolicy
         double secFontDip = ResolveSecondaryFontSizeDip(secondarySizeIndex, compact, maxVisibleDip, borderWidthDip);
         double secDualFontDip = ResolveDualRowSecondaryFontDip(secFontDip);
 
-        double minVisibleDip = Math.Min(compact ? 26.0 : 32.0, effectiveMaxVisibleDip);
+        // Preserve classic 1.5.0-beta baseline pill heights: Compact = 32 DIP, Standard = 38 DIP.
+        double minVisibleDip = Math.Min(compact ? 32.0 : 38.0, effectiveMaxVisibleDip);
         double twoBorders = 2.0 * Math.Max(0.0, borderWidthDip);
         double mainReqVisible = Math.Ceiling((mainFontDip * 1.02 + (compact ? 4.0 : 5.0) + twoBorders) * 2.0) / 2.0;
         double secContentDip = showDualRow

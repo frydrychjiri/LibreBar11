@@ -73,6 +73,8 @@ namespace LibreBar11.Views
         private int _lastShiftPhysDx;
         private int _lastShiftPhysDy;
         private double _lastOuterMarginDip = WidgetLayoutPolicy.DefaultOuterMarginDip;
+        private double _lastTargetWindowHeightDip = -1;
+        private double _lastAppliedScale = -1;
 
         public bool IsRevealInProgress => _revealScheduled || _isRevealing;
         public bool IsClosed { get; private set; }
@@ -485,7 +487,7 @@ namespace LibreBar11.Views
                 ? taskbarHeightPhys
                 : (int)Math.Round(48.0 * safeScale);
 
-            var (visibleHeightDip, targetHeight, outerMarginDip) = WidgetLayoutPolicy.ComputeWidgetHeightDip(
+            var (visibleHeightDip, _, outerMarginDip) = WidgetLayoutPolicy.ComputeWidgetHeightDip(
                 (int)mainFontSize,
                 (int)secondaryFontSize,
                 compact,
@@ -495,18 +497,41 @@ namespace LibreBar11.Views
                 safeScale,
                 oledPixelShift);
 
-            _lastOuterMarginDip = outerMarginDip;
-            if (Math.Abs(PillBorder.Margin.Top - outerMarginDip) >= 0.05)
-                PillBorder.Margin = new Thickness(outerMarginDip);
-            if (Math.Abs(Height - targetHeight) >= 0.25)
-                Height = targetHeight;
+            // Snap outer margin and total height to exact physical pixels (AwayFromZero matches WPF)
+            // so SetWindowPos and WPF never oscillate by 1 px on fractional DPI displays during 1 s age ticks.
+            int outerMarginPhys = (int)Math.Round(outerMarginDip * safeScale, MidpointRounding.AwayFromZero);
+            int visiblePhys = (int)Math.Round(visibleHeightDip * safeScale, MidpointRounding.AwayFromZero);
+            int targetHeightPhys = visiblePhys + 2 * outerMarginPhys;
+            if (targetHeightPhys > effectiveTbHeightPhys)
+            {
+                int maxOuterPhys = Math.Max(0, (effectiveTbHeightPhys - visiblePhys) / 2);
+                outerMarginPhys = Math.Min(outerMarginPhys, maxOuterPhys);
+                targetHeightPhys = Math.Min(effectiveTbHeightPhys, visiblePhys + 2 * outerMarginPhys);
+            }
+            double snappedOuterMarginDip = outerMarginPhys / safeScale;
+            double snappedTargetHeightDip = targetHeightPhys / safeScale;
+            double marginTolDip = 0.25 / safeScale;
+
+            _lastOuterMarginDip = snappedOuterMarginDip;
+            if (Math.Abs(PillBorder.Margin.Top - snappedOuterMarginDip) >= marginTolDip)
+                PillBorder.Margin = new Thickness(snappedOuterMarginDip);
+
+            bool targetHeightChanged = Math.Abs(_lastTargetWindowHeightDip - snappedTargetHeightDip) >= marginTolDip
+                                    || Math.Abs(_lastAppliedScale - safeScale) >= 0.01;
+            if (targetHeightChanged || Math.Abs(Height - snappedTargetHeightDip) >= (0.75 / safeScale))
+            {
+                _lastTargetWindowHeightDip = snappedTargetHeightDip;
+                _lastAppliedScale = safeScale;
+                Height = snappedTargetHeightDip;
+            }
 
             double maxVisibleHeightDip = WidgetLayoutPolicy.ComputeMaxVisibleHeightDip(
                 effectiveTbHeightPhys,
                 safeScale,
                 oledPixelShift,
                 fallbackVisibleDip: oledPixelShift ? 40.0 : 44.0);
-            double innerHeightDip = Math.Max(15.0, visibleHeightDip - 2.0 * borderPx - 0.5);
+            double snappedVisibleHeightDip = visiblePhys / safeScale;
+            double innerHeightDip = Math.Max(15.0, snappedVisibleHeightDip - 2.0 * borderPx - 0.5);
 
             double mainFontDip = WidgetLayoutPolicy.ResolveMainFontSizeDip((int)mainFontSize, compact, maxVisibleHeightDip, borderPx);
             mainFontDip = Math.Min(mainFontDip, Math.Max(10.0, innerHeightDip - 0.5));
@@ -519,11 +544,11 @@ namespace LibreBar11.Views
             double profileFontDip = Math.Min(secFontDip, Math.Max(7.5, innerHeightDip - 0.5));
             double profileLineDip = Math.Min(profileFontDip + 1.5, innerHeightDip);
 
-            double dotSize = Math.Clamp((compact ? 6.5 : 8.0) + ((int)mainFontSize - 1) * 1.1, 6.0, 12.5);
+            double dotSize = Math.Clamp((compact ? 6.5 : 8.0) + ((int)mainFontSize - 1) * 1.1, 6.5, 12.5);
 
-            double cornerR = Math.Clamp(Math.Round(visibleHeightDip * 0.21), 6.0, 9.0);
+            double cornerR = Math.Clamp(Math.Round(snappedVisibleHeightDip * 0.21), 6.0, 9.0);
             PillBorder.CornerRadius = new CornerRadius(cornerR);
-            PillBorder.Padding = compact ? new Thickness(7, 0, 7, 0) : new Thickness(10, 0, 10, 0);
+            PillBorder.Padding = compact ? new Thickness(8, 0, 8, 0) : new Thickness(10, 0, 10, 0);
             StatusDot.Width = dotSize;
             StatusDot.Height = dotSize;
             StatusDot.Margin = new Thickness(0, 0, compact ? 4 : 6, 0);
