@@ -326,6 +326,7 @@
     - *Zašedlé volby a plný rozsah písma:* V `Frameless` režimu `TaskbarWidgetWindow` nastaví `compact = false` (plná výška lišty i max. písmo) bez přepsání uloženého `AppConfig.WidgetSize`; `FlyoutWindow.UpdateWidgetFrameControlsEnabled` zašedne `WidgetSizePanel` / `WizWidgetSizePanel` (a `WidgetBorderWidthPanel` v `Frameless && ElementsOnly`).
     - *Alarm `ElementsOnly` (varianta B):* Při `elementsOnlyAlarm && isVisualAlertActive && !isStale` zůstávají číslo i šipka trvale barevné bez pozadí a bez rámečku; v režimu `Blink` bliká pouze `StatusDot` (`alarmFlashInvert ? statusBrush : TransparentBrush`), v režimu `Solid` svítí i tečka.
     - *Živý náhled `KeepBorderOnTimedSnoozeCheck`:* Přepojeno z `onNonVisualCheck` na `onVisualCheck` + propis v `ApplySettingsLivePreview`; `widgetSig` v `App.xaml.cs` nově obsahuje `isTaskbarDark`, `_config.KeepBorderOnTimedSnooze` a `pTimedSnoozedSig`.
+    - *Tloušťka trendové šipky:* V `WidgetLayoutPolicy.ComputeTrendArrowMetrics` zjemněn poměr `rawStrokeDip` z `0,14` na `0,11` (min. `2` fyzické px), aby u `Compact`/`Standard` (a v bezrámečkovém režimu s plnou výškou lišty) šipka neskákala na příliš tučných `3–4 px`.
 
 
 ---

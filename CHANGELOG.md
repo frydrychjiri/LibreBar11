@@ -22,6 +22,8 @@
   - Při zvoleném bezrámečkovém režimu jsou v *Nastavení* i *Průvodci* zašedlé volby `WidgetSizePanel` / `WizWidgetSizePanel` (původní hodnota `AppConfig.WidgetSize` se nepřepisuje, ale rozvržení i strop písma vždy používají plnou výšku lišty) a při stylu *Zvýraznit pouze čísla, tečku a šipku* se zašedne i `WidgetBorderWidthPanel`.
   - V bezrámečkovém stylu *Zvýraznit pouze čísla, tečku a šipku* během aktivního alarmu (`isVisualAlertActive`) zůstávají číslo glykémie i trendová šipka trvale barevné bez pozadí a bez rámečku; v režimu blikání bliká pouze tečka, při trvalém svícení svítí i tečka.
   - Opraven živý náhled volby `KeepBorderOnTimedSnoozeCheck` (`onVisualCheck` + propis v `ApplySettingsLivePreview`) a do `widgetSig` v `App.xaml.cs` přidány `isTaskbarDark`, `KeepBorderOnTimedSnooze` i příznak časového odložení `pTimedSnoozedSig`.
+- **Zjemněna tloušťka trendové šipky na liště u menších a standardních velikostí písma**
+  - V `WidgetLayoutPolicy.ComputeTrendArrowMetrics` snížen poměr tloušťky čáry `rawStrokeDip` z `0,14×` na `0,11×` výšky hlavního písma (při zachování minima `2` fyzické px), takže šipka už po přechodu bezrámečkového režimu na plnou výšku lišty neskáče zbytečně brzy na `3–4 px`.
 
 ## [1.5.2-beta] - 2027-01-01
 - **Widget na liště lze nově zobrazit i bez rámečku v plných barvách a vybrat jeho chování při alarmu**

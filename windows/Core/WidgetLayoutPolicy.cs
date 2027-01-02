@@ -232,7 +232,7 @@ public static class WidgetLayoutPolicy
     {
         double safeScale = (double.IsFinite(tbScale) && tbScale > 0.1) ? tbScale : 1.0;
         double arrowHeightDip = Math.Round(Math.Clamp(mainFontDip * 0.72, 9.0, 29.0) * 2.0) / 2.0;
-        double rawStrokeDip = mainFontDip * 0.14;
+        double rawStrokeDip = mainFontDip * 0.11;
         double strokePhys = Math.Max(2.0, Math.Round(rawStrokeDip * safeScale));
         double strokeDip = strokePhys / safeScale;
 
