@@ -1925,8 +1925,8 @@ namespace LibreBar11.Services
             }
             physWidth = Math.Max(1, (int)Math.Round(widgetWidthDip * visualScaleX));
 
-            double outerMarginDip = window is Views.TaskbarWidgetWindow tw
-                ? tw.CurrentOuterMarginDip
+            double outerMarginDip = window is TaskbarWidgetWindow twMargin
+                ? twMargin.CurrentOuterMarginDip
                 : WidgetLayoutPolicy.DefaultOuterMarginDip;
             int outerMarginPhys = (int)Math.Round(outerMarginDip * tbScale);
             int extraMarginPhys = Math.Max(0, outerMarginPhys - (int)Math.Round(1.0 * tbScale));

@@ -947,6 +947,26 @@ export function validateLocalVariableShadowing(
             }
             if (scopeStack.length > 0) scopeStack[scopeStack.length - 1].add(name);
           }
+
+          // Track C# `is Type varName` pattern variables (CS0128/CS0136) excluding disjoint `else if` branches
+          if (!/^else\s+if\b/.test(trimmed) && !/^while\b/.test(trimmed)) {
+            const isPatRe =
+              /\bis\s+(?!not\b|null\b|true\b|false\b|var\b|or\b|and\b)(?:[A-Za-z_][A-Za-z0-9_]*\.)*[A-Z][A-Za-z0-9_<>\[\]\?]*\s+([a-z_][A-Za-z0-9_]*)\b/g;
+            let pm: RegExpExecArray | null;
+            while ((pm = isPatRe.exec(trimmed)) !== null) {
+              const name = pm[1];
+              if (CS_KEYWORDS.has(name) || name === '_') continue;
+              for (const s of scopeStack) {
+                if (s.has(name)) {
+                  errors.push(
+                    `${f.path}:${ln + 1}: Pattern variable '${name}' shadows or redeclares enclosing variable (CS0128/CS0136 risk).`,
+                  );
+                  break;
+                }
+              }
+              if (scopeStack.length > 0) scopeStack[scopeStack.length - 1].add(name);
+            }
+          }
         }
       }
 
